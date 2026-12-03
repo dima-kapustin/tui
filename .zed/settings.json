@@ -1,0 +1,46 @@
+{
+  "context_server_timeout": 600,
+  "lsp": {
+    "clangd": {
+      "binary": {
+        "path": "C:/Users/Dima/AppData/Local/Zed/languages/clangd/clangd_23.1.0/bin/clangd.exe",
+        "arguments": [
+          "--query-driver=C:/Users/Dima/msys64/ucrt64/bin/*.exe"
+        ]
+      }
+    }
+  },
+  "context_servers": {
+    "codegraph": {
+      "command": "C:\\Users\\Dima\\AppData\\Local\\codegraph\\current\\node.exe",
+      "args": [
+        "--liftoff-only",
+        "--disable-warning=ExperimentalWarning",
+        "C:\\Users\\Dima\\AppData\\Local\\codegraph\\current\\lib\\dist\\bin\\codegraph.js",
+        "serve",
+        "--mcp",
+        "--path",
+        "C:\\Users\\Dima\\git\\tui"
+      ],
+      "env": {}
+    },
+    "code-review-graph": {
+      "command": "C:\\Users\\Dima\\AppData\\Local\\Python\\pythoncore-3.15-64\\Scripts\\code-review-graph.exe",
+      "args": [
+        "serve",
+        "--repo",
+        "C:\\Users\\Dima\\git\\tui"
+      ],
+      "env": {}
+    },
+    "session-mesh-mcp": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Users\\Dima\\AppData\\Roaming\\npm\\node_modules\\session-mesh-mcp\\dist\\index.js",
+        "C:\\Users\\Dima\\git\\tui\\orchestrator.yaml"
+      ],
+      "cwd": "C:\\Users\\Dima\\git\\tui",
+      "env": {}
+    }
+  }
+}

@@ -1,0 +1,123 @@
+---
+name: building-and-testing
+description: Build and run the tui tree - the tui++ library, its tests and the demo/probe projects - through the shared ./build.sh super-build or a standalone CMake project. Load before reporting a change as built or tested, when running cmake/ninja, when deciding what to build after a change, and when a Windows MinGW build fails with exit code 1 and no diagnostics. A change stays uncommitted unless the user asks for a commit.
+---
+
+# Building and testing
+
+## When to use
+
+This skill covers the builds of this tree. For a throwaway TU see `building-extra-tu`; for translation
+bundles see `authoring-translations`; for a crash see `analyzing-crash-reports`; for emission measurements
+see `measuring-render-performance`.
+
+| You are... | Use | Runs tests |
+| --- | --- | --- |
+| checking a code change | the project that covers it (the super-build covers all) | `tui++tests` when the library or the tests relink |
+| producing a release build, or the user asked for a run | `./build.sh` (or `BUILD_TYPE=Release ./build.sh`) | yes, through the tests target |
+| proving something that will not be kept | a throwaway TU (`building-extra-tu`) | no |
+
+## The canonical build
+
+From the repository root:
+
+```sh
+./build.sh                          # configure + build everything into ./build
+BUILD_TYPE=Debug JOBS=16 ./build.sh  # build type and parallelism
+BUILD_DIR=build-dbg ./build.sh      # another build directory
+```
+
+`build.sh` configures the super-build from the root `CMakeLists.txt`, builds every project (the `tui++`
+library, `tui++tests`, and the five demo/probe executables) with one compiler, one flag set and one
+dependency tree, and exports `build/compile_commands.json` for clangd (see the root `.clangd`). The shared
+environment lives in `cmake/TuiCommon.cmake`: C++26, `UNICODE` on Windows, and the static MinGW runtime.
+Do not repeat those flags in a project's `CMakeLists.txt`.
+
+Every project is also a self-contained CMake project that pulls in the sibling `tui++` library when it is
+configured on its own:
+
+```sh
+cmake -S tui++MenuBarDemo -B tui++MenuBarDemo/build
+cmake --build tui++MenuBarDemo/build --parallel 16
+```
+
+Use the standalone form only when the change is confined to that project; the super-build is what proves
+that the library and all consumers still agree.
+
+## Parallelism
+
+- **Assume at most 16 build threads in total**, however many processors the host reports. `build.sh`
+  defaults to the host's processor count; pass `JOBS=16` or less when that count is higher. A manual
+  `cmake --build` gets the same cap: `cmake --build build --parallel 16`.
+- **Split the 16 threads among simultaneous builds.** Two builds started together get 8 jobs each, four
+  get 4 each - not 16 each. Oversubscribing the host makes every build slower and leaves the machine
+  unresponsive while they compile.
+
+```sh
+JOBS=16 ./build.sh   # one of two builds running together
+```
+
+## What to build after a change
+
+| Change is in | Build |
+| --- | --- |
+| `tui++/Src` or `tui++/Inc` | the super-build; `tui++tests` links the library and every demo compiles against it |
+| a public header | the super-build - every demo and the tests include it |
+| `tui++tests/Src` | the super-build, or `cmake --build build --target tui++tests` |
+| one demo or probe | that project, standalone or through the super-build |
+| `cmake/TuiCommon.cmake`, `CMakeLists.txt`, `build.sh` | reconfigure the super-build (`./build.sh`) |
+| a translation bundle or lookup (`Messages`) | `tui++WidgetDemo` plus `tui++tests` |
+| the emission/repaint path | `tui++PerfProbe` and `tui++tests` (see `measuring-render-performance`) |
+
+The tests executable is built and run by the super-build. Its regression pack runs as a POST_BUILD step
+of the `tui++tests` target, so it runs only when that executable actually relinks. A no-op build or a
+build that touched only a demo skips it. To run it by hand:
+
+```sh
+cmake --build build --target tui++tests_regression
+build/tui++tests/tui++tests.exe        # .exe on Windows
+```
+
+The suite is assert-based and re-enables `NDEBUG` with `-UNDEBUG` in every configuration, so a Release
+build still checks. To keep the suite out of a build loop, configure with
+`-DTUI_RUN_REGRESSION_ON_BUILD=OFF` (`CMAKE_ARGS=-DTUI_RUN_REGRESSION_ON_BUILD=OFF ./build.sh`).
+
+The tests executable also has interactive modes that are never run by the suite:
+
+```sh
+build/tui++tests/tui++tests.exe font
+build/tui++tests/tui++tests.exe fontedit
+build/tui++tests/tui++tests.exe fontedit bench|scrollbench|sigtest
+```
+
+## "Make tests" means
+
+Extend or add a test in `tui++tests/Src/test_*.cpp` - the file of the class or type under test - and wire
+it into `tui++tests/Src/main.cpp` with a declaration and a call. Do not leave a scratch program in the
+repository and do not add a test that only `#include`s a source. A throwaway TU is for a proof that will
+not be kept (`building-extra-tu`); move its assertions into a test once they should stay true.
+
+## Windows notes
+
+- The tree is built with the MSYS2 UCRT64 toolchain (`C:/Users/Dima/msys64/ucrt64/bin`). `build.sh`
+  uses the `cmake` and compiler on `PATH`; keep another toolchain (Git's `/mingw64/bin`) behind it.
+- `tui_build_options` links the GCC runtime statically into every executable on MinGW, so the binaries
+  run without the MSYS2 DLLs on `PATH`. Do not add a second `-static` in a project.
+- **Exit code 1 with no compiler diagnostics is a PATH problem, not code.** `g++.exe --version` works,
+  but `cc1plus` cannot load the DLLs of its own `bin` directory unless that directory is on `PATH` (a bare
+  `ninja` started from outside the MSYS2 shell is the usual case). Build through `./build.sh` or put the
+  toolchain's `bin` first.
+- CMake reads a toolchain file only at the first configure of a build directory. After changing compiler
+  settings or the environment, use a fresh build directory (or wipe the old one).
+
+## Clangd
+
+`build/compile_commands.json` is the compilation database for the whole tree. The root `.clangd` points
+clangd at `build`, and `cmake/TuiCommon.cmake` exports the database on every configure. If the editor
+shows no flags, run `./build.sh` once and check that `build/compile_commands.json` exists.
+
+## Commits
+
+Build, test, report, and leave the tree as it is: files changed, nothing committed. Commit only when the
+user asks, then follow the personal `AGENTS.md`: an imperative subject, with a body only for what the
+subject cannot carry. The uncommitted change is what the user reviews, amends or drops.

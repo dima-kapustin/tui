@@ -1,0 +1,8 @@
+# clangd configuration shared by every project in the tree.
+#
+# build.sh configures the super-build into ./build, and CMake exports one
+# compile_commands.json there covering tui++, the tests and all demos. Point
+# clangd at it explicitly so every source file gets the same flags no matter
+# which project directory is opened.
+CompileFlags:
+  CompilationDatabase: build

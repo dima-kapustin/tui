@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 # WidgetDemo - the widgets, context menus, dialogs and translations demo for
 # tui++.
@@ -18,14 +18,9 @@ cmake_minimum_required(VERSION 3.20)
 # the panel's and the standard text menu of the fields; the Dialogs menu opens
 # a modal and a modeless dialog; the Language menu switches the locale of every
 # live widget -- English, Deutsch, Français, Русский and 中文 (see Messages).
-project(WidgetDemo)
+project(WidgetDemo LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(WIN32)
-    add_definitions("-DUNICODE")
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 if(NOT TARGET tui++)
     # Standalone configuration: build the tui++ library from the sibling

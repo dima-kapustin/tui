@@ -1,17 +1,15 @@
-cmake_minimum_required(VERSION 3.20)
-project(tui)
+cmake_minimum_required(VERSION 3.25)
+project(tui LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(WIN32)
-    add_definitions("-DUNICODE")
-endif()
+# The shared environment (C++26, UNICODE, static MinGW runtime, compile
+# commands) lives in one module used by the super-build and by every project
+# configured on its own.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/TuiCommon.cmake)
 
 add_subdirectory(tui++)
 add_subdirectory(tui++tests)
-add_subdirectory(MenuBarDemo)
-add_subdirectory(WidgetDemo)
-add_subdirectory(PerfProbe)
-add_subdirectory(ScrollPaneDemo)
-add_subdirectory(TextAreaDemo)
+add_subdirectory(tui++MenuBarDemo)
+add_subdirectory(tui++WidgetDemo)
+add_subdirectory(tui++PerfProbe)
+add_subdirectory(tui++ScrollPaneDemo)
+add_subdirectory(tui++TextAreaDemo)

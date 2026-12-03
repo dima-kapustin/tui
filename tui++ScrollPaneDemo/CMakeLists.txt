@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 # ScrollPaneDemo - exercises the JScrollPane/JViewport/JScrollBar machinery
 # of tui++ on the text backend.
@@ -15,14 +15,9 @@ cmake_minimum_required(VERSION 3.20)
 # This is a self-contained CMake project: when configured on its own it pulls
 # in the sibling tui++ library automatically (see MenuBarDemo for the same
 # arrangement). It can also be built as part of the tui super-build.
-project(ScrollPaneDemo)
+project(ScrollPaneDemo LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(WIN32)
-    add_definitions("-DUNICODE")
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 if(NOT TARGET tui++)
     add_subdirectory(../tui++ "${CMAKE_CURRENT_BINARY_DIR}/tui++")

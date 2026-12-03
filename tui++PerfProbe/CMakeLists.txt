@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 # PerfProbe - measures the text screen's emission path.
 #
@@ -9,14 +9,9 @@ cmake_minimum_required(VERSION 3.20)
 # rows, single flush per pass) with measured numbers.
 #
 # Self-contained like MenuBarDemo: standalone or via the tui super-build.
-project(PerfProbe)
+project(PerfProbe LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(WIN32)
-    add_definitions("-DUNICODE")
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 if(NOT TARGET tui++)
     add_subdirectory(../tui++ "${CMAKE_CURRENT_BINARY_DIR}/tui++")

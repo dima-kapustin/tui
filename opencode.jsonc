@@ -1,0 +1,15 @@
+{
+  "mcp": {
+    "code-review-graph": {
+      "type": "local",
+      "command": [
+        "C:\\Users\\Dima\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe",
+        "-m",
+        "code_review_graph",
+        "serve",
+        "--repo",
+        "C:\\Users\\Dima\\git\\tui"
+      ]
+    }
+  }
+}

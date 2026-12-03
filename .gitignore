@@ -6,3 +6,7 @@ build-dbg
 *.user
 /build.log
 /.cache
+# Added by code-review-graph
+.code-review-graph/
+# session-mesh runtime state (orchestrator.yaml)
+/data/

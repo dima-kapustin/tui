@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 # MenuBarDemo - the interactive MenuBar demo for tui++.
 #
@@ -12,20 +12,17 @@ cmake_minimum_required(VERSION 3.20)
 # This is a self-contained CMake project: when configured on its own it pulls
 # in the sibling tui++ library automatically:
 #
-#     cmake -S MenuBarDemo -B MenuBarDemo/build
-#     cmake --build MenuBarDemo/build -- -j8
-#     MenuBarDemo/build/MenuBarDemo [text|sixel]
+#     cmake -S tui++MenuBarDemo -B tui++MenuBarDemo/build
+#     cmake --build tui++MenuBarDemo/build --parallel
+#     tui++MenuBarDemo/build/MenuBarDemo [text|sixel]
 #
 # It can also be built as part of the tui super-build (see the top-level
-# CMakeLists.txt), where the tui++ target already exists.
-project(MenuBarDemo)
+# CMakeLists.txt), where the tui++ target already exists. The canonical build
+# is ./build.sh from the repository root, which gives every project the same
+# environment and one compile_commands.json for clangd.
+project(MenuBarDemo LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(WIN32)
-    add_definitions("-DUNICODE")
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 if(NOT TARGET tui++)
     # Standalone configuration: build the tui++ library from the sibling

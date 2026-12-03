@@ -1,0 +1,160 @@
+---
+name: authoring-concise-code
+description: Write and refactor C++ in the tui tree concisely - one type instead of two, one function instead of an overload pair, one representation per fact, no converter, proxy or adapter. Load before a change adds a conversion helper, a second overload or near-duplicate function, a proxy class, a casting re-slice or a mirrored field; when the user asks for concise, reduced or simplified code; for any comment-only change, including translation or reflow, because the Comments checklist is part of the gate; when a change invalidates a statement in a README or doc; and before reporting any change finished, because the checklist is the gate.
+---
+
+# Concise code in tui
+
+## When this applies
+
+| Change touches | Apply |
+| --- | --- |
+| any C++ change in this tree, before it is reported finished | the checklist at the end - every change, refactor or not |
+| the shape of a type, function, branch, field or virtual | rules 1-10 |
+| a check or a test | rule 9 and `building-and-testing` |
+| a comment written or deleted | rules 11-13 |
+| a text and sixel variation | rule 14 |
+| a `log_*_ln` call, an `operator<<`, or a line's wording | *Log lines* |
+| a README or doc statement | *Documents follow the final code* |
+
+The rules hold for every project in the tree, not only `tui++`; the examples come mostly from the library.
+
+## What "concise" means here
+
+Fewer *concepts*, not shorter functions and not fewer comments. The reductions this project makes delete
+mechanisms: a second type, a converter, a proxy class, a duplicated field, a restated predicate, an
+unreachable check. A change is concise when the reader has one thing to hold in their head where there
+used to be two.
+
+Comments are the opposite of fat: every deleted mechanism leaves a comment - or a `static_assert` -
+behind that says what enforces the invariant now.
+
+## Rules
+
+1. **One type extends the other; never convert between them.** A widget hierarchy that already carries the
+   state should be narrowed, inherited or parameterized, not copied into a second type that a helper
+   converts. Before writing a converter, ask whether the two types should be one.
+
+2. **Narrow the parameter to the fields the function reads.** A paint, layout or event helper takes the
+   smallest type that carries what it uses (`Graphics &`, `Rectangle`, `Insets`, `Dimension`), so callers
+   pass without a wrapper.
+
+3. **Reuse the predicate instead of restating it.** Before writing a condition, grep for the function that
+   already answers it (`is_visible`, `is_enabled`, `is_selected`, `contains`). A second spelling of the
+   same test drifts when one of them changes.
+
+4. **A convenience overload is one line forwarding to the one path, never a second body.** A named form
+   that differs only in a default value forwards to the full function.
+
+5. **Delete checks the type has made unreachable.** Re-read the guards whenever a representation changes:
+   a null pointer that cannot exist, an empty collection the type now guarantees non-empty, a bounds check
+   the owner already made.
+
+6. **One representation per fact.** A field, flag or container that mirrors another is the smell. If the
+   layout already knows the size, do not cache it beside it; if the model carries the selection, do not
+   mirror it in the view.
+
+7. **Named accessors beat proxy types.** An accessor that returns the value the caller wants
+   (`line_height()`, `get_text()`, `size()`) is clearer than an `operator[]` returning a proxy with an
+   implicit conversion. Keep the packed representation inside the header that owns it.
+
+8. **Ownership follows the data.** A callback must not read a container the enclosing loop keeps
+   rewriting. Hand the callback the data it needs, by value or by a stable reference, and replace the
+   container rather than clear-and-refill it if another reader is alive.
+
+9. **A check the compiler can make is a `static_assert`, not a runtime test.** Layouts, packing,
+   encoded lengths, value semantics and predicates belong in a namespace-scope `static_assert`: the build
+   is the run, no fixture is needed, and `-DNDEBUG` cannot skip it. A runtime `assert` is a test's tool:
+   put it in `tui++tests/Src/test_*.cpp`, not in library code. An invariant only the runtime can see is a
+   comment where the value is established. Build values in `constexpr` lambdas, name the `constexpr bool`
+   after the fact it checks, and use `std::bit_cast` rather than `memcpy` for bytes.
+
+10. **Two bodies that differ only in a value are one body taking the value.** A color, limit, channel,
+    index, literal or option goes into the one path; each named form stays a one-line forward (rule 4).
+    Diff the second body against the first before writing it.
+
+11. **A comment is about the code as it is, and only where the code does not say it.** Say what the line
+    is for, which case it implements, why these arguments. No change log, no narration of the call, and
+    nothing the enclosing class already says. A deletion leaves one line on what enforces the invariant
+    now, not a paragraph on what the old mechanism cost; a comment pointing at a removed member or call is
+    detached. Comment a group of fields once.
+
+12. **A comment names what its own project knows.** A "see X" points inside the file's own project, at a
+    neighbour the file already leans on: a `tui++` header may name another `tui++` type, a test the header
+    it drives, a demo the API it exercises. A library header never names a demo or a test.
+
+13. **A comment with more than one fact is written as a list.** Lead with the one-sentence contract; then
+    one short `//   - ` line per case, component or figure - what a function decides between, why a branch
+    is taken, the fields a group carries. Separate the contract and each group with a bare `//` line, and
+    wrap the list at about 80 columns. This is the one shape where a comment may be longer than prose;
+    rule 11 still governs each line.
+
+14. **A text/sixel variation belongs to the implementation, not the caller.** The backend is chosen once
+    in `Screen`/`Graphics`; a caller paints through the same virtual interface on both. An
+    `if (sixel)` at a call site copies the variant into every caller, lets the tests exercise one path and
+    the other backend ship broken. If a backend needs different behavior, override in the look-and-feel or
+    screen class (`lookandfeel/text/`, `lookandfeel/sixel/`, `terminal/text/`, `terminal/sixel/`) and keep
+    the calling code one path.
+
+## Log lines
+
+The `log_*_ln` macros are diagnostic, not the program's output: an `event_log`, `focus_log` or
+`platform_log` that a demo enables with `--log-events`. Keep their wording when a refactor is not about the
+log, because someone's reproduction notes may quote it.
+
+- **Do not rewrite a line gratuitously.** Word order, punctuation and the numbers are the record of what
+  was dispatched, painted or resized.
+- **A gate moved past a log call is a log change**: the cases it drops stop being logged. Say in the answer
+  what stops being written and what still is.
+- **Warn before removing a log line with its code.** Name the lines that stop being written and what a
+  reader loses; the user decides.
+- **A new line joins its neighbours' voice**: the component's `to_string()`, the event's name, the
+  millisecond timing already carried by the macro.
+
+## Documents follow the final code
+
+A README or `doc/*.md` describes the code as it is, so it is edited once the code is final. While a change
+is researched, written, built and tested the design still moves; a doc edited then records a shape the
+build may replace, and the file is read and rewritten twice.
+
+- **Do not edit a document during the work.** Note each target the change invalidates - file, section,
+  what it says now - in the answer, and leave the file untouched.
+- **Update the documents from the final code, before any commit, on explicit approval.** When the code is
+  final and tested, state which documents and sections the change invalidates and what each must say, then
+  wait for the user's approval. Edit them against the final code; the doc edit belongs to the same change
+  and is made before the commit, never as a follow-up.
+
+## Checklist before finishing a change
+
+Shape:
+
+- Can the two types be one (inherit or narrow) instead of converting (rule 1)?
+- Can the two overloads be one by narrowing the parameter (rule 2), with any convenience form a one-line
+  forward (rule 4)?
+- Is any field, flag or container a second copy of a fact that lives elsewhere (rule 6)?
+- Is any check unreachable now that the type cannot express the bad state (rule 5)?
+- Does every callback and lambda own what it reads (rule 8)?
+- Did each deletion leave a comment or `static_assert` where the code used to enforce it (rule 11)?
+- Did I state the cost where it matters - public header change, layout pass, extra repaint, terminal bytes?
+
+Checks and tests:
+
+- Is the check constant-evaluable? Prefer a namespace-scope `static_assert` over a runtime test (rule 9).
+  No runtime `assert` outside `tui++tests`.
+- Was the covering test extended in `tui++tests/Src/test_*.cpp` and wired into `main.cpp`
+  (`building-and-testing`)?
+
+Comments:
+
+- Does every comment describe the code as it is (rule 11) - what the line is for, which case, why these
+  arguments - with nothing about how it was before and nothing the name already says?
+- Does every "see X" point inside the file's own project (rule 12)? Backstop:
+  `grep -nE '\bsee [A-Za-z_]'` over every file the change touches.
+- Does a comment with more than one fact read as bullets under one contract line (rule 13)?
+
+Backends and documents:
+
+- Does a text/sixel variation sit inside the screen or look-and-feel class, with the caller one path
+  (rule 14)?
+- Does the change invalidate a README or doc statement? Name each file, section and what it must say in
+  the answer, and leave the file untouched until the code is final (*Documents follow the final code*).

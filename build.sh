@@ -1,11 +1,30 @@
-#!/bin/bash
+#!/usr/bin/env bash
+#
+# Configure and build the whole tui tree with one shared environment.
+#
+# Every project (the tui++ library, the tests and the demos) is configured
+# from the repository root, so they all use the same compiler, flags and
+# dependency binaries. The build exports compile_commands.json, which is what
+# clangd reads (see .clangd).
+#
+#   ./build.sh                    build everything into ./build
+#   BUILD_TYPE=Debug ./build.sh   choose a CMake build type
+#   BUILD_DIR=build-dbg ./build.sh
+#   JOBS=8 ./build.sh             override the number of parallel jobs
+set -euo pipefail
 
-#git pull
-BDIR=build
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_DIR="${BUILD_DIR:-$ROOT/build}"
+JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 
-#export CC=`which gcc-13`
-#export CXX=`which g++-13`
+cmake_args=(-S "$ROOT" -B "$BUILD_DIR")
+if [[ -n "${BUILD_TYPE:-}" ]]; then
+    cmake_args+=(-DCMAKE_BUILD_TYPE="$BUILD_TYPE")
+fi
+if [[ -n "${CMAKE_ARGS:-}" ]]; then
+    # Intentionally word-split so CMAKE_ARGS="-DFOO=ON -DBAR=OFF" works.
+    cmake_args+=(${CMAKE_ARGS})
+fi
 
-cmake -S . -B $BDIR
-cmake --build $BDIR -- -j4  2>$BDIR.log
-
+cmake "${cmake_args[@]}"
+cmake --build "$BUILD_DIR" --parallel "$JOBS"

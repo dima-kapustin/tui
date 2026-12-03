@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "code-review-graph": {
+      "command": "C:\\Users\\Dima\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe",
+      "args": [
+        "-m",
+        "code_review_graph",
+        "serve"
+      ],
+      "cwd": "C:\\Users\\Dima\\git\\tui",
+      "type": "stdio"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 # TextAreaDemo - the JTextArea-style editor demo of tui++ (text backend).
 #
@@ -19,14 +19,9 @@ cmake_minimum_required(VERSION 3.20)
 #   - the wheel and the scroll bar move through the file
 #
 # Self-contained CMake project (see MenuBarDemo). Quit with Ctrl+C.
-project(TextAreaDemo)
+project(TextAreaDemo LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-if(WIN32)
-    add_definitions("-DUNICODE")
-endif()
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 if(NOT TARGET tui++)
     add_subdirectory(../tui++ "${CMAKE_CURRENT_BINARY_DIR}/tui++")
