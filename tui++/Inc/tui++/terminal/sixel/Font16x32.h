@@ -149,10 +149,10 @@ constexpr uint8_t FONT16X32_BASIC[128][64] = {
 
 // 16x32 monochrome glyphs for the widget symbols that the look-and-feel
 // paints on every backend: the check/radio indicators (U+2610/2611 and
-// U+25CB/25CF), the submenu arrow (U+25BA) and the combo box's dropdown
-// arrow (U+25BC). The basic ASCII table above holds the letters; these code
-// points are looked up in this table and anything else falls back to the
-// missing-glyph box.
+// U+25CB/25CF), the submenu arrow (U+25B8, the pointer U+25BA is the same
+// raster) and the combo box's dropdown arrow (U+25BC). The basic ASCII table
+// above holds the letters; these code points are looked up in this table and
+// anything else falls back to the missing-glyph box.
 struct SymbolGlyph {
   char32_t code;
   const uint8_t (*rows)[64];
@@ -170,6 +170,7 @@ constexpr SymbolGlyph FONT16X32_SYMBOLS[] = {
     { 0x2611, &SYMBOL_CHECK_BOX_CHECKED },
     { 0x25CB, &SYMBOL_CIRCLE_WHITE },
     { 0x25CF, &SYMBOL_RADIO_BUTTON },
+    { 0x25B8, &SYMBOL_TRIANGLE_RIGHT },
     { 0x25BA, &SYMBOL_TRIANGLE_RIGHT },
     { 0x25BC, &SYMBOL_TRIANGLE_DOWN },
 };

@@ -624,7 +624,7 @@ void test_MenuKeyboard() {
 // activating an item dismisses the whole open chain, and Left/Escape step
 // back out of a submenu again. The rows of the open popups also paint the
 // check/radio indicators and the submenu's arrow on the text screen (the
-// box-drawing glyphs ☒/☐, ●/○ and ►).
+// box-drawing glyphs ☒/☐, ●/○ and ▸).
 void test_MenuSubmenu() {
   terminal.set_type("text");
 
@@ -687,7 +687,7 @@ void test_MenuSubmenu() {
   // ---- the open popups paint the indicator glyphs on the text screen ----
   // Word wrap carries the checked box (☒), Show grid the empty one (☐), the
   // selected Classic the filled radio circle (●), Dark/System the hollow one
-  // (○), and the Scheme row the submenu arrow (►).
+  // (○), and the Scheme row the submenu arrow (▸).
   {
     file_menu->set_popup_menu_visible(true);
     scheme_menu->set_popup_menu_visible(true);
@@ -703,7 +703,22 @@ void test_MenuSubmenu() {
     CHECK(bytes.find("\xe2\x98\x90") != std::string::npos); // U+2610 '☐'
     CHECK(bytes.find("\xe2\x97\x8f") != std::string::npos); // U+25CF '●'
     CHECK(bytes.find("\xe2\x97\x8b") != std::string::npos); // U+25CB '○'
-    CHECK(bytes.find("\xe2\x8f\xb5") != std::string::npos); // U+25BA '⏵'
+    CHECK(bytes.find("\xe2\x96\xb8") != std::string::npos); // U+25B8 '▸'
+
+    // A highlight change repaints the row; the arrow must reach the terminal
+    // as one whole character, not as bytes split in the middle of its UTF-8
+    // sequence (a broken sequence shows as a boxed question mark).
+    for (auto armed : { true, false }) {
+      auto highlight = std::ostringstream { };
+      auto *old_highlight_cout = std::cout.rdbuf(highlight.rdbuf());
+      scheme_menu->set_armed(armed);
+      screen.repaint_damaged();
+      std::cout.rdbuf(old_highlight_cout);
+      auto painted = highlight.str();
+      CHECK(painted.find("\xe2\x96\xb8") != std::string::npos); // the whole '▸'
+      CHECK(painted.find("\xef\xbf\xbd") == std::string::npos); // no U+FFFD
+    }
+
     file_menu->set_popup_menu_visible(false);
     scheme_menu->set_popup_menu_visible(false);
     drain();

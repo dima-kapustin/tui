@@ -112,9 +112,12 @@ Menu const* submenu_row(MenuItem const *item) {
 }
 
 // The glyph a submenu row draws at its right edge (a nested Menu inside a
-// popup). Top-level menu bar menus have no arrow.
+// popup). Top-level menu bar menus have no arrow. U+25B8 is the small filled
+// triangle both Consolas and Cascadia Code carry; the medium U+23F5 is in
+// neither (boxed question mark / rectangle), and the large U+25B6/U+25C0 are
+// missing from Consolas too.
 Char const& submenu_arrow() {
-  return Symbols::TRIANGLE_LEFT_POINTING_MEDIUM_BLACK;
+  return Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK;
 }
 
 // The width of the submenu arrow plus the gap to the label, in the screen's

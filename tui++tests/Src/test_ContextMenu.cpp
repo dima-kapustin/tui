@@ -257,6 +257,13 @@ static void test_standard_text_area_popup() {
   CHECK(Clipboard::get_text() == "alpha\nbeta\ngamma\n");
   popup->set_visible(false);
 
+  // Ctrl+C copies the selection directly: the terminal hands it to the app
+  // once set_ctrl_c_as_key is on, and the text area's own binding copies it.
+  Clipboard::set_text("");
+  area->request_input_focus();
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_C, InputEvent::CTRL_DOWN)->consumed);
+  CHECK(Clipboard::get_text() == "alpha\nbeta\ngamma\n");
+
   frame->set_visible(false);
   drain();
 }

@@ -1564,10 +1564,18 @@ void TextArea::on_key_pressed(KeyEvent &e) {
     }
     e.consume();
     break;
+  case KeyEvent::VK_C:
+    // Ctrl+C copies where the terminal delivers it as a key (see
+    // Terminal::set_ctrl_c_as_key); Ctrl+Insert copies everywhere.
+    if (ctrl) {
+      copy();
+      e.consume();
+    }
+    break;
   case KeyEvent::VK_INSERT:
     // Ctrl+Insert copies, Shift+Insert pastes (the Windows clipboard chords;
-    // Swing's JTextComponent binds the same keys). The console claims
-    // Ctrl+C, so the Edit menu relies on these where Ctrl+X/V are taken.
+    // Swing's JTextComponent binds the same keys). The host claims Ctrl+C by
+    // default, so Ctrl+Insert is the chord that always arrives.
     if (ctrl) {
       copy();
       e.consume();
@@ -1651,10 +1659,11 @@ void TextArea::on_key_typed(KeyEvent &e) {
     e.consume();
     break;
   // Control characters arrive for Ctrl+letter chords (the console delivers
-  // Ctrl+A as 0x01, Ctrl+V as 0x16, ...). Ctrl+C (0x03) only reaches the app
-  // on terminals that do not claim it; the canonical Copy chord is
-  // Ctrl+Insert (see VK_INSERT above). In search mode a paste goes into the
-  // search pattern (insert_text) instead of the document.
+  // Ctrl+A as 0x01, Ctrl+V as 0x16, ...). Ctrl+C (0x03) arrives when the
+  // terminal is configured with set_ctrl_c_as_key(true) (some terminals
+  // deliver it as a typed character); the canonical Copy chord is Ctrl+Insert
+  // (see VK_INSERT above). In search mode a paste goes into the search pattern
+  // (insert_text) instead of the document.
   case 0x01: // Ctrl+A
     select_all();
     e.consume();

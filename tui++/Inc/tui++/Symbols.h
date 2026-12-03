@@ -125,14 +125,15 @@ constexpr Char BLOCK_DENSE = L'▓';
 constexpr Char BLOCK_MIDDLE = L'▒';
 constexpr Char BLOCK_SPARSE = L'░';
 constexpr Char TRIANGLE_RIGHT_POINTING_BLACK = L'►';
+constexpr Char TRIANGLE_RIGHT_POINTING_SMALL_BLACK = L'▸'; // U+25B8
 constexpr Char TRIANGLE_LEFT_POINTING_BLACK = L'◄';
 constexpr Char TRIANGLE_UP_POINTING_BLACK = L'▲';
 constexpr Char TRIANGLE_DOWN_POINTING_BLACK = L'▼';
 
-constexpr Char TRIANGLE_RIGHT_POINTING_MEDIUM_BLACK = L'⏴';
-constexpr Char TRIANGLE_LEFT_POINTING_MEDIUM_BLACK = L'⏵';
-constexpr Char TRIANGLE_UP_POINTING_MEDIUM_BLACK = L'⏶';
-constexpr Char TRIANGLE_DOWN_POINTING_MEDIUM_BLACK = L'⏷';
+constexpr Char TRIANGLE_RIGHT_POINTING_MEDIUM_BLACK = L'⏵'; // U+23F5
+constexpr Char TRIANGLE_LEFT_POINTING_MEDIUM_BLACK = L'⏴'; // U+23F4
+constexpr Char TRIANGLE_UP_POINTING_MEDIUM_BLACK = L'⏶'; // U+23F6
+constexpr Char TRIANGLE_DOWN_POINTING_MEDIUM_BLACK = L'⏷'; // U+23F7
 
 constexpr Char PLUS_MINUS = L'±';
 constexpr Char LESS_THAN_OR_EQUAL_TO = L'≤';

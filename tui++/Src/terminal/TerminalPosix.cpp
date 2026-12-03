@@ -216,6 +216,22 @@ void Terminal::write_direct(const char *data, size_t size) {
   }
 }
 
+void Terminal::set_ctrl_c_as_key(bool value) {
+  struct termios attributes { };
+  if (::tcgetattr(STDIN_FILENO, &attributes) != 0) {
+    return;
+  }
+  if (value) {
+    attributes.c_lflag &= ~ISIG;
+  } else {
+    // Restore the bit the terminal had when it started; ISIG also governs
+    // Ctrl+Z and Ctrl+\, the other signal keys.
+    auto const original = TerminalImpl::impl ? (TerminalImpl::impl->termios.c_lflag & ISIG) : ISIG;
+    attributes.c_lflag = (attributes.c_lflag & ~ISIG) | original;
+  }
+  ::tcsetattr(STDIN_FILENO, TCSANOW, &attributes);
+}
+
 }
 
 #endif

@@ -35,7 +35,7 @@ public:
     }
     auto menu = dynamic_cast<Menu const*>(menu_item.get());
     if (menu and not menu->is_top_level_menu()) {
-      width += metrics->get_char_width(Symbols::TRIANGLE_RIGHT_POINTING_BLACK.get_code()) + metrics->get_char_width(char32_t('M'));
+      width += metrics->get_char_width(Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK.get_code()) + metrics->get_char_width(char32_t('M'));
     }
     return Dimension { width + margin.left + margin.right, metrics->get_line_height() };
   }
@@ -71,7 +71,7 @@ protected:
 
     // The submenu arrow at the right edge.
     if (is_submenu) {
-      auto arrow = Symbols::TRIANGLE_RIGHT_POINTING_BLACK;
+      auto arrow = Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK;
       auto arrow_w = metrics->get_char_width(arrow.get_code());
       auto x = menu_item->get_width() - margin.right - arrow_w;
       auto title_width = label.empty() ? 0 : metrics->get_width(label);

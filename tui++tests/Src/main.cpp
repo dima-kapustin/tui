@@ -10,6 +10,8 @@
 // "sixel" argument selected the pixel backend). It is now its own project,
 // MenuBarDemo [text|sixel].
 
+#include <tui++/Clipboard.h>
+
 #include <cstdio>
 #include <string_view>
 
@@ -59,6 +61,10 @@ int main(int argc, char *argv[]) {
   // buffer, hiding which test failed. Unbuffered output keeps the diagnostics.
   setvbuf(stderr, nullptr, _IONBF, 0);
   setvbuf(stdout, nullptr, _IONBF, 0);
+
+  // Every suite runs on each build; a copy must not replace the developer's
+  // OS clipboard with test strings. The tests assert the in-process store.
+  tui::Clipboard::set_system_enabled(false);
 
   test_utf8();
   test_Char();

@@ -19,6 +19,7 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | WidgetDemo | `build/tui++WidgetDemo/WidgetDemo.exe [text\|sixel]` | toggles, check boxes, radio buttons, a switch, a shadowed button, combo boxes, dialogs, context menus and the Language menu |
 | ScrollPaneDemo | `build/tui++ScrollPaneDemo/ScrollPaneDemo.exe [--log-events]` | a scroll pane over a 2000x132 synthetic log; both bars and all their interactions |
 | TextAreaDemo | `build/tui++TextAreaDemo/TextAreaDemo.exe [--log-events] [file]` | the text-area editor, an in-memory document or a large file, search, invisibles |
+| SymbolTest | `build/tui++SymbolTest/SymbolTest.exe [--log-events] [text\|sixel]` | the glyph coverage sheet: every toolkit symbol with its code point, UTF-8 bytes and name; Ctrl+A/Ctrl+C copies it, Ctrl+Q quits |
 | PerfProbe | `build/tui++PerfProbe/PerfProbe.exe` | the text screen's emission numbers; results on stderr (see `measuring-render-performance`) |
 | tests | `build/tui++tests/tui++tests.exe` | the regression pack, then exit |
 | font visual test | `build/tui++tests/tui++tests.exe font` | every glyph in all styles (sixel) |
@@ -29,8 +30,13 @@ pixel backend. ScrollPaneDemo and TextAreaDemo run on the text backend only. `--
 enables the event/resize/graphics logs on stderr; stdout stays the terminal's own escape stream, so
 redirect them separately when you need one of them.
 
+`SymbolTest` is the terminal-font check: its sheet draws every symbol the toolkit paints through the
+selected backend and prints each code point and its UTF-8 bytes next to the glyph. The menu arrow and
+the font coverage observed with Consolas and Cascadia Code are recorded in `doc/symbols.md`.
+
 Quit the demos with Ctrl+C, or through the menus where they offer one (WidgetDemo's File > Quit,
-TextAreaDemo's menu). The terminal restores on both the normal and the abnormal path.
+TextAreaDemo's menu). SymbolTest takes Ctrl+C for copy (it calls `Terminal::set_ctrl_c_as_key(true)`),
+so quit it with Ctrl+Q or File > Exit. The terminal restores on both the normal and the abnormal path.
 
 ## Terminal requirements
 

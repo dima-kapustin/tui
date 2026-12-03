@@ -482,6 +482,15 @@ public:
   // screen is created implicitly the first time it is requested.
   void set_type(std::string_view type);
 
+  // Whether the host's interrupt key (Ctrl+C) reaches the application as an
+  // ordinary key (0x03) instead of the terminal driver's interrupt. Off by
+  // default: the host's handler restores the terminal and exits, as the demos
+  // expect. A program that binds Ctrl+C to copy -- the text components copy
+  // whenever they receive it -- turns this on. On Windows it clears
+  // ENABLE_PROCESSED_INPUT; on POSIX it clears ISIG (which also covers
+  // Ctrl+Z/Ctrl+\). The saved terminal state is restored on exit either way.
+  void set_ctrl_c_as_key(bool value);
+
   // Asks the terminal for its default foreground and background colors, via
   // the xterm controls OSC 10 ; ? and OSC 11 ; ? (Windows Terminal and
   // others answer them too; the Linux console and older terminals never do).

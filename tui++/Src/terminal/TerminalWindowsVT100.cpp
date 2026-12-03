@@ -364,6 +364,18 @@ void Terminal::write_direct(const char *data, size_t size) {
   }
 }
 
+void Terminal::set_ctrl_c_as_key(bool value) {
+  // No console (a pty) already delivers Ctrl+C as 0x03; GetConsoleMode fails
+  // there and there is nothing to change.
+  auto input = ::GetStdHandle(STD_INPUT_HANDLE);
+  auto mode = DWORD { };
+  if (not ::GetConsoleMode(input, &mode)) {
+    return;
+  }
+  auto const original = console_state.input_mode & ENABLE_PROCESSED_INPUT;
+  ::SetConsoleMode(input, value ? (mode & ~ENABLE_PROCESSED_INPUT) : ((mode & ~ENABLE_PROCESSED_INPUT) | original));
+}
+
 }
 
 #endif
