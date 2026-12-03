@@ -1,19 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
-	<name>MenuBarDemo</name>
-	<comment>Interactive MenuBar demo for tui++. Build with CMake: cmake -S MenuBarDemo -B MenuBarDemo/build. Run: MenuBarDemo [text|sixel]</comment>
+	<name>tui++</name>
+	<comment></comment>
 	<projects>
 	</projects>
 	<buildSpec>
 		<buildCommand>
 			<name>org.eclipse.cdt.managedbuilder.core.genmakebuilder</name>
 			<triggers>clean,full,incremental,</triggers>
-			<arguments>
-			</arguments>
-		</buildCommand>
-		<buildCommand>
-			<name>org.eclipse.cdt.core.ErrorParser</name>
-			<triggers>full,incremental,</triggers>
 			<arguments>
 			</arguments>
 		</buildCommand>
