@@ -12,7 +12,9 @@
 //     rows;
 //   * the caret blinks: the timer toggles the caret cell on and off with
 //     small emissions, and the caret is not drawn while the area does not
-//     own the keyboard focus.
+//     own the keyboard focus;
+//   * the caret's form and blink period come from the "TextArea.CaretForm" /
+//     "TextArea.CaretBlinkRate" theme defaults, and the setters override them.
 
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
@@ -25,6 +27,7 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <algorithm>
 #include <cassert>
@@ -449,6 +452,20 @@ void test_TextArea_caret() {
   assert(not show_paint.empty() && "showing the caret must repaint its cell");
   assert(show_paint.size() * 4 < full_paint.size() && "showing the caret repaints the cell only");
   assert(model.apply(show_paint));
+
+  // The caret's form and blink period are theme defaults; a new area takes
+  // them, the setters override them for their own instance.
+  laf::LookAndFeel::put("TextArea.CaretForm", TextArea::CaretForm::UNDERLINE);
+  laf::LookAndFeel::put("TextArea.CaretBlinkRate", 0);
+  {
+    auto themed = make_component<TextArea>();
+    assert(themed->get_caret_form() == TextArea::CaretForm::UNDERLINE);
+    assert(themed->get_caret_blink_rate() == std::chrono::milliseconds(0));
+    themed->set_caret_form(TextArea::CaretForm::BLOCK);
+    assert(themed->get_caret_form() == TextArea::CaretForm::BLOCK);
+  }
+  laf::LookAndFeel::put("TextArea.CaretForm", TextArea::CaretForm::BLOCK);
+  laf::LookAndFeel::put("TextArea.CaretBlinkRate", 530);
 
   // The oracle: the incremental model must equal a full re-emission.
   dynamic_cast<TextScreen&>(screen).clear();

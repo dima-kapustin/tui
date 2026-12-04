@@ -9,6 +9,7 @@
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/KeyboardFocusManager.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
 #include <tui++/event/KeyEvent.h>
@@ -147,6 +148,13 @@ TextArea::TextArea() {
 
 void TextArea::init() {
   base::init();
+
+  // The caret's theme defaults (a theme picks the form and the blink period);
+  // the setters override them for this area. The timer starts when the area
+  // gains the focus (see restart_caret_blink), not here.
+  this->caret_form = laf::LookAndFeel::get<CaretForm>("TextArea.CaretForm", CaretForm::BLOCK);
+  this->caret_blink_rate = std::chrono::milliseconds(std::max(0, laf::LookAndFeel::get<int>("TextArea.CaretBlinkRate", 530)));
+  this->blink_timer.set_period(this->caret_blink_rate);
 
   // Tab belongs to the document, not to focus traversal: the key handler
   // inserts a tab character (as the parser reports it), so the area turns

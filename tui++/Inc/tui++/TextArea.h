@@ -670,8 +670,10 @@ private:
   bool readonly = false;
   bool show_whitespace = false;
 
-  // Text cursor configuration and state. `caret_on` is the blink phase; it is
-  // forced on (and the blink restarted) by every caret move and edit.
+  // Text cursor configuration and state. The form and the blink period start
+  // from the theme's "TextArea.CaretForm" / "TextArea.CaretBlinkRate" and
+  // the setters override them; `caret_on` is the blink phase, forced on (and
+  // the blink restarted) by every caret move and edit.
   CaretForm caret_form = CaretForm::BLOCK;
   std::chrono::milliseconds caret_blink_rate { 530 };
   bool caret_visible = true;

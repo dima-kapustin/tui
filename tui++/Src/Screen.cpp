@@ -457,6 +457,11 @@ void Screen::repaint_if_due() {
   }
 }
 
+void Screen::run_timers_and_repaint() {
+  run_pending_timers();
+  repaint_if_due();
+}
+
 void Screen::add_listener(const EventTypeMask &event_mask, const std::shared_ptr<EventListener<Event>> &listener) {
   for (auto i = selective_listeners.begin(); i != selective_listeners.end(); ++i) {
     if (i->listener == listener) {

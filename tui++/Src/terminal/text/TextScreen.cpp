@@ -316,13 +316,10 @@ void TextScreen::event_loop_iteration() {
     event = this->event_queue.pop(std::chrono::milliseconds::zero());
   }
 
-  // Fire due timers (caret blink, ...) on the dispatch thread, ordered
-  // after the events they were scheduled between.
-  run_pending_timers();
-
-  // Paint the frame once its boundary is due: every request that arrived
-  // since the boundary was armed is painted together.
-  repaint_if_due();
+  // Fire the due timers (caret blink, ...) on the dispatch thread, then paint
+  // the frame once its boundary is due: every request that arrived since the
+  // boundary was armed is painted together, the timers' damage included.
+  run_timers_and_repaint();
 }
 
 std::unique_ptr<Graphics> TextScreen::get_graphics() {

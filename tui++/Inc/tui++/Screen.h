@@ -134,6 +134,12 @@ protected:
   virtual void repaint_pass_end() {
   }
 
+  // The event loops' common tail: fire the due timers (the caret blink, ...)
+  // and paint the frame once its boundary is due, in that order so a timer's
+  // damage is painted by the same iteration. Both loops call it, so a loop
+  // cannot forget the timers.
+  void run_timers_and_repaint();
+
   // The windows covering `area` were removed from the screen (hide_window)
   // and the windows underneath are about to be repainted. Their repaint only
   // overwrites the cells they draw, so a screen with a back buffer must drop

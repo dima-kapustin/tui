@@ -477,8 +477,9 @@ void SixelScreen::event_loop_iteration() {
     event = this->event_queue.pop(std::chrono::milliseconds::zero());
   }
 
-  // Paint the frame once its boundary is due.
-  repaint_if_due();
+  // Fire the due timers (the caret blink, ...) and paint the frame once its
+  // boundary is due: the same tail as the text screen's loop.
+  run_timers_and_repaint();
 }
 
 std::unique_ptr<Graphics> SixelScreen::get_graphics() {

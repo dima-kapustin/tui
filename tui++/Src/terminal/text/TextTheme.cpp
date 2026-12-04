@@ -10,6 +10,8 @@
 #include <tui++/lookandfeel/basic/MarginBorder.h>
 #include <tui++/lookandfeel/basic/ButtonBorder.h>
 
+#include <tui++/TextArea.h>
+
 #include <tui++/Insets.h>
 #include <tui++/Shadow.h>
 
@@ -49,6 +51,12 @@ void TextTheme::init_system_color_defaults() {
 }
 
 void TextTheme::init_component_defaults() {
+  // The text area's caret: its form and its blink period in milliseconds
+  // (0 keeps it steady). Swing's DefaultCaret owns these; here they are theme
+  // defaults that set_caret_form / set_caret_blink_rate override.
+  put("TextArea.CaretForm", TextArea::CaretForm::BLOCK);
+  put("TextArea.CaretBlinkRate", 530);
+
   auto red = make_resource(RED_COLOR);
   auto black = make_resource(BLACK_COLOR);
   auto white = make_resource(WHITE_COLOR);
