@@ -100,6 +100,8 @@ class ComboBox: public ComponentExtension<Component, ActionEvent> {
   std::shared_ptr<class ComboBoxDismissObserver> dismiss_observer;
 
 public:
+  virtual void update_ui() override;
+
   // ---- model ----
 
   std::shared_ptr<ComboBoxModel> get_model() const {

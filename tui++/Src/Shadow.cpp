@@ -14,9 +14,28 @@ void Shadow::paint(Graphics &g, Rectangle const &bounds) const {
   }
 
   auto paint = [&](Rectangle const &part) {
-    if (not part.empty()) {
-      g.blend_rect(part, this->color, this->opacity);
+    if (part.empty()) {
+      return;
     }
+    if (not this->symbol) {
+      g.blend_rect(part, this->color, this->opacity);
+      return;
+    }
+
+    // The glyph is the shade: every cell of the band takes the symbol in the
+    // shadow color and keeps its own background, which is the surface behind
+    // the shadow. The colors the caller paints with are restored afterwards.
+    auto foreground = g.get_foreground_color();
+    auto background = g.get_background_color();
+    g.set_foreground_color(this->color);
+    g.set_background_color(std::nullopt);
+    for (auto y = part.y; y != part.bottom(); ++y) {
+      for (auto x = part.x; x != part.right(); ++x) {
+        g.draw_char(*this->symbol, x, y);
+      }
+    }
+    g.set_foreground_color(foreground);
+    g.set_background_color(background);
   };
 
   // Only the parts of the shadow the rectangle does not cover are visible, so

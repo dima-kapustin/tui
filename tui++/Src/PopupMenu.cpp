@@ -43,6 +43,15 @@ std::shared_ptr<laf::ComponentUI> PopupMenu::create_ui() {
   return laf::LookAndFeel::create_ui(this);
 }
 
+void PopupMenu::update_ui() {
+  base::update_ui();
+  for (auto &&child : this->components) {
+    if (child) {
+      child->update_ui();
+    }
+  }
+}
+
 std::shared_ptr<MenuItem> PopupMenu::add(std::string const &label) {
   auto menu_item = make_component<MenuItem>(label);
   add(menu_item);

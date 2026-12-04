@@ -1,11 +1,11 @@
 // Interactive visual test for the graphic (sixel) font.
 //
-// Run with:  tui++tests font
+// Run with:  SixelFontDemo
 //
-// Shows the current letter of the 95 printable ASCII glyphs, rendered at a
-// large size in every style (plain, bold, italic, bold+italic), plus an
-// overview strip of all letters in their rated color. The user inspects each
-// letter and rates it:
+// Runs on the sixel backend only. Shows the current letter of the 95 printable
+// ASCII glyphs, rendered at a large size in every style (plain, bold, italic,
+// bold+italic), plus an overview strip of all letters in their rated color.
+// The user inspects each letter and rates it:
 //
 //   arrows          previous / next letter
 //   g               mark the current letter as good
@@ -225,7 +225,6 @@ public:
 };
 
 // Runs the interactive font visual test on the graphic (sixel) backend.
-// Lives at global scope like the other test entry points declared in main.cpp.
 void run_font_visual_test() {
   terminal.set_title("tui++ font visual test");
   terminal.set_type("sixel");
@@ -283,4 +282,9 @@ void run_font_visual_test() {
   frame->set_visible(true);
 
   terminal.run_event_loop();
+}
+
+int main() {
+  run_font_visual_test();
+  return 0;
 }

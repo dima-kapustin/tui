@@ -202,6 +202,13 @@ void ComboBox::init() {
   layout_editor();
 }
 
+void ComboBox::update_ui() {
+  base::update_ui();
+  if (this->popup_menu) {
+    this->popup_menu->update_ui();
+  }
+}
+
 void ComboBox::add_notify() {
   if (auto window = get_containing_window()) {
     this->key_forwarder = std::make_shared<ComboBoxKeyForwarder>(std::static_pointer_cast<ComboBox>(shared_from_this()));

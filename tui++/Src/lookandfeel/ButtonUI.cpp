@@ -29,6 +29,7 @@
 #include <cassert>
 #include <chrono>
 #include <optional>
+#include <utility>
 
 namespace tui::laf {
 
@@ -81,6 +82,14 @@ bool paints_pressed(AbstractButton const *button) {
   return (indicator_kind(button) != IndicatorKind::NONE or is_a<ToggleButton>(button)) and model->is_selected();
 }
 
+// Whether the button is in the click's momentary "down" state -- pressed
+// while the pointer is still on it. A selected toggle keeps its pressed look
+// after the click, but it does not move.
+bool momentarily_pressed(AbstractButton const *button) {
+  auto const &model = button->get_model();
+  return button->is_enabled() and model->is_pressed() and model->is_armed();
+}
+
 // The color the "down" state fills the content area with: the background,
 // darkened like Swing's pressed button face. Falls back to the system
 // control color when the button has no background.
@@ -89,12 +98,45 @@ Color pressed_color(AbstractButton const *button) {
   return background.darker();
 }
 
-// The color of the button's label: the button's own foreground when one is
-// installed, else the system control text color (the theme's
-// "<Prefix>.ForegroundColor" defaults are installed onto the button by
-// install_ui, so this fallback only fires before that or without a theme).
+// The color of the button's label: the theme's
+// "<Prefix>.DisabledForegroundColor" while the button is disabled, else the
+// button's own foreground when one is installed, else the system control text
+// color (the theme's "<Prefix>.ForegroundColor" defaults are installed onto
+// the button by install_ui, so this fallback only fires before that or
+// without a theme).
 Color text_color(AbstractButton const *button) {
+  if (not button->is_enabled()) {
+    if (auto disabled = LookAndFeel::get<std::optional<Color>>(button, property_prefix(button) + ".DisabledForegroundColor")) {
+      return *disabled;
+    }
+  }
   return button->get_foreground_color().value_or(Color { 0, 0, 0 });
+}
+
+// The foreground and background of a focused button's face and label, or
+// nothing when the kind defines none in the theme (the sixel theme clears
+// them), the button does not paint its focus, or the pressed/selected face is
+// the state to show. A button whose colors the program set keeps them: its
+// focus face is the same pair swapped, so the custom foreground and background
+// both stay visible while it holds the focus.
+std::optional<std::pair<Color, Color>> focus_colors(AbstractButton const *button) {
+  if (not button->is_enabled() or not button->is_focus_owner() or not button->is_focus_painted() or paints_pressed(button)) {
+    return {};
+  }
+
+  auto const &prefix = property_prefix(button);
+  auto background = LookAndFeel::get<std::optional<Color>>(button, prefix + ".FocusBackgroundColor");
+  auto foreground = LookAndFeel::get<std::optional<Color>>(button, prefix + ".FocusForegroundColor");
+  if (not background or not foreground) {
+    return {};
+  }
+
+  auto const &own_background = button->get_background_color();
+  auto const &own_foreground = button->get_foreground_color();
+  if (own_background and own_foreground and (not is_theme_resource(own_background.value()) or not is_theme_resource(own_foreground.value()))) {
+    return std::pair { *own_background, *own_foreground };
+  }
+  return std::pair { *foreground, *background };
 }
 
 // Draws `text` starting at (x, y), clipping at the content area's right edge
@@ -141,9 +183,9 @@ void ButtonUI::install_ui(std::shared_ptr<Component> const &c) {
   auto const &prefix = property_prefix(c.get());
 
   // The button family is opaque and filled (Swing's opaque default), on the
-  // theme's "<Prefix>.BackgroundColor"/"ForegroundColor" and bordered by the
-  // theme's "<Prefix>.Border" (a raised/lowered bezel that reflects the
-  // model's pressed state). CheckBox/RadioButton turn their borders off in
+  // theme's "<Prefix>.BackgroundColor"/"ForegroundColor" and outlined by the
+  // theme's "<Prefix>.Border" (the chrome that reflects the model's pressed
+  // state). CheckBox/RadioButton turn their borders off in
   // their constructors and paint only the indicator, so the theme's border
   // keys of those kinds are intentionally left undefined.
   LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>(prefix + ".Opaque", true));
@@ -164,6 +206,25 @@ void ButtonUI::uninstall_ui(std::shared_ptr<Component> const &c) {
   uninstall_keyboard_actions();
   uninstall_listeners();
   this->button = nullptr;
+}
+
+void ButtonUI::update(Graphics &g, std::shared_ptr<const Component> const &c) const {
+  auto const *button = static_cast<AbstractButton const*>(c.get());
+  auto shadow = button->get_shadow();
+  auto insets = shadow ? shadow->get_insets() : Insets { };
+  auto face = Rectangle { insets.left, insets.top, c->get_width() - insets.width(), c->get_height() - insets.height() };
+  // A pressed button presses its face into the shadow's room (see
+  // ButtonBorder); the fill follows it, and the vacated cells keep the
+  // background behind the button.
+  if (shadow and momentarily_pressed(button)) {
+    face.x += shadow->offset.x;
+    face.y += shadow->offset.y;
+  }
+  if (c->is_opaque() and not face.empty()) {
+    g.set_background_color(c->get_background_color());
+    g.fill_rect(face);
+  }
+  paint(g, c);
 }
 
 void ButtonUI::install_listeners() {
@@ -280,10 +341,24 @@ void ButtonUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) con
   }
 
   // The "down" state of a pressed button and of a selected toggle fills the
-  // content area with the darkened face color (the raised bezel of the border
-  // is painted separately and turns sunken while pressed).
+  // content area with the darkened face color (the border is painted
+  // separately and turns sunken while pressed). A focused button's face takes
+  // the theme's focus colors instead: the area inside the border's insets --
+  // between the bracket columns and clear of the shadow bands -- which is the
+  // face the label and the outline share.
   auto const &model = button->get_model();
-  if (paints_pressed(button) and model->is_enabled()) {
+  if (auto focus = focus_colors(button)) {
+    auto [foreground, background] = *focus;
+    g.set_foreground_color(foreground);
+    g.set_background_color(background);
+
+    auto insets = c->get_insets();
+    auto face = Rectangle { insets.left, insets.top, c->get_width() - insets.width(), c->get_height() - insets.height() };
+    if (not face.empty()) {
+      g.fill_rect(face);
+    }
+
+  } else if (paints_pressed(button) and model->is_enabled()) {
     g.set_background_color(pressed_color(button));
     g.fill_rect(area);
   }
@@ -300,8 +375,13 @@ void ButtonUI::paint_content(Graphics &g, std::shared_ptr<const Component> const
   auto const *button = static_cast<const AbstractButton*>(c.get());
   auto metrics = screen.get_text_metrics();
 
-  // The leading visual is drawn in the button's own foreground (see below).
-  g.set_foreground_color(text_color(button));
+  // The label and the leading visual take the focused face's colors when the
+  // theme gives them; the border reads the same colors off the graphics for
+  // its outline.
+  auto focus = focus_colors(button);
+  auto foreground = focus ? focus->first : text_color(button);
+  auto background = focus ? focus->second : c->get_background_color();
+  g.set_foreground_color(foreground);
 
   // Vertically center the single label line in the content area.
   auto y = area.y + std::max(0, (area.height - metrics->get_line_height()) / 2);
@@ -334,8 +414,8 @@ void ButtonUI::paint_content(Graphics &g, std::shared_ptr<const Component> const
   // switch's track and thumb are not the button's colors), and the label must
   // not come out in the track's color or on the track's background.
   auto cursor = x + paint_leading(g, *metrics, *c, x, y);
-  g.set_foreground_color(text_color(button));
-  g.set_background_color(c->get_background_color());
+  g.set_foreground_color(foreground);
+  g.set_background_color(background);
 
   auto const &icon = button->get_icon();
   if (icon) {
@@ -396,6 +476,14 @@ Rectangle ButtonUI::get_content_area(std::shared_ptr<const Component> const &c) 
   auto y0 = insets.top + margin.top;
   auto x1 = c->get_width() - insets.right - margin.right;
   auto y1 = c->get_height() - insets.bottom - margin.bottom;
+  // The content travels with a face pressed into the shadow's room (see
+  // ButtonBorder).
+  if (auto shadow = button->get_shadow(); shadow and momentarily_pressed(button)) {
+    x0 += shadow->offset.x;
+    y0 += shadow->offset.y;
+    x1 += shadow->offset.x;
+    y1 += shadow->offset.y;
+  }
   if (x1 <= x0 or y1 <= y0) {
     return { };
   }

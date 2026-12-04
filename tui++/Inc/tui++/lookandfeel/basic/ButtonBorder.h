@@ -10,11 +10,11 @@ namespace tui::laf {
 
 class ButtonBorder: public AbstractBorder {
 public:
-  // How much of a frame the bezel draws. A character cell is as tall as the
-  // button's label, so the text look has room only for the two vertical
-  // edges beside the label (EDGES): a top and a bottom edge would grow a
-  // one-row button to three rows. The pixel backends keep the full BOX --
-  // their 1px lines cost no row of content.
+  // How much of a frame the bezel draws. EDGES is the character-cell look:
+  // one cell on the left and right of the label, carrying the outline glyphs
+  // -- `[ label ]`, or `{ label }` for the default button -- and no row of its
+  // own, so a one-row button stays one row. The pixel backends keep the full
+  // BOX: their 1px lines cost no row of content.
   enum class Shape {
     EDGES,
     BOX
@@ -35,10 +35,15 @@ public:
   std::optional<Color> get_light_highlight_color(Component const &c) const;
 
 private:
-  // The frame of a state: the color of its leading edges (the top row and the
-  // left column of a BOX, the left edge of EDGES) and the color of its
-  // trailing ones.
+  // The frame of a BOX state: the color of its leading edges (the top row and
+  // the left column) and the color of its trailing ones.
   void paint_frame(Graphics &g, int w, int h, std::optional<Color> const &leading, std::optional<Color> const &trailing) const;
+
+  // The EDGES outline: the two bracket glyph columns beside the label, with
+  // braces for the default button, centered on the label's row. The graphics
+  // colors are the face's own (the focus highlight included); a pressed
+  // outline overrides them with the dark shadow.
+  void paint_brackets(Component const &c, Graphics &g, int w, int h, bool is_pressed, bool is_default) const;
 
   void paint_bezel(Component const &c, Graphics &g, int x, int y, int width, int height, bool is_pressed, bool is_default) const;
 

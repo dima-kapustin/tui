@@ -5,6 +5,7 @@
 #include <tui++/Button.h>
 #include <tui++/ButtonGroup.h>
 #include <tui++/BorderLayout.h>
+#include <tui++/BoxLayout.h>
 #include <tui++/CheckBox.h>
 #include <tui++/CheckBoxMenuItem.h>
 #include <tui++/ComboBox.h>
@@ -21,6 +22,7 @@
 #include <tui++/Screen.h>
 #include <tui++/Shadow.h>
 #include <tui++/Switch.h>
+#include <tui++/Symbols.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TextField.h>
 #include <tui++/ToggleButton.h>
@@ -119,8 +121,8 @@ static void test_toggle_buttons() {
   auto toggle = make_component<ToggleButton>("Run");
   toggle->do_click(std::chrono::milliseconds::zero());
   CHECK(toggle->is_selected());
-  // The text bezel is the two vertical edges beside the label and takes no row
-  // of its own: the label's cell is the button's whole height.
+  // The text outline is the two bracket columns beside the label and takes no
+  // row of its own: the label's cell is the button's whole height.
   CHECK(toggle->get_preferred_size().height == 1);
 
   // Radio buttons are mutually exclusive inside a ButtonGroup: picking a new
@@ -1031,36 +1033,185 @@ static void test_button_shadow() {
   Shadow::set_enabled(true);
   CHECK(shadowed->get_shadow().has_value());
 
-  // The painting: the band between the face's edge and the button's own box
-  // carries the face color shaded towards the shadow's.
+  // The painting: the shadow falls on the surface behind the button, so the
+  // band is that background shaded towards the shadow's color, and the room
+  // the shadow reserves keeps the background -- the button never fills it
+  // with its own face color.
+  auto surface = Color { 200, 210, 220 };
   auto frame = make_component<Frame>();
   frame->set_size({ 40, 6 });
   auto content = frame->get_content_pane();
   content->set_layout(std::make_shared<BorderLayout>());
+  content->set_background_color(surface);
   content->add(shadowed, BorderLayout::NORTH);
   frame->set_visible(true);
   drain();
 
-  // The painting: the shadow's area is the face displaced by (2, 1), so with a
-  // one-row button it falls on the box's second row -- shifted right by the
-  // offset (the columns before it keep the face color, the box itself is part
-  // of the button).
+  // The shadow's area is the face displaced by (2, 1), so with a one-row
+  // button it falls on the box's second row, shifted right by the offset.
   auto capture = std::ostringstream { };
   auto *old_cout = std::cout.rdbuf(capture.rdbuf());
-  auto face = shadowed->get_background_color().value_or(Color { 0xC0, 0xC0, 0xC0 });
   auto at = shadowed->get_location_on_screen();
-  auto shadowed_color = shaded(face, shadow);
+  auto shadowed_color = shaded(surface, shadow);
   auto band = probe_cell(capture, at.x + shadow.offset.x + 1, at.y + shadowed->get_height() - 1);
   CHECK(band.find(background_code(shadowed_color)) != std::string::npos);
   auto outside = probe_cell(capture, at.x, at.y + shadowed->get_height() - 1);
-  CHECK(outside.find(background_code(face)) != std::string::npos);
+  CHECK(outside.find(background_code(surface)) != std::string::npos);
   CHECK(outside.find(background_code(shadowed_color)) == std::string::npos);
+
+  // The room's top-right corner stays the background too (the box reserves
+  // the columns the shadow shifts right by).
+  auto corner = probe_cell(capture, at.x + shadowed->get_width() - 1, at.y);
+  CHECK(corner.find(background_code(surface)) != std::string::npos);
+  CHECK(corner.find(background_code(shadowed->get_background_color().value_or(BLACK_COLOR))) == std::string::npos);
+
+  // A shadow symbol paints the band's cells with the glyph in the shadow color
+  // over the surface, instead of blending the cells' colors.
+  auto glyph_shadow = Shadow { BLACK_COLOR, 0.5, Point { 2, 1 }, 0, Symbols::BLOCK_MIDDLE };
+  shadowed->set_shadow(glyph_shadow);
+  shadowed->repaint();
+  drain();
+  auto glyph_band = probe_cell(capture, at.x + shadow.offset.x + 1, at.y + shadowed->get_height() - 1);
+  CHECK(glyph_band.find("\u2592") != std::string::npos);
+  CHECK(glyph_band.find(foreground_code(glyph_shadow.color)) != std::string::npos);
+  CHECK(glyph_band.find(background_code(surface)) != std::string::npos);
+  CHECK(glyph_band.find(background_code(shadowed_color)) == std::string::npos);
+
+  // A press with a shadow moves the face into the shadow's room: the shifted
+  // face carries the button's face color, the vacated cells keep the surface,
+  // and the release puts the face back.
+  shadowed->set_shadow(shadow);
+  auto &&model = shadowed->get_model();
+  model->set_armed(true);
+  model->set_pressed(true);
+  shadowed->repaint();
+  drain();
+  auto face_color = shadowed->get_background_color().value_or(BLACK_COLOR);
+  auto pressed_face = probe_cell(capture, at.x + shadow.offset.x, at.y + shadowed->get_height() - 1);
+  CHECK(pressed_face.find(background_code(face_color)) != std::string::npos);
+  auto vacated = probe_cell(capture, at.x + 1, at.y);
+  CHECK(vacated.find(background_code(surface)) != std::string::npos);
+  CHECK(vacated.find(background_code(face_color)) == std::string::npos);
+  model->set_pressed(false);
+  model->set_armed(false);
+  shadowed->repaint();
+  drain();
+  auto restored = probe_cell(capture, at.x + shadow.offset.x + 1, at.y + shadowed->get_height() - 1);
+  CHECK(restored.find(background_code(shadowed_color)) != std::string::npos);
+
+  // A shadow added to a shown button re-lays the tree out: the box grows by
+  // the reserved room, so the caching layout around it (BoxLayout keeps its
+  // children's requirements) must have been dropped by the invalidation.
+  auto row = make_component<Panel>();
+  row->set_layout(std::make_shared<BoxLayout>(row.get(), BoxLayout::X));
+  auto late = make_component<Button>("OK");
+  row->add(late);
+  content->add(row, BorderLayout::SOUTH);
+  frame->validate();
+  auto late_width = late->get_width();
+  auto late_height = late->get_height();
+  late->set_shadow(shadow);
+  late->invalidate();
+  frame->validate();
+  CHECK(late->get_width() == late_width + shadow.offset.x);
+  CHECK(late->get_height() == late_height + shadow.offset.y);
 
   std::cout.rdbuf(old_cout);
   frame->set_visible(false);
   drain();
 
   std::printf("PASS button shadows (layout room, bands and the global switch)\n");
+}
+
+// The text outline: brackets around a regular button, braces around the
+// default one, and the theme's focus colors across the focused button's face.
+static void test_button_brackets() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 40, 6 });
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+  auto yes = make_component<Button>("Yes");
+  auto no = make_component<Button>("No");
+  content->add(yes, BorderLayout::NORTH);
+  content->add(no, BorderLayout::SOUTH);
+  frame->get_root_pane()->set_default_dutton(yes);
+  frame->set_visible(true);
+  drain();
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+
+  auto at_yes = yes->get_location_on_screen();
+  auto at_no = no->get_location_on_screen();
+  CHECK(probe_cell(capture, at_yes.x, at_yes.y).find("{") != std::string::npos);
+  CHECK(probe_cell(capture, at_yes.x + yes->get_width() - 1, at_yes.y).find("}") != std::string::npos);
+  CHECK(probe_cell(capture, at_no.x, at_no.y).find("[") != std::string::npos);
+  CHECK(probe_cell(capture, at_no.x + no->get_width() - 1, at_no.y).find("]") != std::string::npos);
+
+  auto focus_bg = laf::LookAndFeel::get<std::optional<Color>>("Button.FocusBackgroundColor");
+  CHECK(focus_bg.has_value());
+
+  no->request_focus(FocusEvent::Cause::TRAVERSAL_FORWARD);
+  drain();
+  CHECK(no->is_focus_owner());
+  CHECK(probe_cell(capture, at_no.x + 1, at_no.y).find(background_code(*focus_bg)) != std::string::npos);
+  CHECK(probe_cell(capture, at_yes.x + 1, at_yes.y).find(background_code(*focus_bg)) == std::string::npos);
+
+  // A program's own colors keep the focus face from hiding them: the pair is
+  // painted swapped while the button holds the focus.
+  auto custom_foreground = Color { 255, 0, 0 };
+  auto custom_background = Color { 0, 0, 255 };
+  no->set_foreground_color(custom_foreground);
+  no->set_background_color(custom_background);
+  no->repaint();
+  drain();
+  auto custom_face = probe_cell(capture, at_no.x + 1, at_no.y);
+  CHECK(custom_face.find(background_code(custom_foreground)) != std::string::npos);
+  CHECK(custom_face.find(foreground_code(custom_background)) != std::string::npos);
+  CHECK(custom_face.find(background_code(*focus_bg)) == std::string::npos);
+
+  std::cout.rdbuf(old_cout);
+  frame->set_visible(false);
+  drain();
+
+  std::printf("PASS button brackets (braces, brackets and the focus face)\n");
+}
+
+// A disabled button paints its label in the theme's
+// "Button.DisabledForegroundColor" instead of the enabled foreground.
+static void test_button_disabled_color() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 40, 6 });
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+  auto off = make_component<Button>("Off");
+  content->add(off, BorderLayout::NORTH);
+  frame->set_visible(true);
+  drain();
+
+  auto disabled = laf::LookAndFeel::get<std::optional<Color>>("Button.DisabledForegroundColor");
+  CHECK(disabled.has_value());
+
+  off->set_enabled(false);
+  drain();
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  auto at = off->get_location_on_screen();
+  auto label = probe_cell(capture, at.x + 2, at.y); // the first label cell, after the bracket and margin
+  CHECK(label.find(foreground_code(*disabled)) != std::string::npos);
+  std::cout.rdbuf(old_cout);
+
+  frame->set_visible(false);
+  drain();
+
+  std::printf("PASS disabled button foreground (Button.DisabledForegroundColor)\n");
 }
 
 // Translations: a widget's text is the key of the lookup (see Messages), so a
@@ -1306,6 +1457,8 @@ void test_Widgets() {
   test_button_keyboard();
   test_switch();
   test_button_shadow();
+  test_button_brackets();
+  test_button_disabled_color();
   test_menu_items();
   test_combo_model();
   test_combo_box();

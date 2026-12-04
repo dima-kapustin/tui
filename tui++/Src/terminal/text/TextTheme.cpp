@@ -158,9 +158,10 @@ void TextTheme::init_component_defaults() {
         get_color(SystemColorKeys::CONTROL_DK_SHADOW), //
         get_color(SystemColorKeys::CONTROL_HIGHLIGHT), //
         get_color(SystemColorKeys::CONTROL_LT_HIGHLIGHT), //
-        // A character cell is one row tall: the text bezel is the two
-        // vertical edges beside the label, not a box. The pixel backends
-        // keep the box (see SixelTheme).
+        // A character cell is one row tall: the text outline is the two
+        // bracket columns beside the label ([ label ] or { label } for the
+        // default button), not a box. The pixel backends keep the box (see
+        // SixelTheme).
         laf::ButtonBorder::Shape::EDGES);
   } };
 
@@ -182,6 +183,16 @@ void TextTheme::init_component_defaults() {
   for (auto &&prefix : { "Button", "ToggleButton", "CheckBox", "RadioButton", "ComboBox", "Switch" }) {
     put(std::string(prefix) + ".BackgroundColor", control);
     put(std::string(prefix) + ".ForegroundColor", controlText);
+    put(std::string(prefix) + ".DisabledForegroundColor", textInactiveText.value_or(GRAY_COLOR));
+  }
+
+  // The focused button's face: what the character-cell outline paints the
+  // whole face (the brackets and the label) with while the button holds the
+  // focus. Only the kinds that wear the bracket border take a focus face; the
+  // pixel theme clears these keys (see SixelTheme).
+  for (auto &&prefix : { "Button", "ToggleButton" }) {
+    put(std::string(prefix) + ".FocusBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+    put(std::string(prefix) + ".FocusForegroundColor", textHighlightText.value_or(WHITE_COLOR));
   }
 
   // The combo box reserves one cell around its field; the check box and radio

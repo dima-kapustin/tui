@@ -28,7 +28,7 @@ BUILD_DIR=build-dbg ./build.sh      # another build directory
 ```
 
 `build.sh` configures the super-build from the root `CMakeLists.txt`, builds every project (the `tui++`
-library, `tui++tests`, and the five demo/probe executables) with one compiler, one flag set and one
+library, `tui++tests`, and every demo/probe executable) with one compiler, one flag set and one
 dependency tree, and exports `build/compile_commands.json` for clangd (see the root `.clangd`). The shared
 environment lives in `cmake/TuiCommon.cmake`: C++26, `UNICODE` on Windows, and the static MinGW runtime.
 Do not repeat those flags in a project's `CMakeLists.txt`.
@@ -82,12 +82,12 @@ The suite is assert-based and re-enables `NDEBUG` with `-UNDEBUG` in every confi
 build still checks. To keep the suite out of a build loop, configure with
 `-DTUI_RUN_REGRESSION_ON_BUILD=OFF` (`CMAKE_ARGS=-DTUI_RUN_REGRESSION_ON_BUILD=OFF ./build.sh`).
 
-The tests executable also has interactive modes that are never run by the suite:
+The tests executable also has interactive modes that are never run by the suite. The interactive font
+tools used to run as `tui++tests font` / `fontedit`; they are their own programs now:
 
 ```sh
-build/tui++tests/tui++tests.exe font
-build/tui++tests/tui++tests.exe fontedit
-build/tui++tests/tui++tests.exe fontedit bench|scrollbench|sigtest
+build/tui++SixelFontDemo/SixelFontDemo.exe
+build/tui++SixelFontEditor/SixelFontEditor.exe bench|scrollbench|sigtest
 ```
 
 ## "Make tests" means

@@ -41,11 +41,14 @@ void KeyboardFocusManager::set_most_recent_focus_owner(const std::shared_ptr<Com
 }
 
 void KeyboardFocusManager::set_most_recent_focus_owner(const std::shared_ptr<Window> &window, const std::shared_ptr<Component> &component) {
+  std::erase_if(this->most_recent_focus_owners, [](auto const &entry) {
+    return entry.first.expired();
+  });
   this->most_recent_focus_owners[window] = component;
 }
 
 std::shared_ptr<Component> KeyboardFocusManager::get_most_recent_focus_owner(const std::shared_ptr<const Window> &window) {
-  auto pos = this->most_recent_focus_owners.find(window);
+  auto pos = this->most_recent_focus_owners.find(std::weak_ptr<const Window> { window });
   if (pos == this->most_recent_focus_owners.end()) {
     return {};
   }

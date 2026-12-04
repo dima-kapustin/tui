@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the strip area of the decoded fontedit image: the selected glyph's
+"""Checks the strip area of the decoded SixelFontEditor image: the selected glyph's
 highlight and the glyph rows must all be inside the rendered image."""
 import sys
 

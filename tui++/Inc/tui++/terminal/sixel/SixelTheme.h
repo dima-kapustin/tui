@@ -40,7 +40,7 @@ protected:
     // The chrome is drawn in pixels here, so the button keeps its full box
     // bezel and the dialog its raised internal-frame box: the lines are one
     // pixel thick and cost the label no row of its own the way the text
-    // theme's cell-sized edges would (see ButtonBorder::Shape).
+    // theme's cell-sized outline would (see ButtonBorder::Shape).
     auto button_border = BorderFactory { [this] {
       return make_shared_resource<laf::ButtonBorder>( //
           get_color(SystemColorKeys::CONTROL_SHADOW), //
@@ -51,6 +51,13 @@ protected:
     } };
     put("Button.Border", button_border);
     put("ToggleButton.Border", button_border);
+
+    // The text theme's focused-button face belongs to the character-cell
+    // outline; the pixel button keeps its box bezel and the keyboard underline.
+    put("Button.FocusBackgroundColor", std::optional<Color> { });
+    put("Button.FocusForegroundColor", std::optional<Color> { });
+    put("ToggleButton.FocusBackgroundColor", std::optional<Color> { });
+    put("ToggleButton.FocusForegroundColor", std::optional<Color> { });
 
     auto dialog_border = BorderFactory { [this] {
       static auto border = make_shared_resource<CompoundBorder>( //

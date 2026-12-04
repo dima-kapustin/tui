@@ -1,11 +1,11 @@
 // TextArea demo for tui++.
 //
 // A standalone executable that exercises the JTextArea-style TextArea of tui++
-// on the text backend:
+// on the text or sixel backend:
 //
-//     TextAreaDemo                     open an in-memory demo document
-//     TextAreaDemo <file>              open a (potentially huge) file
-//     TextAreaDemo --log-events [...]  ... with the event/resize log on
+//     TextAreaDemo [text|sixel]                     open an in-memory demo document
+//     TextAreaDemo [text|sixel] <file>              open a (potentially huge) file
+//     TextAreaDemo [text|sixel] --log-events [...]  ... with the event/resize log on
 //
 // The window hosts ONE ScrollPane whose viewport shows a TextArea bound to a
 // TextBuffer. The buffer memory-maps the file (no whole-file load), indexes
@@ -46,11 +46,14 @@
 // and safe for UTF-8 (they never decode), windowed (bounded memory on huge
 // files) and capped at FIND_ALL_LIMIT hits.
 //
-// Quit with Ctrl+C or the File menu.
+// The Look and Feel menu (Text / Sixel) switches the backend in place by
+// re-theming the tree and reattaching the frame. Quit with Ctrl+C or the File
+// menu.
 
 #include <tui++/BorderLayout.h>
 #include <tui++/BoxLayout.h>
 #include <tui++/Button.h>
+#include <tui++/ButtonGroup.h>
 #include <tui++/CheckBox.h>
 #include <tui++/Component.h>
 #include <tui++/FlowLayout.h>
@@ -65,11 +68,13 @@
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
 #include <tui++/TextField.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
 #include <tui++/border/EmptyBorder.h>
 #include <tui++/border/LineBorder.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/Layout.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
@@ -153,9 +158,13 @@ protected:
       g.fill_rect(0, 0, get_width(), get_height());
     }
     g.set_foreground_color(fg);
+    // The status is one cell tall: cut it at the line's last whole column
+    // (columns on the text screen, pixels divided by the glyph width on the
+    // sixel screen).
+    auto columns = get_width() / screen.get_text_metrics()->get_char_width('M');
     auto text = this->last;
-    if (int(text.size()) > get_width()) {
-      text.resize(std::size_t(std::max(0, get_width())));
+    if (int(text.size()) > columns) {
+      text.resize(std::size_t(std::max(0, columns)));
     }
     g.draw_string(text, 0, 0);
   }
@@ -265,10 +274,38 @@ struct DemoState {
   std::shared_ptr<CheckBox> regex_option;
   std::shared_ptr<ScrollPane> results_pane;
   std::shared_ptr<TextArea> results_area;
+
+  // The find panel's rows, whose geometry derives from the screen's cell
+  // metrics and is reapplied after a live backend switch (apply_metric_sizes).
+  std::shared_ptr<Panel> pattern_row;
+  std::shared_ptr<Caption> prompt;
+  std::shared_ptr<Panel> options_row;
+  std::shared_ptr<Panel> buttons_row;
+
   std::vector<FindHit> hits;
   bool find_capped = false;           // the FIND_ALL_LIMIT cut the list short
   std::size_t previewed = SIZE_MAX;   // the hit last previewed in the file view
 };
+
+// The sizes the active backend's cell metrics determine: the status line is
+// one cell high, the Find sidebar is FIND_PANEL_WIDTH x FIND_PANEL_HEIGHT
+// cells and its rows align on the one-cell column. Reapplied after a live
+// backend switch, before the frame is reattached.
+void apply_metric_sizes(DemoState const &state) {
+  auto metrics = screen.get_text_metrics();
+  auto cell_w = metrics->get_char_width('M');
+  auto cell_h = metrics->get_line_height();
+  state.status->set_preferred_size(Dimension { 0, cell_h });
+  state.find_panel->set_preferred_size(Dimension { FIND_PANEL_WIDTH * cell_w, FIND_PANEL_HEIGHT * cell_h });
+  // The prompt starts one cell in, the column the FlowLayout rows start their
+  // first widget at (their hgap), so the three control rows align; the
+  // results text starts on the same column.
+  state.pattern_row->set_border(std::make_shared<EmptyBorder>(0, cell_w, 0, cell_w));
+  state.prompt->set_preferred_size(Dimension { 6 * cell_w, cell_h });
+  state.options_row->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, cell_w, 0));
+  state.buttons_row->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, cell_w, 0));
+  state.results_pane->set_border(std::make_shared<EmptyBorder>(0, cell_w, 0, cell_w));
+}
 
 // Menu helpers, following the MenuBarDemo wiring: an item's pick closes its
 // popup and runs the action; a click on a top-level menu opens its popup and
@@ -560,7 +597,16 @@ void run_find_all(DemoState &state) {
   state.status->refresh();
 }
 
-std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer) {
+// What main keeps after build: the frame it reattaches on a backend switch,
+// and the look-and-feel menu's ButtonGroup, whose radio items' models must
+// outlive the menu bar (main holds the group for the menu bar's lifetime).
+struct DemoApp {
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<ButtonGroup> look_and_feel_group;
+  std::shared_ptr<DemoState> state;
+};
+
+DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::string_view backend, std::function<void(std::string)> request_backend) {
   auto state = std::make_shared<DemoState>();
 
   // The whitespace rendering toggle, shared by the F5 key and the Edit menu's
@@ -619,7 +665,6 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
   // move and after every key/mouse event that reaches the window.
   auto status = make_component<StatusLine>();
   state->status = status;
-  status->set_preferred_size(Dimension { 0, 1 });
   status->set_background_color(Color { 8, 10, 15 });
   status->set_foreground_color(Color { 130, 140, 160 });
   status->set_name("status line");
@@ -645,7 +690,6 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
   state->find_panel = find_panel;
   find_panel->set_name("find panel");
   find_panel->set_layout(std::make_shared<BorderLayout>());
-  find_panel->set_preferred_size(Dimension { FIND_PANEL_WIDTH, FIND_PANEL_HEIGHT });
   // The sidebar's face, shared with the widgets that blend into it.
   auto const find_face = Color { 14, 18, 28 };
   find_panel->set_background_color(find_face);
@@ -655,15 +699,13 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
   // Row 1: the prompt and the pattern field (the field takes the rest of the
   // row).
   auto pattern_row = make_component<Panel>();
+  state->pattern_row = pattern_row;
   pattern_row->set_name("find pattern row");
   pattern_row->set_layout(std::make_shared<BorderLayout>());
-  // The prompt starts one cell in, the column the FlowLayout rows below start
-  // their first widget at (their hgap), so the three control rows align.
-  pattern_row->set_border(std::make_shared<EmptyBorder>(0, 1, 0, 1));
   auto prompt = make_component<Caption>("Find:");
+  state->prompt = prompt;
   prompt->set_name("find prompt");
   prompt->set_foreground_color(Color { 170, 180, 200 });
-  prompt->set_preferred_size(Dimension { 6, 1 });
   pattern_row->add(prompt, BorderLayout::WEST);
   auto search_field = make_component<TextField>();
   state->search_field = search_field;
@@ -672,8 +714,8 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
 
   // Row 2: the match options (SearchOptions plus the regexp mode).
   auto options_row = make_component<Panel>();
+  state->options_row = options_row;
   options_row->set_name("find options");
-  options_row->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, 1, 0));
   auto add_option = [&options_row, find_face](std::string const &text) {
     auto box = make_component<CheckBox>(text);
     // The theme gives a check box the system control face (light); on the
@@ -690,8 +732,8 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
 
   // Row 3: the actions.
   auto buttons_row = make_component<Panel>();
+  state->buttons_row = buttons_row;
   buttons_row->set_name("find buttons");
-  buttons_row->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, 1, 0));
   auto find_all_button = make_component<Button>("Find All");
   auto close_button = make_component<Button>("Close");
   for (auto button : { find_all_button, close_button }) {
@@ -717,9 +759,6 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
   state->results_pane = results_pane;
   results_pane->set_name("find all results");
   results_pane->set_background_color(Color { 10, 12, 18 });
-  // The results text starts on the same column as the control rows above it
-  // (the ScrollPane lays its viewport out inside these insets).
-  results_pane->set_border(std::make_shared<EmptyBorder>(0, 1, 0, 1));
   auto results_area = make_component<TextArea>();
   state->results_area = results_area;
   results_area->set_name("results list");
@@ -762,6 +801,9 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
     // Index 0 is the top of the stack: the sidebar paints over the text view.
     viewport->add(find_panel, 0);
   }
+  // The cell-derived sizes above: applied now, before the frame lays out, and
+  // again after a live backend switch.
+  apply_metric_sizes(*state);
   refresh();
 
   // The search pane's wiring. The two option boxes map to the area's
@@ -897,18 +939,23 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
   menu_bar->add(edit_menu);
+  // The Look and Feel menu (Text / Sixel): picking the other backend asks main
+  // to stop the loop, switch the screen and re-theme this tree in place.
+  auto look_and_feel = laf::create_look_and_feel_menu(backend, request_backend);
+  menu_bar->add(look_and_feel.menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { edit_menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu });
+  wire_menu_popup_toggle(file_menu, { edit_menu, look_and_feel.menu });
+  wire_menu_popup_toggle(edit_menu, { file_menu, look_and_feel.menu });
+  wire_menu_popup_toggle(look_and_feel.menu, { file_menu, edit_menu });
 
   // A click on the content (outside the open popup) dismisses the menu:
   // both text areas are "the content".
-  auto dismiss_menus = [file_menu, edit_menu](MousePressEvent &e) {
+  auto dismiss_menus = [file_menu, edit_menu, look_and_feel_menu = look_and_feel.menu](MousePressEvent &e) {
     if (e.id != MousePressEvent::MOUSE_PRESSED) {
       return;
     }
-    for (auto &&menu : { file_menu, edit_menu }) {
+    for (auto &&menu : { file_menu, edit_menu, look_and_feel_menu }) {
       if (menu->is_popup_menu_visible()) {
         menu->set_popup_menu_visible(false);
       }
@@ -1030,15 +1077,18 @@ std::shared_ptr<Frame> build_text_area_demo(std::shared_ptr<TextBuffer> const &b
   });
   // The area becomes the keyboard focus owner once the window is shown.
   area->request_input_focus();
-  return frame;
+  return { frame, look_and_feel.group, state };
 }
 
 int usage(const char *program) {
   std::fprintf(stderr,
-               "usage: %s [--log-events] [file]\n"
+               "usage: %s [text|sixel] [--log-events] [file]\n"
                "\n"
-               "TextArea demo for tui++ (text screen). With no file argument an\n"
-               "in-memory demo document is opened. A File/Edit menu bar and the\n"
+               "TextArea demo for tui++. text (the default cell-based screen) or\n"
+               "sixel (the pixel-based screen) selects the backend; the Look and\n"
+               "Feel menu switches between them at run time. With no file\n"
+               "argument an in-memory demo document is opened. A File/Edit menu\n"
+               "bar and the\n"
                "text area implement Swing-style editing: drags select arbitrary\n"
                "text, Shift+arrows / Shift+click extend, Alt+drag and\n"
                "Alt+Shift+arrows select a column block (F8 column select mode\n"
@@ -1076,11 +1126,14 @@ int usage(const char *program) {
 
 int main(int argc, char *argv[]) {
   auto trace = false;
+  auto backend = std::string { "text" };
   auto path = std::string { };
   for (auto i = 1; i < argc; ++i) {
     auto arg = std::string_view { argv[i] };
     if (arg == "--log-events" or arg == "-v") {
       trace = true;
+    } else if (arg == "text" or arg == "sixel") {
+      backend = arg;
     } else if (path.empty()) {
       path = arg;
     } else {
@@ -1090,11 +1143,18 @@ int main(int argc, char *argv[]) {
 
   if (trace) {
     util::event_log = &std::cerr;
-    log_event_ln("[demo] event logging enabled (backend: text)");
+    log_event_ln("[demo] event logging enabled (backend: " << backend << ')');
   }
 
-  terminal.set_title(path.empty() ? "tui++ TextArea demo (in-memory document)" : "tui++ TextArea demo - " + path);
-  terminal.set_type("text");
+  auto title_for = [&backend, &path] {
+    auto head = "tui++ TextArea demo (" + backend + ")";
+    return path.empty() ? head + " - in-memory document" : head + " - " + path;
+  };
+
+  // The screen is created and themed by set_type before the tree is built, so
+  // build reads the right metrics and size for the chosen backend.
+  terminal.set_type(backend);
+  terminal.set_title(title_for());
 
   std::shared_ptr<TextBuffer> buffer;
   if (path.empty()) {
@@ -1109,7 +1169,26 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  auto frame = build_text_area_demo(buffer);
-  (void)frame;
-  terminal.run_event_loop();
+  // The Look and Feel menu's pick lands here: record the requested backend and
+  // stop the loop, then switch and re-theme once run_event_loop returns.
+  auto requested = std::string { };
+  auto request_backend = [&requested](std::string next) {
+    requested = std::move(next);
+    terminal.shutdown();
+  };
+  auto app = build_text_area_demo(buffer, backend, request_backend);
+
+  for (;;) {
+    terminal.run_event_loop();
+    if (requested.empty()) {
+      break;
+    }
+    backend = requested;
+    requested.clear();
+    terminal.set_type(backend);
+    apply_metric_sizes(*app.state);
+    laf::update_ui_tree(*app.frame);
+    laf::reattach_frame(app.frame);
+    terminal.set_title(title_for());
+  }
 }

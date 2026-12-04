@@ -29,7 +29,7 @@ class KeyboardFocusManager {
   std::atomic<std::shared_ptr<Component>> restore_focus_to;
   std::atomic<unsigned> in_send_event = false;
 
-  std::map<std::shared_ptr<const Window>, std::weak_ptr<Component>> most_recent_focus_owners;
+  std::map<std::weak_ptr<const Window>, std::weak_ptr<Component>, std::owner_less<std::weak_ptr<const Window>>> most_recent_focus_owners;
   std::vector<std::shared_ptr<std::unordered_set<KeyStroke>>> default_focus_traversal_keys;
 
   bool consume_next_key_typed = false;

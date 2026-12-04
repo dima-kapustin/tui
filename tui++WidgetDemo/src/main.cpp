@@ -42,7 +42,10 @@
 //     "Fett" and "File" into "Datei" on the spot -- texts and layouts both,
 //     with no translation API on the components. The language names themselves
 //     opt out through a client property, and the demo's own headings show how a
-//     program translates its own strings (WidgetDemoTextLine::paint).
+//     program translates its own strings (WidgetDemoTextLine::paint),
+//   - the Look and Feel menu: Text and Sixel radio items that switch the
+//     backend live -- the frame is re-themed and reattached to the new
+//     screen, the dialogs included.
 //
 // The bottom status line summarizes every control after each change.
 
@@ -70,6 +73,7 @@
 #include <tui++/ToggleButton.h>
 
 #include <tui++/border/EmptyBorder.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 
 #include <tui++/terminal/Terminal.h>
 
@@ -166,6 +170,9 @@ int main(int argc, char *argv[]) {
     { "View", "Ansicht", "Affichage", "Вид", "视图" },
     { "Dialogs", "Dialoge", "Dialogues", "Диалоги", "对话框" },
     { "Language", "Sprache", "Langue", "Язык", "语言" },
+    { "Look and Feel", "Erscheinungsbild", "Apparence", "Внешний вид", "外观" },
+    { "Text", "Text", "Texte", "Текст", "文本" },
+    { "Sixel", "Sixel", "Sixel", "Sixel", "Sixel" },
     { "Quit", "Beenden", "Quitter", "Выход", "退出" },
     { "Word wrap", "Zeilenumbruch", "Retour à la ligne", "Перенос по словам", "自动换行" },
     { "Density", "Dichte", "Densité", "Плотность", "密度" },
@@ -487,7 +494,7 @@ int main(int argc, char *argv[]) {
   // The language names are proper nouns and stay as they are: the client
   // property opts them out of the lookup.
   auto language_menu = make_component<Menu>("Language");
-  language_menu->set_mnemonic('L');
+  language_menu->set_mnemonic('N');
   auto language_group = std::make_shared<ButtonGroup>();
   auto add_language = [&](std::string const &name, std::string const &locale) {
     auto item = make_component<RadioButtonMenuItem>(name);
@@ -506,17 +513,33 @@ int main(int argc, char *argv[]) {
   add_language("Русский", "ru");
   add_language("中文", "zh");
 
+  // The backend the Look and Feel menu last requested; empty until a pick.
+  auto requested = std::string { };
+
+  // The Look and Feel menu (Text and Sixel radio items). Picking a backend
+  // different from the current one hides the modeless dialog and closes the
+  // combo dropdowns -- windows that would otherwise be orphaned when the
+  // screen is recreated -- then stops the loop for the switch below.
+  auto laf_choice = laf::create_look_and_feel_menu(type, [&requested, guides_dialog, city, size](std::string next) {
+    guides_dialog->set_visible(false);
+    city->set_popup_visible(false);
+    size->set_popup_visible(false);
+    requested = std::move(next);
+    terminal.shutdown();
+  });
+
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
   menu_bar->add(view_menu);
   menu_bar->add(dialogs_menu);
   menu_bar->add(language_menu);
+  menu_bar->add(laf_choice.menu);
   frame->set_menu_bar(menu_bar);
 
   // Demo-style popup wiring (see the MenuBar demo): a click on a top-level
   // menu opens its popup and closes the others; a click on the content area
   // dismisses an open popup.
-  auto menus = std::vector<std::shared_ptr<Menu>> { file_menu, view_menu, dialogs_menu, language_menu };
+  auto menus = std::vector<std::shared_ptr<Menu>> { file_menu, view_menu, dialogs_menu, language_menu, laf_choice.menu };
   for (auto &&menu : menus) {
     auto weak_self = std::weak_ptr<Menu> { menu };
     auto weak_others = std::vector<std::weak_ptr<Menu>> { };
@@ -712,7 +735,22 @@ int main(int argc, char *argv[]) {
   });
 
   refresh_status();
-  terminal.set_title("tui++ widget demo - " + type);
   frame->set_visible(true);
-  terminal.run_event_loop();
+
+  for (;;) {
+    terminal.set_title("tui++ widget demo - " + type);
+    terminal.run_event_loop();
+    if (requested.empty()) {
+      break;
+    }
+    type = requested;
+    requested.clear();
+    terminal.set_type(type);
+    laf::update_ui_tree(*frame);
+    // The dialogs are separate windows, not children of the frame, so the
+    // walk must visit them on their own.
+    laf::update_ui_tree(*guides_dialog);
+    laf::update_ui_tree(*edit_dialog);
+    laf::reattach_frame(frame);
+  }
 }

@@ -29,6 +29,7 @@ class PopupMenu: public ComponentExtension<Component, PopupMenuEvent, MenuKeyEve
 
 public:
   std::shared_ptr<laf::PopupMenuUI> get_ui() const;
+  virtual void update_ui() override;
 
   using base::add;
   std::shared_ptr<MenuItem> add(std::string const &label);

@@ -25,7 +25,9 @@
 // Word Wrap), radio items that stay mutually exclusive through a ButtonGroup
 // (the File > Scheme and Edit > Indent radio groups), submenus that open
 // their own popup from a row of a popup (Scheme, Indent), and separators
-// between the groups.
+// between the groups. The Look and Feel menu (Text / Sixel radio items)
+// switches the backend live: picking the other one stops the event loop,
+// re-themes the running tree and reattaches the frame to the new screen.
 //
 // Quit with the File > Exit item or Ctrl+C.
 
@@ -47,6 +49,7 @@
 #include <tui++/TextMetrics.h>
 #include <tui++/border/EmptyBorder.h>
 #include <tui++/border/LineBorder.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/log.h>
 #include <tui++/util/typeid.h>
@@ -96,6 +99,7 @@ struct DemoState {
   size_t palette_index = 0;
   std::shared_ptr<ButtonGroup> scheme_group;
   std::shared_ptr<ButtonGroup> indent_group;
+  std::shared_ptr<ButtonGroup> look_and_feel_group;
 };
 
 void apply_palette(const std::shared_ptr<DemoState> &state) {
@@ -429,10 +433,17 @@ public:
   }
 };
 
+// The frame and its hover tracker, returned to main: set_type recreates the
+// screen, so main re-registers the tracker on the new screen after a switch.
+struct MenuBarDemoApp {
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<HoverTracker> hover_tracker;
+};
+
 // Builds the demo's component tree. Called after the backend has been
 // selected, so the tree measures itself in the active screen's units: cells
 // on the text screen, pixels on the sixel screen.
-std::shared_ptr<Frame> build_menu_bar_demo() {
+MenuBarDemoApp build_menu_bar_demo(std::string_view backend, std::function<void(std::string)> request) {
   auto state = std::make_shared<DemoState>();
 
   // Size the frame to the screen and inset the content so the frame's
@@ -545,22 +556,30 @@ std::shared_ptr<Frame> build_menu_bar_demo() {
   indent_spaces->set_selected(true);
   edit_menu->add(indent_menu);
 
+  // The Look and Feel menu: Text and Sixel radio items whose pick requests a
+  // backend switch. The group keeps the radio items mutually exclusive.
+  auto laf_choice = laf::create_look_and_feel_menu(backend, std::move(request));
+  state->look_and_feel_group = laf_choice.group;
+  auto laf_menu = std::move(laf_choice.menu);
+
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
   menu_bar->add(edit_menu);
+  menu_bar->add(laf_menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
 
-  wire_menu_popup_toggle(file_menu, { edit_menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu });
+  wire_menu_popup_toggle(file_menu, { edit_menu, laf_menu });
+  wire_menu_popup_toggle(edit_menu, { file_menu, laf_menu });
+  wire_menu_popup_toggle(laf_menu, { file_menu, edit_menu });
 
   // A click on the content (that is, anywhere outside the open popup)
   // dismisses the popup again.
-  content->add_listener([file_menu, edit_menu](MousePressEvent &e) {
+  content->add_listener([file_menu, edit_menu, laf_menu](MousePressEvent &e) {
     if (e.id != MousePressEvent::MOUSE_PRESSED) {
       return;
     }
-    for (auto &&menu : { file_menu, edit_menu }) {
+    for (auto &&menu : { file_menu, edit_menu, laf_menu }) {
       if (menu->is_popup_menu_visible()) {
         menu->set_popup_menu_visible(false);
       }
@@ -576,10 +595,9 @@ std::shared_ptr<Frame> build_menu_bar_demo() {
   hover_panel->set_name("hover panel");
 
   auto hover_tracker = std::make_shared<HoverTracker>(hover_info, hover_panel);
-  screen.add_listener(EventType::MOUSE_MOVE | EventType::MOUSE_DRAG | EventType::MOUSE_OVER, hover_tracker);
 
   frame->set_visible(true);
-  return frame;
+  return { frame, hover_tracker };
 }
 
 int usage(const char *program) {
@@ -612,7 +630,7 @@ int main(int argc, char *argv[]) {
   // Screen::repaint_damaged log per-event and per-repaint timings, so stderr
   // reads as an ordered history of events and their performance.
   auto trace = false;
-  auto type = std::string_view { "text" };
+  auto type = std::string { "text" };
   for (auto i = 1; i < argc; ++i) {
     auto arg = std::string_view { argv[i] };
     if (arg == "sixel" or arg == "text") {
@@ -629,9 +647,32 @@ int main(int argc, char *argv[]) {
     log_event_ln("[demo] event logging enabled (backend: " << type << ')');
   }
 
-  terminal.set_title("tui++ MenuBar demo - " + std::string { type });
   terminal.set_type(type);
 
-  auto frame = build_menu_bar_demo();
-  terminal.run_event_loop();
+  // The backend the Look and Feel menu last requested; empty until a pick, so
+  // the loop re-runs after a switch and quits on any other shutdown (Exit,
+  // Ctrl+C).
+  auto requested = std::string { };
+  auto app = build_menu_bar_demo(type, [&requested](std::string next) {
+    requested = std::move(next);
+    terminal.shutdown();
+  });
+
+  // The hover tracker is a screen listener, and set_type recreates the screen,
+  // so it is registered here and again after every switch.
+  screen.add_listener(EventType::MOUSE_MOVE | EventType::MOUSE_DRAG | EventType::MOUSE_OVER, app.hover_tracker);
+
+  for (;;) {
+    terminal.set_title("tui++ MenuBar demo - " + type);
+    terminal.run_event_loop();
+    if (requested.empty()) {
+      break;
+    }
+    type = requested;
+    requested.clear();
+    terminal.set_type(type);
+    laf::update_ui_tree(*app.frame);
+    laf::reattach_frame(app.frame);
+    screen.add_listener(EventType::MOUSE_MOVE | EventType::MOUSE_DRAG | EventType::MOUSE_OVER, app.hover_tracker);
+  }
 }

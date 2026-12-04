@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
 # ScrollPaneDemo - exercises the JScrollPane/JViewport/JScrollBar machinery
-# of tui++ on the text backend.
+# of tui++ on the text or sixel backend (the Look and Feel menu switches
+# between them live).
 #
-#     ScrollPaneDemo             text screen (cell-based escape sequences)
-#     ScrollPaneDemo --log-events  ... with the event/resize/graphics log on
+#     ScrollPaneDemo [text|sixel]    text screen is the default
+#     ScrollPaneDemo --log-events    ... with the event/resize/graphics log on
 #
 # The window shows one ScrollPane whose viewport hosts a LogView: a large
 # synthetic log (2000 rows x 132 columns) that implements Swing's Scrollable

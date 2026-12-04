@@ -397,16 +397,20 @@ void test_open_file() {
     std::ofstream out(path, std::ios::binary);
     out << "first line\nsecond line\nthird line\n";
   }
-  auto buffer = TextBuffer::open_file(path);
-  assert(buffer->length() == 34); // 11 + 12 + 11
-  assert(buffer->read(0, 11) == "first line\n");
-  buffer->scan_to_end();
-  assert(buffer->known_line_count() == 4); // 3 newlines -> 4 lines (final empty)
+  {
+    // The buffer maps the file; on Windows the mapping keeps the file open,
+    // so the buffer must die before the file can be removed below.
+    auto buffer = TextBuffer::open_file(path);
+    assert(buffer->length() == 34); // 11 + 12 + 11
+    assert(buffer->read(0, 11) == "first line\n");
+    buffer->scan_to_end();
+    assert(buffer->known_line_count() == 4); // 3 newlines -> 4 lines (final empty)
 
-  // Editing a mapped file rewrites only the edited pages in memory.
-  buffer->replace(0, 5, "FIRST");
-  assert(buffer->read(0, 11) == "FIRST line\n");
-  assert(buffer->length() == 34);
+    // Editing a mapped file rewrites only the edited pages in memory.
+    buffer->replace(0, 5, "FIRST");
+    assert(buffer->read(0, 11) == "FIRST line\n");
+    assert(buffer->length() == 34);
+  }
 
   std::remove(path.c_str());
 }

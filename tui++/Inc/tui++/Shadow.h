@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tui++/Char.h>
 #include <tui++/Color.h>
 #include <tui++/Insets.h>
 #include <tui++/Point.h>
@@ -7,6 +8,7 @@
 #include <tui++/Themable.h>
 
 #include <algorithm>
+#include <optional>
 
 namespace tui {
 
@@ -51,17 +53,25 @@ struct Shadow: public Themable {
   // An extra margin around the displaced bounds, on every side.
   int spread = 0;
 
+  // The glyph the shadow paints its cells with -- a block shade from Symbols
+  // (BLOCK_SPARSE, BLOCK_MIDDLE, BLOCK_DENSE, BLOCK_SOLID) -- or nothing to
+  // shade the cells' colors instead (blend_rect). A glyph is drawn in `color`
+  // over the cell's own background, so its density is the shade; the cells'
+  // colors are left alone then, and `opacity` is not used.
+  std::optional<Char> symbol;
+
   constexpr Shadow() = default;
 
-  constexpr Shadow(Color const &color, double opacity = 0.5, Point const &offset = { 2, 1 }, int spread = 0) :
-      color(color), opacity(opacity), offset(offset), spread(spread) {
+  constexpr Shadow(Color const &color, double opacity = 0.5, Point const &offset = { 2, 1 }, int spread = 0, std::optional<Char> symbol = std::nullopt) :
+      color(color), opacity(opacity), offset(offset), spread(spread), symbol(symbol) {
   }
 
   constexpr bool operator==(Shadow const &other) const {
     return this->color == other.color//
         and this->opacity == other.opacity//
         and this->offset == other.offset//
-        and this->spread == other.spread;
+        and this->spread == other.spread//
+        and this->symbol == other.symbol;
   }
 
   // The rectangle this shadow shades for a window occupying `bounds`.

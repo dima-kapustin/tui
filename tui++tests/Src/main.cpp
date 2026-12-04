@@ -1,14 +1,15 @@
-// tui++tests: the automated unit tests plus the interactive font tools.
+// tui++tests: the automated unit tests.
 //
-// Without arguments every unit test runs, then the program exits.
+// Without arguments every unit test runs, then the program exits. Arguments do
+// not run anything: they print where the interactive tools live.
 //
-//   tui++tests font                       interactive glyph visual test (sixel)
-//   tui++tests fontedit                   interactive 16x32 glyph editor (sixel)
-//   tui++tests fontedit bench|scrollbench|sigtest
+//   MenuBarDemo [text|sixel]                      menu bar and windows
+//   SixelFontDemo                                 glyph visual test
+//   SixelFontEditor [bench|scrollbench|sigtest]   glyph editor
 //
 // The interactive MenuBar demo used to live here as the default mode (a
-// "sixel" argument selected the pixel backend). It is now its own project,
-// MenuBarDemo [text|sixel].
+// "sixel" argument selected the pixel backend). The font tools used to run as
+// `font` and `fontedit`; both are now their own projects.
 
 #include <tui++/Clipboard.h>
 
@@ -49,12 +50,10 @@ void test_ButtonFocus();
 void test_InputTranslation();
 void test_text_field();
 void test_Widgets();
+void test_ColorChooser();
 void test_Shadow();
 void test_ContextMenu();
 void test_Dialog();
-
-void run_font_visual_test();
-void run_font_editor(bool bench = false, bool scrollbench = false, bool sigtest = false);
 
 int main(int argc, char *argv[]) {
   // stderr/stdout are file-buffered when redirected; abort() would lose the
@@ -100,37 +99,21 @@ int main(int argc, char *argv[]) {
   test_InputTranslation();
   test_text_field();
   test_Widgets();
+  test_ColorChooser();
   test_Shadow();
   test_ContextMenu();
   test_Dialog();
 
   if (argc > 1) {
-    auto arg = std::string_view(argv[1]);
-
-    // The interactive font visual test: renders every glyph of the graphic
-    // font in all styles and lets the user rate each letter.
-    if (arg == "font") {
-      run_font_visual_test();
-      return 0;
-    }
-
-    // The interactive font editor: a 16x32 pixel grid per glyph, mouse-editable,
-    // that dumps the corrected bitmaps as C rows for Font16x32.h. The optional
-    // "bench" argument replaces the event loop with a full-repaint benchmark,
-    // "scrollbench" feeds the wheel handler a synthetic event burst, and
-    // "sigtest" raises SIGINT to verify the abnormal-exit terminal restore.
-    if (arg == "fontedit") {
-      run_font_editor(argc > 2 and std::string_view(argv[2]) == "bench", argc > 2 and std::string_view(argv[2]) == "scrollbench", argc > 2 and std::string_view(argv[2]) == "sigtest");
-      return 0;
-    }
-
-    // Backend names that used to select the embedded MenuBar demo point at
-    // its new home instead of failing silently.
-    std::fprintf(stderr, "The interactive MenuBar demo is the separate project:\n"
-                         "  MenuBarDemo [text|sixel]\n");
+    // The modes that used to run here point at their new homes instead of
+    // failing silently.
+    std::fprintf(stderr, "The interactive tools are separate projects:\n"
+                         "  MenuBarDemo [text|sixel]\n"
+                         "  SixelFontDemo\n"
+                         "  SixelFontEditor [bench|scrollbench|sigtest]\n");
     return 0;
   }
 
-  std::fprintf(stderr, "MenuBar demo: run `MenuBarDemo [text|sixel]`; font tools: run `tui++tests font` / `tui++tests fontedit`.\n");
+  std::fprintf(stderr, "Interactive tools: MenuBarDemo [text|sixel], SixelFontDemo, SixelFontEditor [bench|scrollbench|sigtest].\n");
   return 0;
 }

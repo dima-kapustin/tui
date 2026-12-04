@@ -81,4 +81,4 @@ def main(path, out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'fontedit.png')
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'sixel_font_editor.png')

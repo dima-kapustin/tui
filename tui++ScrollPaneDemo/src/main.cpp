@@ -1,9 +1,11 @@
 // ScrollPane demo for tui++.
 //
 // A standalone executable that exercises the JScrollPane / JViewport /
-// JScrollBar machinery of tui++ on the text backend:
+// JScrollBar machinery of tui++ with either rendering backend:
 //
 //     ScrollPaneDemo             text screen (cell-based escape sequences)
+//     ScrollPaneDemo text        same as the default
+//     ScrollPaneDemo sixel       sixel screen (pixel-based graphics)
 //     ScrollPaneDemo --log-events  ... with the event/resize/graphics log on
 //
 // The window hosts ONE ScrollPane whose viewport shows a LogView: a large
@@ -13,12 +15,23 @@
 // wheel) and the keyboard (cursor + page keys, F6/F7 cycle the bar policies).
 // The status line under the pane mirrors the scroll bar models.
 //
-// Quit with Ctrl+C (or close the terminal).
+// A Swing-style menu bar sits on top: File (Quit) and Look and Feel (Text /
+// Sixel radio items). Picking a different backend stops the event loop,
+// reinstalls the look-and-feel on the running tree and reattaches the frame
+// to the new screen. The tree never branches on the backend: it measures one
+// cell through the active screen's text metrics, so a cell is one terminal
+// cell on the text screen and one glyph cell (pixels) on the sixel screen.
+//
+// Quit with Ctrl+C or the File menu.
 
 #include <tui++/BorderLayout.h>
+#include <tui++/ButtonGroup.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
+#include <tui++/Menu.h>
+#include <tui++/MenuBar.h>
+#include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -26,6 +39,7 @@
 #include <tui++/Viewport.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/KeyboardFocusManager.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
@@ -33,10 +47,12 @@
 
 #include <cstdio>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace tui;
 
@@ -111,7 +127,7 @@ public:
       // The coordinates are in this view's (file) space: the viewport places
       // the view at -view_position.
       if (e.y >= 0) {
-        this->cursor_line = std::min(e.y, LOG_ROWS - 1);
+        this->cursor_line = std::min(e.y / cell_height(), LOG_ROWS - 1);
         scroll_cursor_to_visible();
         repaint();
       }
@@ -168,7 +184,7 @@ public:
         move_cursor(LOG_ROWS, LOG_COLS);
       } else if (viewport) {
         auto position = viewport->get_view_position();
-        viewport->set_view_position(position.x, LOG_ROWS);
+        viewport->set_view_position(position.x, LOG_ROWS * cell_height());
       }
       break;
     case KeyEvent::VK_F6:
@@ -199,15 +215,17 @@ public:
   // Scrollable --------------------------------------------------------------
 
   Dimension get_preferred_scrollable_viewport_size() const override {
-    return { 100, 30 };
+    return { 100 * cell_width(), 30 * cell_height() };
   }
 
-  int get_scrollable_unit_increment(Rectangle const &, Orientation) const override {
-    return 1;
+  int get_scrollable_unit_increment(Rectangle const &, Orientation orientation) const override {
+    return orientation == Orientation::VERTICAL ? cell_height() : cell_width();
   }
 
   int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override {
-    return orientation == Orientation::VERTICAL ? std::max(1, visible_rect.height - 1) : std::max(1, visible_rect.width - 1);
+    return orientation == Orientation::VERTICAL
+        ? std::max(1, visible_rect.height - cell_height())
+        : std::max(1, visible_rect.width - cell_width());
   }
 
   bool get_scrollable_tracks_viewport_width() const override {
@@ -240,17 +258,20 @@ protected:
     }
     g.set_foreground_color(fg);
 
+    auto cell_w = cell_width();
+    auto cell_h = cell_height();
+
     auto viewport = get_viewport();
     auto top = 0;
     auto left = 0;
-    auto rows = height;
-    auto columns = width;
+    auto rows = height / cell_h;
+    auto columns = width / cell_w;
     if (viewport) {
       auto position = viewport->get_view_position();
-      top = std::max(0, position.y);
-      left = std::max(0, position.x);
-      rows = std::min(rows, viewport->get_height());
-      columns = std::min(columns, viewport->get_width());
+      top = std::max(0, position.y) / cell_h;
+      left = std::max(0, position.x) / cell_w;
+      rows = std::min(rows, viewport->get_height() / cell_h);
+      columns = std::min(columns, viewport->get_width() / cell_w);
     }
 
     for (auto row = 0; row < rows; ++row) {
@@ -278,15 +299,14 @@ protected:
       if (visible.empty()) {
         continue;
       }
-      // The view child of the viewport sits at (-view_position) and spans the
-      // whole content (see Viewport::place_view), so log line `line` lives at
-      // view row `line`; only that row intersects the viewport's clip.
-      g.draw_string(visible, 0, line);
+      // Log line `line` starts at view y = line * cell_h; the substring above
+      // starts at content column `left`, drawn at x = left * cell_w.
+      g.draw_string(visible, left * cell_w, line * cell_h);
       // The cursor row is highlighted across the whole visible width.
       if (line == this->cursor_line) {
         auto rest = std::size_t(std::max(0, columns - int(visible.size())));
         while (rest-- > 0) {
-          g.draw_char(Char(' '), columns - int(rest) - 1, line);
+          g.draw_char(Char(' '), (left + columns - int(rest) - 1) * cell_w, line * cell_h);
         }
       }
     }
@@ -295,9 +315,17 @@ protected:
 private:
   friend class KeyToLogView;
 
+  int cell_width() const {
+    return screen.get_text_metrics()->get_char_width('M');
+  }
+
+  int cell_height() const {
+    return screen.get_text_metrics()->get_line_height();
+  }
+
   int page_step() const {
     auto viewport = get_viewport();
-    return std::max(1, (viewport ? viewport->get_height() : get_height()) - 1);
+    return std::max(1, (viewport ? viewport->get_height() : get_height()) / cell_height() - 1);
   }
 
   void move_cursor(int row_delta, int column_delta) {
@@ -310,7 +338,7 @@ private:
     auto changed_row = new_line != this->cursor_line;
     this->cursor_line = new_line;
     if (column_delta != 0) {
-      viewport->set_view_position(position.x + column_delta, position.y);
+      viewport->set_view_position(position.x + column_delta * cell_width(), position.y);
       position = viewport->get_view_position();
     }
     if (changed_row) {
@@ -323,13 +351,13 @@ private:
   void scroll_by(int row_delta, int column_delta) {
     if (auto viewport = get_viewport()) {
       auto position = viewport->get_view_position();
-      viewport->set_view_position(position.x + column_delta, position.y + row_delta);
+      viewport->set_view_position(position.x + column_delta * cell_width(), position.y + row_delta * cell_height());
     }
   }
 
   void scroll_cursor_to_visible() {
     if (auto viewport = get_viewport()) {
-      viewport->scroll_rect_to_visible({ 0, this->cursor_line, 1, 1 });
+      viewport->scroll_rect_to_visible({ 0, this->cursor_line * cell_height(), cell_width(), cell_height() });
     }
   }
 
@@ -392,9 +420,13 @@ protected:
       g.fill_rect(0, 0, get_width(), get_height());
     }
     g.set_foreground_color(fg);
+    // The status is one cell tall: cut it at the line's last whole column
+    // (columns on the text screen, pixels divided by the glyph width on the
+    // sixel screen).
+    auto columns = get_width() / screen.get_text_metrics()->get_char_width('M');
     auto text = this->last;
-    if (int(text.size()) > get_width()) {
-      text.resize(std::size_t(std::max(0, get_width())));
+    if (int(text.size()) > columns) {
+      text.resize(std::size_t(std::max(0, columns)));
     }
     g.draw_string(text, 0, 0);
   }
@@ -418,6 +450,7 @@ struct DemoState {
   std::shared_ptr<ScrollPane> pane;
   std::shared_ptr<LogView> view;
   std::shared_ptr<StatusLine> status;
+  std::shared_ptr<ButtonGroup> laf_group; // the Look and Feel menu's radio group
 };
 
 std::string status_text(DemoState const &state) {
@@ -436,7 +469,80 @@ std::string status_text(DemoState const &state) {
   return buffer;
 }
 
-std::shared_ptr<Frame> build_scroll_pane_demo() {
+// The sizes the active backend's cell metrics determine: the log view's
+// content is LOG_ROWS x LOG_COLS cells and the status line is one cell high.
+// Reapplied after a live backend switch, before the frame is reattached.
+void apply_metric_sizes(DemoState const &state) {
+  auto metrics = screen.get_text_metrics();
+  auto cell_w = metrics->get_char_width('M');
+  auto cell_h = metrics->get_line_height();
+  state.view->set_preferred_size(Dimension { LOG_COLS * cell_w, LOG_ROWS * cell_h });
+  state.status->set_preferred_size(Dimension { 0, cell_h });
+}
+
+// The frame and the pieces the switch loop resizes.
+struct ScrollPaneDemo {
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<DemoState> state;
+};
+
+// An item whose pick closes its popup and then runs `action`.
+std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::string text, char mnemonic, std::function<void()> action) {
+  auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic }) : make_component<MenuItem>(std::move(text));
+  auto weak_menu = std::weak_ptr<Menu> { menu };
+  item->add_listener([weak_menu, action = std::move(action)](ActionEvent &) {
+    if (auto menu = weak_menu.lock()) {
+      menu->set_popup_menu_visible(false);
+    }
+    action();
+  });
+  menu->add(item);
+  return item;
+}
+
+// A click on a top-level menu toggles its popup (closing every other menu's);
+// a re-click of a menu whose popup this wiring opened closes it again.
+void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
+  auto weak_self = std::weak_ptr<Menu> { menu };
+  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
+  weak_others.reserve(others.size());
+  for (auto &&other : others) {
+    weak_others.emplace_back(other);
+  }
+  auto clicked_open = std::make_shared<bool>(false);
+  if (auto popup_menu = menu->get_popup_menu()) {
+    popup_menu->add_listener([clicked_open](PopupMenuEvent &e) {
+      if (e.id == PopupMenuEvent::BECOMES_INVISIBLE) {
+        *clicked_open = false;
+      }
+    });
+  }
+  menu->add_listener([weak_self, weak_others, clicked_open](MousePressEvent &e) {
+    if (e.id != MousePressEvent::MOUSE_RELEASED) {
+      return;
+    }
+    auto self = weak_self.lock();
+    if (not self) {
+      return;
+    }
+    if (self->is_popup_menu_visible() and *clicked_open) {
+      self->set_popup_menu_visible(false);
+    } else if (not self->is_popup_menu_visible()) {
+      for (auto &&weak_other : weak_others) {
+        if (auto other = weak_other.lock()) {
+          other->set_popup_menu_visible(false);
+        }
+      }
+      self->set_popup_menu_visible(true);
+      *clicked_open = true;
+    }
+    self->set_armed(true);
+    self->repaint();
+    e.consume();
+  });
+}
+
+ScrollPaneDemo build_scroll_pane_demo(std::string_view backend, std::shared_ptr<std::string> requested_backend) {
   auto state = std::make_shared<DemoState>();
 
   auto frame = make_component<Frame>();
@@ -452,19 +558,21 @@ std::shared_ptr<Frame> build_scroll_pane_demo() {
 
   auto view = make_component<LogView>();
   state->view = view;
-  // The log's content size: the pane's layout resolves the view's content
-  // from the preferred size when the view does not track a viewport axis.
-  view->set_preferred_size(Dimension { LOG_COLS, LOG_ROWS });
-  pane->set_viewport_view(view);
 
   // The status line below the pane; refreshed whenever a scroll bar model or
   // the keyboard changes something.
   auto status = make_component<StatusLine>();
   state->status = status;
-  status->set_preferred_size(Dimension { 0, 1 });
   status->set_background_color(Color { 8, 10, 15 });
   status->set_foreground_color(Color { 130, 140, 160 });
   status->set_name("status line");
+
+  // The log's content size and the status height are measured in the screen's
+  // units (cells or pixels), so set them from the active text metrics before
+  // the pane resolves the view's content from the preferred size.
+  apply_metric_sizes(*state);
+
+  pane->set_viewport_view(view);
   frame->add(status, BorderLayout::SOUTH);
   status->text = [state] {
     return status_text(*state);
@@ -476,6 +584,41 @@ std::shared_ptr<Frame> build_scroll_pane_demo() {
   pane->get_vertical_scroll_bar()->get_model()->add_change_listener(refresh_status);
   pane->get_horizontal_scroll_bar()->get_model()->add_change_listener(refresh_status);
   refresh_status();
+
+  // The menu bar: File (quit) and the Look and Feel menu (Text/Sixel radio
+  // items). Picking a backend different from the current one records it in
+  // `requested_backend` and stops the event loop; the main loop applies it.
+  auto file_menu = make_component<Menu>("File");
+  file_menu->set_mnemonic('F');
+  add_item(file_menu, "Quit", 'Q', [] {
+    terminal.shutdown();
+  });
+
+  auto laf_menu = laf::create_look_and_feel_menu(backend, [requested_backend](std::string next) {
+    *requested_backend = std::move(next);
+    terminal.shutdown();
+  });
+  state->laf_group = laf_menu.group;
+
+  auto menu_bar = make_component<MenuBar>();
+  menu_bar->add(file_menu);
+  menu_bar->add(laf_menu.menu);
+  frame->set_menu_bar(menu_bar);
+  menu_bar->set_name("menu bar");
+  wire_menu_popup_toggle(file_menu, { laf_menu.menu });
+  wire_menu_popup_toggle(laf_menu.menu, { file_menu });
+
+  // A click on the log content dismisses an open menu.
+  view->add_listener([file_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
+    if (e.id != MousePressEvent::MOUSE_PRESSED) {
+      return;
+    }
+    for (auto &&menu : { file_menu, laf_menu_menu }) {
+      if (menu->is_popup_menu_visible()) {
+        menu->set_popup_menu_visible(false);
+      }
+    }
+  });
 
   // Keys that move the cursor without scrolling (arrows within the viewport)
   // do not touch the bar models; refresh the status after every key. Added
@@ -495,17 +638,21 @@ std::shared_ptr<Frame> build_scroll_pane_demo() {
   };
   frame->set_visible(true);
   frame->add_listener(std::make_shared<KeyRefresher>(refresh_status));
-  return frame;
+  return { frame, state };
 }
 
 int usage(const char *program) {
   std::fprintf(stderr,
-               "usage: %s [--log-events]\n"
+               "usage: %s [--log-events] [text | sixel]\n"
                "\n"
-               "ScrollPane demo for tui++ (text screen): a JScrollPane-style pane\n"
-               "scrolling a 2000x132 synthetic log view. Keys: cursor, PgUp/PgDn,\n"
-               "Ctrl+Home/End, F6/F7 cycle the bar policies. --log-events writes the\n"
-               "event/resize/graphics history to stderr.\n",
+               "ScrollPane demo for tui++. A JScrollPane-style pane scrolls a\n"
+               "2000x132 synthetic log view on the selected terminal backend:\n"
+               "  text          cell-based escape-sequence terminal (the default)\n"
+               "  sixel         pixel-based sixel terminal\n"
+               "  --log-events  write the event/resize/graphics history to stderr\n"
+               "\n"
+               "Keys: cursor, PgUp/PgDn, Ctrl+Home/End, F6/F7 cycle the bar\n"
+               "policies. File > Quit exits; Look and Feel switches the backend.\n",
                program);
   return 1;
 }
@@ -514,10 +661,13 @@ int usage(const char *program) {
 
 int main(int argc, char *argv[]) {
   auto trace = false;
+  auto backend = std::string { "text" };
   for (auto i = 1; i < argc; ++i) {
     auto arg = std::string_view { argv[i] };
     if (arg == "--log-events" or arg == "-v") {
       trace = true;
+    } else if (arg == "text" or arg == "sixel") {
+      backend = arg;
     } else {
       return usage(argv[0]);
     }
@@ -525,13 +675,24 @@ int main(int argc, char *argv[]) {
 
   if (trace) {
     util::event_log = &std::cerr;
-    log_event_ln("[demo] event logging enabled (backend: text)");
+    log_event_ln("[demo] event logging enabled (backend: " << backend << ')');
   }
 
-  terminal.set_title("tui++ ScrollPane demo");
-  terminal.set_type("text");
+  terminal.set_type(backend);
+  auto requested_backend = std::make_shared<std::string>();
+  auto demo = build_scroll_pane_demo(backend, requested_backend);
 
-  auto frame = build_scroll_pane_demo();
-  (void)frame;
-  terminal.run_event_loop();
+  for (;;) {
+    terminal.set_title("tui++ ScrollPane demo - " + backend);
+    terminal.run_event_loop();
+    if (requested_backend->empty()) {
+      break;
+    }
+    backend = *requested_backend;
+    requested_backend->clear();
+    terminal.set_type(backend);
+    apply_metric_sizes(*demo.state);
+    laf::update_ui_tree(*demo.frame);
+    laf::reattach_frame(demo.frame);
+  }
 }

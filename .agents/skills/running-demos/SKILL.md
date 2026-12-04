@@ -1,6 +1,6 @@
 ---
 name: running-demos
-description: Run the tui++ demo and probe executables - MenuBarDemo, WidgetDemo, ScrollPaneDemo, TextAreaDemo, PerfProbe and the interactive font tools - on the text or sixel backend, with the event log on, in a terminal that supports the backend. Use when a visual or interactive change has to be checked, when a demo needs its arguments, when sixel output looks wrong, or when the terminal must be restored after an abnormal exit.
+description: Run the tui++ demo and probe executables - MenuBarDemo, WidgetDemo, SymbolTest, ScrollPaneDemo, TextAreaDemo, ButtonDemo, SixelFontDemo, SixelFontEditor and PerfProbe - on the text or sixel backend, with the event log on, in a terminal that supports the backend. Use when a visual or interactive change has to be checked, when a demo needs its arguments, when a live Look-and-Feel switch has to be exercised, when sixel output looks wrong, or when the terminal must be restored after an abnormal exit.
 ---
 
 # Running the demos
@@ -16,27 +16,33 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | Program | Command | What it shows |
 | --- | --- | --- |
 | MenuBarDemo | `build/tui++MenuBarDemo/MenuBarDemo.exe [--log-events] [text\|sixel]` | a frame with a File/Edit menu bar over a content panel |
-| WidgetDemo | `build/tui++WidgetDemo/WidgetDemo.exe [text\|sixel]` | toggles, check boxes, radio buttons, a switch, a shadowed button, combo boxes, dialogs, context menus and the Language menu |
-| ScrollPaneDemo | `build/tui++ScrollPaneDemo/ScrollPaneDemo.exe [--log-events]` | a scroll pane over a 2000x132 synthetic log; both bars and all their interactions |
-| TextAreaDemo | `build/tui++TextAreaDemo/TextAreaDemo.exe [--log-events] [file]` | the text-area editor, an in-memory document or a large file, search, invisibles |
+| WidgetDemo | `build/tui++WidgetDemo/WidgetDemo.exe [--log-events] [text\|sixel]` | toggles, check boxes, radio buttons, a switch, a shadowed button, combo boxes, dialogs, context menus and the Language menu |
+| ScrollPaneDemo | `build/tui++ScrollPaneDemo/ScrollPaneDemo.exe [--log-events] [text\|sixel]` | a scroll pane over a 2000x132 synthetic log; both bars and all their interactions |
+| TextAreaDemo | `build/tui++TextAreaDemo/TextAreaDemo.exe [--log-events] [text\|sixel] [file]` | the text-area editor, an in-memory document or a large file, search, invisibles |
 | SymbolTest | `build/tui++SymbolTest/SymbolTest.exe [--log-events] [text\|sixel]` | the glyph coverage sheet: every toolkit symbol with its code point, UTF-8 bytes and name; Ctrl+A/Ctrl+C copies it, Ctrl+Q quits |
+| ButtonDemo | `build/tui++ButtonDemo/ButtonDemo.exe [--log-events] [text\|sixel]` | one Button and the controls that restyle it live: label, colors via the ColorChooser, Enabled/Default/FocusPainted/BorderPainted/Shadow |
+| SixelFontDemo | `build/tui++SixelFontDemo/SixelFontDemo.exe` | every font glyph in all styles, with rating (sixel only) |
+| SixelFontEditor | `build/tui++SixelFontEditor/SixelFontEditor.exe [bench\|scrollbench\|sigtest]` | the 16x32 glyph editor (sixel only) |
 | PerfProbe | `build/tui++PerfProbe/PerfProbe.exe` | the text screen's emission numbers; results on stderr (see `measuring-render-performance`) |
 | tests | `build/tui++tests/tui++tests.exe` | the regression pack, then exit |
-| font visual test | `build/tui++tests/tui++tests.exe font` | every glyph in all styles (sixel) |
-| font editor | `build/tui++tests/tui++tests.exe fontedit` | the 16x32 glyph editor (sixel) |
 
-MenuBarDemo and WidgetDemo take `text` or `sixel`; `text` is the default and `sixel` draws through the
-pixel backend. ScrollPaneDemo and TextAreaDemo run on the text backend only. `--log-events` (`-v`)
-enables the event/resize/graphics logs on stderr; stdout stays the terminal's own escape stream, so
-redirect them separately when you need one of them.
+MenuBarDemo, WidgetDemo, SymbolTest, ScrollPaneDemo, TextAreaDemo and ButtonDemo take `text` or
+`sixel`; `text` is the default and `sixel` draws through the pixel backend. Every one of them also has
+a Look and Feel menu (Text / Sixel radio items) that switches the backend live without restarting the
+program: the frame is reattached and the tree re-themed in place (ButtonDemo tears its tree down and
+rebuilds it from a settings object). SixelFontDemo and SixelFontEditor run on the sixel backend only
+and have no Look and Feel menu. `--log-events` (`-v`) enables the event/resize/graphics logs on
+stderr; stdout stays the terminal's own escape stream, so redirect them separately when you need one
+of them.
 
 `SymbolTest` is the terminal-font check: its sheet draws every symbol the toolkit paints through the
 selected backend and prints each code point and its UTF-8 bytes next to the glyph. The menu arrow and
 the font coverage observed with Consolas and Cascadia Code are recorded in `doc/symbols.md`.
 
 Quit the demos with Ctrl+C, or through the menus where they offer one (WidgetDemo's File > Quit,
-TextAreaDemo's menu). SymbolTest takes Ctrl+C for copy (it calls `Terminal::set_ctrl_c_as_key(true)`),
-so quit it with Ctrl+Q or File > Exit. The terminal restores on both the normal and the abnormal path.
+TextAreaDemo's File > Exit, ButtonDemo's File > Quit). SymbolTest takes Ctrl+C for copy (it calls
+`Terminal::set_ctrl_c_as_key(true)`), so quit it with Ctrl+Q or File > Exit. The terminal restores on
+both the normal and the abnormal path.
 
 ## Terminal requirements
 
@@ -50,7 +56,7 @@ so quit it with Ctrl+Q or File > Exit. The terminal restores on both the normal 
   demos lay out once and follow resize only where the documentation says they do. TextAreaDemo's status
   line and the scroll demos are easier to read at 100x30 or larger.
 - The executables link the GCC runtime statically on MinGW, so they run without the MSYS2 `bin` directory
-  on `PATH`. `fontedit` and the sixel demos still need a capable terminal, not a DLL directory.
+  on `PATH`. The sixel demos still need a capable terminal, not a DLL directory.
 
 ## What to check after a change
 
@@ -65,8 +71,13 @@ so quit it with Ctrl+Q or File > Exit. The terminal restores on both the normal 
 - **Event log**: run with `--log-events` and read stderr. It is an ordered, timestamped history of what
   was dispatched, repainted and resized, with the cost of each dispatch - the first thing to compare when
   an interaction feels wrong.
+- **Live Look and Feel switch**: pick the other backend in the Look and Feel menu, then back. The frame
+  must reattach on the new screen with the tree re-themed (and re-measured: ScrollPaneDemo and
+  TextAreaDemo scale their cell-based geometry); ButtonDemo rebuilds its whole tree and must carry every
+  setting across. The window state survives in place (a known exception: popup shadows keep the offset
+  of the look-and-feel they were created under).
 - **Abnormal exit**: after a crash or Ctrl+C the terminal must return with the cursor, colors, wrap and
-  the alternate screen restored. `tui++tests fontedit sigtest` exercises the SIGINT path on purpose; a
+  the alternate screen restored. `SixelFontEditor sigtest` exercises the SIGINT path on purpose; a
   shell left in raw mode after an external kill needs `reset`/`stty sane` (see `analyzing-crash-reports`).
 
 Do not leave a demo running when you finish a check: it holds the terminal, and on Windows it can keep the

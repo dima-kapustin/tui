@@ -10,10 +10,11 @@ if(NOT TARGET tui++)
     add_subdirectory(../tui++ "${CMAKE_CURRENT_BINARY_DIR}/tui++")
 endif()
 
-# The tests executable: the unit tests and the interactive font tools, whose
-# entry point (main.cpp) sits directly in Src. Standalone programs live in
-# their own project directories (e.g. the tui++MenuBarDemo project) and are
-# built from the top-level CMakeLists.txt instead.
+# The tests executable: the unit-test pack. Its entry point (main.cpp) sits
+# directly in Src; the interactive font tools are separate projects
+# (tui++SixelFontDemo, tui++SixelFontEditor) like the other standalone
+# programs (e.g. tui++MenuBarDemo) and are built from the top-level
+# CMakeLists.txt instead.
 file(GLOB SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/Src/*.cpp"
 )
@@ -36,8 +37,7 @@ else()
   target_compile_options(${PROJECT_NAME} PRIVATE -UNDEBUG)
 endif()
 
-# Run the regression pack (the unit tests of this executable; the interactive
-# font tools need explicit arguments and are not exercised) after the tests
+# Run the regression pack (the unit tests of this executable) after the tests
 # executable is (re)built, so a regression fails the build right where it was
 # introduced instead of waiting for a manual test run.
 #

@@ -17,7 +17,9 @@
 //
 // Ctrl+A selects the sheet, Ctrl+C copies the selection (the whole sheet when
 // nothing is selected) to the system clipboard (Win32 on Windows), Ctrl+Q or
-// File > Exit quits.
+// File > Exit quits. The Look and Feel menu switches the backend in place by
+// re-theming the tree and reattaching the frame (the sheet, the caret and the
+// scroll position survive the switch).
 
 #include <tui++/BorderLayout.h>
 #include <tui++/Clipboard.h>
@@ -33,12 +35,15 @@
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
 #include <tui++/border/EmptyBorder.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/log.h>
 
 #include <array>
 #include <cstdio>
+#include <functional>
 #include <iostream>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -65,6 +70,16 @@ public:
 
     show_message("copied " + std::to_string(text.size()) + (Clipboard::is_system_enabled() ? " bytes to the clipboard" : " bytes (app clipboard only)"));
   }
+};
+
+// The frame, its sheet and the Look and Feel menu's button group, returned to
+// main so a switch can swap the sheet's buffer and reattach the frame. The
+// group keeps the menu's radio items mutually exclusive for the life of the
+// program.
+struct SymbolTestApp {
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<SheetArea> area;
+  std::shared_ptr<ButtonGroup> look_and_feel_group;
 };
 
 // One row of the sheet: the glyph and what to call it. The code point and the
@@ -279,7 +294,7 @@ std::string make_sheet(std::string_view backend) {
   return sheet;
 }
 
-std::shared_ptr<Frame> build_symbol_test(std::string_view backend) {
+SymbolTestApp build_symbol_test(std::string_view backend, std::function<void(std::string)> request) {
   auto frame = make_component<Frame>();
   frame->set_size(screen.get_size());
   frame->set_name("symbol test frame");
@@ -305,17 +320,39 @@ std::shared_ptr<Frame> build_symbol_test(std::string_view backend) {
     terminal.shutdown();
   });
   file_menu->add(exit_item);
-  file_menu->add_listener([file_menu](MousePressEvent &e) {
-    if (e.id == MousePressEvent::MOUSE_RELEASED) {
-      file_menu->set_popup_menu_visible(not file_menu->is_popup_menu_visible());
-      e.consume();
-    }
-  });
+
+  // The Look and Feel menu: Text and Sixel radio items whose pick requests a
+  // backend switch. The group keeps the radio items mutually exclusive.
+  auto laf_choice = laf::create_look_and_feel_menu(backend, std::move(request));
 
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
+  menu_bar->add(laf_choice.menu);
   menu_bar->set_name("menu bar");
   frame->set_menu_bar(menu_bar);
+
+  // A click on a top-level menu opens its popup and closes the other's; a
+  // re-click of the open menu closes it again.
+  auto wire_toggle = [](std::shared_ptr<Menu> const &menu, std::shared_ptr<Menu> const &other) {
+    auto weak_self = std::weak_ptr<Menu> { menu };
+    auto weak_other = std::weak_ptr<Menu> { other };
+    menu->add_listener([weak_self, weak_other](MousePressEvent &e) {
+      if (e.id != MousePressEvent::MOUSE_RELEASED) {
+        return;
+      }
+      auto self = weak_self.lock();
+      if (not self) {
+        return;
+      }
+      if (auto other = weak_other.lock()) {
+        other->set_popup_menu_visible(false);
+      }
+      self->set_popup_menu_visible(not self->is_popup_menu_visible());
+      e.consume();
+    });
+  };
+  wire_toggle(file_menu, laf_choice.menu);
+  wire_toggle(laf_choice.menu, file_menu);
 
   // Ctrl+C is delivered as a key by Terminal::set_ctrl_c_as_key (see main),
   // so the text area copies it like any other text component; Ctrl+Q is the
@@ -329,7 +366,7 @@ std::shared_ptr<Frame> build_symbol_test(std::string_view backend) {
 
   frame->set_visible(true);
   area->request_input_focus();
-  return frame;
+  return { frame, area, laf_choice.group };
 }
 
 int usage(char const *program) {
@@ -355,7 +392,7 @@ int usage(char const *program) {
 
 int main(int argc, char *argv[]) {
   auto trace = false;
-  auto type = std::string_view { "text" };
+  auto type = std::string { "text" };
   for (auto i = 1; i < argc; ++i) {
     auto arg = std::string_view { argv[i] };
     if (arg == "sixel" or arg == "text") {
@@ -372,11 +409,48 @@ int main(int argc, char *argv[]) {
     log_event_ln("[demo] event logging enabled (backend: " << type << ')');
   }
 
-  terminal.set_title("tui++ symbol test - " + std::string { type });
   terminal.set_type(type);
   terminal.set_ctrl_c_as_key(true);
 
-  auto frame = build_symbol_test(type);
-  (void)frame;
-  terminal.run_event_loop();
+  // The backend the Look and Feel menu last requested; empty until a pick, so
+  // the loop re-runs after a switch and quits on any other shutdown (Exit,
+  // Ctrl+Q).
+  auto requested = std::string { };
+  auto app = build_symbol_test(type, [&requested](std::string next) {
+    requested = std::move(next);
+    terminal.shutdown();
+  });
+
+  for (;;) {
+    terminal.set_title("tui++ symbol test - " + type);
+    terminal.run_event_loop();
+    if (requested.empty()) {
+      break;
+    }
+    type = requested;
+    requested.clear();
+    terminal.set_type(type);
+    terminal.set_ctrl_c_as_key(true);
+
+    // Rebuild the sheet for the new backend and best-effort restore the caret
+    // and viewport across the switch (set_buffer resets the caret).
+    auto caret = app.area->get_caret();
+    auto viewport = app.area->get_viewport();
+    auto view_x = 0;
+    auto view_y = 0;
+    if (viewport) {
+      view_x = viewport->get_view_position().x;
+      view_y = viewport->get_view_position().y;
+    }
+    auto buffer = TextBuffer::create_empty();
+    buffer->replace(0, 0, make_sheet(type));
+    app.area->set_buffer(buffer);
+    app.area->set_caret(caret);
+    if (viewport) {
+      viewport->set_view_position(view_x, view_y);
+    }
+
+    laf::update_ui_tree(*app.frame);
+    laf::reattach_frame(app.frame);
+  }
 }

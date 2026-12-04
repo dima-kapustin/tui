@@ -39,7 +39,8 @@ radius computed from a guessed symbol is wrong.
 
 - **Boundaries.** Which project or projects the change touches: the `tui++` library (`tui++/Inc`,
   `tui++/Src`), the test executable (`tui++tests`), or one of the demos and probes (`tui++MenuBarDemo`,
-  `tui++WidgetDemo`, `tui++ScrollPaneDemo`, `tui++TextAreaDemo`, `tui++PerfProbe`). Name whether it crosses
+  `tui++WidgetDemo`, `tui++SymbolTest`, `tui++ScrollPaneDemo`, `tui++TextAreaDemo`, `tui++ButtonDemo`,
+  `tui++SixelFontDemo`, `tui++SixelFontEditor`, `tui++PerfProbe`). Name whether it crosses
   a boundary: the public `tui++` API into the demo and test executables, the text backend against the sixel
   backend behind `Screen`/`Graphics`, the widget layer against the terminal I/O in
   `tui++/Src/terminal/`, or the toolkit's drawn text against `Messages` translation bundles.

@@ -43,6 +43,11 @@ public:
 
   virtual void uninstall_ui(std::shared_ptr<Component> const &c) override;
 
+  // Fills the button's face only: the box also carries the room a shadow
+  // reserves, and those cells keep the background behind the button, which is
+  // what the shadow shades (see ButtonBorder).
+  virtual void update(Graphics &g, std::shared_ptr<const Component> const &c) const override;
+
   virtual std::optional<Dimension> get_preferred_size(std::shared_ptr<const Component> const &c) const override;
 
 protected:

@@ -760,6 +760,18 @@ public:
     // while the component is valid.
     this->preferred_cache.reset();
 
+    // A caching layout (BoxLayout, OverlayLayout) also stores the children's
+    // requirements: a child whose preferred size changed -- a button given a
+    // shadow, a field given columns -- must drop that cache too (Swing's
+    // Container.invalidate calls LayoutManager.invalidateLayout). The weak
+    // lookup keeps the invalidate inside a constructor (set_layout) from
+    // resolving a shared_ptr that does not exist yet.
+    if (this->layout) {
+      if (auto self = this->weak_from_this().lock()) {
+        this->layout->invalidate_layout(self);
+      }
+    }
+
     // Invalidate every ancestor up to the top of the tree. The window is
     // included on purpose: Window::paint re-validates the tree only when the
     // window itself is invalid, so a relayout requested after the window was

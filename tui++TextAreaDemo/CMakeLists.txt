@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
-# TextAreaDemo - the JTextArea-style editor demo of tui++ (text backend).
+# TextAreaDemo - the JTextArea-style editor demo of tui++ (text or sixel
+# backend; the Look and Feel menu switches between them live).
 #
-#     TextAreaDemo                    open an in-memory demo document
-#     TextAreaDemo <file>             open a (huge) file read+editable in RAM
-#     TextAreaDemo --log-events [...] with the event/resize/graphics log on
+#     TextAreaDemo [text|sixel]             open an in-memory demo document
+#     TextAreaDemo [text|sixel] <file>      open a (huge) file read+editable in RAM
+#     TextAreaDemo [text|sixel] --log-events [...] with the event/resize/graphics log on
 #
 # The window hosts one ScrollPane whose viewport shows a TextArea bound to a
 # TextBuffer (memory-mapped, lazily indexed). This is the test bed for viewing

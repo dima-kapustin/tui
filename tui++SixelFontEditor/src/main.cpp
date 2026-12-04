@@ -1,6 +1,11 @@
 // Interactive font editor for the graphic (sixel) terminal.
 //
-// Run with:  tui++tests fontedit
+// Run with:  SixelFontEditor [bench|scrollbench|sigtest]
+//
+// Runs on the sixel backend only. Without a mode it is interactive; the
+// optional mode measures the repaint path (bench), checks wheel-scroll
+// coalescing (scrollbench), or verifies the terminal restore on SIGINT
+// (sigtest).
 //
 // Shows a 16x32 pixel grid of the current glyph. Click a cell to toggle its
 // pixel (right-click clears), navigate glyphs with the arrows, and dump the
@@ -47,6 +52,7 @@
 #include <cstdlib>
 #include <functional>
 #include <numeric>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -666,8 +672,7 @@ public:
 
 }
 
-// Runs the interactive font editor on the graphic (sixel) backend. Lives at
-// global scope like the other entry points declared in main.cpp.
+// Runs the interactive font editor on the graphic (sixel) backend.
 void run_font_editor(bool bench, bool scrollbench, bool sigtest) {
   terminal.set_title("tui++ font editor");
   terminal.set_type("sixel");
@@ -1012,4 +1017,34 @@ void run_font_editor(bool bench, bool scrollbench, bool sigtest) {
   }
 
   terminal.run_event_loop();
+}
+
+int main(int argc, char *argv[]) {
+  auto usage = [] {
+    std::fprintf(stderr, "usage: SixelFontEditor [bench|scrollbench|sigtest]\n");
+  };
+  if (argc > 2) {
+    usage();
+    return 1;
+  }
+
+  auto bench = false;
+  auto scrollbench = false;
+  auto sigtest = false;
+  if (argc == 2) {
+    auto mode = std::string_view(argv[1]);
+    if (mode == "bench") {
+      bench = true;
+    } else if (mode == "scrollbench") {
+      scrollbench = true;
+    } else if (mode == "sigtest") {
+      sigtest = true;
+    } else {
+      usage();
+      return 1;
+    }
+  }
+
+  run_font_editor(bench, scrollbench, sigtest);
+  return 0;
 }
