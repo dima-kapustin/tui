@@ -87,7 +87,6 @@ tools used to run as `tui++tests font` / `fontedit`; they are their own programs
 
 ```sh
 build/tui++SixelFontDemo/SixelFontDemo.exe
-build/tui++SixelFontEditor/SixelFontEditor.exe bench|scrollbench|sigtest
 ```
 
 ## "Make tests" means

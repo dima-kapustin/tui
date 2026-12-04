@@ -1,6 +1,6 @@
 ---
 name: running-demos
-description: Run the tui++ demo and probe executables - MenuBarDemo, WidgetDemo, SymbolTest, ScrollPaneDemo, TextAreaDemo, ButtonDemo, SixelFontDemo, SixelFontEditor and PerfProbe - on the text or sixel backend, with the event log on, in a terminal that supports the backend. Use when a visual or interactive change has to be checked, when a demo needs its arguments, when a live Look-and-Feel switch has to be exercised, when sixel output looks wrong, or when the terminal must be restored after an abnormal exit.
+description: Run the tui++ demo and probe executables - MenuBarDemo, WidgetDemo, SymbolTest, ScrollPaneDemo, TextAreaDemo, ButtonDemo, SixelFontDemo and PerfProbe - on the text or sixel backend, with the event log on, in a terminal that supports the backend. Use when a visual or interactive change has to be checked, when a demo needs its arguments, when a live Look-and-Feel switch has to be exercised, when sixel output looks wrong, or when the terminal must be restored after an abnormal exit.
 ---
 
 # Running the demos
@@ -22,7 +22,6 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | SymbolTest | `build/tui++SymbolTest/SymbolTest.exe [--log-events] [text\|sixel]` | the glyph coverage sheet: every toolkit symbol with its code point, UTF-8 bytes and name; Ctrl+A/Ctrl+C copies it, Ctrl+Q quits |
 | ButtonDemo | `build/tui++ButtonDemo/ButtonDemo.exe [--log-events] [text\|sixel]` | one Button and the controls that restyle it live: label, colors via the ColorChooser, Enabled/Default/FocusPainted/BorderPainted/Shadow |
 | SixelFontDemo | `build/tui++SixelFontDemo/SixelFontDemo.exe` | every font glyph in all styles, with rating (sixel only) |
-| SixelFontEditor | `build/tui++SixelFontEditor/SixelFontEditor.exe [bench\|scrollbench\|sigtest]` | the 16x32 glyph editor (sixel only) |
 | PerfProbe | `build/tui++PerfProbe/PerfProbe.exe` | the text screen's emission numbers; results on stderr (see `measuring-render-performance`) |
 | tests | `build/tui++tests/tui++tests.exe` | the regression pack, then exit |
 
@@ -30,8 +29,8 @@ MenuBarDemo, WidgetDemo, SymbolTest, ScrollPaneDemo, TextAreaDemo and ButtonDemo
 `sixel`; `text` is the default and `sixel` draws through the pixel backend. Every one of them also has
 a Look and Feel menu (Text / Sixel radio items) that switches the backend live without restarting the
 program: the frame is reattached and the tree re-themed in place (ButtonDemo tears its tree down and
-rebuilds it from a settings object). SixelFontDemo and SixelFontEditor run on the sixel backend only
-and have no Look and Feel menu. `--log-events` (`-v`) enables the event/resize/graphics logs on
+rebuilds it from a settings object). SixelFontDemo runs on the sixel backend only
+and has no Look and Feel menu. `--log-events` (`-v`) enables the event/resize/graphics logs on
 stderr; stdout stays the terminal's own escape stream, so redirect them separately when you need one
 of them.
 
@@ -77,8 +76,9 @@ both the normal and the abnormal path.
   setting across. The window state survives in place (a known exception: popup shadows keep the offset
   of the look-and-feel they were created under).
 - **Abnormal exit**: after a crash or Ctrl+C the terminal must return with the cursor, colors, wrap and
-  the alternate screen restored. `SixelFontEditor sigtest` exercises the SIGINT path on purpose; a
-  shell left in raw mode after an external kill needs `reset`/`stty sane` (see `analyzing-crash-reports`).
+  the alternate screen restored. Ctrl+C in a sixel demo (e.g. `SixelFontDemo`) exercises the SIGINT
+  path on purpose; a shell left in raw mode after an external kill needs `reset`/`stty sane` (see
+  `analyzing-crash-reports`).
 
 Do not leave a demo running when you finish a check: it holds the terminal, and on Windows it can keep the
 executable locked against the next build.

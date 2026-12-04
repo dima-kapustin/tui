@@ -22,13 +22,14 @@ struct RGB {
 struct Decoder {
   int width, height;
   std::vector<RGB> out;
+  std::vector<uint8_t> writes; // how often each pixel was painted
   std::array<RGB, 256> palette { };
   int pen_x = 0;
   int band_row = 0;
   int color = -1;
 
   Decoder(int w, int h) :
-      width(w), height(h), out(std::size_t(w) * h) {
+      width(w), height(h), out(std::size_t(w) * h), writes(std::size_t(w) * h) {
   }
 
   void apply(int mask, int count) {
@@ -39,7 +40,9 @@ struct Decoder {
           if (mask & (1 << r)) {
             auto y = band_row * 6 + r;
             if (y < height) {
-              out[std::size_t(y) * width + x] = palette[std::size_t(color)];
+              auto at = std::size_t(y) * width + x;
+              out[at] = palette[std::size_t(color)];
+              ++writes[at];
             }
           }
         }
@@ -132,6 +135,29 @@ struct Decoder {
   }
 };
 
+// The palette indices the stream defines (an `#N;` introducer, not a plain
+// `#N` color selection).
+std::vector<int> palette_definitions(std::string const &encoded) {
+  auto definitions = std::vector<int> { };
+  for (std::size_t i = 0; i < encoded.size();) {
+    if (encoded[i] == '#') {
+      auto n = 0;
+      auto j = i + 1;
+      while (j < encoded.size() and encoded[j] >= '0' and encoded[j] <= '9') {
+        n = n * 10 + (encoded[j] - '0');
+        ++j;
+      }
+      if (j < encoded.size() and encoded[j] == ';') {
+        definitions.push_back(n);
+      }
+      i = j;
+    } else {
+      ++i;
+    }
+  }
+  return definitions;
+}
+
 bool round_trip(const char *name, const std::vector<RGB> &input, int width, int height) {
   auto packed = std::vector<unsigned char> { };
   packed.reserve(std::size_t(width) * height * 3);
@@ -161,6 +187,19 @@ bool round_trip(const char *name, const std::vector<RGB> &input, int width, int 
     }
   }
   if (mismatches == 0) {
+    // Every pixel is painted by its own color's pass, exactly once: an
+    // overpaint is the bleed the menu band once had, and an unpainted pixel
+    // means a pass missed a column.
+    auto overpainted = 0;
+    auto unpainted = 0;
+    for (auto n : dec.writes) {
+      overpainted += n > 1;
+      unpainted += n == 0;
+    }
+    if (overpainted or unpainted) {
+      std::printf("FAIL %s: %d overpainted, %d unpainted\n", name, overpainted, unpainted);
+      return false;
+    }
     std::printf("PASS %s\n", name);
     return true;
   }
@@ -245,6 +284,48 @@ void test_SixelEncoder() {
     assert(round_trip("four colors per column", img, W, H));
   }
 
+  // Antialiased glyph shades: each shade is its own palette color, so a band
+  // holds many one-pixel-column colors. Every pixel must keep its shade and
+  // be painted once.
+  {
+    constexpr auto H = 48;
+    auto img = std::vector<RGB>(std::size_t(W) * H);
+    for (auto x = 0; x < W; ++x) {
+      for (auto y = 0; y < H; ++y) {
+        auto shade = (x + y * 3) % 24;
+        img[std::size_t(y) * W + x] = RGB { static_cast<unsigned char>(16 + shade * 8), static_cast<unsigned char>(16 + shade * 6), static_cast<unsigned char>(96 + shade * 4) };
+      }
+    }
+    assert(round_trip("antialiased shades", img, W, H));
+  }
+
+  // More distinct colors than the palette holds: the reduced palette must
+  // still paint every pixel exactly once and define at most 256 entries.
+  {
+    constexpr auto H = 12;
+    auto img = std::vector<RGB>(std::size_t(W) * H);
+    for (auto i = std::size_t { 0 }; i < img.size(); ++i) {
+      auto v = uint32_t(i) * 2654435761u;
+      img[i] = RGB { static_cast<unsigned char>(v >> 16), static_cast<unsigned char>(v >> 8), static_cast<unsigned char>(v) };
+    }
+
+    auto packed = std::vector<unsigned char> { };
+    packed.reserve(img.size() * 3);
+    for (auto const &p : img) {
+      packed.push_back(p.r);
+      packed.push_back(p.g);
+      packed.push_back(p.b);
+    }
+    auto encoded = SixelEncoder::encode(packed.data(), W, H, W);
+    assert(palette_definitions(encoded).size() <= 256);
+
+    auto dec = Decoder { W, H };
+    assert(dec.decode(encoded));
+    for (auto n : dec.writes) {
+      assert(n == 1);
+    }
+  }
+
   // Every palette index must be defined exactly once per image: terminals
   // keep a single palette per image, so redefining an entry in a later band
   // recolor the earlier bands that used it (the reported "colors change
@@ -276,23 +357,7 @@ void test_SixelEncoder() {
     }
     auto encoded = SixelEncoder::encode(packed.data(), W, H, W);
 
-    auto definitions = std::vector<int> { };
-    for (std::size_t i = 0; i < encoded.size();) {
-      if (encoded[i] == '#') {
-        auto n = 0;
-        auto j = i + 1;
-        while (j < encoded.size() and encoded[j] >= '0' and encoded[j] <= '9') {
-          n = n * 10 + (encoded[j] - '0');
-          ++j;
-        }
-        if (j < encoded.size() and encoded[j] == ';') {
-          definitions.push_back(n); // "#N;..." definition (not just a color select)
-        }
-        i = j;
-      } else {
-        ++i;
-      }
-    }
+    auto definitions = palette_definitions(encoded);
     auto sorted = definitions;
     std::sort(sorted.begin(), sorted.end());
     auto duplicates = std::adjacent_find(sorted.begin(), sorted.end());

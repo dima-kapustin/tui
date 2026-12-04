@@ -11,10 +11,9 @@ if(NOT TARGET tui++)
 endif()
 
 # The tests executable: the unit-test pack. Its entry point (main.cpp) sits
-# directly in Src; the interactive font tools are separate projects
-# (tui++SixelFontDemo, tui++SixelFontEditor) like the other standalone
-# programs (e.g. tui++MenuBarDemo) and are built from the top-level
-# CMakeLists.txt instead.
+# directly in Src; the font visual test is a separate project
+# (tui++SixelFontDemo) like the other standalone programs (e.g.
+# tui++MenuBarDemo) and is built from the top-level CMakeLists.txt instead.
 file(GLOB SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/Src/*.cpp"
 )

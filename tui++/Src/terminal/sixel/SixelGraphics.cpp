@@ -1,6 +1,5 @@
 #include <tui++/terminal/sixel/SixelGraphics.h>
 #include <tui++/terminal/sixel/SixelScreen.h>
-#include <tui++/terminal/sixel/Font16x32.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 
@@ -9,42 +8,11 @@
 #include <tui++/util/log.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdio>
-#include <vector>
 
 namespace tui {
 
 namespace {
-
-// Rendered for code points neither the basic table nor the widget-symbol
-// table (Font16x32.h) covers: a 16x32 box, matching the raster's cell.
-constexpr uint8_t MISSING_GLYPH[detail::FONT_HEIGHT * 2] = {
-    0xFF, 0xFF, 0xFF, 0xFF, // top edge (2 px)
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, // left / right edges
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03,
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03,
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03,
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03,
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03,
-    0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03, 0xC0, 0x03,
-    0xFF, 0xFF, 0xFF, 0xFF  // bottom edge (2 px)
-};
-
-// The raster of `code`: the basic ASCII glyph, one of the widget symbols the
-// look-and-feel paints (check/radio indicators, submenu and combo arrows;
-// see Font16x32.h), or the missing-glyph box for everything else.
-const uint8_t *glyph_raster(char32_t code) {
-  if (code < 128) {
-    return detail::FONT16X32_BASIC[code];
-  }
-  for (auto const &symbol : detail::FONT16X32_SYMBOLS) {
-    if (symbol.code == code) {
-      return *symbol.rows;
-    }
-  }
-  return MISSING_GLYPH;
-}
 
 // "#RRGGBB", the format the log lines use for colors.
 std::string color_hex(Color const &color) {
@@ -120,58 +88,23 @@ void SixelGraphics::draw_char(const Char &c, int x, int y, std::optional<Attribu
 }
 
 void SixelGraphics::blit_glyph(char32_t code, int x, int y) {
-  auto const *glyph = glyph_raster(code);
-  auto px = x + this->dx;
-  auto py = y + this->dy;
-
-  // The font size is the glyph width in pixels; the 16x32 raster is twice as
-  // tall as it is wide.
   auto width = std::max(this->font.get_size(), 1);
   auto height = 2 * width;
+  auto px = x + this->dx;
+  auto py = y + this->dy;
 
   if (not this->clip.intersects(px, py, width, height)) {
     return;
   }
 
-  // BOLD doubles every stroke by mirroring each set pixel one column to the
-  // right, at the 16x32 raster resolution.
-  auto bold = bool(this->font.get_style() & Font::BOLD);
-  auto styled = std::array<uint16_t, detail::FONT_HEIGHT> { };
-  for (auto sy = 0; sy < detail::FONT_HEIGHT; ++sy) {
-    auto row = uint16_t((glyph[sy * 2] << 8) | glyph[sy * 2 + 1]);
-    styled[sy] = bold ? uint16_t(row | (row >> 1)) : row;
+  // A background fills the whole cell, as a drawn cell on the text screen
+  // does; the glyph is then composited over it.
+  if (this->background_color) {
+    this->screen.fill_pixels(Rectangle { px, py, width, height } & this->clip, *this->background_color);
   }
 
-  // Scale the raster to the requested size (nearest-neighbor); ITALIC shears
-  // the rows, shifting the top rows right so the glyph leans forward.
-  auto italic = bool(this->font.get_style() & Font::ITALIC);
-  auto shear_max = italic ? std::max(1, width / 4) : 0;
-  auto row_bytes = (width + 7) / 8;
-  auto scaled = std::vector<uint8_t>(std::size_t(row_bytes) * height, 0);
-
-  for (auto row_y = 0; row_y < height; ++row_y) {
-    auto sy = row_y * detail::FONT_HEIGHT / height;
-    auto shear = italic ? (height - 1 - row_y) * shear_max / (height - 1) : 0;
-    auto row = styled[sy];
-    for (auto col_x = 0; col_x < width; ++col_x) {
-      // The sheared column is checked before scaling: division truncates
-      // toward zero, so a negative column must not wrap around to column 0.
-      auto shifted = col_x - shear;
-      if (shifted < 0) {
-        continue;
-      }
-      auto sx = shifted * detail::FONT_WIDTH / width;
-      if (row & (0x8000 >> sx)) {
-        scaled[std::size_t(row_y) * row_bytes + col_x / 8] |= uint8_t(0x80 >> (col_x % 8));
-      }
-    }
-  }
-
-  // An unset foreground means "the terminal's default text color", which the
-  // text screen renders as the terminal default (white); mirror that here. A
-  // null background leaves the pixels under the glyph untouched.
   log_graphics_ln("SixelGraphics::blit_glyph U+" << std::hex << std::uppercase << uint32_t(code) << std::nouppercase << std::dec << " at (" << px << ", " << py << " " << width << 'x' << height << ") fg=" << color_hex(this->foreground_color.value_or(WHITE_COLOR)));
-  this->screen.blit_glyph(px, py, scaled.data(), width, height, this->foreground_color.value_or(WHITE_COLOR), this->background_color);
+  this->screen.blit_glyph(px, py, this->screen.get_glyph_font().get(code, width, this->font.get_style()), this->foreground_color.value_or(WHITE_COLOR));
 }
 
 void SixelGraphics::draw_hline(int x, int y, int length, std::optional<Attributes> const &attributes) {

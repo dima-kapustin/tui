@@ -2,10 +2,12 @@
 
 // ScrollBar - Swing's JScrollBar adapted to a terminal cell backend.
 //
-// A one-cell-thick track between two arrow buttons. The thumb (drawn with the
-// INVERSE attribute) is proportional to the model's extent; pressing an arrow
-// scrolls by the unit increment, clicking the track pages by the block
-// increment, and the thumb can be dragged. All geometry is in terminal cells.
+// A one-cell-thick track between two arrow buttons. The thumb is proportional
+// to the model's extent; pressing an arrow scrolls by the unit increment,
+// clicking the track pages by the block increment, and the thumb can be
+// dragged. All geometry is in the screen's units: terminal cells on the text
+// screen, pixels on the graphic screen, with one terminal cell as the arrow
+// box.
 
 #include <tui++/BoundedRangeModel.h>
 #include <tui++/Component.h>
@@ -65,8 +67,8 @@ public:
     this->block_increment = std::max(1, increment);
   }
 
-  // Geometry of the thumb in local coordinates (cells), or an empty rect when
-  // the bar is too small / the content fits.
+  // Geometry of the thumb in local coordinates (screen units), or an empty
+  // rect when the bar is too small / the content fits.
   Rectangle get_thumb_rect() const;
 
   void set_value(int value) {
@@ -91,6 +93,12 @@ private:
   // The drag mode at (x, y); when the thumb is hit, `grab_offset` receives
   // the pointer's offset inside the thumb.
   DragMode hit_test(int x, int y, int &grab_offset) const;
+
+  // The screen's cell box in its own units (1x1 on the text screen, the glyph
+  // box in pixels on the graphic screen): one arrow at each end and a thumb
+  // of at least one cell.
+  int cell_width() const;
+  int cell_height() const;
 
   // While the thumb is dragged the bar observes MOUSE_DRAG / MOUSE_RELEASED
   // events on the screen: the dispatcher retargets drags to the component

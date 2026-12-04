@@ -110,9 +110,10 @@ public:
   }
 };
 
-// Measures text in pixels. The raster glyphs are 16x32 (see
-// terminal/sixel/Font16x32.h), so a font of size S draws glyphs S pixels
-// wide and 2*S tall; a size-16 font fills the 16x32 terminal cell exactly.
+// Measures text in pixels. The line box is twice the font size, so a font of
+// size S draws a glyph S pixels wide and 2*S tall; a size-16 font fills the
+// 16x32 terminal cell exactly. The sixel renderer scales its outline face so
+// one advance is S pixels.
 class PixelTextMetrics: public TextMetrics {
 public:
   PixelTextMetrics(const Font &font) :

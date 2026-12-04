@@ -7,6 +7,7 @@
 #include <tui++/Graphics.h>
 #include <tui++/Attributes.h>
 #include <tui++/Screen.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
@@ -181,10 +182,10 @@ void TextArea::init() {
     if (e.is_popup_trigger and get_component_popup_menu()) {
       return;
     }
-    auto line = std::uint64_t(std::max(0, e.y));
+    auto line = std::uint64_t(std::max(0, e.y) / cell_height());
     if (this->buffer->known_line_count() > line) {
       auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-      place_caret(cell_to_offset(line, std::max(0, e.x)), shift, is_column_modifier(e.modifiers));
+      place_caret(cell_to_offset(line, std::max(0, e.x) / cell_width()), shift, is_column_modifier(e.modifiers));
       // The press starts a drag selection: the press left a fresh selection
       // anchor (or a block corner) at the click, and the drags extend it.
       this->mouse_dragging = true;
@@ -252,21 +253,21 @@ void TextArea::on_mouse_drag(int x, int y) {
   // to the last line. The caret is scrolled into view after every step (see
   // place_caret), so dragging past the viewport edge scrolls the pane
   // behind the pointer.
-  auto line = std::uint64_t(std::max(0, y));
+  auto line = std::uint64_t(std::max(0, y) / cell_height());
   if (this->buffer->known_line_count() <= line) {
     this->buffer->ensure_line(line + 1);
   }
   if (this->buffer->known_line_count() <= line) {
     line = this->buffer->known_line_count() - 1;
   }
-  place_caret(cell_to_offset(line, std::max(0, x)), true, this->mouse_drag_block or this->column_select_mode);
+  place_caret(cell_to_offset(line, std::max(0, x) / cell_width()), true, this->mouse_drag_block or this->column_select_mode);
 }
 
 void TextArea::on_mouse_click(MouseClickEvent &e) {
   if (e.click_count < 2) {
     return;
   }
-  auto line = std::uint64_t(std::max(0, e.y));
+  auto line = std::uint64_t(std::max(0, e.y) / cell_height());
   if (this->buffer->known_line_count() <= line) {
     return;
   }
@@ -285,7 +286,7 @@ void TextArea::on_mouse_click(MouseClickEvent &e) {
     start = ranges[0].start;
     end = ranges[0].end;
   } else {
-    std::tie(start, end) = word_bounds(line, std::max(0, e.x));
+    std::tie(start, end) = word_bounds(line, std::max(0, e.x) / cell_width());
   }
   place_caret(start, false);
   place_caret(end, true);
@@ -377,9 +378,25 @@ void TextArea::request_input_focus() {
   request_focus(false, FocusEvent::Cause::ACTIVATION);
 }
 
+int TextArea::cell_width() const {
+  return screen.get_text_metrics()->get_char_width('M');
+}
+
+int TextArea::cell_height() const {
+  return screen.get_text_metrics()->get_line_height();
+}
+
+int TextArea::columns() const {
+  return std::max(0, get_width() / cell_width());
+}
+
+int TextArea::rows() const {
+  return std::max(0, get_height() / cell_height());
+}
+
 int TextArea::get_top_line() const {
   if (auto viewport = get_viewport()) {
-    return viewport->get_view_position().y;
+    return std::max(0, viewport->get_view_position().y / cell_height());
   }
   return 0;
 }
@@ -460,12 +477,13 @@ void TextArea::refresh_caret_geometry() {
 }
 
 Point TextArea::get_popup_menu_location() const {
-  // The caret's cell in the area's own coordinates -- which are the file's,
-  // the viewport places the view at -view_position (see init) -- so the menu
-  // opens over the caret wherever the view is scrolled. Every caret move
-  // scrolls the caret into view (scroll_caret_to_visible), so this is a
-  // visible cell in the common case.
-  return { this->caret_cell, int(std::min<std::uint64_t>(this->caret_line, std::uint64_t(std::numeric_limits<int>::max()))) };
+  // The caret in the area's own coordinates -- which are the file's, the
+  // viewport places the view at -view_position (see init) -- converted from
+  // cells to the screen's units, so the menu opens over the caret wherever
+  // the view is scrolled. Every caret move scrolls the caret into view
+  // (scroll_caret_to_visible), so this is on screen in the common case.
+  auto line = int(std::min<std::uint64_t>(this->caret_line, std::uint64_t(std::numeric_limits<int>::max() / cell_height())));
+  return { this->caret_cell * cell_width(), line * cell_height() };
 }
 
 // Byte offset of the character whose leading cell column is >= `cell`, or the
@@ -581,8 +599,10 @@ void TextArea::scroll_caret_to_visible() {
   if (not viewport) {
     return;
   }
-  auto line = int(std::min<std::uint64_t>(this->caret_line, 1ull << 30));
-  viewport->scroll_rect_to_visible({ this->caret_cell, std::max(0, line), 1, 1 });
+  auto cell = cell_width();
+  auto line_height = cell_height();
+  auto line = int(std::min<std::uint64_t>(this->caret_line, std::uint64_t(std::numeric_limits<int>::max() / line_height)));
+  viewport->scroll_rect_to_visible({ this->caret_cell * cell, std::max(0, line) * line_height, cell, line_height });
 }
 
 // ---------------------------------------------------------------------------
@@ -590,19 +610,23 @@ void TextArea::scroll_caret_to_visible() {
 //
 // The view child of a viewport spans the whole content and sits at
 // -view_position (see Viewport::place_view), so file line `line` lives at
-// view row `line`: a repaint rectangle that starts at that row needs no
-// mapping. Every repaint below is clipped to the viewport (and to the
-// screen) by the repaint path itself, so rows outside the visible area cost
-// nothing, and rows that are visible but unchanged emit nothing (the shadow
-// comparison in TextScreen::emit_row). This is what keeps a keystroke a
-// one-row repaint instead of a full-screen one.
+// view row `line`; the damage rectangles below convert that row to the
+// screen's units (row * cell height). Every repaint below is clipped to the
+// viewport (and to the screen) by the repaint path itself, so rows outside
+// the visible area cost nothing, and rows that are visible but unchanged
+// emit nothing (the shadow comparison in TextScreen::emit_row). This is what
+// keeps a keystroke a one-row repaint instead of a full-screen one.
 
 int TextArea::visible_row_count() const {
-  auto rows = get_height();
+  auto line_height = cell_height();
+  auto visible = get_height() / line_height;
   if (auto viewport = get_viewport()) {
-    rows = std::min(rows, std::max(0, viewport->get_height()));
+    // A viewport that is not a whole number of cells tall shows the last row
+    // clipped; it is still a visible row (the bottom line of a text editor).
+    auto shown = (viewport->get_height() + line_height - 1) / line_height;
+    visible = std::min(visible, shown);
   }
-  return std::max(0, rows);
+  return std::max(0, visible);
 }
 
 std::uint64_t TextArea::last_visible_line() const {
@@ -619,25 +643,25 @@ std::uint64_t TextArea::last_visible_line() const {
 }
 
 void TextArea::repaint_caret_cell() {
-  if (this->caret_line >= std::uint64_t(get_height())) {
+  if (this->caret_line >= std::uint64_t(rows())) {
     return;
   }
   // Two cells wide: the caret can overwrite the leading cell of a wide
   // glyph (its continuation cell is redrawn along as a side effect of the
   // row's emission rules). Rows and columns outside the viewport are
   // clipped by the repaint path.
-  repaint(std::max(0, this->caret_cell), int(this->caret_line), 2, 1);
+  repaint(std::max(0, this->caret_cell) * cell_width(), int(this->caret_line) * cell_height(), 2 * cell_width(), cell_height());
 }
 
 void TextArea::repaint_caret_rows(std::uint64_t first, std::uint64_t last) {
   auto lo = std::min(first, last);
   auto hi = std::max(first, last);
-  auto height = std::uint64_t(std::max(0, get_height()));
+  auto height = std::uint64_t(rows());
   if (lo >= height) {
     return; // nothing of the band is inside the view's content
   }
   hi = std::min(hi, height - 1);
-  repaint(0, int(lo), get_width(), int(hi - lo + 1));
+  repaint(0, int(lo) * cell_height(), get_width(), int(hi - lo + 1) * cell_height());
 }
 
 void TextArea::repaint_from_line(std::uint64_t first_file_line) {
@@ -648,14 +672,14 @@ void TextArea::repaint_from_line(std::uint64_t first_file_line) {
   if (first > last) {
     return; // the edit is below the visible rows: nothing changed on screen
   }
-  repaint(0, int(first), get_width(), int(last - first + 1));
+  repaint(0, int(first) * cell_height(), get_width(), int(last - first + 1) * cell_height());
 }
 
 void TextArea::repaint_message_row() {
   auto top = std::uint64_t(std::max(0, get_top_line()));
   auto row = int(top) + std::max(0, visible_row_count() - 1);
-  if (row >= 0 and row < get_height()) {
-    repaint(0, row, get_width(), 1);
+  if (row >= 0 and row < rows()) {
+    repaint(0, row * cell_height(), get_width(), cell_height());
   }
 }
 
@@ -776,7 +800,8 @@ void TextArea::move_caret_line(int delta, int desired_cell, bool extend, bool bl
 void TextArea::page(int delta, bool extend, bool block) {
   auto old_occurrence = get_occurrence_text();
   auto viewport = get_viewport();
-  auto step = std::max(1, (viewport ? viewport->get_height() : get_height()) - 1);
+  auto line_height = cell_height();
+  auto step = std::max(1, (viewport ? viewport->get_height() : get_height()) / line_height - 1);
   auto top = std::int64_t(get_top_line());
   auto old_caret_line = this->caret_line;
   auto first = old_caret_line;
@@ -793,11 +818,11 @@ void TextArea::page(int delta, bool extend, bool block) {
   }
   // The page may cover rows the lazy index has not seen yet; extend the index
   // (and with it the view content height) before the viewport clamps.
-  this->buffer->ensure_line(std::uint64_t(target_top) + std::uint64_t((viewport ? viewport->get_height() : get_height())) + 2);
+  this->buffer->ensure_line(std::uint64_t(target_top) + std::uint64_t((viewport ? viewport->get_height() : get_height()) / line_height) + 2);
   refresh_view_size();
   if (viewport) {
     auto position = viewport->get_view_position();
-    viewport->set_view_position(position.x, int(std::min<std::int64_t>(target_top, 1 << 30)));
+    viewport->set_view_position(position.x, int(std::min<std::int64_t>(target_top * line_height, 1 << 30)));
   }
   top = std::int64_t(get_top_line());
 
@@ -1890,7 +1915,7 @@ void TextArea::repaint_visible_rows() {
   if (last < std::uint64_t(top)) {
     return;
   }
-  repaint(0, top, get_width(), int(last) - top + 1);
+  repaint(0, top * cell_height(), get_width(), (int(last) - top + 1) * cell_height());
 }
 
 // ---------------------------------------------------------------------------
@@ -1910,8 +1935,17 @@ void TextArea::refresh_view_size() {
     this->buffer->ensure_line(std::uint64_t(this->last_notified_lines) - 1);
   }
   auto lines = this->buffer->known_line_count();
-  auto height = int(std::min<std::uint64_t>(lines, 1ull << 30));
-  auto width = content_width();
+  auto line_height = cell_height();
+  auto height = int(std::min<std::uint64_t>(lines, std::uint64_t(std::numeric_limits<int>::max() / line_height))) * line_height;
+  auto width = int(std::min<std::int64_t>(std::int64_t(content_width()) * cell_width(), std::numeric_limits<int>::max()));
+  if (this->line_wrap) {
+    // A wrapped view is exactly the viewport's width; rounding it to whole
+    // cells would make the view a few pixels narrower and re-layout every
+    // paint.
+    if (auto viewport = get_viewport()) {
+      width = viewport->get_width();
+    }
+  }
   if (height != get_preferred_size().height or width != get_preferred_size().width or this->last_notified_lines != int64_t(lines)) {
     set_preferred_size(Dimension { width, std::max(1, height) });
     this->last_notified_lines = int64_t(lines);
@@ -1927,7 +1961,7 @@ void TextArea::refresh_view_size() {
 
 int TextArea::content_width() {
   if (this->line_wrap) {
-    return get_viewport() ? std::max(1, get_viewport()->get_width()) : 80;
+    return get_viewport() ? std::max(1, get_viewport()->get_width() / cell_width()) : 80;
   }
   if (this->max_line_width_stale) {
     this->max_line_width = measure_max_line_width();
@@ -2021,8 +2055,10 @@ void TextArea::grow_max_line_width(std::uint64_t line) {
 // painting
 
 void TextArea::paint(Graphics &g) {
-  auto width = get_width();
-  auto height = get_height();
+  auto cw = cell_width();
+  auto ch = cell_height();
+  auto width = columns();
+  auto height = rows();
   if (width <= 0 or height <= 0) {
     return;
   }
@@ -2031,9 +2067,15 @@ void TextArea::paint(Graphics &g) {
   auto fg = get_foreground_color();
   if (bg) {
     g.set_background_color(bg);
-    g.fill_rect(0, 0, width, height);
+    g.fill_rect(0, 0, get_width(), get_height());
   }
   g.set_foreground_color(fg);
+
+  // The area's coordinates are text cells; the graphics draws in the screen's
+  // units. One conversion serves every draw below.
+  auto draw_cell = [&](Char const &c, int cell, int row, std::optional<Attributes> const &attributes = std::nullopt) {
+    g.draw_char(c, cell * cw, row * ch, attributes);
+  };
 
   // The viewport clips horizontally when the view is scrolled: only the cells
   // [left, right) of each row are visible. Decoding and drawing the rest is
@@ -2042,8 +2084,8 @@ void TextArea::paint(Graphics &g) {
   auto left = 0;
   auto right = width;
   if (auto viewport = get_viewport()) {
-    left = std::max(0, viewport->get_view_position().x);
-    right = std::min(width, left + viewport->get_width());
+    left = std::max(0, viewport->get_view_position().x / cw);
+    right = std::min(width, left + viewport->get_width() / cw);
   }
 
   // Only the rows inside the viewport are visible (this view is sized to the
@@ -2061,6 +2103,13 @@ void TextArea::paint(Graphics &g) {
 
   auto bottom_is_message = not this->message.empty() or this->search_mode;
   auto data_rows = std::max(0, visible_rows - (bottom_is_message ? 1 : 0));
+  // A view scrolled by a fraction of a row shows one more row, clipped at the
+  // viewport's bottom edge.
+  if (not bottom_is_message) {
+    if (auto viewport = get_viewport(); viewport and viewport->get_view_position().y % ch != 0) {
+      ++data_rows;
+    }
+  }
 
   // Resolve the visible rows in one pass over the content.
   auto ranges = this->buffer->read_line_ranges(top, std::uint64_t(std::max(0, data_rows)));
@@ -2181,7 +2230,7 @@ void TextArea::paint(Graphics &g) {
           // A wide character would straddle the right edge; leave the last
           // cell blank instead of splitting the glyph, and stop the row.
           if (glyph_width == 2 and cell == right - 1) {
-            g.draw_char(Char(' '), cell, row_y);
+            draw_cell(Char(' '), cell, row_y);
           }
           cell = right;
           pos += std::size_t(len);
@@ -2210,12 +2259,12 @@ void TextArea::paint(Graphics &g) {
         } else {
           g.set_background_color(bg);
         }
-        g.draw_char(Char(glyph), cell, row_y);
+        draw_cell(Char(glyph), cell, row_y);
         if (caret_here and is_caret_showing()) {
           // The caret overwrites the cell it sits on: an inverse block by
           // default, an underline under the glyph in the UNDERLINE form.
           auto caret_attribute = this->caret_form == CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
-          g.draw_char(Char(glyph), cell, row_y, caret_attribute);
+          draw_cell(Char(glyph), cell, row_y, caret_attribute);
         }
         cell += glyph_width;
         pos += std::size_t(len);
@@ -2238,7 +2287,7 @@ void TextArea::paint(Graphics &g) {
       if (from < to) {
         g.set_background_color(Color { 44, 62, 102 });
         for (auto blank = from; blank < to; ++blank) {
-          g.draw_char(Char(' '), blank, row_y);
+          draw_cell(Char(' '), blank, row_y);
         }
       }
     }
@@ -2257,7 +2306,7 @@ void TextArea::paint(Graphics &g) {
     // present in every console font.
     if (this->show_whitespace and range.has_newline and offset >= range.end and cell >= left) {
       g.set_background_color(bg);
-      g.draw_char(Char(char32_t(0x00B6)), cell, row_y); // the pilcrow: line end
+      draw_cell(Char(char32_t(0x00B6)), cell, row_y); // the pilcrow: line end
     }
 
     // The caret resting at the end of its line: show the cursor right after
@@ -2267,7 +2316,7 @@ void TextArea::paint(Graphics &g) {
       if (is_caret_showing() and (this->caret >= range.end or (this->caret <= range.start and range.start == range.end))) {
         g.set_background_color(bg);
         auto caret_attribute = this->caret_form == CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
-        g.draw_char(Char(' '), this->caret_cell, row_y, caret_attribute);
+        draw_cell(Char(' '), this->caret_cell, row_y, caret_attribute);
       }
     }
   }
@@ -2284,8 +2333,8 @@ void TextArea::paint(Graphics &g) {
     }
     g.set_background_color(bg);
     g.set_foreground_color(Color { 240, 200, 90 });
-    g.fill_rect(0, row, width, 1);
-    g.draw_string(text, 0, row);
+    g.fill_rect(0, row * ch, width * cw, ch);
+    g.draw_string(text, 0, row * ch);
     g.set_foreground_color(fg);
   }
 }

@@ -1,9 +1,16 @@
-// Benchmarks the sixel encoder on synthetic font-editor-like frames.
+// Benchmarks the sixel encoder on synthetic sixel frames.
 // Build: g++ -O3 -std=gnu++26 -I../tui++/Inc bench_encode.cpp ../build/tui++/CMakeFiles/tui++.dir/Src/terminal/sixel/SixelEncoder.cpp.obj -o bench_encode
+//
+// The optional fifth argument is the antialiasing level: 0 draws hard-edged
+// glyph pixels, N draws each glyph pixel at one of N shades between the frame
+// background and the ink. More shades mean more palette entries per band,
+// which is what the encoder pays for smooth text.
 #include <tui++/terminal/sixel/SixelEncoder.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -21,8 +28,10 @@ static void fill_rect(std::vector<uint8_t> &img, int stride, int x, int y, int w
   }
 }
 
-// Random 16x32 glyphs, 95 of them, laid out like the editor strip.
-static void draw_glyphs(std::vector<uint8_t> &img, int stride, int per_row, int x0, int y0) {
+// Random 16x32 glyphs, 95 of them, laid out like a glyph strip. With
+// `levels` > 1 every lit pixel takes one of that many shades, in a horizontal
+// gradient across the glyph (coherent like an antialiased edge, not dither).
+static void draw_glyphs(std::vector<uint8_t> &img, int stride, int per_row, int x0, int y0, int levels) {
   for (auto code = 0; code < 95; ++code) {
     auto gx = x0 + (code % per_row) * 16;
     auto gy = y0 + (code / per_row) * 32;
@@ -32,11 +41,35 @@ static void draw_glyphs(std::vector<uint8_t> &img, int stride, int per_row, int 
         seed = seed * 1664525u + 1013904223u;
         if ((seed >> 31) & 1) {
           auto *p = img.data() + ((gy + yy) * stride + (gx + xx)) * 3;
-          p[0] = 120; p[1] = 125; p[2] = 135;
+          auto shade = levels > 1 ? std::min((xx + yy * 16) * levels / 512, levels - 1) : 0;
+          auto ink = levels > 1 ? shade * 255 / (levels - 1) : 255;
+          p[0] = uint8_t((10 * (255 - ink) + 120 * ink) / 255);
+          p[1] = uint8_t((10 * (255 - ink) + 125 * ink) / 255);
+          p[2] = uint8_t((14 * (255 - ink) + 135 * ink) / 255);
         }
       }
     }
   }
+}
+
+// The palette definitions (`#N;`) the stream carries.
+static int palette_entries(const std::string &data) {
+  auto entries = 0;
+  for (auto i = std::size_t { 0 }; i < data.size();) {
+    if (data[i] == '#') {
+      auto j = i + 1;
+      while (j < data.size() and data[j] >= '0' and data[j] <= '9') {
+        ++j;
+      }
+      if (j < data.size() and data[j] == ';') {
+        ++entries;
+      }
+      i = j;
+    } else {
+      ++i;
+    }
+  }
+  return entries;
 }
 
 static void draw_grid(std::vector<uint8_t> &img, int stride, int x0, int y0, int cols, int rows, int cell) {
@@ -57,13 +90,19 @@ int main(int argc, char **argv) {
   auto cells_h = argc > 2 ? std::atoi(argv[2]) : 30;
   auto cw = argc > 3 ? std::atoi(argv[3]) : 10;
   auto ch = argc > 4 ? std::atoi(argv[4]) : 20;
+  auto levels = argc > 5 ? std::atoi(argv[5]) : 0;
+  if (levels > 1) {
+    levels = std::min(levels, 256);
+  } else {
+    levels = 0;
+  }
 
   auto width = cells_w * cw;
   auto height = cells_h * ch;
   std::vector<uint8_t> img(std::size_t(width) * height * 3, 0);
 
   // The grid is 16x32 cells of 20px: taller than short terminals; clamp to
-  // the frame so the synthetic frame matches what the editor actually paints.
+  // the frame so the synthetic frame matches a real frame.
   fill_rect(img, width, 0, 0, width, height, 10, 10, 14);
   fill_rect(img, width, 0, 0, width, 3 * ch / 2, 24, 26, 34); // menu-ish band
   auto grid_cell = 20;
@@ -75,14 +114,14 @@ int main(int argc, char **argv) {
   auto strip_rows = (95 + per_row - 1) / per_row;
   auto strip_h = 32 * strip_rows;
   auto strip_top = strip_y + strip_h <= height ? strip_y : std::max(0, height - strip_h);
-  draw_glyphs(img, width, per_row, 8, strip_top);
+  draw_glyphs(img, width, per_row, 8, strip_top, levels);
 
   auto t0 = Clock::now();
   auto data = tui::SixelEncoder::encode(img.data(), width, height, width);
   auto t1 = Clock::now();
   auto ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
-  std::printf("frame %dx%d px (%dx%d cells, cell %dx%d): sixel %zu bytes in %.1f ms\n", //
-      width, height, cells_w, cells_h, cw, ch, data.size(), ms);
+  std::printf("frame %dx%d px (%dx%d cells, cell %dx%d, aa %d): sixel %zu bytes in %.1f ms, %d palette entries\n", //
+      width, height, cells_w, cells_h, cw, ch, levels, data.size(), ms, palette_entries(data));
   return 0;
 }

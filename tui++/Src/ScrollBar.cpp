@@ -1,7 +1,7 @@
 #include <tui++/ScrollBar.h>
 #include <tui++/Graphics.h>
-#include <tui++/Attributes.h>
 #include <tui++/Screen.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/Component.h>
 #include <tui++/Symbols.h>
 #include <tui++/event/MouseEvent.h>
@@ -45,6 +45,12 @@ public:
 
 ScrollBar::ScrollBar(Orientation orientation) :
     orientation(orientation) {
+  // One arrow click scrolls one cell, and a page click ten; the model is in
+  // the screen's units, so the text screen's cells are 1 and the graphic
+  // screen's are the glyph box.
+  this->unit_increment = orientation == Orientation::VERTICAL ? cell_height() : cell_width();
+  this->block_increment = 10 * this->unit_increment;
+
   set_background_color(Color { 42, 44, 52 });
   set_foreground_color(Color { 150, 150, 158 });
 
@@ -110,16 +116,24 @@ static bool is_vertical(Orientation orientation) {
   return orientation == Orientation::VERTICAL;
 }
 
+int ScrollBar::cell_width() const {
+  return screen.get_text_metrics()->get_char_width('M');
+}
+
+int ScrollBar::cell_height() const {
+  return screen.get_text_metrics()->get_line_height();
+}
+
 namespace {
 
 struct BarGeometry {
-  int span;       // track length in cells
-  int thumb_len;  // thumb length in cells, >= 1
+  int span;       // track length in screen units
+  int thumb_len;  // thumb length in screen units, >= one cell
   int thumb_origin; // thumb start inside the track
   int range;      // maximum - minimum - extent
 };
 
-BarGeometry bar_geometry(ScrollBar const &bar, Rectangle const &bounds) {
+BarGeometry bar_geometry(ScrollBar const &bar, Rectangle const &bounds, int cell) {
   auto model = bar.get_model();
   auto orientation = bar.get_orientation();
   auto length = is_vertical(orientation) ? bounds.height : bounds.width;
@@ -128,16 +142,15 @@ BarGeometry bar_geometry(ScrollBar const &bar, Rectangle const &bounds) {
 
   BarGeometry g { };
   g.range = range;
-  g.span = std::max(0, length - 2);
+  g.span = std::max(0, length - 2 * cell);
   if (range <= 0 or g.span <= 0) {
-    g.span = std::max(0, length - 2);
     g.thumb_len = g.span;
     g.thumb_origin = 0;
     return g;
   }
   auto value = model->get_value() - model->get_minimum();
   auto scaled = (std::uint64_t(value) * g.span) / range;
-  g.thumb_len = std::max(1, int((std::uint64_t(extent) * (g.span + 1)) / (range + extent)));
+  g.thumb_len = std::max(cell, int((std::uint64_t(extent) * (g.span + 1)) / (range + extent)));
   g.thumb_len = std::min(g.thumb_len, g.span);
   g.thumb_origin = std::min(int(scaled), g.span - g.thumb_len);
   return g;
@@ -146,11 +159,13 @@ BarGeometry bar_geometry(ScrollBar const &bar, Rectangle const &bounds) {
 }
 
 Rectangle ScrollBar::get_thumb_rect() const {
-  auto g = bar_geometry(*this, get_bounds());
-  if (is_vertical(this->orientation)) {
-    return { 0, 1 + g.thumb_origin, get_width(), g.thumb_len };
+  auto vertical = is_vertical(this->orientation);
+  auto cell = vertical ? cell_height() : cell_width();
+  auto g = bar_geometry(*this, get_bounds(), cell);
+  if (vertical) {
+    return { 0, cell + g.thumb_origin, get_width(), g.thumb_len };
   }
-  return { 1 + g.thumb_origin, 0, g.thumb_len, get_height() };
+  return { cell + g.thumb_origin, 0, g.thumb_len, get_height() };
 }
 
 void ScrollBar::paint(Graphics &g) {
@@ -165,35 +180,36 @@ void ScrollBar::paint(Graphics &g) {
   auto fg = get_foreground_color();
   g.set_foreground_color(fg);
 
-  auto thumb = get_thumb_rect();
-
   // Arrow cells. A terminal has no "up"/"down" arrows in ASCII; the caret
   // (^) and the letter (v) it fell back to before have very different visual
-  // heights, so use the dedicated arrow glyphs (single-cell) for all four.
+  // heights, so use the dedicated arrow glyphs (one cell each) for all four.
+  auto cell_w = cell_width();
+  auto cell_h = cell_height();
   if (is_vertical(this->orientation)) {
-    if (h >= 1) {
+    if (h >= cell_h) {
       g.draw_char(Symbols::ARROW_UP, 0, 0);
     }
-    if (h >= 2) {
-      g.draw_char(Symbols::ARROW_DOWN, 0, h - 1);
-    }
-    for (auto y = thumb.y; y < thumb.bottom() and y < h - 1; ++y) {
-      for (auto x = 0; x < w; ++x) {
-        g.draw_char(Char(' '), x, y, Attribute::INVERSE);
-      }
+    if (h >= 2 * cell_h) {
+      g.draw_char(Symbols::ARROW_DOWN, 0, h - cell_h);
     }
   } else {
-    if (w >= 1) {
+    if (w >= cell_w) {
       g.draw_char(Symbols::ARROW_LEFT, 0, 0);
     }
-    if (w >= 2) {
-      g.draw_char(Symbols::ARROW_RIGHT, w - 1, 0);
+    if (w >= 2 * cell_w) {
+      g.draw_char(Symbols::ARROW_RIGHT, w - cell_w, 0);
     }
-    for (auto y = 0; y < h; ++y) {
-      for (auto x = thumb.x; x < thumb.right() and x < w - 1; ++x) {
-        g.draw_char(Char(' '), x, y, Attribute::INVERSE);
-      }
-    }
+  }
+
+  // The thumb is a solid block in the foreground color. Filling with the
+  // foreground as the background paints the same block on both screens --
+  // cells on the text screen, pixels on the graphic screen -- and replaces
+  // the INVERSE space cells the text-only version needed (the sixel graphics
+  // ignores attributes).
+  auto thumb = get_thumb_rect();
+  if (fg and not thumb.empty()) {
+    g.set_background_color(fg);
+    g.fill_rect(thumb);
   }
 
   // Remember where the thumb was painted: the model listener damages this
@@ -203,31 +219,24 @@ void ScrollBar::paint(Graphics &g) {
 }
 
 ScrollBar::DragMode ScrollBar::hit_test(int x, int y, int &grab_offset) const {
-  auto g = bar_geometry(*this, get_bounds());
   auto vertical = is_vertical(this->orientation);
+  auto cell = vertical ? cell_height() : cell_width();
+  auto length = vertical ? get_height() : get_width();
   auto pos = vertical ? y : x;
 
-  if (vertical) {
-    if (y < 1) {
-      return DragMode::ARROW_DEC;
-    }
-    if (y >= get_height() - 1 and get_height() > 1) {
-      return DragMode::ARROW_INC;
-    }
-  } else {
-    if (x < 1) {
-      return DragMode::ARROW_DEC;
-    }
-    if (x >= get_width() - 1 and get_width() > 1) {
-      return DragMode::ARROW_INC;
-    }
+  if (pos < cell) {
+    return DragMode::ARROW_DEC;
+  }
+  if (length >= 2 * cell and pos >= length - cell) {
+    return DragMode::ARROW_INC;
   }
 
-  if (g.span > 0 and pos >= 1 + g.thumb_origin and pos < 1 + g.thumb_origin + g.thumb_len) {
-    grab_offset = pos - (1 + g.thumb_origin);
+  auto g = bar_geometry(*this, get_bounds(), cell);
+  if (g.span > 0 and pos >= cell + g.thumb_origin and pos < cell + g.thumb_origin + g.thumb_len) {
+    grab_offset = pos - (cell + g.thumb_origin);
     return DragMode::THUMB;
   }
-  if (pos < 1 + g.thumb_origin) {
+  if (pos < cell + g.thumb_origin) {
     return DragMode::TRACK_DEC;
   }
   return DragMode::TRACK_INC;
@@ -262,12 +271,14 @@ void ScrollBar::on_drag(int x, int y) {
   if (this->drag_mode != DragMode::THUMB) {
     return;
   }
-  auto g = bar_geometry(*this, get_bounds());
+  auto vertical = is_vertical(this->orientation);
+  auto cell = vertical ? cell_height() : cell_width();
+  auto g = bar_geometry(*this, get_bounds(), cell);
   if (g.range <= 0 or g.span <= 0) {
     return;
   }
-  auto pos = is_vertical(this->orientation) ? y : x;
-  auto track_origin = 1;
+  auto pos = vertical ? y : x;
+  auto track_origin = cell;
   auto track_len = g.span - g.thumb_len;
   if (track_len <= 0) {
     return;

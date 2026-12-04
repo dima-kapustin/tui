@@ -8,6 +8,7 @@
 #include <tui++/Color.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/terminal/sixel/SixelFont.h>
 
 namespace tui {
 
@@ -52,6 +53,7 @@ private:
 
   std::shared_ptr<laf::LookAndFeel> look_and_feel;
   std::shared_ptr<TextMetrics> text_metrics;
+  std::unique_ptr<SixelFont> glyph_font;
 
   // The terminal's real cell size in pixels (CSI 16 t); falls back to
   // CELL_WIDTH / CELL_HEIGHT when the terminal does not answer.
@@ -104,6 +106,12 @@ private:
   // bounding everything together once the list grows too long.
   void add_pass_rect(Rectangle const &rect);
 
+  // Grows `rect` to whole terminal cells, clamped to the framebuffer. A cell is
+  // the unit a sixel image is placed and encoded in: painting a smaller rect
+  // leaves the cell's margins holding the previous content, which the encoded
+  // tile then sends as if it were current.
+  Rectangle cell_aligned(Rectangle const &rect) const;
+
   // Encodes each rect as one (possibly tiled) sixel image, placed by cursor
   // moves, and writes them all with a single flush. Clears the flush state.
   void write_images(std::vector<Rectangle> const &rects);
@@ -125,6 +133,10 @@ public:
 
   virtual std::shared_ptr<TextMetrics> get_text_metrics() const override {
     return this->text_metrics;
+  }
+
+  SixelFont& get_glyph_font() {
+    return *this->glyph_font;
   }
 
   virtual void refresh() override;
@@ -204,12 +216,10 @@ public:
   // content, what is already in the framebuffer stays visible.
   void blend_pixels(Rectangle const &rect, Color const &color, double opacity);
 
-  // Blits a monochrome glyph at pixel (x, y). `rows` holds `height` rows of
-  // (width + 7) / 8 bytes each; bit 7 of the first byte of a row is the
-  // leftmost pixel. Set bits are painted with the foreground color, unset
-  // bits with the background color when one is present (otherwise they are
-  // left untouched).
-  void blit_glyph(int x, int y, uint8_t const *rows, int width, int height, std::optional<Color> const &foreground, std::optional<Color> const &background);
+  // Composites a glyph mask at pixel (x, y): every covered pixel is blended
+  // towards `foreground` by its coverage, over what the framebuffer already
+  // holds. The caller fills the cell's background first when it wants one.
+  void blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground);
 
   void clear();
   void flush();

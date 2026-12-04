@@ -103,11 +103,14 @@ when the program installs its own handlers.
 ## 4. Terminal left in a broken state
 
 The terminal's crash routine restores the console (alternate screen, cursor, wrap, `termios`/console modes)
-before the process dies, and SixelFontEditor's `sigtest` mode raises SIGINT on purpose to verify it:
+before the process dies. Ctrl+C in a sixel demo exercises that path:
 
 ```sh
-build/tui++SixelFontEditor/SixelFontEditor.exe sigtest
+build/tui++SixelFontDemo/SixelFontDemo.exe
 ```
+
+Press Ctrl+C after the first frame and check that the cursor, colors, wrap and the alternate screen come
+back.
 
 If a process was killed from outside (Task Manager, `kill -9`), the handler never ran. Restore the shell
 with `reset` or `stty sane`; on Windows open a fresh terminal tab. A crash that prints no report at all

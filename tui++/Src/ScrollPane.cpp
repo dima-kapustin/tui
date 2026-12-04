@@ -1,6 +1,8 @@
 #include <tui++/ScrollPane.h>
 #include <tui++/Scrollable.h>
 #include <tui++/Component.h>
+#include <tui++/Screen.h>
+#include <tui++/TextMetrics.h>
 
 #include <algorithm>
 
@@ -8,9 +10,19 @@ namespace tui {
 
 namespace {
 
-// A scroll bar is one terminal cell thick.
+// A scroll bar is one cell thick. The text screen's metric is 1, so the cell is
+// its own unit; the sixel screen's metric is the cell in pixels.
 constexpr int VERTICAL_BAR_WIDTH = 1;
 constexpr int HORIZONTAL_BAR_HEIGHT = 1;
+
+Dimension bar_thickness() {
+  auto metrics = screen.get_text_metrics();
+  if (not metrics) {
+    return { VERTICAL_BAR_WIDTH, HORIZONTAL_BAR_HEIGHT };
+  }
+  return { VERTICAL_BAR_WIDTH * metrics->get_char_width('M'),
+           HORIZONTAL_BAR_HEIGHT * metrics->get_line_height() };
+}
 
 // How many layout passes the bar-visibility decision may iterate. Each pass
 // resolves the view content size for the current bar set and updates the
@@ -193,19 +205,20 @@ void ScrollPane::layout_pane() {
   if (width <= 0 or height <= 0) {
     return;
   }
+  auto bar = bar_thickness();
 
   // Decide which bars are shown. A bar's presence shrinks the viewport, which
   // can change whether the other bar (or itself) is still needed, so iterate
   // until the flags settle.
   for (auto pass = 0; pass < MAX_LAYOUT_PASSES; ++pass) {
-    auto vp_width = width - (this->vertical_visible ? VERTICAL_BAR_WIDTH : 0);
-    auto vp_height = height - (this->horizontal_visible ? HORIZONTAL_BAR_HEIGHT : 0);
+    auto vp_width = width - (this->vertical_visible ? bar.width : 0);
+    auto vp_height = height - (this->horizontal_visible ? bar.height : 0);
     if (vp_width < 1 or vp_height < 1) {
       // The pane is too small for both bars; keep the content at least one
       // cell by dropping the horizontal bar first (the vertical bar is the
       // one that scrolls text).
       this->horizontal_visible = false;
-      vp_width = width - (this->vertical_visible ? VERTICAL_BAR_WIDTH : 0);
+      vp_width = width - (this->vertical_visible ? bar.width : 0);
       vp_height = height;
     }
     auto content = resolve_view_size(std::max(1, vp_width), std::max(1, vp_height));
@@ -220,8 +233,8 @@ void ScrollPane::layout_pane() {
     this->horizontal_visible = want_horizontal;
   }
 
-  auto vp_width = width - (this->vertical_visible ? VERTICAL_BAR_WIDTH : 0);
-  auto vp_height = height - (this->horizontal_visible ? HORIZONTAL_BAR_HEIGHT : 0);
+  auto vp_width = width - (this->vertical_visible ? bar.width : 0);
+  auto vp_height = height - (this->horizontal_visible ? bar.height : 0);
   auto content = resolve_view_size(std::max(1, vp_width), std::max(1, vp_height));
 
   // Swing's ScrollPaneLayout places the viewport in the center, the vertical
@@ -232,14 +245,14 @@ void ScrollPane::layout_pane() {
   this->vertical_bar->set_visible(this->vertical_visible);
   this->horizontal_bar->set_visible(this->horizontal_visible);
   if (this->vertical_visible) {
-    this->vertical_bar->set_bounds(insets.left + vp_width, insets.top, VERTICAL_BAR_WIDTH, height);
+    this->vertical_bar->set_bounds(insets.left + vp_width, insets.top, bar.width, height);
   }
   if (this->horizontal_visible) {
     // The horizontal bar spans the pane's width minus the vertical bar's
     // column: the corner cell belongs to the vertical bar (it is painted
     // after the horizontal bar), so the horizontal bar must not draw its
     // right arrow into it.
-    this->horizontal_bar->set_bounds(insets.left, insets.top + vp_height, vp_width, HORIZONTAL_BAR_HEIGHT);
+    this->horizontal_bar->set_bounds(insets.left, insets.top + vp_height, vp_width, bar.height);
   }
 
   // Re-resolve the content size now that the bar set is final, then size the
@@ -247,9 +260,10 @@ void ScrollPane::layout_pane() {
   this->viewport->set_view_size(content.width, content.height);
   update_bar_ranges();
 
-  // Swing sizes the page step of a scroll bar to the visible extent.
-  this->vertical_bar->set_block_increment(std::max(1, vp_height - 1));
-  this->horizontal_bar->set_block_increment(std::max(1, vp_width - 1));
+  // Swing sizes the page step of a scroll bar to the visible extent less one
+  // unit (one cell in the screen's units, not one pixel).
+  this->vertical_bar->set_block_increment(std::max(1, vp_height - this->vertical_bar->get_unit_increment()));
+  this->horizontal_bar->set_block_increment(std::max(1, vp_width - this->horizontal_bar->get_unit_increment()));
 }
 
 void ScrollPaneLayout::layout(const std::shared_ptr<Component> &target) {
@@ -292,10 +306,10 @@ std::optional<Dimension> ScrollPaneLayout::get_preferred_layout_size(const std::
   }
 
   if (this->pane.vertical_policy == ScrollPane::VERTICAL_SCROLLBAR_ALWAYS) {
-    width += VERTICAL_BAR_WIDTH;
+    width += bar_thickness().width;
   }
   if (this->pane.horizontal_policy == ScrollPane::HORIZONTAL_SCROLLBAR_ALWAYS) {
-    height += HORIZONTAL_BAR_HEIGHT;
+    height += bar_thickness().height;
   }
   return Dimension { width, height };
 }

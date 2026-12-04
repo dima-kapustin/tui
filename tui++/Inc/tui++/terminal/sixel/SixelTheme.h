@@ -28,6 +28,10 @@ protected:
     put("ComboBox.margin", make_resource<Insets>(2, 2, 2, 2));
     put("PopupMenuSeparator.margin", make_resource<Insets>(2, 2, 2, 2));
 
+    // Antialiasing shades per glyph: every shade is a blend color the sixel
+    // encoder must put in a band's palette. 0 draws hard-edged text.
+    put("textAntialiasing", 8);
+
     // The drop shadows are measured in pixels here. The text theme's two
     // cells sideways and one cell down would be a 32x32 pixel block on the
     // graphic font's 16x32 cell -- half a cell in each direction reads as the

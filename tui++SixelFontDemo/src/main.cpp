@@ -217,8 +217,8 @@ public:
         }
       }
       g.draw_char(Char(char32_t(this->letters[i])), fx, fy);
-      // draw_char fills the unset pixels of the glyph box with the background
-      // color, so clear the highlight after the selected letter.
+      // draw_char fills the glyph's cell with the background color, so clear
+      // the highlight after the selected letter.
       g.set_background_color(std::nullopt);
     }
   }

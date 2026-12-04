@@ -33,7 +33,8 @@ private:
   // Draws a solid pixel rectangle with the line color.
   void draw_pixel_rect(int x, int y, int width, int height);
 
-  // Blits the glyph for `code` (from the embedded bitmap font) at pixel (x, y).
+  // Rasterizes the glyph for `code` at pixel (x, y) and composites it over the
+  // framebuffer (the cell's background first, when one is set).
   void blit_glyph(char32_t code, int x, int y);
 
   int stroke_width() const;

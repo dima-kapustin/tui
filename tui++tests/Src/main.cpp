@@ -5,7 +5,6 @@
 //
 //   MenuBarDemo [text|sixel]                      menu bar and windows
 //   SixelFontDemo                                 glyph visual test
-//   SixelFontEditor [bench|scrollbench|sigtest]   glyph editor
 //
 // The interactive MenuBar demo used to live here as the default mode (a
 // "sixel" argument selected the pixel backend). The font tools used to run as
@@ -24,7 +23,7 @@ void test_EventSource();
 void test_CharIterator();
 void test_Action();
 void test_Color();
-void test_Font();
+void test_SixelFont();
 void test_SixelEncoder();
 void test_Menu();
 void test_MenuKeyboard();
@@ -73,7 +72,7 @@ int main(int argc, char *argv[]) {
   test_CharIterator();
   test_Action();
   test_Color();
-  test_Font();
+  test_SixelFont();
   test_SixelEncoder();
   test_Menu();
   test_MenuKeyboard();
@@ -109,11 +108,10 @@ int main(int argc, char *argv[]) {
     // failing silently.
     std::fprintf(stderr, "The interactive tools are separate projects:\n"
                          "  MenuBarDemo [text|sixel]\n"
-                         "  SixelFontDemo\n"
-                         "  SixelFontEditor [bench|scrollbench|sigtest]\n");
+                         "  SixelFontDemo\n");
     return 0;
   }
 
-  std::fprintf(stderr, "Interactive tools: MenuBarDemo [text|sixel], SixelFontDemo, SixelFontEditor [bench|scrollbench|sigtest].\n");
+  std::fprintf(stderr, "Interactive tools: MenuBarDemo [text|sixel], SixelFontDemo.\n");
   return 0;
 }

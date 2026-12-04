@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Samples decoded sixel pixels at key layout positions to verify the editor
+"""Samples decoded sixel pixels at key layout positions to verify the sixel
 geometry: menu bar, header text, grid, and the overview strip."""
 import sys
 

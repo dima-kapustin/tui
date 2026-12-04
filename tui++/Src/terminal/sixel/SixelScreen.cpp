@@ -52,6 +52,9 @@ SixelScreen::SixelScreen() {
 
   laf::LookAndFeel::put<Font>("defaultFont", Font { "Monospaced", this->cell_width, Font::PLAIN });
   this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("defaultFont", Font { }));
+  // The shade count is the encoder's palette budget: text is drawn with at
+  // most this many blend colors per foreground/background pair.
+  this->glyph_font = std::make_unique<SixelFont>(laf::LookAndFeel::get<int>("textAntialiasing", 8));
 
   auto size = terminal.get_size();
   // The last text row of the terminal is unusable for sixel: an image whose
@@ -223,28 +226,30 @@ void SixelScreen::blend_pixels(Rectangle const &rect, Color const &color, double
   mark_dirty({ left, top, right - left, bottom - top });
 }
 
-void SixelScreen::blit_glyph(int x, int y, uint8_t const *rows, int width, int height, std::optional<Color> const &foreground, std::optional<Color> const &background) {
-  auto left = std::max(x, 0);
-  auto top = std::max(y, 0);
-  auto right = std::min(x + width, get_pixel_width());
-  auto bottom = std::min(y + height, get_pixel_height());
+void SixelScreen::blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground) {
+  auto left = std::max(x + glyph.left, 0);
+  auto top = std::max(y + glyph.top, 0);
+  auto right = std::min(x + glyph.left + glyph.width, get_pixel_width());
+  auto bottom = std::min(y + glyph.top + glyph.height, get_pixel_height());
   if (left >= right or top >= bottom) {
     return;
   }
 
-  auto row_bytes = (width + 7) / 8;
+  auto blend = [](uint8_t from, uint8_t to, int coverage) {
+    return uint8_t((int(from) * (255 - coverage) + int(to) * coverage + 127) / 255);
+  };
+  auto first = left - (x + glyph.left);
   for (auto py = top; py < bottom; ++py) {
-    auto const *row = rows + (py - y) * row_bytes;
-    for (auto px = left; px < right; ++px) {
-      auto bit = px - x;
-      auto color = (row[bit / 8] & (0x80 >> (bit % 8))) ? foreground : background;
-      if (not color) {
+    auto const *src = glyph.coverage.data() + std::size_t(py - (y + glyph.top)) * glyph.width + first;
+    auto *p = this->pixels.data() + (std::size_t(py) * get_pixel_width() + left) * 3;
+    for (auto px = left; px < right; ++px, ++src, p += 3) {
+      auto coverage = *src;
+      if (coverage == 0) {
         continue;
       }
-      auto *p = this->pixels.data() + (py * get_pixel_width() + px) * 3;
-      *p++ = color->red();
-      *p++ = color->green();
-      *p++ = color->blue();
+      p[0] = blend(p[0], foreground.red(), coverage);
+      p[1] = blend(p[1], foreground.green(), coverage);
+      p[2] = blend(p[2], foreground.blue(), coverage);
     }
   }
 
@@ -311,7 +316,11 @@ void SixelScreen::on_window_removed(Rectangle const &area) {
 }
 
 void SixelScreen::repaint_region(Rectangle const &rect) {
-  auto region = rect & Rectangle { 0, 0, get_pixel_width(), get_pixel_height() };
+  // Paint whole cells: the damaged rect may be a line box or a glyph run, and
+  // its cell margins are part of the pixels the terminal will be sent. Clearing
+  // only the unaligned rect would leave a stale edge there (the grey line a
+  // changed highlight leaves above the next row).
+  auto region = cell_aligned(rect) & Rectangle { 0, 0, get_pixel_width(), get_pixel_height() };
   if (region.empty()) {
     return;
   }
@@ -490,6 +499,14 @@ void SixelScreen::flush() {
   write_images(rects);
 }
 
+Rectangle SixelScreen::cell_aligned(Rectangle const &rect) const {
+  auto left = rect.x / this->cell_width * this->cell_width;
+  auto top = rect.y / this->cell_height * this->cell_height;
+  auto right = std::min((rect.right() + this->cell_width - 1) / this->cell_width * this->cell_width, get_pixel_width());
+  auto bottom = std::min((rect.bottom() + this->cell_height - 1) / this->cell_height * this->cell_height, get_pixel_height());
+  return { left, top, std::max(0, right - left), std::max(0, bottom - top) };
+}
+
 void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
   auto encode_t0 = std::chrono::steady_clock::now();
   std::string out;
@@ -498,11 +515,7 @@ void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
   for (auto const &dirty : rects) {
     // The sixel image is addressed in whole terminal cells, so align the
     // damaged rect to cell boundaries before encoding it.
-    auto rect = dirty;
-    auto left = rect.x / this->cell_width * this->cell_width;
-    auto top = rect.y / this->cell_height * this->cell_height;
-    auto right = std::min((rect.right() + this->cell_width - 1) / this->cell_width * this->cell_width, get_pixel_width());
-    auto bottom = std::min((rect.bottom() + this->cell_height - 1) / this->cell_height * this->cell_height, get_pixel_height());
+    auto rect = cell_aligned(dirty);
 
     // After an image the terminal moves its text cursor to the lower-left
     // corner of the graphic: one row below the image's bottom band, at the
@@ -512,10 +525,9 @@ void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
     // above it and the vertical advance never leaves the screen: no buffer
     // scroll, and the frame border renders on all four sides.
 
-    if (bottom <= top or right <= left) {
+    if (rect.empty()) {
       continue;
     }
-    rect = { left, top, right - left, bottom - top };
 
     // The terminal silently truncates any image wider or taller than its
     // limit (xterm's maxGraphicSize, default 1000x1000); the first full draw

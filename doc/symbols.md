@@ -16,9 +16,9 @@ build/tui++SymbolTest/SymbolTest.exe [text|sixel]
 `Ctrl+A` selects the sheet, `Ctrl+C` copies it (the toolkit's `Clipboard`
 publishes to the Windows clipboard on Windows; other platforms keep it
 in-process), `Ctrl+Q` or `File > Exit` quits. The text backend draws through
-the terminal's own font; the sixel backend draws through the toolkit's 16x32
-raster (see `tui++/Inc/tui++/terminal/sixel/Font16x32.h`) and does not depend
-on the terminal font.
+the terminal's own font; the sixel backend draws through the embedded
+outline face (see `tui++/Inc/tui++/terminal/sixel/SixelFont.h`) and does not
+depend on the terminal font.
 
 ## Menu submenu arrow
 
@@ -26,7 +26,7 @@ A popup row that opens a submenu (`Menu` inside a `PopupMenu`) draws the arrow
 at its right edge. The text look-and-feel uses `U+25B8 BLACK RIGHT-POINTING
 SMALL TRIANGLE` (`▸`, UTF-8 `E2 96 B8`): it is the one right-pointing triangle
 that rendered in both console fonts tested. The sixel look-and-feel draws the
-same triangle from its raster.
+same triangle from the same outline face.
 
 ## Observed coverage
 

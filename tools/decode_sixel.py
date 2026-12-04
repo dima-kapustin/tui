@@ -2,7 +2,7 @@
 """Decodes the sixel images emitted by tui++'s SixelEncoder (a simplified
 decoder for that encoder's exact output), tracking the cursor position between
 images so each one's on-screen location is reported. Used to verify the font
-editor's incremental repaints."""
+incremental repaints."""
 
 import re
 import sys

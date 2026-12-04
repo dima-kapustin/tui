@@ -83,9 +83,10 @@ public:
     return this->buffer;
   }
 
-  // The view's content size in cells (used by the scroll pane layout). The
-  // height is the number of lines scanned so far and grows as the user scrolls
-  // through the file.
+  // The view's content size in the screen's units (used by the scroll pane
+  // layout): the number of lines scanned so far times the cell height, and the
+  // content width times the cell width. It grows as the user scrolls through
+  // the file.
   void refresh_view_size();
 
   void set_readonly(bool value) {
@@ -380,15 +381,17 @@ public:
   // Scrollable -----------------------------------------------------------
 
   Dimension get_preferred_scrollable_viewport_size() const override {
-    return { 80, 24 };
+    return { 80 * cell_width(), 24 * cell_height() };
   }
 
-  int get_scrollable_unit_increment(Rectangle const &, Orientation) const override {
-    return 1;
+  int get_scrollable_unit_increment(Rectangle const &, Orientation orientation) const override {
+    return orientation == Orientation::VERTICAL ? cell_height() : cell_width();
   }
 
   int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override {
-    return orientation == Orientation::VERTICAL ? std::max(1, visible_rect.height - 1) : std::max(1, visible_rect.width - 1);
+    auto length = orientation == Orientation::VERTICAL ? visible_rect.height : visible_rect.width;
+    auto cell = orientation == Orientation::VERTICAL ? cell_height() : cell_width();
+    return std::max(1, length - cell);
   }
 
   bool get_scrollable_tracks_viewport_width() const override {
@@ -409,7 +412,7 @@ public:
       return;
     }
     auto target = visible_rect.y + amount;
-    this->buffer->ensure_line(std::uint64_t(std::max(0, target)) + std::uint64_t(std::max(0, visible_rect.height)) + 2);
+    this->buffer->ensure_line(std::uint64_t(std::max(0, target) / cell_height()) + std::uint64_t(std::max(0, visible_rect.height) / cell_height()) + 2);
     refresh_view_size();
   }
 
@@ -429,6 +432,18 @@ private:
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);
+
+  // The screen's cell box in its own units: 1x1 on the text screen, the glyph
+  // box in pixels on the graphic screen. The area's state stays in text cells
+  // (lines and columns); these convert where it meets the layout, the
+  // graphics and the mouse:
+  //   - bounds, damage rectangles and view positions are in screen units,
+  //   - a view position is the pixel offset of the top-left visible cell,
+  //   - a mouse report arrives in component-local screen units.
+  int cell_width() const;
+  int cell_height() const;
+  int columns() const; // visible cells across the component
+  int rows() const;    // visible rows down the component
 
   void on_key_pressed(KeyEvent &e);
   void on_key_typed(KeyEvent &e);

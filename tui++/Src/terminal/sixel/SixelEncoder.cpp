@@ -46,15 +46,17 @@ void append_palette(std::string &out, std::vector<RGB> const &palette) {
   for (auto i = 0; i < int(palette.size()); ++i) {
     // A sixel palette entry is `#Pc;Pu;Px;Py;Pz`: palette index, color
     // coordinate system (2 = RGB), then the three components in the 0..100
-    // range. The RGB values are stored here as 0..255 and scaled down.
+    // range. The RGB values are stored here as 0..255 and scaled down,
+    // rounded to the nearest 0..100 step (the resolution a terminal restores
+    // them with); truncating would push some colors up to three steps away.
     out += '#';
     append_int(out, i);
     out += ";2;";
-    append_int(out, palette[i].red * 100 / 255);
+    append_int(out, (palette[i].red * 100 + 127) / 255);
     out += ';';
-    append_int(out, palette[i].green * 100 / 255);
+    append_int(out, (palette[i].green * 100 + 127) / 255);
     out += ';';
-    append_int(out, palette[i].blue * 100 / 255);
+    append_int(out, (palette[i].blue * 100 + 127) / 255);
   }
 }
 

@@ -1,5 +1,5 @@
-// Probe for Windows Terminal sixel behaviour, to decide how the font editor
-// should implement scrolling and how fast frames can be pushed.
+// Probe for Windows Terminal sixel behaviour: whether images scroll with the
+// text buffer and how fast frames can be pushed.
 //
 // Build (from the repo root):
 //   c++ -O3 -std=gnu++26 -DUNICODE -Itui++/Inc tools/probe_sixel.cpp build/tui++/libtui++.a -o tools/probe_sixel.exe

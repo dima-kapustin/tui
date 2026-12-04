@@ -406,9 +406,7 @@ std::string_view utf8_capped(std::string_view text, std::size_t max_bytes) {
 std::string status_text(DemoState const &state) {
   auto area = state.area;
   auto buffer = area->get_buffer();
-  auto viewport = state.pane->get_viewport();
-  auto position = viewport->get_view_position();
-  auto v_model = state.pane->get_vertical_scroll_bar()->get_model();
+  auto top = area->get_top_line();
   auto caret = area->get_caret();
   auto length = buffer->length();
   auto [line, column] = buffer->offset_to_line(caret);
@@ -428,7 +426,7 @@ std::string status_text(DemoState const &state) {
   char buffer_text[400];
   std::snprintf(buffer_text, sizeof buffer_text,
                 "row=%d  lines=%llu%s  caret=%llu (%llu:%llu)  bytes=%llu  ws=%s  regexp=%s  hl=%s%s%s",
-                position.y,
+                top,
                 static_cast<unsigned long long>(buffer->known_line_count()),
                 buffer->is_fully_scanned() ? " (scanned)" : "",
                 static_cast<unsigned long long>(caret),

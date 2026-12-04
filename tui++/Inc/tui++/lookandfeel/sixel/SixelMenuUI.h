@@ -2,6 +2,7 @@
 
 #include <tui++/lookandfeel/MenuUI.h>
 #include <tui++/lookandfeel/Translations.h>
+#include <tui++/lookandfeel/sixel/SixelMenuItemUI.h>
 #include <tui++/TextMetrics.h>
 
 #include <tui++/Graphics.h>
@@ -46,14 +47,10 @@ protected:
     auto margin = LookAndFeel::get<Insets>("Menu.margin", Insets { 2, 2, 2, 2 });
 
     // The hovered top-level menu is painted on the selection colors.
-    if (menu_item->is_armed()) {
-      g.set_background_color(get_selection_background(menu_item.get()));
-      g.fill_rect(0, 0, menu_item->get_width(), menu_item->get_height());
-      g.set_foreground_color(get_selection_foreground(menu_item.get()));
-    }
+    fill_menu_row(g, *menu_item, get_selection_background(menu_item.get()), get_selection_foreground(menu_item.get()));
 
-    // The glyph is twice as tall as the font size (16x32 raster); center it
-    // vertically in the area left inside the margin.
+    // The line box is twice the font size; center it vertically in the area
+    // left inside the margin.
     auto glyph_height = 2 * g.get_font().get_size();
     auto y = margin.top + (menu_item->get_height() - margin.top - margin.bottom - glyph_height) / 2;
 

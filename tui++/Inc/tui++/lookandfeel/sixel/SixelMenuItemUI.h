@@ -14,6 +14,29 @@
 
 namespace tui::laf {
 
+// Fills a menu row before its label is drawn: the selection colors while armed,
+// otherwise the item's (or its parent's) background. A sixel repaint reaches
+// only the damaged row, so without the fill the reserved indicator column and
+// the margins keep the previous highlight.
+inline void fill_menu_row(Graphics &g, MenuItem const &item, Color const &selection_background, Color const &selection_foreground) {
+  auto background = g.get_background_color();
+  if (item.is_armed()) {
+    background = selection_background;
+    g.set_foreground_color(selection_foreground);
+  } else if (not background) {
+    background = item.get_background_color();
+    if (not background) {
+      if (auto parent = item.get_parent()) {
+        background = parent->get_background_color();
+      }
+    }
+  }
+  if (background) {
+    g.set_background_color(background);
+    g.fill_rect(0, 0, item.get_width(), item.get_height());
+  }
+}
+
 // Pixel-level menu item UI: sizes and text positions are expressed in pixels.
 // The label is laid out the way Swing's BasicMenuItemUI does it: it is inset
 // by the theme's "MenuItem.margin" (pixels on the graphic screen) and the
@@ -41,14 +64,10 @@ protected:
 
     // The hovered/selected item is painted on the selection colors; the fill
     // spans the whole row so the highlight reads as a solid band.
-    if (menu_item->is_armed()) {
-      g.set_background_color(get_selection_background(menu_item.get()));
-      g.fill_rect(0, 0, menu_item->get_width(), menu_item->get_height());
-      g.set_foreground_color(get_selection_foreground(menu_item.get()));
-    }
+    fill_menu_row(g, *menu_item, get_selection_background(menu_item.get()), get_selection_foreground(menu_item.get()));
 
-    // The glyph is twice as tall as the font size (16x32 raster); center it
-    // vertically in the area left inside the margin.
+    // The line box is twice the font size; center it vertically in the area
+    // left inside the margin.
     auto glyph_height = 2 * g.get_font().get_size();
     auto y = margin.top + (menu_item->get_height() - margin.top - margin.bottom - glyph_height) / 2;
 
