@@ -1,0 +1,12 @@
+# Formatting for the whole tui tree. clang-format finds this file by walking up
+# from any source file, so every project inherits it; do not add a local copy.
+#
+# We'll use defaults from the LLVM style, but with some modifications so that it's close to the CDT K&R style.
+BasedOnStyle: LLVM
+UseTab: Always
+IndentWidth: 4
+TabWidth: 4
+PackConstructorInitializers: NextLineOnly
+BreakConstructorInitializers: AfterColon
+IndentAccessModifiers: false
+AccessModifierOffset: -4

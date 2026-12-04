@@ -6,3 +6,9 @@
 # which project directory is opened.
 CompileFlags:
   CompilationDatabase: build
+  # Clang's constant-evaluation budget defaults far below GCC's. Building the
+  # tables in util/unicode.h (included from util/utf-8.h) takes more steps than
+  # Clang allows by default, which would surface word_break_map as "must be
+  # initialized by a constant expression".
+  Add:
+    - -fconstexpr-steps=100000000

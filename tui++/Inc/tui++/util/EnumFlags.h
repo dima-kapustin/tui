@@ -14,7 +14,7 @@ class EnumFlags<E, std::enable_if_t<std::is_enum_v<E>>> {
   U flags;
 
 public:
-  constexpr static EnumFlags NONE = { };
+  static const EnumFlags NONE;
 
 public:
   class const_iterator {
@@ -148,6 +148,9 @@ public:
     return {};
   }
 };
+
+template<typename E>
+constexpr EnumFlags<E, std::enable_if_t<std::is_enum_v<E>>> EnumFlags<E, std::enable_if_t<std::is_enum_v<E>>>::NONE { };
 
 }
 
