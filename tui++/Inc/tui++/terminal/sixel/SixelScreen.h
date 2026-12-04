@@ -216,10 +216,13 @@ public:
   // content, what is already in the framebuffer stays visible.
   void blend_pixels(Rectangle const &rect, Color const &color, double opacity);
 
-  // Composites a glyph mask at pixel (x, y): every covered pixel is blended
-  // towards `foreground` by its coverage, over what the framebuffer already
-  // holds. The caller fills the cell's background first when it wants one.
-  void blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground);
+  // Composites a glyph mask at pixel (x, y): every covered pixel inside `clip`
+  // is blended towards `foreground` by its coverage, over what the framebuffer
+  // already holds. The caller fills the cell's background first when it wants
+  // one. A glyph box that straddles the clip's edge must not write the part
+  // outside it: a repaint region would leak its text into the rows above a
+  // damage band.
+  void blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground, Rectangle const &clip);
 
   void clear();
   void flush();

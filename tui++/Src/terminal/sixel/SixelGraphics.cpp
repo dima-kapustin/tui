@@ -84,10 +84,10 @@ std::unique_ptr<Graphics> SixelGraphics::create(int x, int y, int width, int hei
 
 void SixelGraphics::draw_char(const Char &c, int x, int y, std::optional<Attributes> const &attributes) {
   log_graphics_ln("SixelGraphics::draw_char U+" << std::hex << std::uppercase << uint32_t(c.get_code()) << std::nouppercase << std::dec << " at (" << x << ", " << y << ")");
-  blit_glyph(c.get_code(), x, y);
+  blit_glyph(c.get_code(), x, y, attributes);
 }
 
-void SixelGraphics::blit_glyph(char32_t code, int x, int y) {
+void SixelGraphics::blit_glyph(char32_t code, int x, int y, std::optional<Attributes> const &attributes) {
   auto width = std::max(this->font.get_size(), 1);
   auto height = 2 * width;
   auto px = x + this->dx;
@@ -97,14 +97,25 @@ void SixelGraphics::blit_glyph(char32_t code, int x, int y) {
     return;
   }
 
-  // A background fills the whole cell, as a drawn cell on the text screen
-  // does; the glyph is then composited over it.
-  if (this->background_color) {
-    this->screen.fill_pixels(Rectangle { px, py, width, height } & this->clip, *this->background_color);
+  // INVERSE swaps the cell's colors, as the text screen's terminal does: the
+  // cell fills with the foreground and the glyph is drawn in the background
+  // (the block caret). A background fills the whole cell otherwise, as a
+  // drawn cell on the text screen does.
+  auto inverse = attributes and (*attributes & (Attribute::INVERSE | Attribute::STANDOUT));
+  auto background = inverse ? this->foreground_color.value_or(WHITE_COLOR) : this->background_color;
+  if (background) {
+    this->screen.fill_pixels(Rectangle { px, py, width, height } & this->clip, *background);
   }
+  auto foreground = inverse ? this->background_color.value_or(BLACK_COLOR) : this->foreground_color.value_or(WHITE_COLOR);
+  log_graphics_ln("SixelGraphics::blit_glyph U+" << std::hex << std::uppercase << uint32_t(code) << std::nouppercase << std::dec << " at (" << px << ", " << py << " " << width << 'x' << height << ") fg=" << color_hex(foreground));
+  this->screen.blit_glyph(px, py, this->screen.get_glyph_font().get(code, width, this->font.get_style()), foreground, this->clip);
 
-  log_graphics_ln("SixelGraphics::blit_glyph U+" << std::hex << std::uppercase << uint32_t(code) << std::nouppercase << std::dec << " at (" << px << ", " << py << " " << width << 'x' << height << ") fg=" << color_hex(this->foreground_color.value_or(WHITE_COLOR)));
-  this->screen.blit_glyph(px, py, this->screen.get_glyph_font().get(code, width, this->font.get_style()), this->foreground_color.value_or(WHITE_COLOR));
+  // UNDERLINE is a rule along the cell's bottom edge, in the glyph's color
+  // (both underline flag bits draw the single rule the text screen's terminal
+  // emits for either).
+  if (attributes and (*attributes & (Attribute::UNDERLINE | Attribute::DOUBLE_UNDERLINE))) {
+    this->screen.fill_pixels(Rectangle { px, py + height - 1, width, 1 } & this->clip, foreground);
+  }
 }
 
 void SixelGraphics::draw_hline(int x, int y, int length, std::optional<Attributes> const &attributes) {

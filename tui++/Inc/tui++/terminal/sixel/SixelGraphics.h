@@ -34,8 +34,10 @@ private:
   void draw_pixel_rect(int x, int y, int width, int height);
 
   // Rasterizes the glyph for `code` at pixel (x, y) and composites it over the
-  // framebuffer (the cell's background first, when one is set).
-  void blit_glyph(char32_t code, int x, int y);
+  // framebuffer (the cell's background first, when one is set). INVERSE fills
+  // the cell with the foreground and draws the glyph in the background (the
+  // block caret); UNDERLINE adds a rule along the cell's bottom edge.
+  void blit_glyph(char32_t code, int x, int y, std::optional<Attributes> const &attributes);
 
   int stroke_width() const;
 

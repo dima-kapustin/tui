@@ -226,11 +226,11 @@ void SixelScreen::blend_pixels(Rectangle const &rect, Color const &color, double
   mark_dirty({ left, top, right - left, bottom - top });
 }
 
-void SixelScreen::blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground) {
-  auto left = std::max(x + glyph.left, 0);
-  auto top = std::max(y + glyph.top, 0);
-  auto right = std::min(x + glyph.left + glyph.width, get_pixel_width());
-  auto bottom = std::min(y + glyph.top + glyph.height, get_pixel_height());
+void SixelScreen::blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground, Rectangle const &clip) {
+  auto left = std::max({ x + glyph.left, clip.x, 0 });
+  auto top = std::max({ y + glyph.top, clip.y, 0 });
+  auto right = std::min({ x + glyph.left + glyph.width, clip.right(), get_pixel_width() });
+  auto bottom = std::min({ y + glyph.top + glyph.height, clip.bottom(), get_pixel_height() });
   if (left >= right or top >= bottom) {
     return;
   }
