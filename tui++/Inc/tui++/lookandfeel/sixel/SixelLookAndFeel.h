@@ -6,6 +6,7 @@
 
 #include <tui++/lookandfeel/sixel/SixelMenuItemUI.h>
 #include <tui++/lookandfeel/sixel/SixelMenuUI.h>
+#include <tui++/lookandfeel/sixel/SixelTreeUI.h>
 
 namespace tui::laf {
 
@@ -26,6 +27,10 @@ public:
 
   virtual std::shared_ptr<MenuUI> create_menu_ui(Menu *c) override {
     return std::make_shared<SixelMenuUI>();
+  }
+
+  virtual std::shared_ptr<TreeUI> create_tree_ui(Tree *c) override {
+    return std::make_shared<SixelTreeUI>();
   }
 };
 

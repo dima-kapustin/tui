@@ -11,6 +11,7 @@
 #include <tui++/lookandfeel/RootPaneUI.h>
 #include <tui++/lookandfeel/ToggleButtonUI.h>
 #include <tui++/lookandfeel/SwitchUI.h>
+#include <tui++/lookandfeel/TreeUI.h>
 
 #include <tui++/lookandfeel/MenuUI.h>
 #include <tui++/lookandfeel/MenuBarUI.h>
@@ -87,6 +88,10 @@ public:
 
   virtual std::shared_ptr<SwitchUI> create_switch_ui(Switch *c) override {
     return std::make_shared<SwitchUI>();
+  }
+
+  virtual std::shared_ptr<TreeUI> create_tree_ui(Tree *c) override {
+    return std::make_shared<TreeUI>();
   }
 };
 

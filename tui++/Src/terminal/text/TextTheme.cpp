@@ -249,6 +249,15 @@ void TextTheme::init_component_defaults() {
   put("TextField.SelectionForeground", textHighlightText);
   put("TextField.margin", make_resource<Insets>(0, 1, 0, 1));
 
+  // The tree's rows sit on the window colors and its selection on the text
+  // highlight pair; the guide lines use the dim control shadow so they stay
+  // visible without competing with the labels.
+  put("Tree.BackgroundColor", window);            // already an std::optional<Color>
+  put("Tree.ForegroundColor", textText);          // already an std::optional<Color>
+  put("Tree.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("Tree.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
+  put("Tree.HashColor", controlDkShadow.value_or(GRAY_COLOR));
+
 //  put( { { "MenuItem.border", margin_border } });
 //
 //  auto border = get_border("MenuItem.border");

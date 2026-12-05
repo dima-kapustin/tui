@@ -155,7 +155,12 @@ protected:
   }
 
   virtual void process_event(Event &e) {
-    for (auto &&listener : this->event_listeners) {
+    // A listener may remove itself (a one-shot veto listener is the common
+    // case), which would invalidate the vector being traversed. Dispatch over
+    // a snapshot; the copied adapters also keep a listener that removed
+    // itself alive for the rest of the pass, as Screen::notify_listeners does.
+    auto listeners = this->event_listeners;
+    for (auto &&listener : listeners) {
       std::visit([&e](auto &&listener) {
         using T = std::decay_t<decltype(listener)>;
         if constexpr (std::is_same_v<T, std::shared_ptr<EventListener<Event>>>) {

@@ -28,6 +28,16 @@ SMALL TRIANGLE` (`▸`, UTF-8 `E2 96 B8`): it is the one right-pointing triangle
 that rendered in both console fonts tested. The sixel look-and-feel draws the
 same triangle from the same outline face.
 
+## Tree handles and guides
+
+The text tree draws its expand/collapse handles with `▸` (U+25B8) and `▾`
+(U+25BE), and its ancestor guides and elbows with `│` (U+2502), `├` (U+251C),
+`└` (U+2514) and `─` (U+2500). The box-drawing glyphs are the toolkit's
+existing border symbols; the small triangles are the ones the menu arrow
+already uses. The sixel tree draws the guides and elbows as pixel lines and
+the handles from the embedded outline face. Both are listed in `SymbolTest`,
+which is the font-coverage check for the terminal in use.
+
 ## Observed coverage
 
 Checked with `SymbolTest` on the fonts below. A code point in the lists is
