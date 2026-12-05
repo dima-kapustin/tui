@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 #include <tui++/Window.h>
 #include <tui++/KeyboardFocusManager.h>
@@ -688,6 +689,11 @@ void Terminal::set_type(std::string_view type) {
       }
     }
 
+    // The screen owns the pending timer entries, but the widgets that started
+    // their timers (a caret blink) outlive the swap. Carry the entries across,
+    // or the timers stay running with nothing to fire them.
+    auto timers = std::move(screen.timers);
+
     screen.~Screen();
 
     if (type == "sixel") {
@@ -696,6 +702,7 @@ void Terminal::set_type(std::string_view type) {
       ::new (&screen) TextScreen();
     }
 
+    screen.timers = std::move(timers);
     this->type = type;
   }
 }

@@ -420,6 +420,11 @@ protected:
   virtual void paint(Graphics &g) override;
   virtual void add_notify() override;
 
+  // The content size is carried in the screen's units (lines times the cell
+  // height), so a look-and-feel switch must measure it again with the
+  // reinstalled UI's metrics; the explicit preferred size survives invalidate().
+  virtual void update_ui() override;
+
   // Called by make_component once the area is owned by a shared pointer:
   // mouse listeners are registered here (add_listener needs shared ownership
   // to reach the containing window).

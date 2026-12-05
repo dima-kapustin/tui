@@ -30,6 +30,10 @@
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 
+#include <tui++/ActionMap.h>
+#include <tui++/InputMap.h>
+#include <tui++/Themable.h>
+
 #include <tui++/event/Event.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
@@ -1450,8 +1454,32 @@ static void test_popup_translation() {
   std::printf("PASS popup translations (an open popup follows its row and its items)\n");
 }
 
+static void test_theme_action_maps() {
+  // The look-and-feel's shared keyboard maps must carry the theme-resource
+  // mark: replace_action_map/replace_input_map stop their parent walk at one.
+  // An unmarked map is made its own parent by the second component
+  // re-installed after a backend switch (a new theme), and every later walk
+  // then never ends -- the switch hung once the tree had three buttons.
+  auto action_map = laf::LookAndFeel::get<std::shared_ptr<ActionMap>>("Button.ActionMap");
+  auto input_map = laf::LookAndFeel::get<std::shared_ptr<InputMap>>("Button.FocusInputMap");
+  CHECK(action_map);
+  CHECK(input_map);
+  CHECK(is_theme_resource(action_map));
+  CHECK(is_theme_resource(input_map));
+
+  // The re-install a switch performs must leave the walk terminating.
+  auto first = make_component<Button>("one");
+  auto second = make_component<Button>("two");
+  auto third = make_component<Button>("three");
+  first->update_ui();
+  second->update_ui();
+  third->update_ui();
+  CHECK(action_map->get_parent() != action_map);
+}
+
 void test_Widgets() {
   test_toggle_buttons();
+  test_theme_action_maps();
   test_toggle_button_focus();
   test_toggle_button_mouse_clicks();
   test_button_keyboard();

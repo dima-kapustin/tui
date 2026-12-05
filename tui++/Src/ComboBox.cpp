@@ -207,6 +207,7 @@ void ComboBox::update_ui() {
   if (this->popup_menu) {
     this->popup_menu->update_ui();
   }
+  update_preferred_size();
 }
 
 void ComboBox::add_notify() {

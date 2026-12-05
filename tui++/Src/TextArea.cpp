@@ -146,6 +146,11 @@ TextArea::TextArea() {
   set_name("text area");
 }
 
+void TextArea::update_ui() {
+  base::update_ui();
+  refresh_view_size();
+}
+
 void TextArea::init() {
   base::init();
 

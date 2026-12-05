@@ -320,6 +320,13 @@ public:
     }
   }
 
+  // Three lines of the active screen's cell metrics; a live backend switch
+  // changes them with the cell height.
+  void update_ui() override {
+    Component::update_ui();
+    set_preferred_size(Dimension { 0, 3 * screen.get_text_metrics()->get_line_height() });
+  }
+
   void paint(Graphics &g) override {
     auto w = get_width();
     auto h = get_height();
@@ -590,7 +597,6 @@ MenuBarDemoApp build_menu_bar_demo(std::string_view backend, std::function<void(
   // its bounds and the pointer position (updated by the hover tracker below).
   auto hover_info = std::make_shared<HoverInfo>();
   auto hover_panel = make_component<HoverPanel>(hover_info);
-  hover_panel->set_preferred_size(Dimension { 0, 3 * cell });
   frame->add(hover_panel, BorderLayout::SOUTH);
   hover_panel->set_name("hover panel");
 
@@ -598,6 +604,13 @@ MenuBarDemoApp build_menu_bar_demo(std::string_view backend, std::function<void(
 
   frame->set_visible(true);
   return { frame, hover_tracker };
+}
+
+// The content inset is expressed in the screen's cell height; a live backend
+// switch changes it, so reapply it before the frame is reattached.
+void apply_metric_sizes(MenuBarDemoApp const &app) {
+  auto cell = screen.get_text_metrics()->get_line_height();
+  app.frame->get_content_pane()->set_border(std::make_shared<EmptyBorder>(2 * cell, 2 * cell, 2 * cell, 2 * cell));
 }
 
 int usage(const char *program) {
@@ -671,6 +684,7 @@ int main(int argc, char *argv[]) {
     type = requested;
     requested.clear();
     terminal.set_type(type);
+    apply_metric_sizes(app);
     laf::update_ui_tree(*app.frame);
     laf::reattach_frame(app.frame);
     screen.add_listener(EventType::MOUSE_MOVE | EventType::MOUSE_DRAG | EventType::MOUSE_OVER, app.hover_tracker);

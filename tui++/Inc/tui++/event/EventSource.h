@@ -38,16 +38,23 @@ class BasicFunctionalAdapter {
 protected:
   FunctionalEventListener<Event> listener;
 
+  // The std::function object the listener was copied from, when the caller
+  // passed one as an lvalue. Two std::functions over different targets can
+  // share a target_type (two binds of members with the same signature), so the
+  // address is the identity a later remove_listener matches; it is compared,
+  // never dereferenced.
+  void const *source = nullptr;
+
   template<typename >
   friend class SingleEventSource;
 
 public:
-  BasicFunctionalAdapter(FunctionalEventListener<Event> &&listener) :
-      listener(std::move(listener)) {
+  BasicFunctionalAdapter(FunctionalEventListener<Event> &&listener, void const *source = nullptr) :
+      listener(std::move(listener)), source(source) {
   }
 
-  BasicFunctionalAdapter(const FunctionalEventListener<Event> &listener) :
-      listener(listener) {
+  BasicFunctionalAdapter(const FunctionalEventListener<Event> &listener, void const *source = nullptr) :
+      listener(listener), source(source) {
   }
 
   BasicFunctionalAdapter(const BasicFunctionalAdapter&) = default;
@@ -72,12 +79,12 @@ class FunctionalAdapter: public BasicFunctionalAdapter<Event> {
   friend class SingleEventSource;
 
 public:
-  FunctionalAdapter(std::vector<typename Event::Type> &&event_types, FunctionalEventListener<Event> &&listener) :
-      BasicFunctionalAdapter<Event>(std::move(listener)), event_ids(std::move(event_types)) {
+  FunctionalAdapter(std::vector<typename Event::Type> &&event_types, FunctionalEventListener<Event> &&listener, void const *source = nullptr) :
+      BasicFunctionalAdapter<Event>(std::move(listener), source), event_ids(std::move(event_types)) {
   }
 
-  FunctionalAdapter(std::vector<typename Event::Type> &&event_types, const FunctionalEventListener<Event> &listener) :
-      BasicFunctionalAdapter<Event>(listener), event_ids(std::move(event_types)) {
+  FunctionalAdapter(std::vector<typename Event::Type> &&event_types, const FunctionalEventListener<Event> &listener, void const *source = nullptr) :
+      BasicFunctionalAdapter<Event>(listener, source), event_ids(std::move(event_types)) {
   }
 
   FunctionalAdapter(const FunctionalAdapter&) = default;
@@ -163,6 +170,31 @@ protected:
   }
 
 protected:
+  // Whether the adapter holds the listener `callable` names. A std::function
+  // passed as an lvalue is identified by its address (see source above); other
+  // callables match by their type, the way a lambda does.
+  template<typename Callable, typename E = Event>
+  static constexpr bool same_function(BasicFunctionalAdapter<E> const &adapter, Callable const &callable) {
+    using C = std::decay_t<Callable>;
+    if constexpr (is_functional_listener_v<C, E>) {
+      return adapter.source and adapter.source == static_cast<void const *>(std::addressof(callable));
+    } else {
+      return adapter.listener.template target<C>() != nullptr;
+    }
+  }
+
+  // The address a std::function listener is identified by, or nullptr when
+  // the caller passed a temporary (there is nothing stable to remove later).
+  template<typename Callable, typename E = Event>
+  static constexpr void const *listener_source(Callable const &callable) {
+    using C = std::decay_t<Callable>;
+    if constexpr (std::is_lvalue_reference_v<Callable &&> and is_functional_listener_v<C, E>) {
+      return std::addressof(callable);
+    } else {
+      return nullptr;
+    }
+  }
+
   constexpr bool add_listener(const std::shared_ptr<EventListener<Event>> &listener) {
     for (auto &&l : this->event_listeners) {
       if (auto event_listener_ptr = std::get_if<std::shared_ptr<EventListener<Event>>>(&l)) {
@@ -180,9 +212,9 @@ protected:
   constexpr bool add_listener(Callable &&callable) {
     for (auto &&l : this->event_listeners) {
       if (auto adapter = std::get_if<BasicFunctionalAdapter<Event>>(&l)) {
-        if (auto target = adapter->listener.template target<std::decay_t<Callable>>()) {
+        if (same_function(*adapter, callable)) {
           if constexpr (is_global_function_v<Callable, Event>) {
-            if (*target == callable) {
+            if (*adapter->listener.template target<std::decay_t<Callable>>() == callable) {
               return false;
             }
           } else {
@@ -191,7 +223,8 @@ protected:
         }
       }
     }
-    this->event_listeners.emplace_back(std::in_place_type<BasicFunctionalAdapter<Event>>, std::forward<Callable>(callable));
+    auto const source = listener_source<Callable, Event>(callable);
+    this->event_listeners.emplace_back(std::in_place_type<BasicFunctionalAdapter<Event>>, std::forward<Callable>(callable), source);
     return true;
   }
 
@@ -200,9 +233,9 @@ protected:
   constexpr bool add_listener(std::vector<typename E::Type> &&event_ids, Callable &&callable) {
     for (auto &&l : this->event_listeners) {
       if (auto adapter = std::get_if<FunctionalAdapter<E>>(&l)) {
-        if (auto target = adapter->listener.template target<std::decay_t<Callable>>()) {
+        if (same_function(*adapter, callable)) {
           if constexpr (is_global_function_v<Callable, E>) {
-            if (*target == callable) {
+            if (*adapter->listener.template target<std::decay_t<Callable>>() == callable) {
               return false;
             }
           } else {
@@ -216,7 +249,8 @@ protected:
         }
       }
     }
-    this->event_listeners.emplace_back(std::in_place_type<FunctionalAdapter<E>>, std::move(event_ids), std::forward<Callable>(callable));
+    auto const source = listener_source<Callable, E>(callable);
+    this->event_listeners.emplace_back(std::in_place_type<FunctionalAdapter<E>>, std::move(event_ids), std::forward<Callable>(callable), source);
     return true;
   }
 
@@ -237,7 +271,7 @@ protected:
     auto result = false;
     for (auto l = this->event_listeners.begin(); l != this->event_listeners.end();) {
       if (auto adapter = std::get_if<BasicFunctionalAdapter<Event>>(&*l)) {
-        if (adapter->listener.template target<std::decay_t<Callable>>()) {
+        if (same_function(*adapter, callable)) {
           l = this->event_listeners.erase(l);
           result = true;
           continue;
@@ -254,7 +288,7 @@ protected:
     auto result = false;
     for (auto l = this->event_listeners.begin(); l != this->event_listeners.end();) {
       if (auto adapter = std::get_if<FunctionalAdapter<E>>(&*l)) {
-        if (adapter->listener.template target<std::decay_t<Callable>>()) {
+        if (same_function(*adapter, callable)) {
           if (types.empty() or adapter->event_ids.empty()) {
             l = this->event_listeners.erase(l);
             result = true;

@@ -34,7 +34,7 @@ void RootPaneUI::uninstall_ui(std::shared_ptr<Component> const &c) {
 void RootPaneUI::install_keyboard_actions() {
   auto action_map = LookAndFeel::get<std::shared_ptr<ActionMap>>(ACTION_MAP_KEY);
   if (not action_map) {
-    action_map = std::make_shared<LazyActionMap>(load_action_map);
+    action_map = LookAndFeel::make_theme_resource<LazyActionMap>(load_action_map);
     LookAndFeel::put(ACTION_MAP_KEY, action_map);
   }
   LookAndFeel::replace_action_map(this->root_pane, action_map);

@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <cassert>
+#include <functional>
 
 using namespace tui;
 using namespace tui::detail;
@@ -143,4 +144,20 @@ void test_EventSource() {
   assert(event_source_b->get_event_listener_mask() == EventType::MOUSE_PRESS);
   assert(event_source_b->has_event_listeners(EventType::MOUSE_PRESS));
   assert(not event_source_b->has_event_listeners(EventType::WINDOW));
+
+  // A std::function passed as an lvalue is removed by that same object: a copy
+  // erases the wrapped callable's type, so std::function::target<T>() cannot
+  // match it. Two binds of one member type share their target type, so the
+  // object address -- not the target type -- is what tells them apart.
+  X x, y;
+  std::function<void(MousePressEvent &)> press_x = std::bind(&X::g, &x, std::placeholders::_1);
+  std::function<void(MousePressEvent &)> press_y = std::bind(&X::g, &y, std::placeholders::_1);
+  auto before = event_source_b->get_mouse_event_listener_count();
+  event_source_b->add_listener(press_x);
+  event_source_b->add_listener(press_y);
+  assert(event_source_b->get_mouse_event_listener_count() == before + 2);
+  event_source_b->remove_listener(press_x);
+  assert(event_source_b->get_mouse_event_listener_count() == before + 1);
+  event_source_b->remove_listener(press_y);
+  assert(event_source_b->get_mouse_event_listener_count() == before);
 }

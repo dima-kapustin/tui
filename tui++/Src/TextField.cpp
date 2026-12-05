@@ -145,6 +145,11 @@ TextField::~TextField() {
   this->blink_timer.stop();
 }
 
+void TextField::update_ui() {
+  base::update_ui();
+  update_preferred_size();
+}
+
 void TextField::init() {
   base::init();
 

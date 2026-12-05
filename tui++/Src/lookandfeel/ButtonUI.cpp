@@ -235,8 +235,8 @@ void ButtonUI::install_listeners() {
 
 void ButtonUI::uninstall_listeners() {
   this->button->remove_listener(this->mouse_overed_listener);
-  this->button->remove_listener(this->mouse_released_listener);
-  this->button->remove_listener(this->mouse_pressed_listener);
+  this->button->remove_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
+  this->button->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
 }
 
 void ButtonUI::install_keyboard_actions() {
@@ -254,7 +254,7 @@ void ButtonUI::uninstall_keyboard_actions() {
 void ButtonUI::install_lazy_action_map() {
   auto action_map = LookAndFeel::get<std::shared_ptr<ActionMap>>(ACTION_MAP_KEY);
   if (not action_map) {
-    action_map = std::make_shared<LazyActionMap>(load_action_map);
+    action_map = LookAndFeel::make_theme_resource<LazyActionMap>(load_action_map);
     LookAndFeel::put(ACTION_MAP_KEY, action_map);
   }
   LookAndFeel::replace_action_map(this->button, action_map);

@@ -205,7 +205,7 @@ void MenuItemUI::install_lazy_action_map() {
   auto property_name = get_property_prefix() + ".ActionMap";
   auto action_map = LookAndFeel::get<std::shared_ptr<ActionMap>>(property_name);
   if (not action_map) {
-    action_map = std::make_shared<LazyActionMap>(load_action_map);
+    action_map = LookAndFeel::make_theme_resource<LazyActionMap>(load_action_map);
     LookAndFeel::put(property_name, action_map);
   }
   LookAndFeel::replace_action_map(this->menu_item, action_map);

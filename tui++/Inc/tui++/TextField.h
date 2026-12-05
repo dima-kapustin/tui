@@ -261,6 +261,10 @@ protected:
   virtual void add_notify() override;
   virtual void remove_notify() override;
 
+  // The preferred size derives from the screen's cell metrics (its columns and
+  // line height), so a look-and-feel switch must recompute it.
+  virtual void update_ui() override;
+
   virtual void paint(Graphics &g) override;
 
 private:

@@ -51,6 +51,11 @@ LookAndFeelMenu create_look_and_feel_menu(std::string_view current, std::functio
 
 void update_ui_tree(Component &root) {
   root.update_ui();
+  // Reinstalling the UI drops the measurements the old backend cached. Off the
+  // event dispatch thread update_ui's own revalidate is a no-op, so drop them
+  // here: the first paint after a switch otherwise lays the tree out with the
+  // old backend's sizes.
+  root.invalidate();
   for (auto &&child : root.get_components()) {
     if (child) {
       update_ui_tree(*child);
