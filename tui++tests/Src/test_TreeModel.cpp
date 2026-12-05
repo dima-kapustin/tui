@@ -11,8 +11,41 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <string>
+#include <utility>
 
 using namespace tui;
+
+namespace {
+
+// A TreeNode that is not a DefaultMutableTreeNode: the model has no way to
+// write into it, so value_changed must leave it alone.
+class ImmutableTreeNode final: public TreeNode {
+  std::string text;
+
+public:
+  explicit ImmutableTreeNode(std::string text) :
+      text(std::move(text)) {
+  }
+
+  std::string const &get_text() const override {
+    return this->text;
+  }
+
+  std::shared_ptr<TreeNode> get_parent() const override {
+    return { };
+  }
+
+  size_t get_child_count() const override {
+    return 0;
+  }
+
+  std::shared_ptr<TreeNode> get_child(size_t) const override {
+    return { };
+  }
+};
+
+}
 
 #define CHECK(cond)                                                                                                    \
   do {                                                                                                                 \
@@ -119,6 +152,30 @@ void test_TreeModel() {
 
   model->node_changed(other);
   CHECK(changes == 4);
+
+  // ---- value_changed: a mutable node's text, exactly one ChangeEvent ----
+  auto renaming_root = make_tree_node("before");
+  auto renaming_model = std::make_shared<DefaultTreeModel>(renaming_root);
+  auto rename_changes = 0;
+  renaming_model->add_listener([&rename_changes](ChangeEvent &) {
+    ++rename_changes;
+  });
+
+  renaming_model->value_changed(renaming_root, "after");
+  CHECK(renaming_root->get_text() == "after");
+  CHECK(renaming_model->get_root()->get_text() == "after");
+  CHECK(rename_changes == 1);
+
+  renaming_model->value_changed(renaming_root, "after"); // the same text fires nothing
+  CHECK(rename_changes == 1);
+
+  auto custom_node = std::make_shared<ImmutableTreeNode>("custom");
+  renaming_model->value_changed(custom_node, "ignored");
+  CHECK(custom_node->get_text() == "custom");
+  CHECK(rename_changes == 1);
+
+  renaming_model->value_changed(nullptr, "ignored");
+  CHECK(rename_changes == 1);
 
   // A rejected insert through the model fires nothing: a child that still has
   // a parent is not re-parented implicitly, and an ancestor cannot go under

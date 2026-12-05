@@ -19,6 +19,7 @@ namespace tui {
 
 class Viewport;
 class TreeKeyForwarder;
+class TreeCellEditor;
 
 // Swing's JTree: the visible rows of a TreeModel in preorder. A node's
 // children follow it only while the node is expanded; expansion is the
@@ -41,6 +42,18 @@ public:
 
   void set_cell_renderer(std::shared_ptr<TreeCellRenderer> renderer);
   std::shared_ptr<TreeCellRenderer> get_cell_renderer() const;
+
+  // The in-place editor; null installs a new default editor. Replacing an
+  // editor ends the edit in flight without committing it.
+  void set_cell_editor(std::shared_ptr<TreeCellEditor> editor);
+  std::shared_ptr<TreeCellEditor> get_cell_editor() const;
+
+  // Starts editing the selected node, or `node`. A null node, a hidden node
+  // and a node outside the model are rejected. F2 is the keyboard gesture.
+  void start_editing();
+  void start_editing(std::shared_ptr<TreeNode> const &node);
+  void stop_editing(bool commit);
+  bool is_editing() const;
 
   // The flattened row list: the visible rows in preorder.
   size_t get_row_count() const;
@@ -74,6 +87,7 @@ public:
   int get_scrollable_unit_increment(Rectangle const &visible_rect, Orientation orientation) const override;
   int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override;
   bool get_scrollable_tracks_viewport_width() const override;
+  bool get_scrollable_tracks_viewport_width(int available_width) const override;
   bool get_scrollable_tracks_viewport_height() const override;
 
   std::string to_string() const override;
@@ -83,6 +97,7 @@ protected:
 
   void init() override;
   void update_ui() override;
+  void do_layout() override;
   void add_notify() override;
   void remove_notify() override;
   std::shared_ptr<laf::ComponentUI> create_ui() override;
@@ -96,6 +111,7 @@ private:
   std::shared_ptr<TreeModel> model;
   std::shared_ptr<TreeSelectionModel> selection_model;
   std::shared_ptr<TreeCellRenderer> cell_renderer;
+  std::shared_ptr<TreeCellEditor> cell_editor;
   std::vector<Row> rows;
   std::unordered_set<TreeNode const *> expanded_nodes;
   int visible_row_count = 20;

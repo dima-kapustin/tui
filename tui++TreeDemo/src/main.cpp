@@ -19,10 +19,11 @@
 // Keys: Up/Down move the selection, Right expands a branch or enters its
 // first child, Left collapses a branch or returns to the parent, Home/End
 // jump to the first/last visible row, PgUp/PgDn move a viewport page, Enter
-// toggles the selected branch. Mouse: a click selects a row, a click on the
-// handle or a double-click toggles it, and the wheel scrolls the pane. Tab
-// leaves the tree for the menu bar. The Look and Feel menu switches the
-// backend live; File > Exit quits (Ctrl+C too).
+// toggles the selected branch. F2 or Edit > Rename starts editing the
+// selected row; Enter commits the edit, Escape cancels it. Mouse: a click
+// selects a row, a click on the handle or a double-click toggles it, and the
+// wheel scrolls the pane. Tab leaves the tree for the menu bar. The Look and
+// Feel menu switches the backend live; File > Exit quits (Ctrl+C too).
 
 #include <tui++/BorderLayout.h>
 #include <tui++/ButtonGroup.h>
@@ -40,6 +41,7 @@
 #include <tui++/TextMetrics.h>
 #include <tui++/Tree.h>
 #include <tui++/tree/TreeCellRenderer.h>
+#include <tui++/event/ChangeEvent.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/event/TreeExpansionEvent.h>
@@ -102,26 +104,24 @@ private:
   std::string last;
 };
 
-// The demo's cell renderer: a filled square marks a branch node and every
-// name starts one cell later, so leaves and branches line up. The marker is
-// an ordinary glyph painted through Graphics, so it exists on both backends.
+// The demo's cell renderer: a filled square marks a branch node in the gap
+// cell before the text, so leaves and branches share one text origin (the
+// in-place editor aligns with it). The marker is an ordinary glyph painted
+// through Graphics, so it exists on both backends.
 class MarkerTreeCellRenderer final: public TreeCellRenderer {
 public:
-  int get_preferred_width(Tree const &tree, TreeNode const &node) const override {
-    return TreeCellRenderer::get_preferred_width(tree, node) + tree.get_cell_width();
-  }
-
   void paint_cell(Graphics &g, TreeCellContext const &context) const override {
-    auto cell = context.tree.get_cell_width();
     if (not context.node.is_leaf()) {
       auto foreground = g.get_foreground_color();
       if (not context.selected) {
         g.set_foreground_color(laf::LookAndFeel::get<Color>(&context.tree, "Tree.HashColor", Color { 128, 128, 128 }));
       }
-      g.draw_char(Symbols::SQUARE_SOLID_SMALL, context.text_x, context.row_bounds.y);
+      // The marker goes in the gap cell between the handle and the text, so
+      // leaves and branches keep one text origin (and the editor aligns).
+      g.draw_char(Symbols::SQUARE_SOLID_SMALL, context.text_x - context.tree.get_cell_width(), context.row_bounds.y);
       g.set_foreground_color(foreground);
     }
-    g.draw_string(context.node.get_text(), context.text_x + cell, context.row_bounds.y);
+    g.draw_string(context.node.get_text(), context.text_x, context.row_bounds.y);
   }
 };
 
@@ -254,8 +254,11 @@ std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::strin
   return item;
 }
 
-// A click on a top-level menu toggles its popup (closing every other menu's);
-// a re-click of a menu whose popup this wiring opened closes it again.
+// A click on a top-level menu opens its popup (closing every other menu's).
+// A press on the menu whose popup is already open closes it immediately; the
+// release must remember the press state because the menu's own release
+// handling closes an open popup through the selection manager, which would
+// otherwise make this wiring reopen it.
 void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
   auto weak_self = std::weak_ptr<Menu> { menu };
   auto weak_others = std::vector<std::weak_ptr<Menu>> { };
@@ -263,32 +266,37 @@ void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initia
   for (auto &&other : others) {
     weak_others.emplace_back(other);
   }
-  auto clicked_open = std::make_shared<bool>(false);
-  if (auto popup_menu = menu->get_popup_menu()) {
-    popup_menu->add_listener([clicked_open](PopupMenuEvent &e) {
-      if (e.id == PopupMenuEvent::BECOMES_INVISIBLE) {
-        *clicked_open = false;
-      }
-    });
-  }
-  menu->add_listener([weak_self, weak_others, clicked_open](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
+  auto open_at_press = std::make_shared<bool>(false);
+  menu->add_listener([weak_self, weak_others, open_at_press](MousePressEvent &e) {
     auto self = weak_self.lock();
     if (not self) {
       return;
     }
-    if (self->is_popup_menu_visible() and *clicked_open) {
-      self->set_popup_menu_visible(false);
-    } else if (not self->is_popup_menu_visible()) {
+    if (e.id == MousePressEvent::MOUSE_PRESSED) {
+      *open_at_press = self->is_popup_menu_visible();
+      if (*open_at_press) {
+        self->set_popup_menu_visible(false);
+        self->set_armed(true);
+        self->repaint();
+        e.consume();
+      }
+      return;
+    }
+    if (e.id != MousePressEvent::MOUSE_RELEASED) {
+      return;
+    }
+    if (*open_at_press) {
+      *open_at_press = false;
+      e.consume();
+      return;
+    }
+    if (not self->is_popup_menu_visible()) {
       for (auto &&weak_other : weak_others) {
         if (auto other = weak_other.lock()) {
           other->set_popup_menu_visible(false);
         }
       }
       self->set_popup_menu_visible(true);
-      *clicked_open = true;
     }
     self->set_armed(true);
     self->repaint();
@@ -341,15 +349,27 @@ TreeDemo build_tree_demo(std::string_view backend, std::shared_ptr<std::string> 
   tree->add_listener([status](TreeExpansionEvent &) {
     status->refresh();
   });
+  // A rename rewrites a node's text; the path and the row count in the status
+  // line follow the model change.
+  tree->get_model()->add_listener([status](ChangeEvent &) {
+    status->refresh();
+  });
   status->refresh();
 
-  // The menu bar: File (exit) and the Look and Feel menu (Text/Sixel radio
-  // items). Picking a backend different from the current one records it in
-  // `requested_backend` and stops the event loop; the main loop applies it.
+  // The menu bar: File (exit), Edit (rename in place) and the Look and Feel
+  // menu (Text/Sixel radio items). Picking a backend different from the
+  // current one records it in `requested_backend` and stops the event loop;
+  // the main loop applies it.
   auto file_menu = make_component<Menu>("File");
   file_menu->set_mnemonic('F');
   add_item(file_menu, "Exit", 'X', [] {
     terminal.shutdown();
+  });
+
+  auto edit_menu = make_component<Menu>("Edit");
+  edit_menu->set_mnemonic('E');
+  add_item(edit_menu, "Rename", 'R', [tree] {
+    tree->start_editing();
   });
 
   auto laf_menu = laf::create_look_and_feel_menu(backend, [requested_backend](std::string next) {
@@ -360,19 +380,21 @@ TreeDemo build_tree_demo(std::string_view backend, std::shared_ptr<std::string> 
 
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
+  menu_bar->add(edit_menu);
   menu_bar->add(laf_menu.menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { laf_menu.menu });
-  wire_menu_popup_toggle(laf_menu.menu, { file_menu });
+  wire_menu_popup_toggle(file_menu, { edit_menu, laf_menu.menu });
+  wire_menu_popup_toggle(edit_menu, { file_menu, laf_menu.menu });
+  wire_menu_popup_toggle(laf_menu.menu, { file_menu, edit_menu });
 
   // A click on the tree dismisses an open menu; the tree still gets the click
   // for its selection and toggles.
-  tree->add_listener([file_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
+  tree->add_listener([file_menu, edit_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
     if (e.id != MousePressEvent::MOUSE_PRESSED) {
       return;
     }
-    for (auto &&menu : { file_menu, laf_menu_menu }) {
+    for (auto &&menu : { file_menu, edit_menu, laf_menu_menu }) {
       if (menu->is_popup_menu_visible()) {
         menu->set_popup_menu_visible(false);
       }
@@ -397,7 +419,8 @@ int usage(const char *program) {
                "\n"
                "Keys: Up/Down select, Right expands or enters a branch, Left\n"
                "collapses or returns to the parent, Home/End, PgUp/PgDn, Enter\n"
-               "toggles, Tab leaves the tree for the menu bar. Mouse: click selects,\n"
+               "toggles, Tab leaves the tree for the menu bar. F2 or Edit > Rename\n"
+               "starts editing; Enter commits; Escape cancels. Mouse: click selects,\n"
                "click the handle or double-click toggles, the wheel scrolls.\n"
                "File > Exit quits; Look and Feel switches the backend.\n",
                program);

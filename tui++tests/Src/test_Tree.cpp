@@ -1,14 +1,17 @@
 // Exercises the Tree view on the text screen: the flattened row list,
-// expansion and selection, keyboard navigation, the mouse gestures and the
-// Scrollable contract. Painting is not exercised (the look-and-feel renderer
-// is a separate task), so the test never validates through a paint pass.
+// expansion and selection, keyboard navigation, the mouse gestures, the
+// Scrollable contract and the in-place editor. The LaF painting is covered by
+// test_TreeUI.
 #include <tui++/Button.h>
+#include <tui++/Insets.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
 #include <tui++/tree/DefaultTreeModel.h>
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
+#include <tui++/TextField.h>
 #include <tui++/Tree.h>
+#include <tui++/tree/TreeCellEditor.h>
 #include <tui++/tree/TreeSelectionModel.h>
 #include <tui++/Viewport.h>
 
@@ -410,6 +413,7 @@ void test_Tree() {
   pane->set_bounds(0, 0, 30, 10);
   pane->validate();
   CHECK(pane->get_viewport()->get_view() == pane_tree);
+  CHECK(pane_tree->get_width() == pane->get_viewport()->get_width());
   CHECK(pane_tree->get_preferred_size().width < pane->get_viewport()->get_width());
   CHECK(pane_tree->get_scrollable_tracks_viewport_width());
 
@@ -479,6 +483,161 @@ void test_Tree() {
   };
   check_focus_paint(FocusEvent::FOCUS_GAINED);
   check_focus_paint(FocusEvent::FOCUS_LOST);
+
+  // ---- the in-place editor: a field over the row, the gestures that commit
+  // or cancel it, and the model update behind a commit ----
+  tree->request_focus(FocusEvent::Cause::ACTIVATION);
+  auto edit_row = size_t(tree->get_row_for_node(b));
+  tree->select_row(edit_row);
+  drain();
+  auto width_before_rename = tree->get_preferred_size().width;
+
+  tree->start_editing();
+  CHECK(tree->is_editing());
+  auto editor = tree->get_cell_editor();
+  CHECK(editor);
+  CHECK(editor->get_node() == b);
+  auto edit_field = editor->get_text_field();
+  CHECK(edit_field);
+  CHECK(edit_field->is_visible());
+  CHECK(edit_field->get_text() == "b");
+  CHECK(edit_field->is_focus_owner());
+  auto edit_bounds = tree->get_row_bounds(edit_row);
+  CHECK(edit_field->get_x() == tree->get_text_x(tree->get_row_depth(edit_row)));
+  CHECK(edit_field->get_y() == edit_bounds.y);
+  CHECK(edit_field->get_height() == edit_bounds.height);
+  CHECK(edit_field->get_width() > 0);
+  // The field's own theme margin would shift the edited text off the row's
+  // text origin; the editor zeroes it.
+  auto edit_margin = edit_field->get_client_property<Insets>("TextField.margin");
+  CHECK((edit_margin and *edit_margin == Insets { 0, 0, 0, 0 }));
+
+  edit_field->set_text("renamed");
+  tree->stop_editing(true);
+  CHECK(b->get_text() == "renamed");
+  CHECK(not tree->is_editing());
+  CHECK(tree->is_focus_owner());
+  CHECK(tree->get_row_count() == 5);
+  CHECK(tree->get_preferred_size().height == 5 * row_height);
+  CHECK(tree->get_preferred_size().width > width_before_rename);
+
+  // Cancel keeps the node's text and reuses the field.
+  tree->start_editing();
+  CHECK(tree->is_editing());
+  CHECK(editor->get_text_field() == edit_field);
+  edit_field->set_text("nope");
+  tree->stop_editing(false);
+  CHECK(b->get_text() == "renamed");
+  CHECK(not tree->is_editing());
+
+  // F2 starts editing the selected visible row.
+  tree->select_row(size_t(tree->get_row_for_node(b)));
+  tree->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  dispatch_key(frame, KeyEvent::VK_F2);
+  CHECK(tree->is_editing());
+  tree->stop_editing(false);
+
+  // Enter reaches the field, whose ActionEvent the editor commits.
+  tree->start_editing();
+  edit_field->set_text("enter");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(b->get_text() == "enter");
+  CHECK(not tree->is_editing());
+  CHECK(tree->is_focus_owner());
+
+  // Escape reaches the editor's window forwarder and cancels the edit.
+  tree->start_editing();
+  edit_field->set_text("escape");
+  dispatch_key(frame, KeyEvent::VK_ESCAPE);
+  CHECK(b->get_text() == "enter");
+  CHECK(not tree->is_editing());
+
+  // A press on another row commits before the selection moves.
+  tree->start_editing();
+  edit_field->set_text("clicked");
+  auto press_row = size_t(tree->get_row_for_node(a));
+  dispatch_press(tree, tree->get_text_x(1), tree->get_row_bounds(press_row).y + tree->get_row_height() / 2);
+  CHECK(b->get_text() == "clicked");
+  CHECK(not tree->is_editing());
+  CHECK(tree->get_selection_model()->get_selected_node() == a);
+
+  // A focus loss commits without taking the focus back from the new owner (a
+  // menu click or a programmatic focus change). The click above selected a;
+  // edit b again.
+  tree->select_row(size_t(tree->get_row_for_node(b)));
+  tree->start_editing();
+  edit_field->set_text("focus loss");
+  other->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(b->get_text() == "focus loss");
+  CHECK(not tree->is_editing());
+  CHECK(other->is_focus_owner());
+
+  // Collapsing the ancestor of the row being edited cancels the edit instead
+  // of leaving the field over an unrelated row.
+  tree->set_expanded(a, true);
+  tree->set_expanded(a1, true);
+  CHECK(tree->get_row_for_node(a1x) >= 0);
+  tree->select_row(size_t(tree->get_row_for_node(a1x)));
+  tree->start_editing();
+  edit_field->set_text("hidden edit");
+  tree->set_expanded(a, false);
+  CHECK(not tree->is_editing());
+  CHECK(a1x->get_text() != "hidden edit");
+
+  // Removing the edited node from the model cancels: there is no row left to
+  // write the text back to.
+  tree->select_row(size_t(tree->get_row_for_node(b)));
+  tree->start_editing();
+  edit_field->set_text("removed edit");
+  auto b_index = size_t { 0 };
+  for (auto index = size_t { 0 }; index < root->get_child_count(); ++index) {
+    if (root->get_child(index) == b) {
+      b_index = index;
+      break;
+    }
+  }
+  model->remove_node(root, b_index);
+  CHECK(not tree->is_editing());
+  CHECK(b->get_text() == "focus loss");
+  CHECK(not b->get_parent());
+
+  // Inserting a row above the edited one moves it; the field follows it.
+  tree->select_row(size_t(tree->get_row_for_node(a)));
+  tree->start_editing();
+  auto moved_row = tree->get_row_for_node(a);
+  auto before = make_tree_node("before");
+  model->insert_node(root, before, 0);
+  auto new_row = tree->get_row_for_node(a);
+  CHECK(new_row == moved_row + 1);
+  CHECK(edit_field->get_y() == tree->get_row_bounds(size_t(new_row)).y);
+  model->remove_node(root, 0);
+  tree->stop_editing(false);
+
+  // Swapping the model, the selection model or the editor cancels an edit.
+  auto cancel_tree = make_component<Tree>();
+  auto cancel_root = make_tree_node("cancel");
+  cancel_root->add(make_tree_node("cancel child"));
+  auto cancel_model = std::make_shared<DefaultTreeModel>(cancel_root);
+  cancel_tree->set_model(cancel_model);
+  cancel_tree->select_row(1);
+  cancel_tree->start_editing();
+  CHECK(cancel_tree->is_editing());
+  cancel_tree->set_model(std::make_shared<DefaultTreeModel>(make_tree_node("other")));
+  CHECK(not cancel_tree->is_editing());
+
+  cancel_tree->select_row(0);
+  cancel_tree->start_editing();
+  CHECK(cancel_tree->is_editing());
+  cancel_tree->set_selection_model(std::make_shared<TreeSelectionModel>());
+  CHECK(not cancel_tree->is_editing());
+
+  cancel_tree->select_row(0);
+  cancel_tree->start_editing();
+  CHECK(cancel_tree->is_editing());
+  cancel_tree->set_cell_editor(std::make_shared<TreeCellEditor>());
+  CHECK(not cancel_tree->is_editing());
 
   // ---- set_model: the selection clears after the new rows exist, and a leaf
   // root starts collapsed ----

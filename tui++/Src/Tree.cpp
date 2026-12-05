@@ -1,6 +1,7 @@
 #include <tui++/Tree.h>
 
 #include <tui++/tree/DefaultTreeModel.h>
+#include <tui++/tree/TreeCellEditor.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -47,7 +48,8 @@ public:
 Tree::Tree() :
     model(std::make_shared<DefaultTreeModel>()),
     selection_model(std::make_shared<TreeSelectionModel>()),
-    cell_renderer(std::make_shared<TreeCellRenderer>()) {
+    cell_renderer(std::make_shared<TreeCellRenderer>()),
+    cell_editor(std::make_shared<TreeCellEditor>()) {
 }
 
 Tree::~Tree() {
@@ -84,7 +86,17 @@ void Tree::init() {
 void Tree::update_ui() {
   base::update_ui();
   refresh_content_size();
+  if (is_editing()) {
+    this->cell_editor->update_bounds();
+  }
   repaint();
+}
+
+void Tree::do_layout() {
+  base::do_layout();
+  if (is_editing()) {
+    this->cell_editor->update_bounds();
+  }
 }
 
 void Tree::add_notify() {
@@ -110,6 +122,7 @@ std::shared_ptr<laf::ComponentUI> Tree::create_ui() {
 // ---- model and selection ---------------------------------------------------
 
 void Tree::set_model(std::shared_ptr<TreeModel> model) {
+  stop_editing(false);
   this->model->remove_listener(this->model_listener);
   if (model) {
     this->model = std::move(model);
@@ -135,6 +148,7 @@ std::shared_ptr<TreeModel> Tree::get_model() const {
 }
 
 void Tree::set_selection_model(std::shared_ptr<TreeSelectionModel> model) {
+  stop_editing(false);
   this->selection_model->remove_listener(this->selection_listener);
   if (model) {
     this->selection_model = std::move(model);
@@ -163,13 +177,58 @@ std::shared_ptr<TreeCellRenderer> Tree::get_cell_renderer() const {
   return this->cell_renderer;
 }
 
+void Tree::set_cell_editor(std::shared_ptr<TreeCellEditor> editor) {
+  if (this->cell_editor) {
+    this->cell_editor->stop_editing(false);
+  }
+  this->cell_editor = editor ? std::move(editor) : std::make_shared<TreeCellEditor>();
+}
+
+std::shared_ptr<TreeCellEditor> Tree::get_cell_editor() const {
+  return this->cell_editor;
+}
+
+void Tree::start_editing() {
+  start_editing(this->selection_model->get_selected_node());
+}
+
+void Tree::start_editing(std::shared_ptr<TreeNode> const &node) {
+  if (this->cell_editor) {
+    this->cell_editor->start_editing(*this, node);
+  }
+}
+
+void Tree::stop_editing(bool commit) {
+  if (this->cell_editor) {
+    this->cell_editor->stop_editing(commit);
+  }
+}
+
+bool Tree::is_editing() const {
+  return this->cell_editor and this->cell_editor->is_editing();
+}
+
 void Tree::model_changed(ChangeEvent &) {
   rebuild_rows();
+  // A model change can remove or hide the row being edited; the field cannot
+  // stay over a row the tree no longer paints. A row that moved keeps its
+  // edit, but the field follows it.
+  if (is_editing() and get_row_for_node(this->cell_editor->get_node()) < 0) {
+    stop_editing(false);
+  } else if (is_editing()) {
+    this->cell_editor->update_bounds();
+  }
   refresh_content_size();
   repaint();
 }
 
 void Tree::selection_changed(TreeSelectionEvent &e) {
+  // A selection made while the editor is open (a program or a model change)
+  // commits the row being left behind. A cleared selection means the edited
+  // node left the model, so that path cancels instead of writing it back.
+  if (is_editing() and this->cell_editor->get_node() != e.new_node) {
+    stop_editing(e.new_node != nullptr);
+  }
   auto old_row = get_row_for_node(e.old_node);
   auto new_row = get_row_for_node(e.new_node);
   if (old_row >= 0) {
@@ -319,6 +378,14 @@ void Tree::set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded) {
     this->expanded_nodes.erase(node.get());
   }
   rebuild_rows();
+  // A collapse can hide the row being edited; the field must not float over
+  // whatever row took its place. An expansion can move a still-visible row,
+  // so the field follows it.
+  if (is_editing() and get_row_for_node(this->cell_editor->get_node()) < 0) {
+    stop_editing(false);
+  } else if (is_editing()) {
+    this->cell_editor->update_bounds();
+  }
   refresh_content_size();
 
   fire_event<TreeExpansionEvent>(std::static_pointer_cast<Tree>(shared_from_this()), node, //
@@ -446,9 +513,15 @@ bool Tree::get_scrollable_tracks_viewport_width() const {
   // Swing's JTree fills the viewport while its content fits; a wider content
   // keeps its natural width, so the pane grows a horizontal bar.
   if (auto viewport = get_viewport()) {
-    return get_preferred_size().width <= viewport->get_width();
+    return get_scrollable_tracks_viewport_width(viewport->get_width());
   }
   return false;
+}
+
+bool Tree::get_scrollable_tracks_viewport_width(int available_width) const {
+  // The layout pass's width, not the viewport's current (still zero on the
+  // first pass) width: the tree fills the viewport from its first paint.
+  return get_preferred_size().width <= available_width;
 }
 
 bool Tree::get_scrollable_tracks_viewport_height() const {
@@ -546,6 +619,10 @@ void Tree::on_key_pressed(KeyEvent &e) {
     e.consume();
     return;
   }
+  case KeyEvent::VK_F2:
+    start_editing();
+    e.consume();
+    return;
   case KeyEvent::VK_ENTER: {
     auto node = this->selection_model->get_selected_node();
     if (node) {
@@ -567,6 +644,11 @@ void Tree::on_key_pressed(KeyEvent &e) {
 void Tree::on_mouse_pressed(MousePressEvent &e) {
   if (e.button != MouseEvent::LEFT_BUTTON) {
     return;
+  }
+  // A press on another row (or on the handle next to the field) commits the
+  // row being edited before the press selects its own.
+  if (is_editing()) {
+    stop_editing(true);
   }
   request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
   auto row = get_row_at(e.y);

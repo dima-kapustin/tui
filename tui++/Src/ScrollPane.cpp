@@ -191,7 +191,7 @@ Dimension ScrollPane::resolve_view_size(int available_width, int available_heigh
     // A Scrollable view decides for itself which dimension tracks the
     // viewport (a text component tracks the width and lets the height follow
     // its content) and which one is its content size.
-    auto width = scrollable->get_scrollable_tracks_viewport_width() ? available_width : std::max(1, preferred.width);
+    auto width = scrollable->get_scrollable_tracks_viewport_width(available_width) ? available_width : std::max(1, preferred.width);
     auto height = scrollable->get_scrollable_tracks_viewport_height() ? available_height : std::max(1, preferred.height);
     return { width, height };
   }

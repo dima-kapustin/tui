@@ -21,6 +21,17 @@ public:
     return this->root;
   }
 
+  // The default node is mutable; every other TreeNode implementation keeps
+  // its own storage and ignores the edit.
+  void value_changed(std::shared_ptr<TreeNode> const &node, std::string text) override {
+    auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node);
+    if (not mutable_node or mutable_node->get_text() == text) {
+      return;
+    }
+    mutable_node->set_text(std::move(text));
+    node_changed(node);
+  }
+
   void set_root(std::shared_ptr<TreeNode> root) {
     if (this->root != root) {
       this->root = std::move(root);
