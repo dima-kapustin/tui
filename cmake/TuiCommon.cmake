@@ -8,6 +8,12 @@ set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Eclipse CDT's CMake nature and build.sh both configure Release. Give a plain
+# cmake invocation the same default so every entry point produces one flag set.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 # Export compile_commands.json from every build tree. clangd picks it up
 # through the .clangd file at the repository root (or its own search when a
 # project is configured standalone).

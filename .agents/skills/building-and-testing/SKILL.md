@@ -22,7 +22,7 @@ see `measuring-render-performance`.
 From the repository root:
 
 ```sh
-./build.sh                          # configure + build everything into ./build
+./build.sh                          # Release build into ./build
 BUILD_TYPE=Debug JOBS=16 ./build.sh  # build type and parallelism
 BUILD_DIR=build-dbg ./build.sh      # another build directory
 ```
@@ -43,6 +43,15 @@ cmake --build tui++MenuBarDemo/build --parallel 16
 
 Use the standalone form only when the change is confined to that project; the super-build is what proves
 that the library and all consumers still agree.
+
+## Eclipse CDT
+
+Eclipse's CMake nature configures the same root `CMakeLists.txt`, but in its own directory:
+`build/<build-configuration>`, e.g. `build/cmake.run.win32.x86_64.Local` for the local Run target. CDT
+defaults that configuration to Ninja and Release, so `build.sh` uses the same defaults and both compile the
+same sources with the same flags. The object trees are not shared - that directory split is Eclipse's, not
+CMake's - so a build in one does not reuse objects or the compilation database of the other. For a debug
+build, switch the IDE configuration to Debug (its Debug launch mode) and pass `BUILD_TYPE=Debug` here.
 
 ## Parallelism
 
