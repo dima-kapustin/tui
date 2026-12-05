@@ -24,6 +24,8 @@
 #include <tui++/event/Event.h>
 #include <tui++/event/InputEvent.h>
 #include <tui++/event/KeyEvent.h>
+#include <tui++/Insets.h>
+#include <tui++/lookandfeel/sixel/SixelLookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
@@ -290,6 +292,15 @@ void test_Menu() {
   drain();
 
   std::printf("PASS menu popup show/hide, hover and hit-test\n");
+
+  // The sixel theme derives the menu-bar gap from the cell size it is given;
+  // the text theme keeps its own cell-based margin, so neither backend's
+  // geometry leaks into the other.
+  auto sixel = laf::SixelLookAndFeel(Dimension { 16, 32 });
+  auto sixel_margin = sixel.get_theme()->get<Insets>("Menu.margin");
+  CHECK(sixel_margin.left == 16 and sixel_margin.right == 16);
+  auto text_margin = laf::LookAndFeel::get_current_theme()->get<Insets>("Menu.margin");
+  CHECK(text_margin.left == 1 and text_margin.right == 1);
 }
 
 // Posts one key event to `frame` and dispatches it through the window's

@@ -6,10 +6,8 @@
 
 #include <tui++/terminal/sixel/SixelEncoder.h>
 
-#include <tui++/lookandfeel/SystemColorKeys.h>
 #include <tui++/lookandfeel/sixel/SixelLookAndFeel.h>
 #include <tui++/TextMetrics.h>
-#include <tui++/Theme.h>
 
 #include <tui++/Font.h>
 
@@ -35,15 +33,14 @@ constexpr std::chrono::milliseconds WAIT_EVENT_TIMEOUT { 30 };
 constexpr int MAX_EVENTS_PER_TICK = 64;
 
 SixelScreen::SixelScreen() {
-  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>();
-
-  // The terminal reports its cell size in pixels (CSI 16 t); use it so every
-  // image is emitted at the size the terminal actually displays. The default
-  // font fills one cell: its size is the cell width in pixels.
+  // The terminal reports its cell size in pixels (CSI 16 t). The pixel theme
+  // sizes its font and menu insets from it, so query it before the theme.
   if (auto cell_size = terminal.query_cell_size()) {
     this->cell_width = std::max(4, cell_size->width);
     this->cell_height = std::max(4, cell_size->height);
   }
+
+  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>(Dimension { this->cell_width, this->cell_height });
 
   // The largest image the terminal will display (xterm's maxGraphicSize,
   // default 1000x1000): xterm silently truncates anything bigger, so every
@@ -52,7 +49,6 @@ SixelScreen::SixelScreen() {
   // Attributes and gets the default.
   this->max_graphic_size = terminal.query_graphics_geometry();
 
-  laf::LookAndFeel::put<Font>("DefaultFont", Font { "Monospaced", this->cell_width, Font::PLAIN });
   this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("DefaultFont", Font { }));
   // The shade count is the encoder's palette budget: text is drawn with at
   // most this many blend colors per foreground/background pair. The stem
@@ -62,12 +58,10 @@ SixelScreen::SixelScreen() {
       laf::LookAndFeel::get<int>("TextAntialiasing", 8),
       laf::LookAndFeel::get<int>("TextStemDarkening", 0));
 
-  if (auto colors = terminal.query_default_colors(); colors.background) {
-    this->default_background = *colors.background;
-  } else {
-    // No OSC 11 answer: empty cells take the system window color, the
-    // background the text theme gives an unpainted cell on this platform.
-    this->default_background = this->look_and_feel->get_theme()->get_color(SystemColorKeys::WINDOW);
+  this->default_background = terminal.query_default_colors().background;
+  if (not this->default_background) {
+    // No OSC 11 answer: the theme's empty-cell color, the system window color.
+    this->default_background = laf::LookAndFeel::get<std::optional<Color>>("Screen.BackgroundColor");
   }
 
   auto size = terminal.get_size();

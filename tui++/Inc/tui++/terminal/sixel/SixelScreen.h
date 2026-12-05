@@ -60,9 +60,9 @@ private:
   int cell_width = SIXEL_CELL_WIDTH;
   int cell_height = SIXEL_CELL_HEIGHT;
 
-  // The color of a pixel no window paints: the terminal's own background (or
-  // the system window color when the terminal did not report it), as an empty
-  // text cell shows. Empty only when neither is known; black is kept then.
+  // The color of a pixel no window paints: the terminal's own background, or
+  // the theme's "Screen.BackgroundColor" when the terminal did not report it,
+  // as an empty text cell shows.
   std::optional<Color> default_background;
 
   // The largest sixel image the terminal will display, in pixels (xterm's

@@ -11,11 +11,12 @@ namespace tui::laf {
 
 // Look-and-feel for the "sixel" (sixel) terminal. It reuses the text
 // look-and-feel's delegates except for menu items and menus, whose sizes and
-// text positions are expressed in pixels.
+// text positions are expressed in pixels. The cell size the terminal reports
+// is passed to the theme, which derives the pixel metrics from it.
 class SixelLookAndFeel: public TextLookAndFeel {
 public:
-  SixelLookAndFeel() {
-    this->theme = std::make_shared<SixelTheme>();
+  explicit SixelLookAndFeel(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }) {
+    this->theme = std::make_shared<SixelTheme>(cell_size);
     init_theme(this->theme);
   }
 
