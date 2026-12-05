@@ -17,7 +17,7 @@ namespace tui {
  *
  * The style combines Font::BOLD and Font::ITALIC; the graphic renderer
  * thickens every stroke for BOLD and shears the glyphs for ITALIC. Both the
- * size and the style are theme-configurable through the "defaultFont"
+ * size and the style are theme-configurable through the "DefaultFont"
  * property (see Theme).
  */
 class Font {

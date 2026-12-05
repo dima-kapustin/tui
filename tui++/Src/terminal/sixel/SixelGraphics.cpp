@@ -29,7 +29,7 @@ SixelGraphics::SixelGraphics(SixelScreen &screen) :
 
 SixelGraphics::SixelGraphics(SixelScreen &screen, const Rectangle &clip_rect, int dx, int dy) :
     screen(screen), dx(dx), dy(dy), clip(clip_rect),
-    font(laf::LookAndFeel::get<Font>("defaultFont", Font { })) {
+    font(laf::LookAndFeel::get<Font>("DefaultFont", Font { })) {
 }
 
 std::optional<Color> SixelGraphics::get_fill_color() const {

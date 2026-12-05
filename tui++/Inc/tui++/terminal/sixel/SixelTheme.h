@@ -30,7 +30,12 @@ protected:
 
     // Antialiasing shades per glyph: every shade is a blend color the sixel
     // encoder must put in a band's palette. 0 draws hard-edged text.
-    put("textAntialiasing", 8);
+    put("TextAntialiasing", 8);
+
+    // The outline face's stems are ~1-2 px at the 16 px advance and lose
+    // weight to antialiasing; darkening the partial coverage gives the text
+    // the weight the terminal's hinted cell font has (0..100 percent).
+    put("TextStemDarkening", 50);
 
     // The drop shadows are measured in pixels here. The text theme's two
     // cells sideways and one cell down would be a 32x32 pixel block on the

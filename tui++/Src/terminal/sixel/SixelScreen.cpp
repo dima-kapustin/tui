@@ -6,8 +6,10 @@
 
 #include <tui++/terminal/sixel/SixelEncoder.h>
 
+#include <tui++/lookandfeel/SystemColorKeys.h>
 #include <tui++/lookandfeel/sixel/SixelLookAndFeel.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/Theme.h>
 
 #include <tui++/Font.h>
 
@@ -50,11 +52,23 @@ SixelScreen::SixelScreen() {
   // Attributes and gets the default.
   this->max_graphic_size = terminal.query_graphics_geometry();
 
-  laf::LookAndFeel::put<Font>("defaultFont", Font { "Monospaced", this->cell_width, Font::PLAIN });
-  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("defaultFont", Font { }));
+  laf::LookAndFeel::put<Font>("DefaultFont", Font { "Monospaced", this->cell_width, Font::PLAIN });
+  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("DefaultFont", Font { }));
   // The shade count is the encoder's palette budget: text is drawn with at
-  // most this many blend colors per foreground/background pair.
-  this->glyph_font = std::make_unique<SixelFont>(laf::LookAndFeel::get<int>("textAntialiasing", 8));
+  // most this many blend colors per foreground/background pair. The stem
+  // darkening restores the weight the outline face loses to antialiasing at
+  // the cell's pixel size (the terminal's own font is hinted).
+  this->glyph_font = std::make_unique<SixelFont>(
+      laf::LookAndFeel::get<int>("TextAntialiasing", 8),
+      laf::LookAndFeel::get<int>("TextStemDarkening", 0));
+
+  if (auto colors = terminal.query_default_colors(); colors.background) {
+    this->default_background = *colors.background;
+  } else {
+    // No OSC 11 answer: empty cells take the system window color, the
+    // background the text theme gives an unpainted cell on this platform.
+    this->default_background = this->look_and_feel->get_theme()->get_color(SystemColorKeys::WINDOW);
+  }
 
   auto size = terminal.get_size();
   // The last text row of the terminal is unusable for sixel: an image whose
@@ -78,13 +92,20 @@ SixelScreen::SixelScreen() {
 }
 
 void SixelScreen::resize_buffer() {
-  this->pixels.assign(get_pixel_width() * get_pixel_height() * 3, 0);
-  this->sent.assign(get_pixel_width() * get_pixel_height() * 3, 0);
-  this->sent_valid.assign((std::size_t(get_pixel_width()) * get_pixel_height() + 7) / 8, 0);
+  auto const pixels = std::size_t(get_pixel_width()) * get_pixel_height();
+  auto const background = this->screen_background();
+  this->pixels.resize(pixels * 3);
+  for (auto i = std::size_t { 0 }; i < pixels; ++i) {
+    this->pixels[i * 3] = background.red();
+    this->pixels[i * 3 + 1] = background.green();
+    this->pixels[i * 3 + 2] = background.blue();
+  }
+  this->sent.assign(pixels * 3, 0);
+  this->sent_valid.assign((pixels + 7) / 8, 0);
   // The caller repaints (and therefore re-dirties) whatever needs to be
   // emitted, so the cleared buffer must not itself mark the screen dirty:
   // an initial full-screen dirty rect would make the first flush encode the
-  // unpainted black tail below the content.
+  // unpainted tail below the content.
   this->dirty = { };
   this->has_dirty = false;
 }
@@ -257,8 +278,7 @@ void SixelScreen::blit_glyph(int x, int y, GlyphMask const &glyph, Color const &
 }
 
 void SixelScreen::clear() {
-  std::fill(this->pixels.begin(), this->pixels.end(), 0);
-  mark_dirty({ 0, 0, get_pixel_width(), get_pixel_height() });
+  this->fill_pixels(Rectangle { 0, 0, get_pixel_width(), get_pixel_height() }, this->screen_background());
 }
 
 void SixelScreen::refresh() {
@@ -283,7 +303,7 @@ void SixelScreen::refresh() {
 void SixelScreen::on_window_removed(Rectangle const &area) {
   // The removed window's pixels were painted over the windows beneath it, so
   // after it is gone the repaint of those windows only overwrites the pixels
-  // they draw. Reset the area to the cleared (black) buffer state and drop
+  // they draw. Reset the area to the empty (background) buffer state and drop
   // its sent bits before that repaint runs -- the flush then re-encodes
   // whatever the repaint leaves empty, erasing the window from the terminal
   // instead of leaving its stale pixels on screen.
@@ -292,8 +312,14 @@ void SixelScreen::on_window_removed(Rectangle const &area) {
     return;
   }
   auto pw = get_pixel_width();
+  auto const background = this->screen_background();
   for (auto y = rect.y; y < rect.bottom(); ++y) {
-    std::memset(this->pixels.data() + (std::size_t(y) * pw + rect.x) * 3, 0, std::size_t(rect.width) * 3);
+    auto *row = this->pixels.data() + (std::size_t(y) * pw + rect.x) * 3;
+    for (auto x = 0; x < rect.width; ++x, row += 3) {
+      row[0] = background.red();
+      row[1] = background.green();
+      row[2] = background.blue();
+    }
 
     // The sent mirror still shows the removed window, so clear the valid
     // bits of the area: a flush must re-encode it even when the repaint
@@ -325,11 +351,12 @@ void SixelScreen::repaint_region(Rectangle const &rect) {
     return;
   }
 
-  // The damaged region is repainted from scratch: reset its pixels first, so
-  // a component that moved or shrank does not leave its old content in the
-  // pixels it no longer paints. fill_pixels also marks the region dirty, so
-  // the flush re-encodes it even where nothing was painted over the reset.
-  fill_pixels(region, Color { 0, 0, 0 });
+  // The damaged region is repainted from scratch: reset its pixels to the
+  // terminal background, as an empty text cell, so a component that moved or
+  // shrank does not leave its old content in the pixels it no longer paints.
+  // fill_pixels also marks the region dirty, so the flush re-encodes it even
+  // where nothing was painted over the reset.
+  fill_pixels(region, this->screen_background());
 
   // Paint the tree with a graphics clipped to the region: every draw is
   // clipped to it, so the pixels it changes lie inside the region rect.

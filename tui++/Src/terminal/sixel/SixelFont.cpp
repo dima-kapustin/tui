@@ -1,6 +1,7 @@
 #include <tui++/terminal/sixel/SixelFont.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <unordered_map>
 
@@ -97,15 +98,27 @@ struct SixelFont::Impl {
   stbtt_fontinfo face { };
   bool has_face = false;
   int levels = 8;
+  // Input coverage -> darkened coverage, one entry per 8-bit value. Identity
+  // when the percent is 0.
+  std::array<uint8_t, 256> darken { };
   int advance = 0; // font units of one advance
   int ascent = 0;  // font units above the baseline
   int descent = 0; // font units below the baseline, positive
   std::unordered_map<uint64_t, GlyphMask> cache;
 };
 
-SixelFont::SixelFont(int levels) :
+SixelFont::SixelFont(int levels, int stem_darkening) :
     impl(std::make_unique<Impl>()) {
   this->impl->levels = std::clamp(levels, 0, 255);
+
+  // A gamma below 1 lifts the partial coverage the stem's edge pixels get
+  // without touching the advance or the cell: full ink and blank stay put.
+  auto const darkening = std::clamp(stem_darkening, 0, 100);
+  auto const gamma = 1.0 + darkening / 100.0;
+  for (auto v = 0; v < 256; ++v) {
+    auto value = std::pow(v / 255.0, 1.0 / gamma);
+    this->impl->darken[v] = uint8_t(std::lround(value * 255));
+  }
 
   auto offset = stbtt_GetFontOffsetForIndex(FONT_DATA, 0);
   this->impl->has_face = offset >= 0 and stbtt_InitFont(&this->impl->face, FONT_DATA, offset) != 0;
@@ -175,6 +188,9 @@ GlyphMask const& SixelFont::get(char32_t code, int size, Font::Style style) {
   }
 
   quantize(mask.coverage, this->impl->levels);
+  for (auto &value : mask.coverage) {
+    value = this->impl->darken[value];
+  }
   return cache.emplace(key, std::move(mask)).first->second;
 }
 

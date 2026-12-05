@@ -30,7 +30,7 @@ void TextTheme::init() {
   // The default font used by the graphic (sixel) screen: the size is the
   // glyph width in pixels, the style selects bold/italic. The text screen
   // measures in cells and ignores it.
-  put("defaultFont", Font { });
+  put("DefaultFont", Font { });
 
   // Menu label margins, in cells, like Swing's "MenuItem.margin" /
   // "Menu.margin" (the graphic theme overrides them in pixels).

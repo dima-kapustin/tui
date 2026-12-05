@@ -60,6 +60,11 @@ private:
   int cell_width = SIXEL_CELL_WIDTH;
   int cell_height = SIXEL_CELL_HEIGHT;
 
+  // The color of a pixel no window paints: the terminal's own background (or
+  // the system window color when the terminal did not report it), as an empty
+  // text cell shows. Empty only when neither is known; black is kept then.
+  std::optional<Color> default_background;
+
   // The largest sixel image the terminal will display, in pixels (xterm's
   // maxGraphicSize, default 1000x1000; empty when the terminal has no such
   // limit, e.g. Windows Terminal). The terminal silently truncates any
@@ -86,6 +91,10 @@ private:
 private:
   void resize_buffer();
   void mark_dirty(Rectangle const &rect);
+
+  Color screen_background() const {
+    return this->default_background.value_or(Color { 0, 0, 0 });
+  }
 
   // One turn of the event loop: reads the terminal's input, dispatches the
   // pending events, handles a resize and paints what the turn damaged.

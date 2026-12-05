@@ -35,8 +35,10 @@ class SixelFont {
 
 public:
   // `levels` is the number of antialiasing shades; 0 or 1 draws a hard-edged
-  // glyph. The levels are the palette budget the encoder can afford.
-  explicit SixelFont(int levels = 8);
+  // glyph. `stem_darkening` (percent) pushes partial coverage darker before
+  // caching, so outline stems at a small pixel size keep the weight the
+  // terminal's hinted cell font has; 0 keeps the raw coverage.
+  explicit SixelFont(int levels = 8, int stem_darkening = 0);
   ~SixelFont();
 
   SixelFont(SixelFont const&) = delete;

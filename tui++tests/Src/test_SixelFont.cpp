@@ -51,6 +51,22 @@ void test_SixelFont() {
     assert(value == 0 or value == 255);
   }
 
+  // Stem darkening lifts partial coverage and leaves blank and full ink.
+  auto darkened = SixelFont(8, 50);
+  auto const &before = font.get('A', 16, Font::PLAIN);
+  auto const &after = darkened.get('A', 16, Font::PLAIN);
+  assert(before.coverage.size() == after.coverage.size());
+  auto lifted = false;
+  for (auto i = std::size_t { 0 }; i < before.coverage.size(); ++i) {
+    auto original = before.coverage[i];
+    auto darkened_value = after.coverage[i];
+    assert(original != 0 or darkened_value == 0);
+    assert(original != 255 or darkened_value == 255);
+    assert(darkened_value >= original);
+    lifted = lifted or darkened_value > original;
+  }
+  assert(lifted);
+
   // The widget indicator code point and an unknown one both rasterize from
   // the face; the unknown one through its .notdef box.
   auto const &box = font.get(0x2610, 16, Font::PLAIN);
