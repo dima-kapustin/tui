@@ -330,17 +330,10 @@ void TreeTable::on_key_pressed(KeyEvent &e) {
         }
         break;
       case KeyEvent::VK_RIGHT:
-        if (not node->is_leaf()) {
-          if (not is_expanded(node)) {
-            set_expanded(node, true);
-            e.consume();
-            return;
-          }
-          if (selected->row + 1 < get_row_count()) {
-            select_cell(selected->row + 1, get_tree_column());
-            e.consume();
-            return;
-          }
+        if (not node->is_leaf() and not is_expanded(node)) {
+          set_expanded(node, true);
+          e.consume();
+          return;
         }
         break;
       default:
@@ -349,8 +342,9 @@ void TreeTable::on_key_pressed(KeyEvent &e) {
     }
   }
 
-  // A root, a leaf or a collapsed branch with no parent has no tree gesture;
-  // Left/Right then fall through to the table's column movement.
+  // A root or a leaf has no tree gesture of its own, and an expanded branch
+  // leaves Right to the table: it moves to the next cell of the row. Both fall
+  // through to the table's column movement.
   Table::on_key_pressed(e);
 }
 

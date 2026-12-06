@@ -632,12 +632,24 @@ std::optional<Table::SortKey> Table::get_sort_key() const {
   return this->sort_key;
 }
 
+bool Table::is_sort_cycle_including_original_order() const {
+  return this->sort_cycle_including_original_order;
+}
+
+void Table::set_sort_cycle_including_original_order(bool enabled) {
+  this->sort_cycle_including_original_order = enabled;
+}
+
 void Table::sort_by_column(size_t column) {
   if (not is_sortable() or column >= get_column_count()) {
     return;
   }
   auto ascending = true;
   if (this->sort_key and this->sort_key->column == column) {
+    if (this->sort_cycle_including_original_order and not this->sort_key->ascending) {
+      clear_sort();
+      return;
+    }
     ascending = not this->sort_key->ascending;
   }
   set_sort_key(SortKey { column, ascending });
@@ -917,9 +929,11 @@ void Table::on_mouse_clicked(MouseClickEvent &e) {
 
   if (is_header_at(e.y)) {
     auto column = get_column_at(e.x);
-    if (column >= 0 and e.click_count == 1) {
-      // One click on a header toggles its sort (a second click flips the
-      // direction); focus moved on the press.
+    // One click sorts; a second flips the direction. With the cycle option the
+    // terminal's rapid 1, 2, 1 sequence is three sort gestures, the last of
+    // which restores the original order.
+    auto click_sorts = this->sort_cycle_including_original_order or e.click_count == 1;
+    if (column >= 0 and click_sorts and e.click_count >= 1) {
       sort_by_column(size_t(column));
       e.consume();
     }

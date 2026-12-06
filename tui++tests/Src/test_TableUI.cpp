@@ -20,6 +20,9 @@
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
+#include <tui++/event/FocusEvent.h>
+
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -168,6 +171,44 @@ void test_TableUI() {
   CHECK(separator != std::string::npos); // row 1, right
   CHECK(background_before(emitted, separator) == selection_background);
 
+  // With row selection on, the selected row is one band and the focused cell
+  // keeps a brighter face; both of its separators follow the cell. The face
+  // needs the body focus, so the table has to be the focus owner.
+  auto focus_background = Color { 4, 5, 6 };
+  capture.str("");
+  paint_table->set_row_selection_enabled(true);
+  paint_table->set_client_property("Table.FocusCellBackgroundColor", focus_background);
+  paint_table->request_focus(FocusEvent::Cause::ACTIVATION);
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+  CHECK(paint_table->has_cell_focus());
+  screen.repaint_damaged();
+  auto row_stream = capture.str();
+
+  // The selected row's outer cells keep the row's selection face; the cell
+  // under the cursor takes the focus face.
+  auto beta = row_stream.find("beta");
+  CHECK(beta != std::string::npos);
+  CHECK(background_before(row_stream, beta) == selection_background);
+  auto y = row_stream.find("y", beta);
+  CHECK(y != std::string::npos);
+  CHECK(background_before(row_stream, y) == selection_background);
+  auto focus_marker = row_stream.find("\x1b[48;2;4;5;6m", beta);
+  CHECK(focus_marker != std::string::npos);
+  CHECK(focus_marker < y);
+
+  // The text screen emits only the changed cells, so the stream holds the
+  // selected row alone. Its two separators are the focused cell's edges and
+  // take its face; the row's outer cells keep the selection face.
+  auto row_separator = row_stream.find(glyph(Symbols::VERTICAL_LIGHT));
+  CHECK(row_separator != std::string::npos); // the focused cell's left edge
+  CHECK(background_before(row_stream, row_separator) == focus_background);
+  row_separator = row_stream.find(glyph(Symbols::VERTICAL_LIGHT), row_separator + 1);
+  CHECK(row_separator != std::string::npos); // the focused cell's right edge
+  CHECK(background_before(row_stream, row_separator) == focus_background);
+  paint_table->set_row_selection_enabled(false);
+  screen.repaint_damaged();
+
   // While a cell is edited, both of its separators are painted with the normal
   // background: the editor leaves the delimiter cell uncovered and the table
   // neither highlights nor fills over it. The last two separators in the
@@ -193,10 +234,16 @@ void test_TableUI() {
   capture.str("");
   paint_table->select_cell(0, 2);
   screen.repaint_damaged();
+  auto incremental = capture.str();
+
+  // Clearing the sort drops the header's direction triangle.
+  capture.str("");
+  paint_table->clear_sort();
+  screen.repaint_damaged();
+  auto cleared_stream = capture.str();
   frame->set_visible(false);
   std::cout.rdbuf(old_cout);
 
-  auto incremental = capture.str();
   auto selection_separator = false;
   for (auto found = incremental.find(glyph(Symbols::VERTICAL_LIGHT)); found != std::string::npos; found = incremental.find(glyph(Symbols::VERTICAL_LIGHT), found + 1)) {
     if (background_before(incremental, found) == selection_background) {
@@ -204,4 +251,6 @@ void test_TableUI() {
     }
   }
   CHECK(selection_separator);
+  CHECK(cleared_stream.find(glyph(Symbols::TRIANGLE_UP_POINTING_BLACK)) == std::string::npos);
+  CHECK(cleared_stream.find(glyph(Symbols::TRIANGLE_DOWN_POINTING_BLACK)) == std::string::npos);
 }

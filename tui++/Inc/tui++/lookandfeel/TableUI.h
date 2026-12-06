@@ -42,12 +42,23 @@ protected:
     auto table_foreground = table.get_foreground_color().value_or(Color { WHITE_COLOR });
     auto selection_background = LookAndFeel::get<Color>(&table, "Table.SelectionBackground", Color { 0, 0, 128 });
     auto selection_foreground = LookAndFeel::get<Color>(&table, "Table.SelectionForeground", Color { WHITE_COLOR });
+    // The focused cell inside a selected row takes a brighter shade of the
+    // selection (unless the theme or program overrides the keys), so the row
+    // keeps one band while the lead cell stands out. A selection already at
+    // white has no brighter shade, so it falls back to the darker one.
+    auto default_focus_background = selection_background.brighter();
+    if (default_focus_background == selection_background) {
+      default_focus_background = selection_background.darker();
+    }
+    auto focus_cell_background = LookAndFeel::get<Color>(&table, "Table.FocusCellBackgroundColor", default_focus_background);
+    auto focus_cell_foreground = LookAndFeel::get<Color>(&table, "Table.FocusCellForegroundColor", selection_foreground);
     auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
     auto show_vertical_lines = LookAndFeel::get<bool>(&table, "Table.ShowVerticalLines", true);
 
     auto selected = table.get_selection_model()->get_selected_cell();
     auto edited = table.get_edited_cell();
     auto row_selection = table.is_row_selection_enabled();
+    auto cell_focus = table.has_cell_focus();
 
     // The visible rows are an index range: the clip is in table coordinates,
     // and the header band occupies the top `header_height` units of content.
@@ -73,10 +84,11 @@ protected:
           continue;
         }
         auto cell_edited = edited and edited->row == size_t(row) and edited->column == column;
+        auto focus_cell = selection_band and cell_focus and selected->column == column and not cell_edited;
         auto cell_selected = row_selected and not row_selection and selected->column == column and not cell_edited;
         auto selected_cell = selection_band or cell_selected;
-        if (cell_selected) {
-          g.set_background_color(selection_background);
+        if (cell_selected or focus_cell) {
+          g.set_background_color(focus_cell ? focus_cell_background : selection_background);
           g.fill_rect(cell_bounds);
         }
 
@@ -89,8 +101,8 @@ protected:
         // The cell's own graphics keeps a renderer from painting over its
         // neighbour, and puts the cell origin at (0, 0).
         auto cell_graphics = g.create(paint_bounds);
-        cell_graphics->set_background_color(cell_selected or selection_band ? selection_background : table_background);
-        cell_graphics->set_foreground_color(cell_selected or selection_band ? selection_foreground : table_foreground);
+        cell_graphics->set_background_color(focus_cell ? focus_cell_background : (cell_selected or selection_band ? selection_background : table_background));
+        cell_graphics->set_foreground_color(focus_cell ? focus_cell_foreground : (cell_selected or selection_band ? selection_foreground : table_foreground));
         // The renderer still lays out against the whole cell; the clip keeps it
         // out of the delimiter cell the editor leaves to the table.
         paint_cell(*cell_graphics, table, size_t(row), column, cell_bounds, selected_cell);
@@ -107,13 +119,15 @@ protected:
     }
 
     if (show_vertical_lines and columns > 1 and first_row < last_row) {
-      // Each separator cell belongs to the cell on its left, so it must carry
+      // Each separator cell belongs to the cell on its left, so it carries
       // that cell's background. A selected cell owns its right separator and
-      // also the previous column's right separator, which is its left edge;
-      // an edited cell leaves both to the plain grid so they stay unhighlighted.
-      // Drawing the line one row at a time also keeps the band continuous.
+      // the previous column's, its left edge; the focused cell of a selected
+      // row owns both, so its band reads as one. An edited cell leaves both to
+      // the plain grid, and drawing the line one row at a time keeps the band
+      // continuous.
       for (auto row = first_row; row < last_row; ++row) {
         auto row_bounds = table.get_row_bounds(size_t(row));
+        auto focus_row = selected and row_selection and cell_focus and selected->row == size_t(row);
         for (auto column = size_t { 0 }; column + 1 < columns; ++column) {
           auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
           if (not g.hit_clip_rect(x, row_bounds.y, 1, row_height)) {
@@ -121,14 +135,21 @@ protected:
           }
           auto delimiter_edited = edited and edited->row == size_t(row) and
               (edited->column == column or edited->column == column + 1);
-          auto delimiter_selected = not delimiter_edited and selected and selected->row == size_t(row) and
+          auto delimiter_focus = focus_row and not delimiter_edited and
+              (selected->column == column or selected->column == column + 1);
+          auto delimiter_selected = not delimiter_edited and not delimiter_focus and selected and selected->row == size_t(row) and
               (row_selection or selected->column == column or selected->column == column + 1);
-          g.set_background_color(delimiter_selected ? selection_background : table_background);
-          // Sixel's draw_vline paints only the line pixels, so the separator
-          // cell's background must be filled explicitly; on text the fill and
-          // the line share the same background.
-          if (delimiter_selected) {
+          if (delimiter_focus) {
+            g.set_background_color(focus_cell_background);
             g.fill_rect(x, row_bounds.y, 1, row_height);
+          } else if (delimiter_selected) {
+            g.set_background_color(selection_background);
+            // Sixel's draw_vline paints only the line pixels, so the separator
+            // cell's background must be filled explicitly; on text the fill and
+            // the line share the same background.
+            g.fill_rect(x, row_bounds.y, 1, row_height);
+          } else {
+            g.set_background_color(table_background);
           }
           g.set_foreground_color(grid_color);
           g.draw_vline(x, row_bounds.y, row_height);

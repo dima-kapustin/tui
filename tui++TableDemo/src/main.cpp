@@ -13,21 +13,24 @@
 // The window shows a 24-row file table or an 18-node project tree table in a
 // shared ScrollPane, with a one-line status panel under it that follows the
 // selected cell, the sort key, the header focus, the tree expansion state and
-// the backend. View > Table/Tree table swaps the pane's viewport view;
-// Columns > Wider/Narrower resizes the focused or selected column; View >
-// Grid toggles the vertical grid lines through the Table.ShowVerticalLines
-// client property. The Size column is right-aligned by the demo's renderer
-// and the Type column paints its text in a type-dependent color.
+// the backend. View > Table/Tree table swaps the pane's viewport view; View >
+// Row selection paints whole rows and marks the focused cell inside the band;
+// Columns > Wider/Narrower resizes the focused or selected column, and
+// Restore Original Order clears the sort; View > Grid toggles the vertical
+// grid lines through the Table.ShowVerticalLines client property. The Size
+// column is right-aligned by the demo's renderer and the Type column paints
+// its text in a type-dependent color.
 //
 // Keys: arrows move the selection, Up from the first row focuses the header,
 // Left/Right move the focused header column, Ctrl+Left/Right reorder it,
 // Enter/Space sorts, Down/Escape returns to the body. F2 or Enter starts
 // editing; Enter commits, Escape cancels. In the tree table, Right expands a
-// branch or enters its first child, Left collapses a branch or returns to the
-// parent. Mouse: a click selects a cell, a
-// click on a header sorts, a double-click edits (or toggles a tree row), the
-// wheel scrolls. File > Exit quits (Ctrl+C too); the Look and Feel menu
-// switches the backend live.
+// collapsed branch, or moves to the next cell when the branch is open; Left
+// collapses a branch or returns to the parent. Mouse: a click selects a cell,
+// a header click sorts (repeated clicks flip the direction, then restore the
+// original order), a double-click edits (or toggles a tree row), the wheel
+// scrolls. File > Exit quits (Ctrl+C too); the Look and Feel menu switches the
+// backend live.
 
 #include <tui++/BorderLayout.h>
 #include <tui++/ButtonGroup.h>
@@ -350,6 +353,8 @@ struct DemoState {
   std::shared_ptr<ButtonGroup> laf_group;  // the Look and Feel menu's radio group
   std::shared_ptr<ButtonGroup> view_group; // the View menu's radio group
   std::shared_ptr<CheckBoxMenuItem> grid;  // the View menu's grid toggle
+  // The View menu's row-selection toggle.
+  std::shared_ptr<CheckBoxMenuItem> row_selection;
   std::string backend;
   bool show_tree = false;
 };
@@ -453,6 +458,17 @@ void apply_grid(DemoState &state) {
   auto visible = state.grid and state.grid->is_selected();
   for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table) }) {
     table->set_client_property("Table.ShowVerticalLines", visible);
+    table->repaint();
+  }
+  state.status->refresh();
+}
+
+// View > Row selection: one band per row instead of one face per cell; the
+// cell under the cursor keeps a brighter shade of the band.
+void apply_row_selection(DemoState &state) {
+  auto enabled = state.row_selection and state.row_selection->is_selected();
+  for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table) }) {
+    table->set_row_selection_enabled(enabled);
     table->repaint();
   }
   state.status->refresh();
@@ -610,6 +626,8 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
       TableColumn { "Watched", 9, std::make_shared<WatchedCellRenderer>(), TableColumn::UNASSIGNED_MODEL_COLUMN, watched_editor },
       TableColumn { "Status", 10, { }, TableColumn::UNASSIGNED_MODEL_COLUMN, status_editor },
   }));
+  // A repeated header gesture also reaches the model's original order.
+  table->set_sort_cycle_including_original_order(true);
 
   // ---- the TreeTable view: an 18-node project hierarchy ----------------
   auto tree_table = make_component<DemoTreeTable>();
@@ -730,6 +748,13 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
     }
   });
   state->grid->set_selected(true);
+  state->row_selection = add_check_item(view_menu, "Row selection", 'R', [weak_state] {
+    if (auto state = weak_state.lock()) {
+      apply_row_selection(*state);
+    }
+  });
+  state->row_selection->set_selected(true);
+  apply_row_selection(*state);
 
   auto columns_menu = make_component<Menu>("Columns");
   columns_menu->set_mnemonic('C');
@@ -741,6 +766,14 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   add_item(columns_menu, "Narrower", 'N', [weak_state] {
     if (auto state = weak_state.lock()) {
       adjust_column_width(*state, -2);
+    }
+  });
+  columns_menu->add_separator();
+  // The explicit undo for a sorted table, independent of the header's cycle.
+  add_item(columns_menu, "Restore Original Order", 'O', [weak_state] {
+    if (auto state = weak_state.lock()) {
+      active_table(*state)->clear_sort();
+      state->status->refresh();
     }
   });
 
@@ -802,10 +835,11 @@ int usage(const char *program) {
                "Left/Right move the focused header column, Ctrl+Left/Right reorder\n"
                "it, Enter/Space sorts, Down/Escape returns. F2 or Edit > Rename\n"
                "starts editing; Enter commits; Escape cancels. TreeTable: Right\n"
-               "expands or enters a branch, Left collapses or returns, Enter\n"
-               "toggles. Mouse: click selects or sorts, double-click edits or\n"
-               "toggles. View switches the table, Columns resizes, File > Exit\n"
-               "quits; Look and Feel switches the backend.\n",
+               "expands a collapsed branch or moves to the next cell, Left\n"
+               "collapses or returns, Enter toggles. Mouse: click selects or sorts,\n"
+               "double-click edits or toggles. View switches the table and toggles\n"
+               "row selection and grid, Columns resizes, File > Exit quits; Look\n"
+               "and Feel switches the backend.\n",
                program);
   return 1;
 }

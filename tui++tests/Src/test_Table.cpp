@@ -160,6 +160,18 @@ void test_Table() {
   drain();
   CHECK(table->is_focus_owner());
 
+  // The body paints the focus face; the header takes it away while it holds
+  // the header sub-focus.
+  CHECK(table->has_cell_focus());
+
+  // Row selection paints one band per row; it is off by default and does not
+  // move the selected cell.
+  CHECK(not table->is_row_selection_enabled());
+  table->set_row_selection_enabled(true);
+  CHECK(table->is_row_selection_enabled());
+  table->set_row_selection_enabled(false);
+  CHECK(not table->is_row_selection_enabled());
+
   // A press selects a cell; the header is not a cell.
   dispatch_press(table, cell, row_height + row_height / 2);
   CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
@@ -191,11 +203,13 @@ void test_Table() {
   table->select_cell(0, 1);
   dispatch_key(frame, KeyEvent::VK_UP);
   CHECK(table->is_header_focused());
+  CHECK(not table->has_cell_focus());
   CHECK(table->get_header_focused_column() == 1);
   dispatch_key(frame, KeyEvent::VK_LEFT);
   CHECK(table->get_header_focused_column() == 0);
   dispatch_key(frame, KeyEvent::VK_DOWN);
   CHECK(not table->is_header_focused());
+  CHECK(table->has_cell_focus());
   CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 1 }));
 
   // ---- header sorting: click toggles the direction ----
@@ -216,6 +230,52 @@ void test_Table() {
   CHECK((table->get_value_at(0, 1) == CellValue { "1" }));
   CHECK((table->get_value_at(table->get_selection_model()->get_selected_cell()->row, 0) == CellValue { "b" }));
   CHECK(table->get_selection_model()->get_selected_cell()->row == 1);
+  table->clear_sort();
+
+  // ---- an opt-in cycle restores the model order after both directions ----
+  CHECK(not table->is_sort_cycle_including_original_order());
+  table->set_sort_cycle_including_original_order(true);
+  CHECK(table->is_sort_cycle_including_original_order());
+  table->select_cell(0, 0); // model row 0, "b"
+
+  // The terminal reports a rapid triple click as counts 1, 2, 1; with the
+  // cycle enabled every count is a sort gesture.
+  dispatch_click(table, cell, header_y, 1);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, true }));
+  CHECK((table->get_value_at(0, 0) == CellValue { "a" }));
+  dispatch_click(table, cell, header_y, 2);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, false }));
+  CHECK((table->get_value_at(0, 0) == CellValue { "c" }));
+  dispatch_click(table, cell, header_y, 1);
+  CHECK(not table->get_sort_key());
+  CHECK((table->get_value_at(0, 0) == CellValue { "b" }));
+  CHECK((table->get_value_at(1, 0) == CellValue { "a" }));
+  CHECK((table->get_value_at(2, 0) == CellValue { "c" }));
+  // The selection followed its model row through all three states.
+  auto cycle_selected = table->get_selection_model()->get_selected_cell();
+  CHECK(cycle_selected);
+  CHECK(cycle_selected->row == 0);
+  CHECK((table->get_value_at(cycle_selected->row, 0) == CellValue { "b" }));
+
+  // A new gesture starts ascending; the keyboard uses the same cycle.
+  dispatch_click(table, cell, header_y, 1);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, true }));
+  table->focus_header(0);
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, false }));
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(not table->get_sort_key());
+  CHECK((table->get_value_at(0, 0) == CellValue { "b" }));
+
+  // With the option off the count-1 gate and the two-state toggle return.
+  table->set_sort_cycle_including_original_order(false);
+  table->clear_sort();
+  dispatch_click(table, cell, header_y, 1);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, true }));
+  dispatch_click(table, cell, header_y, 2);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, true }));
+  dispatch_click(table, cell, header_y, 1);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, false }));
   table->clear_sort();
 
   // ---- header reordering keeps the selected column with its data ----

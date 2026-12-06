@@ -223,9 +223,12 @@ void test_TreeTable() {
   CHECK(not tree_table->is_expanded(src));
   dispatch_key(frame, KeyEvent::VK_RIGHT);
   CHECK(tree_table->is_expanded(src));
+  // An expanded branch leaves Right to the table: it moves to the next cell
+  // of the row, not to the first child.
   dispatch_key(frame, KeyEvent::VK_RIGHT);
-  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { src_row + 1, 0 }));
-  CHECK(tree_table->get_node_at_row(src_row + 1) == main);
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { src_row, 1 }));
+  dispatch_key(frame, KeyEvent::VK_LEFT);
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { src_row, 0 }));
 
   // ---- mouse: the handle toggles, a double-click toggles the row ----
   tree_table->set_expanded(src, false);

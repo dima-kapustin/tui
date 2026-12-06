@@ -35,10 +35,11 @@ class Viewport;
 // table expects to be the viewport's direct view (a ScrollPane's view): the
 // pinned offset and the scroll-to-cell geometry are in the view's coordinates.
 // The header owns focus, sorting and column reordering:
-//   - a click focuses the clicked column and toggles its sort;
+//   - a click focuses the clicked column and sorts it (ascending, then
+//     descending; the optional cycle also restores the original order);
 //   - Up from the first row focuses the header, Down or Escape returns;
 //   - Left/Right move the focused header column, Ctrl+Left/Right reorder it,
-//     Enter or Space toggles the sort.
+//     Enter or Space sorts the focused column.
 //
 // Table is also the base for TreeTable, which overrides the public cell
 // accessors (get_row_count, get_value_at, get_text_at, is_cell_editable,
@@ -169,8 +170,20 @@ public:
   virtual bool is_sortable() const;
 
   std::optional<SortKey> get_sort_key() const;
+
+  // Whether a repeated sort gesture cycles through the model's original row
+  // order: ascending -> descending -> original. Off by default, where the
+  // gesture only flips the direction. set_sort_key and clear_sort are not
+  // affected; clearing restores the current model order, not a snapshot taken
+  // when sorting started.
+  bool is_sort_cycle_including_original_order() const;
+  void set_sort_cycle_including_original_order(bool enabled);
+
+  // Sorts by the column, following the cycle above when it is enabled.
   void sort_by_column(size_t column);
+  // Sets or clears the sort key; a cleared key restores the model order.
   void set_sort_key(std::optional<SortKey> key);
+  // Restores the model's original row order and clears the sort key.
   void clear_sort();
 
   // Reorders the displayed columns; the column model fires the move event
@@ -238,6 +251,7 @@ private:
   // The display order of the model's rows; identity until a header sort.
   std::vector<size_t> row_order;
   std::optional<SortKey> sort_key;
+  bool sort_cycle_including_original_order = false;
 
   bool header_focused = false;
   size_t header_column = 0;
