@@ -134,9 +134,11 @@ public:
   }
 
   virtual void set_margin(std::optional<Insets> const &margin) override {
-    auto old_margin = this->margin.value();
+    // An unset margin means zero insets (get_content_area uses the same
+    // fallback); reading the optional directly would throw on the first set.
+    auto old_margin = this->margin.value_or(Insets { });
     this->margin = margin;
-    if (old_margin != this->margin) {
+    if (old_margin != margin.value_or(Insets { })) {
       revalidate();
       repaint();
     }

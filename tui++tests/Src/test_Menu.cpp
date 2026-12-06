@@ -15,7 +15,9 @@
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
 
+#include <tui++/border/LineBorder.h>
 #include <tui++/event/FocusEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <tui++/ButtonGroup.h>
 #include <tui++/CheckBoxMenuItem.h>
@@ -92,6 +94,12 @@ static bool hover(std::shared_ptr<Frame> const &frame, Point const &local) {
 
 void test_Menu() {
   terminal.set_type("text");
+
+  // Popups and combo box drop-downs share the theme's single-line box.
+  auto popup_border = std::dynamic_pointer_cast<LineBorder>(laf::LookAndFeel::get_current_theme()->get_border("PopupMenu.Border"));
+  CHECK(popup_border);
+  CHECK(popup_border->get_stroke() == Stroke::LIGHT);
+  CHECK(popup_border->get_line_color().has_value());
 
   auto frame = make_component<Frame>();
   frame->set_size({ 80, 24 });

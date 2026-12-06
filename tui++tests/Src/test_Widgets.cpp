@@ -630,9 +630,11 @@ static void test_combo_box() {
     CHECK(popup_window.get() != frame.get());
 
     // One notch scrolls the window three rows toward the earlier items, so
-    // the first visible row is Item 24 (rows 24-26).
+    // the first visible row is Item 24 (rows 24-26). The popup's single-line
+    // border insets the rows by one cell, so the click lands inside the first
+    // row rather than on the top border.
     dispatch_wheel(popup_window, 2, 0, -1);
-    click_window(popup_window, 2, 0);
+    click_window(popup_window, 2, 1);
     CHECK(not many->is_popup_visible());
     CHECK(many->get_selected_item() == "Item 24");
 
@@ -645,7 +647,7 @@ static void test_combo_box() {
     CHECK(reopened);
     CHECK(reopened.get() != popup_window.get()); // every open has its own window
     dispatch_wheel(reopened, 2, 0, +1);
-    click_window(reopened, 2, 0);
+    click_window(reopened, 2, 1);
     CHECK(not many->is_popup_visible());
     CHECK(many->get_selected_item() == "Item 25");
   }
@@ -777,7 +779,7 @@ static void test_combo_dropdown() {
     CHECK(size->is_popup_visible());
     auto window = dropdown_window(size);
     CHECK(window);
-    click_window(window, 2, 1); // the second row of the dropdown
+    click_window(window, 2, 2); // the second row, below the popup's border
     CHECK(not size->is_popup_visible());
     CHECK(size->get_selected_item() == "10 pt");
   }

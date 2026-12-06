@@ -5,6 +5,7 @@
 #include <tui++/CheckBox.h>
 #include <tui++/ComboBox.h>
 #include <tui++/Frame.h>
+#include <tui++/Insets.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/Table.h>
@@ -127,6 +128,22 @@ void test_TableEditor() {
   CHECK(table->get_cell_editor(1) == check_box_editor);
   CHECK(table->get_cell_editor(2) == combo_editor);
   CHECK(not table->get_cell_editor(1)->get_text_field());
+  CHECK(default_editor->get_click_count_to_start() == 2);
+  CHECK(check_box_editor->get_click_count_to_start() == 1);
+
+  // A button whose theme leaves Margin unset still takes a program margin;
+  // the Watched editor in TableDemo relies on this.
+  auto unset_margin_box = make_component<CheckBox>();
+  unset_margin_box->set_margin(Insets { 0, 2, 0, 0 });
+
+  // ---- a single click starts the check box editor; a text cell keeps the
+  // double-click so a click can only select it ----
+  auto checkbox_cell = table->get_cell_bounds(0, 1);
+  auto checkbox_point = convert_point_from_screen(convert_point_to_screen(checkbox_cell.x + checkbox_cell.width / 2, checkbox_cell.y + checkbox_cell.height / 2, table), frame);
+  window_click(frame, checkbox_point, 1);
+  CHECK(table->is_editing());
+  CHECK(table->get_cell_editor() == check_box_editor);
+  table->stop_editing(false);
 
   // ---- typed text commit: "42" keeps the integer cell typed, "abc" makes it
   // text ----

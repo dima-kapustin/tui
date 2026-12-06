@@ -2,8 +2,6 @@
 
 #include <tui++/terminal/text/TextTheme.h>
 
-#include <tui++/border/BevelBorder.h>
-#include <tui++/border/CompoundBorder.h>
 #include <tui++/border/LineBorder.h>
 
 #include <tui++/Dimension.h>
@@ -69,9 +67,9 @@ protected:
     put("Dialog.Shadow", popup_shadow);
 
     // The chrome is drawn in pixels here, so the button keeps its full box
-    // bezel and the dialog its raised internal-frame box: the lines are one
-    // pixel thick and cost the label no row of its own the way the text
-    // theme's cell-sized outline would (see ButtonBorder::Shape).
+    // bezel and the dialog gets a pixel double line: the lines cost the label
+    // no row of its own the way the text theme's cell-sized outline would
+    // (see ButtonBorder::Shape).
     auto button_border = BorderFactory { [this] {
       return make_shared_resource<laf::ButtonBorder>( //
           get_color(SystemColorKeys::CONTROL_SHADOW), //
@@ -91,17 +89,7 @@ protected:
     put("ToggleButton.FocusForegroundColor", std::optional<Color> { });
 
     auto dialog_border = BorderFactory { [this] {
-      static auto border = make_shared_resource<CompoundBorder>( //
-          std::make_shared<BevelBorder>( //
-              BevelBorder::RAISED, //
-              get_color("InternalFrame.BorderLight"), //
-              get_color("InternalFrame.BorderHighlight"), //
-              get_color("InternalFrame.BorderDarkShadow"), //
-              get_color("InternalFrame.BorderShadow")), //
-          std::make_shared<LineBorder>( //
-              Stroke::LIGHT, //
-              get_color("InternalFrame.BorderColor")));
-      return border;
+      return make_shared_resource<LineBorder>(Stroke::DOUBLE, get_color(SystemColorKeys::WINDOW_BORDER));
     } };
     put("Dialog.Border", dialog_border);
   }

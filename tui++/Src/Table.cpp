@@ -926,17 +926,19 @@ void Table::on_mouse_clicked(MouseClickEvent &e) {
     return;
   }
 
-  if (e.click_count >= 2) {
-    if (auto cell = get_cell_at(e.x, e.y)) {
-      // A click on the edited cell's uncovered delimiter must not restart the
-      // edit: the press kept it alive and the field owns the text selection.
-      if (auto edited = get_edited_cell(); edited and *edited == *cell) {
-        e.consume();
-        return;
-      }
-      start_editing(cell->row, cell->column);
-      e.consume();
+  if (auto cell = get_cell_at(e.x, e.y)) {
+    auto editor = get_cell_editor(cell->column);
+    if (e.click_count < editor->get_click_count_to_start()) {
+      return;
     }
+    // A click on the edited cell's uncovered delimiter must not restart the
+    // edit: the press kept it alive and the field owns the text selection.
+    if (auto edited = get_edited_cell(); edited and *edited == *cell) {
+      e.consume();
+      return;
+    }
+    start_editing(cell->row, cell->column);
+    e.consume();
   }
 }
 

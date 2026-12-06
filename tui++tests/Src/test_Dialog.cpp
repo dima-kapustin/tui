@@ -21,6 +21,7 @@
 #include <tui++/Timer.h>
 
 #include <tui++/BorderLayout.h>
+#include <tui++/border/LineBorder.h>
 #include <tui++/event/Event.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/KeyEvent.h>
@@ -107,6 +108,11 @@ static void test_dialog_show_and_pack() {
   CHECK(dialog->get_owner() == frame);
   CHECK(dialog->get_ui() != nullptr);
   CHECK(dialog->get_root_pane()->get_window_decoration_style() == RootPane::PLAIN_DIALOG);
+  // The dialog chrome is a double-line box around the root pane.
+  auto dialog_border = std::dynamic_pointer_cast<LineBorder>(dialog->get_root_pane()->get_border());
+  CHECK(dialog_border);
+  CHECK(dialog_border->get_stroke() == Stroke::DOUBLE);
+  CHECK(dialog_border->get_line_color().has_value());
   // The theme's dialog chrome: an opaque face (a window is opaque when it has
   // a background color) and the dialog shadow.
   CHECK(dialog->get_background_color().has_value());

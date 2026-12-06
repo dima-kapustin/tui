@@ -205,6 +205,14 @@ std::shared_ptr<TextField> TableCellEditor::get_text_field() const {
   return std::dynamic_pointer_cast<TextField>(this->component);
 }
 
+unsigned TableCellEditor::get_click_count_to_start() const {
+  return this->click_count_to_start;
+}
+
+void TableCellEditor::set_click_count_to_start(unsigned count) {
+  this->click_count_to_start = count;
+}
+
 std::shared_ptr<Component> TableCellEditor::get_component() const {
   return this->component;
 }

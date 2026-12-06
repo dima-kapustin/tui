@@ -7,7 +7,11 @@
 
 namespace tui {
 
-CheckBoxCellEditor::CheckBoxCellEditor() = default;
+CheckBoxCellEditor::CheckBoxCellEditor() {
+  // A check box toggles with a single click, as Swing's DefaultCellEditor
+  // built from a JCheckBox starts on one click.
+  set_click_count_to_start(1);
+}
 
 CheckBoxCellEditor::~CheckBoxCellEditor() = default;
 

@@ -34,11 +34,13 @@
 #include <tui++/CellFormat.h>
 #include <tui++/CellValue.h>
 #include <tui++/Char.h>
+#include <tui++/CheckBox.h>
 #include <tui++/CheckBoxMenuItem.h>
 #include <tui++/Color.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
+#include <tui++/Insets.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>
 #include <tui++/MenuItem.h>
@@ -170,6 +172,25 @@ public:
       g.draw_string(*watched ? "[x]" : "[ ]", context.text_x, 0);
     } else {
       g.draw_string(context.text, context.text_x, 0);
+    }
+  }
+};
+
+// The Watched column's editor: the check box sits where the X of the view
+// mode's [x] is. The renderer uses three cells ([ x ]); the indicator is
+// centered in its own two-cell column, so the content starts half a glyph
+// column past the cell's text origin (rounded up in character cells) and the
+// glyph lands on the X. The margin follows a live backend switch through
+// update_bounds.
+class WatchedCellEditor final: public CheckBoxCellEditor {
+public:
+  void update_bounds() override {
+    CheckBoxCellEditor::update_bounds();
+    if (auto table = get_table(); table and get_cell() and get_check_box()) {
+      auto cell = *get_cell();
+      auto glyph = table->get_cell_width();
+      auto left = table->get_cell_text_x(cell.row, cell.column) + (glyph + 1) / 2;
+      get_check_box()->set_margin(Insets { 0, left, 0, 0 });
     }
   }
 };
@@ -580,12 +601,13 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
       { "done", "done" },
       { "paused", "paused" },
   });
+  auto watched_editor = std::make_shared<WatchedCellEditor>();
   table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
       TableColumn { "Name", 26, { } },
       TableColumn { "Type", 9, std::make_shared<TypeCellRenderer>() },
       TableColumn { "Size", 8, std::make_shared<SizeCellRenderer>() },
       TableColumn { "Modified", 12, { } },
-      TableColumn { "Watched", 9, std::make_shared<WatchedCellRenderer>(), TableColumn::UNASSIGNED_MODEL_COLUMN, std::make_shared<CheckBoxCellEditor>() },
+      TableColumn { "Watched", 9, std::make_shared<WatchedCellRenderer>(), TableColumn::UNASSIGNED_MODEL_COLUMN, watched_editor },
       TableColumn { "Status", 10, { }, TableColumn::UNASSIGNED_MODEL_COLUMN, status_editor },
   }));
 

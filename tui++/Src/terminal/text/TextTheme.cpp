@@ -4,7 +4,6 @@
 #include <tui++/border/BevelBorder.h>
 #include <tui++/border/EmptyBorder.h>
 #include <tui++/border/EtchedBorder.h>
-#include <tui++/border/CompoundBorder.h>
 
 #include <tui++/lookandfeel/SystemColorKeys.h>
 #include <tui++/lookandfeel/basic/MarginBorder.h>
@@ -77,6 +76,7 @@ void TextTheme::init_component_defaults() {
   auto textHighlight = get_color(SystemColorKeys::TEXT_HIGHLIGHT);
   auto textHighlightText = get_color(SystemColorKeys::TEXT_HIGHLIGHT_TEXT);
   auto textInactiveText = get_color(SystemColorKeys::TEXT_INACTIVE_TEXT);
+  auto windowBorder = get_color(SystemColorKeys::WINDOW_BORDER);
   auto textText = get_color(SystemColorKeys::TEXT_TEXT);
   auto window = get_color(SystemColorKeys::WINDOW);
 
@@ -117,33 +117,23 @@ void TextTheme::init_component_defaults() {
     return make_shared_resource<BevelBorder>(BevelBorder::LOWERED);
   } };
 
-  auto internal_frame_border = BorderFactory { [this] {
-    static auto border = make_shared_resource<CompoundBorder>( //
-        std::make_shared<BevelBorder>( //
-            BevelBorder::RAISED, //
-            get_color("InternalFrame.BorderLight"), //
-            get_color("InternalFrame.BorderHighlight"), //
-            get_color("InternalFrame.BorderDarkShadow"), //
-            get_color("InternalFrame.BorderShadow")), //
-        std::make_shared<LineBorder>( //
-            Stroke::LIGHT, //
-            get_color("InternalFrame.BorderColor")));
-    return border;
-  } };
-
   auto black_line_border = BorderFactory { [this] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, BLACK_COLOR);
   } };
 
-  // The dialog's frame is one cell thick: a character-cell box around the
-  // dialog's face (and its shadow) is what a window reads as. The raised
-  // internal-frame bevel above, three cells in all, would swallow the content
-  // of a small dialog; the pixel backends keep it (see SixelTheme).
-  auto dialog_border = BorderFactory { [this] {
-    return make_shared_resource<LineBorder>(Stroke::LIGHT, get_color("InternalFrame.BorderColor"));
+  // The dialog's frame is one character cell thick: a double-line box around
+  // the dialog's face (and its shadow) is what a window reads as. The pixel
+  // backend draws the same double line in pixels (see SixelTheme).
+  auto dialog_border = BorderFactory { [this, windowBorder] {
+    return make_shared_resource<LineBorder>(Stroke::DOUBLE, windowBorder);
   } };
 
-  auto popup_menu_border = internal_frame_border;
+  // The popup menus and combo box drop-downs share one single-line box: one
+  // character cell thick here, one pixel thick on the sixel screen.
+  auto popup_menu_border = BorderFactory { [this, windowBorder] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, windowBorder);
+  } };
+  put("PopupMenu.Border", popup_menu_border);
 
   auto focusCellHighlightBorder = BorderFactory { [this] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, YELLOW_COLOR);
@@ -218,11 +208,11 @@ void TextTheme::init_component_defaults() {
   put("Switch.margin", make_resource<Insets>(0, 1, 0, 1));
 
   // The dialogs (Swing's JDialog chrome): an opaque face on the system
-  // control colors and the raised box the popup menus draw, so a dialog
-  // reads as a window of its own over the frame it shades (the theme defines
-  // "Dialog.Shadow" below). The layout keeps the content inside the border:
-  // the dialog's insets are the border's (see Window::get_insets), which the
-  // root pane empties its panes into.
+  // control colors and a double-line box, so a dialog reads as a window of
+  // its own over the frame it shades (the theme defines "Dialog.Shadow"
+  // below). The layout keeps the content inside the border: the dialog's
+  // insets are the border's (see Window::get_insets), which the root pane
+  // empties its panes into.
   put("Dialog.BackgroundColor", control);
   put("Dialog.ForegroundColor", controlText);
   put("Dialog.Border", dialog_border);

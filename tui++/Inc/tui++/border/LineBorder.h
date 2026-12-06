@@ -20,6 +20,14 @@ public:
       stroke(stroke), line_color(line_color), background_color(background_color) {
   }
 
+  Stroke get_stroke() const {
+    return this->stroke;
+  }
+
+  std::optional<Color> const& get_line_color() const {
+    return this->line_color;
+  }
+
   virtual Insets get_border_insets(const Component &c) const override;
 
   virtual void paint_border(const Component &c, Graphics &g, int x, int y, int width, int height) const override;

@@ -60,9 +60,10 @@ int SixelGraphics::stroke_width() const {
   case Stroke::DASHED:
     return 1;
   case Stroke::HEAVY:
-  case Stroke::DOUBLE:
   case Stroke::BOLD:
     return 2;
+  case Stroke::DOUBLE:
+    return 1;
   }
   return 1;
 }

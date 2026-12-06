@@ -59,6 +59,13 @@ public:
   // The text field the default editor creates; empty for a component editor.
   std::shared_ptr<TextField> get_text_field() const;
 
+  // How many clicks start an edit: 2 for the default double-click, 1 for a
+  // cell whose editor is a toggle (a check box). The table asks the column's
+  // editor, so one column can start on a single click while another keeps the
+  // double-click.
+  unsigned get_click_count_to_start() const;
+  void set_click_count_to_start(unsigned count);
+
   // Repositions the component over the edited cell; a row move, a column
   // width change or a backend switch changes the metrics.
   virtual void update_bounds();
@@ -92,6 +99,7 @@ private:
   std::optional<TableCell> cell;
   std::shared_ptr<Component> component;
   std::shared_ptr<TableCellEditorKeyForwarder> key_forwarder;
+  unsigned click_count_to_start = 2;
 
   void wire_component();
 
