@@ -106,17 +106,23 @@ private:
   bool (*equals)(std::any const &, std::any const &) = nullptr;
 };
 
-// The text a built-in value shows: empty for no value, "true"/"false" for a
-// flag, decimal integers, the shortest round-tripping real and the string
-// verbatim. A custom value has no text without a CellFormat. Cell data is
-// program data and never goes through Messages.
-std::string format_cell_value(CellValue const &value);
+// The value a missing cell reads as.
+inline CellValue const &empty_cell_value() {
+  static CellValue const value;
+  return value;
+}
+
+// Writes the text a built-in value shows into `out`: empty for no value,
+// "true"/"false" for a flag, decimal integers, the shortest round-tripping
+// real and the string verbatim. A custom value has no text without a
+// CellFormat. Cell data is program data and never goes through Messages.
+void format_cell_value(CellValue const &value, std::string &out);
 
 // The value a text edit produces. A built-in value keeps its type when the
 // text parses as that type, so editing "42" in an integer cell does not demote
 // the cell to text; anything else (and a custom value) becomes text, which a
 // CellFormat parses for a custom column.
-CellValue parse_cell_value(std::string const &text, CellValue const &current);
+CellValue parse_cell_value(std::string_view text, CellValue const &current);
 
 // Orders built-in values for a stable sort: no value first, then flags,
 // numbers and text; integers and reals compare numerically with each other,

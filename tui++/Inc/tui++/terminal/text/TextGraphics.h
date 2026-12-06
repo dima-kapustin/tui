@@ -67,7 +67,7 @@ public:
 
   virtual void draw_rounded_rect(int x, int y, int width, int height) override;
 
-  virtual void draw_string(const std::string &str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) override;
+  virtual void draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) override;
 
   virtual void draw_vline(int x, int y, int length, std::optional<Attributes> const &attributes = std::nullopt) override;
 

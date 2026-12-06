@@ -9,6 +9,7 @@
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
+#include <cstdint>
 
 namespace tui {
 
@@ -33,24 +34,105 @@ bool is_printable(KeyEvent const &e) {
 // The paste of a multi-line text into a single-line field: Swing, SWT and the
 // native edits all flatten the line breaks; a space keeps the run's words
 // apart, the way a "paste as text" of a wrapped paragraph reads. A CRLF pair
-// collapses into its single space.
-std::u32string single_line(std::u32string text) {
-  auto result = std::u32string { };
+// collapses into its single space. CR and LF are ASCII, so the multi-byte
+// sequences pass through unchanged.
+std::string single_line(std::string_view text) {
+  auto result = std::string { };
   result.reserve(text.size());
   for (auto i = std::size_t { 0 }; i < text.size(); ++i) {
-    auto code = text[i];
-    if (code == '\r') {
+    auto byte = text[i];
+    if (byte == '\r') {
       if (i + 1 < text.size() and text[i + 1] == '\n') {
         ++i;
       }
       result.push_back(' ');
-    } else if (code == '\n') {
+    } else if (byte == '\n') {
       result.push_back(' ');
     } else {
-      result.push_back(code);
+      result.push_back(byte);
     }
   }
   return result;
+}
+
+// A UTF-8 continuation byte (10xxxxxx): walking back over these reaches the
+// lead byte of the character that contains a byte offset.
+bool is_utf8_continuation(char byte) {
+  return (std::uint8_t(byte) & 0xC0) == 0x80;
+}
+
+// The byte offset of the character containing `index`, snapped back to its
+// lead byte; the content end when `index` is past it.
+std::size_t char_start(std::string_view text, std::size_t index) {
+  if (index >= text.size()) {
+    return text.size();
+  }
+  while (index > 0 and is_utf8_continuation(text[index])) {
+    --index;
+  }
+  return index;
+}
+
+// The byte offset just past the character at `index`, capped at the content
+// end. A malformed or incomplete sequence advances by the bytes available.
+std::size_t char_end(std::string_view text, std::size_t index) {
+  if (index >= text.size()) {
+    return text.size();
+  }
+  return index + std::size_t(util::utf8_char_length(text.data() + index, text.size() - index));
+}
+
+// The byte offset of the character before `index`; a mid-character index
+// yields the start of the character that contains it.
+std::size_t previous_character(std::string_view text, std::size_t index) {
+  index = std::min(index, text.size());
+  if (index == 0) {
+    return 0;
+  }
+  --index;
+  while (index > 0 and is_utf8_continuation(text[index])) {
+    --index;
+  }
+  return index;
+}
+
+// Drops bytes that do not form a valid UTF-8 sequence and writes every
+// accepted code point in its shortest form. The caret and selection can then
+// assume every byte offset is on a character boundary.
+std::string valid_utf8(std::string_view text) {
+  auto result = std::string { };
+  result.reserve(text.size());
+  for (auto i = std::size_t { 0 }; i < text.size();) {
+    auto code = char32_t { };
+    auto length = util::mb_to_c32(text.data() + i, text.size() - i, &code);
+    auto valid = length > 0 and code != 0 and code <= 0x10FFFF //
+        and (code < 0xD800 or code > 0xDFFF);
+    for (auto k = 1; valid and k < length; ++k) {
+      valid = (std::uint8_t(text[i + std::size_t(k)]) & 0xC0) == 0x80;
+    }
+    if (valid) {
+      char bytes[4] { };
+      auto encoded = util::c32_to_mb(code, bytes);
+      result.append(bytes, encoded);
+      i += std::size_t(length);
+    } else {
+      ++i;
+    }
+  }
+  return result;
+}
+
+// Decodes the character at `index` and returns its byte length. A zero code
+// point (NUL or a decoder failure) renders as a placeholder.
+char32_t code_at(std::string_view text, std::size_t index, std::size_t &length) {
+  auto code = char32_t { };
+  length = std::size_t(util::utf8_char_decode(text.data() + index, text.size() - index, &code));
+  return code == 0 ? '?' : code;
+}
+
+char32_t code_at(std::string_view text, std::size_t index) {
+  auto length = std::size_t { };
+  return code_at(text, index, length);
 }
 
 } // namespace
@@ -123,9 +205,9 @@ TextField::TextField() {
   set_name("text field");
 }
 
-TextField::TextField(std::string const &text) {
+TextField::TextField(std::string_view text) {
   set_name("text field");
-  this->text = util::to_u32(text);
+  this->text = valid_utf8(text);
   // The caret starts at the document's beginning, as it does for a Swing
   // field constructed with text (setText's contract).
 }
@@ -135,10 +217,10 @@ TextField::TextField(int columns) :
   set_name("text field");
 }
 
-TextField::TextField(std::string const &text, int columns) :
+TextField::TextField(std::string_view text, int columns) :
     columns(columns) {
   set_name("text field");
-  this->text = util::to_u32(text);
+  this->text = valid_utf8(text);
 }
 
 TextField::~TextField() {
@@ -202,12 +284,14 @@ void TextField::request_input_focus() {
 
 // ---- content ---------------------------------------------------------------
 
-std::string TextField::get_text() const {
-  return util::to_utf8(this->text);
+std::string const& TextField::get_text() const {
+  return this->text;
 }
 
-void TextField::set_text(std::string const &text) {
-  this->text = util::to_u32(text);
+void TextField::set_text(std::string_view text) {
+  // valid_utf8 builds a new string before the assignment, so a view into this
+  // field's own content through get_text() is safe.
+  this->text = valid_utf8(text);
   // Swing's setText replaces the document and leaves the caret at its start
   // (the view shows the text from the beginning); a program that wants to
   // continue from elsewhere sets the caret explicitly. The undo history is
@@ -263,8 +347,8 @@ void TextField::move_caret_position(std::size_t position) {
 
 void TextField::select(std::size_t start, std::size_t end) {
   auto size = this->text.size();
-  start = std::min(start, size);
-  end = std::min(end, size);
+  start = char_start(this->text, std::min(start, size));
+  end = char_start(this->text, std::min(end, size));
   this->dot = end;
   this->mark = start;
   restart_caret_blink();
@@ -276,7 +360,9 @@ void TextField::select_all() {
 }
 
 void TextField::replace_selection(std::string const &text) {
-  replace_range(get_selection_start(), get_selection_end(), util::to_u32(text));
+  // valid_utf8 builds a new string before the edit, so a reference to the
+  // field's own get_text() content is safe.
+  replace_range(get_selection_start(), get_selection_end(), valid_utf8(text));
 }
 
 void TextField::set_caret_visible(bool value) {
@@ -312,7 +398,7 @@ void TextField::copy() {
   if (not has_selection()) {
     return;
   }
-  Clipboard::set_text(util::to_utf8(this->text.substr(get_selection_start(), get_selection_end() - get_selection_start())));
+  Clipboard::set_text(this->text.substr(get_selection_start(), get_selection_end() - get_selection_start()));
 }
 
 void TextField::cut() {
@@ -327,7 +413,7 @@ void TextField::paste() {
   if (not this->editable or not Clipboard::has_text()) {
     return;
   }
-  replace_range(get_selection_start(), get_selection_end(), single_line(util::to_u32(Clipboard::get_text())));
+  replace_range(get_selection_start(), get_selection_end(), valid_utf8(single_line(Clipboard::get_text())));
 }
 
 void TextField::undo() {
@@ -360,7 +446,7 @@ void TextField::post_action_event() {
       modifiers = action_event->modifiers;
     }
   }
-  fire_event<ActionEvent>(shared_from_this(), util::to_utf8(this->text), modifiers, when);
+  fire_event<ActionEvent>(shared_from_this(), this->text, modifiers, when);
 }
 
 void TextField::set_editing_focus(bool value) {
@@ -378,10 +464,10 @@ void TextField::set_editing_focus(bool value) {
 
 // ---- edits -------------------------------------------------------------------
 
-void TextField::replace_range(std::size_t start, std::size_t end, std::u32string const &inserted) {
+void TextField::replace_range(std::size_t start, std::size_t end, std::string_view inserted) {
   auto size = this->text.size();
-  start = std::min(start, size);
-  end = std::min(end, size);
+  start = char_start(this->text, std::min(start, size));
+  end = char_start(this->text, std::min(end, size));
   if (start > end) {
     std::swap(start, end);
   }
@@ -394,7 +480,10 @@ void TextField::replace_range(std::size_t start, std::size_t end, std::u32string
 }
 
 void TextField::insert_typed(char32_t code) {
-  replace_range(get_selection_start(), get_selection_end(), std::u32string { code });
+  if (code == 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF)) {
+    return;
+  }
+  replace_range(get_selection_start(), get_selection_end(), util::to_utf8(code));
 }
 
 void TextField::delete_backward(bool word) {
@@ -405,7 +494,7 @@ void TextField::delete_backward(bool word) {
   if (this->dot == 0) {
     return;
   }
-  auto start = word ? previous_word_boundary(this->dot) : this->dot - 1;
+  auto start = word ? previous_word_boundary(this->dot) : previous_character(this->text, this->dot);
   replace_range(start, this->dot, { });
 }
 
@@ -417,7 +506,7 @@ void TextField::delete_forward(bool word) {
   if (this->dot >= this->text.size()) {
     return;
   }
-  auto end = word ? next_word_boundary(this->dot) : this->dot + 1;
+  auto end = word ? next_word_boundary(this->dot) : char_end(this->text, this->dot);
   replace_range(this->dot, end, { });
 }
 
@@ -451,7 +540,7 @@ void TextField::restore(Snapshot const &snapshot) {
 // ---- commands ------------------------------------------------------------------
 
 void TextField::move_dot(std::size_t position, bool extend) {
-  position = std::min(position, this->text.size());
+  position = char_start(this->text, std::min(position, this->text.size()));
   if (not extend) {
     this->mark = position;
   } else if (not has_selection()) {
@@ -473,9 +562,9 @@ void TextField::move_dot_arrow(int direction, bool extend, bool word) {
 
   auto position = this->dot;
   if (direction < 0) {
-    position = word ? previous_word_boundary(position) : (position == 0 ? 0 : position - 1);
+    position = word ? previous_word_boundary(position) : previous_character(this->text, position);
   } else {
-    position = word ? next_word_boundary(position) : std::min(position + 1, this->text.size());
+    position = word ? next_word_boundary(position) : char_end(this->text, position);
   }
   move_dot(position, extend);
 }
@@ -507,32 +596,43 @@ bool TextField::is_word_char(char32_t code) {
 }
 
 std::size_t TextField::previous_word_boundary(std::size_t from) const {
-  auto i = std::min(from, this->text.size());
-  while (i > 0 and not is_word_char(this->text[i - 1])) {
-    --i;
+  auto i = char_start(this->text, std::min(from, this->text.size()));
+  while (i > 0) {
+    auto start = previous_character(this->text, i);
+    if (is_word_char(code_at(this->text, start))) {
+      break;
+    }
+    i = start;
   }
-  while (i > 0 and is_word_char(this->text[i - 1])) {
-    --i;
+  while (i > 0) {
+    auto start = previous_character(this->text, i);
+    if (not is_word_char(code_at(this->text, start))) {
+      break;
+    }
+    i = start;
   }
   return i;
 }
 
 std::size_t TextField::next_word_boundary(std::size_t from) const {
   auto size = this->text.size();
-  auto i = std::min(from, size);
-  if (i < size and is_word_char(this->text[i])) {
-    // Inside a word: its end is the next stop.
-    while (i < size and is_word_char(this->text[i])) {
-      ++i;
+  auto i = char_start(this->text, std::min(from, size));
+  auto skip = [&](bool word) {
+    while (i < size) {
+      auto length = std::size_t { };
+      if (is_word_char(code_at(this->text, i, length)) != word) {
+        break;
+      }
+      i += length;
     }
+  };
+  if (i < size and is_word_char(code_at(this->text, i))) {
+    // Inside a word: its end is the next stop.
+    skip(true);
   } else {
     // Between words: step over the separators, then past the next word.
-    while (i < size and not is_word_char(this->text[i])) {
-      ++i;
-    }
-    while (i < size and is_word_char(this->text[i])) {
-      ++i;
-    }
+    skip(false);
+    skip(true);
   }
   return i;
 }
@@ -542,19 +642,26 @@ void TextField::select_word_at(std::size_t index) {
   if (size == 0) {
     return;
   }
-  if (index >= size) {
-    index = size - 1;
-  }
+  index = index >= size ? char_start(this->text, size - 1) : char_start(this->text, index);
   // The clicked cell's character decides: a word selects the word, a
   // separator selects the run of separators around it.
-  auto word = is_word_char(this->text[index]);
+  auto length = std::size_t { };
+  auto word = is_word_char(code_at(this->text, index, length));
   auto start = index;
-  while (start > 0 and is_word_char(this->text[start - 1]) == word) {
-    --start;
+  while (start > 0) {
+    auto previous = previous_character(this->text, start);
+    if (is_word_char(code_at(this->text, previous)) != word) {
+      break;
+    }
+    start = previous;
   }
-  auto end = index + 1;
-  while (end < size and is_word_char(this->text[end]) == word) {
-    ++end;
+  auto end = index + length;
+  while (end < size) {
+    auto next_length = std::size_t { };
+    if (is_word_char(code_at(this->text, end, next_length)) != word) {
+      break;
+    }
+    end += next_length;
   }
   select(start, end);
 }
@@ -575,9 +682,13 @@ int TextField::content_width() const {
 
 int TextField::cells_before(std::size_t index) const {
   auto metrics = screen.get_text_metrics();
+  auto limit = char_start(this->text, std::min(index, this->text.size()));
   auto cells = 0;
-  for (auto i = std::size_t { 0 }; i < index and i < this->text.size(); ++i) {
-    cells += metrics->get_char_width(this->text[i]);
+  for (auto offset = std::size_t { 0 }; offset < limit;) {
+    auto length = std::size_t { };
+    auto code = code_at(this->text, offset, length);
+    cells += metrics->get_char_width(code);
+    offset += length;
   }
   return cells;
 }
@@ -620,12 +731,15 @@ std::size_t TextField::index_at(int x) const {
   // The cell of the first glyph: the content origin, offset by the alignment
   // shift and the horizontal scroll (the inverse of the paint mapping).
   auto cell = content_left() + alignment_offset() - view_offset();
-  for (auto i = std::size_t { 0 }; i < this->text.size(); ++i) {
-    auto width = metrics->get_char_width(this->text[i]);
+  for (auto offset = std::size_t { 0 }; offset < this->text.size();) {
+    auto length = std::size_t { };
+    auto code = code_at(this->text, offset, length);
+    auto width = metrics->get_char_width(code);
     if (x < cell + (width + 1) / 2) {
-      return i; // the click is on the glyph's left half: the caret goes before it
+      return offset; // the click is on the glyph's left half: the caret goes before it
     }
     cell += width;
+    offset += length;
   }
   return this->text.size();
 }
@@ -721,29 +835,33 @@ void TextField::paint(Graphics &g) {
   auto show_selection = is_focused_owner();
 
   auto cell = delta;
-  for (auto i = std::size_t { 0 }; i < this->text.size(); ++i) {
-    auto glyph_width = metrics->get_char_width(this->text[i]);
+  for (auto offset = std::size_t { 0 }; offset < this->text.size();) {
+    auto length = std::size_t { };
+    auto code = code_at(this->text, offset, length);
+    auto glyph_width = metrics->get_char_width(code);
     if (cell + glyph_width > left and cell < right) {
-      if (show_selection and i >= sel_start and i < sel_end) {
+      if (show_selection and offset >= sel_start and offset < sel_end) {
         g.set_background_color(selection_background);
         g.set_foreground_color(selection_foreground);
       } else {
         g.set_background_color(background);
         g.set_foreground_color(foreground);
       }
-      g.draw_char(Char(this->text[i]), cell, y);
+      g.draw_char(Char(code), cell, y);
     }
     cell += glyph_width;
+    offset += length;
   }
 
   // The caret, drawn after the text so the selection cannot hide it: the
   // glyph at the caret (a space past the last one) with the field's colors
   // swapped -- a solid block on both backends, like the combo box's editor.
   if (is_caret_showing() and caret_cell >= left and caret_cell < right) {
-    auto caret_glyph = this->dot < this->text.size() ? Char(this->text[this->dot]) : Char(' ');
+    auto length = std::size_t { };
+    auto caret_code = this->dot < this->text.size() ? code_at(this->text, this->dot, length) : char32_t(' ');
     g.set_background_color(foreground);
     g.set_foreground_color(background);
-    g.draw_char(caret_glyph, caret_cell, y);
+    g.draw_char(Char(caret_code), caret_cell, y);
   }
 }
 

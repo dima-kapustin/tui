@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 namespace tui {
 
@@ -27,20 +28,26 @@ public:
     return default_cell_format();
   }
 
-  // The value of one cell. A row whose stored values are shorter yields an
-  // empty value rather than an error, so a ragged model still paints.
-  virtual CellValue get_value_at(size_t row, size_t column) const = 0;
+  // The value of one cell, or null when the model has none. A row whose
+  // stored values are shorter yields null rather than an error, so a ragged
+  // model still paints a missing cell. The model owns the value; the pointer
+  // is valid until the model changes or removes that value.
+  virtual CellValue const *get_value_at(size_t row, size_t column) const = 0;
 
-  // The text the view shows for a value. The default formats the value; a
-  // model with its own display text overrides it.
-  virtual std::string get_text_at(size_t row, size_t column) const {
-    return get_column_format(column).get_text(get_value_at(row, column));
+  // The text the view shows for a value. The default formats the value into
+  // the caller's `scratch` and returns a view of it; a model with its own
+  // display text returns a view of its own string and leaves the buffer alone.
+  // The view is valid until the next text fetch on the same view.
+  virtual std::string_view get_text_at(size_t, size_t column, CellValue const &value, std::string &scratch) const {
+    get_column_format(column).format_text(value, scratch);
+    return scratch;
   }
 
   // The value an in-place edit produces. The default keeps the cell's
   // type when the text parses as that type.
-  virtual CellValue value_from_text(size_t row, size_t column, std::string text) const {
-    return get_column_format(column).get_value(text, get_value_at(row, column));
+  virtual CellValue value_from_text(size_t row, size_t column, std::string_view text) const {
+    auto const *value = get_value_at(row, column);
+    return get_column_format(column).get_value(text, value ? *value : empty_cell_value());
   }
 
   // A read-only model keeps the default; DefaultTableModel edits every cell.

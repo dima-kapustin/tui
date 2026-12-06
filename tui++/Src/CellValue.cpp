@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <iterator>
 #include <system_error>
 
 namespace tui {
@@ -10,7 +11,10 @@ namespace tui {
 namespace {
 
 template<typename T>
-bool parse_number(std::string const &text, T &value) {
+bool parse_number(std::string_view text, T &value) {
+  if (text.empty()) {
+    return false;
+  }
   auto first = text.data();
   auto last = first + text.size();
   auto result = std::from_chars(first, last, value);
@@ -86,26 +90,29 @@ bool CellValue::operator==(CellValue const &other) const {
   return false;
 }
 
-std::string format_cell_value(CellValue const &value) {
+void format_cell_value(CellValue const &value, std::string &out) {
+  out.clear();
   if (value.empty()) {
-    return { };
+    return;
   }
   if (auto text = value.get_if<std::string>()) {
-    return *text;
+    out += *text;
+    return;
   }
   if (auto flag = value.get_if<bool>()) {
-    return *flag ? "true" : "false";
+    out += *flag ? "true" : "false";
+    return;
   }
   if (auto number = value.get_if<int64_t>()) {
-    return std::format("{}", *number);
+    std::format_to(std::back_inserter(out), "{}", *number);
+    return;
   }
   if (auto number = value.get_if<double>()) {
-    return std::format("{}", *number);
+    std::format_to(std::back_inserter(out), "{}", *number);
   }
-  return { };
 }
 
-CellValue parse_cell_value(std::string const &text, CellValue const &current) {
+CellValue parse_cell_value(std::string_view text, CellValue const &current) {
   if (current.get_if<bool>()) {
     if (text == "true") {
       return true;

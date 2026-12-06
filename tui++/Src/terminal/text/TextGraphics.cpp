@@ -199,7 +199,7 @@ void TextGraphics::draw_rounded_rect(int x, int y, int width, int height) {
   draw_rect(x, y, width, height, ROUNDED_LIGHT_BOX);
 }
 
-void TextGraphics::draw_string(const std::string &str, int x, int y, std::optional<Attributes> const &attributes) {
+void TextGraphics::draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes) {
   x += this->dx;
   y += this->dy;
   auto metrics = this->screen.get_text_metrics();

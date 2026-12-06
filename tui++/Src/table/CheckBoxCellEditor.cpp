@@ -34,7 +34,7 @@ std::shared_ptr<Component> CheckBoxCellEditor::create_component() {
   return check_box;
 }
 
-void CheckBoxCellEditor::prepare_component(CellValue const &value, std::string const &) {
+void CheckBoxCellEditor::prepare_component(CellValue const &value, std::string_view) {
   this->current_value = value;
   if (this->check_box) {
     auto checked = value.get_if<bool>();

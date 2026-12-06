@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace tui {
 
@@ -76,9 +77,10 @@ public:
 
 protected:
   // The component seams. The base creates, parents, sizes, focuses and tears
-  // down the component; a subclass supplies it and maps the cell value.
+  // down the component; a subclass supplies it and maps the cell value. `text`
+  // is call-scoped and is clobbered by another fetch from the same table.
   virtual std::shared_ptr<Component> create_component();
-  virtual void prepare_component(CellValue const &value, std::string const &text);
+  virtual void prepare_component(CellValue const &value, std::string_view text);
   virtual CellValue get_value() const;
 
   // Called after the component owns the focus; a combo opens its dropdown here.

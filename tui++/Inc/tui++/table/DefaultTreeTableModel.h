@@ -30,21 +30,12 @@ public:
   }
 
   // TreeModel's one-value hook is column 0.
-  CellValue get_value(std::shared_ptr<TreeNode> const &node) const override {
-    if (auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node)) {
-      return mutable_node->get_value();
-    }
-    return { };
+  CellValue const *get_value(std::shared_ptr<TreeNode> const &node) const override {
+    return find_value(node, 0);
   }
 
-  CellValue get_value_at(std::shared_ptr<TreeNode> const &node, size_t column) const override {
-    if (column == 0) {
-      return get_value(node);
-    }
-    if (auto table_node = std::dynamic_pointer_cast<DefaultTreeTableNode>(node)) {
-      return table_node->get_value(column);
-    }
-    return { };
+  CellValue const *get_value_at(std::shared_ptr<TreeNode> const &node, size_t column) const override {
+    return find_value(node, column);
   }
 
   CellFormat const &get_column_format(size_t column) const override {
@@ -130,6 +121,20 @@ public:
 
   void node_changed(std::shared_ptr<TreeNode> const &) {
     changed();
+  }
+
+private:
+  CellValue const *find_value(std::shared_ptr<TreeNode> const &node, size_t column) const {
+    if (column == 0) {
+      if (auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node)) {
+        return &mutable_node->get_value();
+      }
+      return nullptr;
+    }
+    if (auto table_node = std::dynamic_pointer_cast<DefaultTreeTableNode>(node)) {
+      return table_node->find_value(column);
+    }
+    return nullptr;
   }
 };
 

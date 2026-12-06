@@ -585,6 +585,41 @@ static void test_combo_box() {
   CHECK(read_only->get_selected_item() == "Blue");
   CHECK(read_only->get_field_text() == "Blue");
 
+  // ---- type-ahead matches a UTF-8 prefix; a prefix that stops matching
+  // drops the first whole character from the buffer ----
+  auto unicode = make_component<ComboBox>(std::vector<std::string> { "Ångström", "Zebra" });
+  unicode->set_name("unicode");
+  content->add(unicode);
+  frame->validate();
+  drain();
+  unicode->request_focus(FocusEvent::Cause::ACTIVATION);
+  dispatch_typed(frame, Char(U'\u00C5')); // Å
+  CHECK(unicode->get_selected_item() == "Ångström");
+
+  // Keep Å in the type-ahead buffer (the popup path does not commit on the
+  // first key), commit the match, then let Z make "ÅZ" miss: the whole Å is
+  // dropped before Z matches Zebra.
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN);
+  CHECK(unicode->is_popup_visible());
+  dispatch_typed(frame, Char(U'\u00C5'));
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ENTER);
+  CHECK(unicode->get_selected_item() == "Ångström");
+  dispatch_typed(frame, Char('Z'));
+  CHECK(unicode->get_selected_item() == "Zebra");
+
+  // The editable path reads the field's UTF-8 text for the live lookup.
+  auto unicode_edit = make_component<ComboBox>(std::vector<std::string> { "Ångström", "Zebra" });
+  unicode_edit->set_editable(true);
+  unicode_edit->set_name("unicode edit");
+  content->add(unicode_edit);
+  frame->validate();
+  drain();
+  unicode_edit->request_focus(FocusEvent::Cause::ACTIVATION);
+  dispatch_typed(frame, Char(U'\u00C5')); // Å
+  CHECK(unicode_edit->get_field_text() == "Å");
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ENTER);
+  CHECK(unicode_edit->get_selected_item() == "Ångström");
+
   // ---- the dropdown of a long list scrolls to the maximum row count ----
   auto many = make_component<ComboBox>();
   for (auto i = 0; i != 30; ++i) {
@@ -1256,6 +1291,17 @@ static void test_messages() {
   Messages::set_locale("es");
   CHECK(Messages::get("Exit") == "Quit");
   CHECK(Messages::get("Open") == "Open");
+
+  // The default locale backs up an empty current locale, not the base bundle.
+  Messages::put("", "Backup", "base");
+  Messages::put("fr", "Backup", "default");
+  Messages::set_default_locale("fr");
+  Messages::set_locale("");
+  CHECK(Messages::get("Backup") == "default");
+  Messages::clear("fr");
+  Messages::clear("");
+  Messages::set_default_locale("");
+  Messages::set_locale("es");
 
   // A translator's file: comments, blank lines, '=' and ':' separators, CRLF,
   // escapes, and a key without a separator (an empty translation).

@@ -1,7 +1,10 @@
 #include <tui++/Image.h>
 
 #define STB_IMAGE_IMPLEMENTATION
-#include "third_party/stb_image.h"
+// C linkage ignores namespaces, so the implementation is also internal to this
+// translation unit: a consumer may link its own stb_image without a clash.
+#define STB_IMAGE_STATIC
+#include "third_party/stb_image_namespaced.h"
 
 #include <cstddef>
 #include <fstream>
@@ -23,6 +26,21 @@ std::shared_ptr<Image> Image::load(std::string const &path) {
   if (not file) {
     return { };
   }
+  file.seekg(0, std::ios::end);
+  auto const end = std::streamoff(file.tellg());
+  file.clear();
+  if (end > std::streamoff(std::numeric_limits<int>::max())) {
+    return { };
+  }
+  if (end > 0) {
+    auto bytes = std::string(std::size_t(end), '\0');
+    file.seekg(0);
+    if (not file.read(bytes.data(), std::streamsize(bytes.size()))) {
+      return { };
+    }
+    return from_bytes(bytes);
+  }
+  // tellg could not report a size (a pipe or a procfs file): read to EOF.
   auto bytes = std::string { std::istreambuf_iterator<char> { file }, std::istreambuf_iterator<char> { } };
   return from_bytes(bytes);
 }
@@ -35,8 +53,8 @@ std::shared_ptr<Image> Image::from_bytes(std::string_view bytes) {
   auto width = 0;
   auto height = 0;
   auto channels = 0;
-  auto const *data = reinterpret_cast<stbi_uc const *>(bytes.data());
-  if (not stbi_info_from_memory(data, int(bytes.size()), &width, &height, &channels)) {
+  auto const *data = reinterpret_cast<third_party::stbi_uc const *>(bytes.data());
+  if (not third_party::stbi_info_from_memory(data, int(bytes.size()), &width, &height, &channels)) {
     return { };
   }
   // A corrupt or hostile header must not ask for an enormous allocation.
@@ -45,12 +63,13 @@ std::shared_ptr<Image> Image::from_bytes(std::string_view bytes) {
   }
 
   // stb asks for four channels, so the buffer is RGBA whatever the file holds.
-  auto *decoded = stbi_load_from_memory(data, int(bytes.size()), &width, &height, &channels, 4);
+  auto *decoded = third_party::stbi_load_from_memory(data, int(bytes.size()), &width, &height, &channels, 4);
   if (not decoded) {
     return { };
   }
   auto rgba = std::vector<uint8_t> { decoded, decoded + std::size_t(width) * std::size_t(height) * 4 };
-  stbi_image_free(decoded);
+  third_party::stbi_image_free(decoded);
+  // The constructor is private; std::make_shared cannot call it.
   return std::shared_ptr<Image> { new Image { width, height, std::move(rgba) } };
 }
 
@@ -58,6 +77,7 @@ std::shared_ptr<Image> Image::from_rgba(int width, int height, std::vector<uint8
   if (width <= 0 or height <= 0 or rgba.size() != std::size_t(width) * std::size_t(height) * 4) {
     return { };
   }
+  // The constructor is private; std::make_shared cannot call it.
   return std::shared_ptr<Image> { new Image { width, height, std::move(rgba) } };
 }
 

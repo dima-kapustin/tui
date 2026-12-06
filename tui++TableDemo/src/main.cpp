@@ -79,6 +79,7 @@
 #include <cstdio>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <initializer_list>
 #include <iostream>
 #include <memory>
@@ -232,8 +233,8 @@ CellFormat date_format() {
     return date;
   };
   return cell_format_of<Date>(
-      [](Date const &date) {
-        return std::format("{:04}-{:02}-{:02}", date.year, date.month, date.day);
+      [](Date const &date, std::string &out) {
+        std::format_to(std::back_inserter(out), "{:04}-{:02}-{:02}", date.year, date.month, date.day);
       },
       std::move(parse),
       [](Date const &left, Date const &right) { return left <=> right; });
@@ -372,7 +373,9 @@ std::string status_text(DemoState const &state) {
 
   if (auto selected = table->get_selection_model()->get_selected_cell()) {
     text += "  cell: r" + std::to_string(selected->row + 1) + "c" + std::to_string(selected->column + 1);
-    text += " '" + table->get_text_at(selected->row, selected->column) + "'";
+    text += " '";
+    text.append(table->get_text_at(selected->row, selected->column, table->get_value_at(selected->row, selected->column)));
+    text += "'";
   } else {
     text += "  cell: (none)";
   }

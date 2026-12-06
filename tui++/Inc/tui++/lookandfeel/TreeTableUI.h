@@ -39,8 +39,8 @@ protected:
     g.set_foreground_color(foreground);
     paint_tree_handle(g, node, tree_table.is_expanded(node), depth, local_bounds, tree_table.get_indent());
 
-    auto value = tree_table.get_value_at(row, column);
-    auto text = tree_table.get_text_at(row, column);
+    auto const &value = tree_table.get_value_at(row, column);
+    auto text = tree_table.get_text_at(row, column, value);
     auto has_focus = table.has_cell_focus();
     table.get_cell_renderer(column)->paint_cell(g, //
         TableCellContext { table, local_bounds, tree_table.get_cell_text_x(row, column), tree_table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus });

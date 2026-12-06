@@ -1136,6 +1136,8 @@ using ComponentExtension = EventSourceExtension<BaseComponent, Events...>;
 template<typename T, typename ... Args>
 requires (is_component_v<T> )
 inline auto make_component(Args &&... args) noexcept (false) {
+  // A component whose constructor is not public names make_component as the
+  // friend that may call it; std::make_shared cannot.
   auto component = std::shared_ptr<T> { new T(std::forward<Args>(args)...) };
   component->init();
   return component;

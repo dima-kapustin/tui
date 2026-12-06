@@ -299,29 +299,30 @@ size_t Table::get_column_count() const {
   return this->column_model->get_column_count();
 }
 
-CellValue Table::get_value_at(size_t row, size_t column) const {
+CellValue const &Table::get_value_at(size_t row, size_t column) const {
   if (row >= get_row_count() or column >= get_column_count()) {
-    return { };
+    return empty_cell_value();
   }
-  return this->model->get_value_at(map_row(row), get_model_column(column));
+  auto const *value = this->model->get_value_at(map_row(row), get_model_column(column));
+  return value ? *value : empty_cell_value();
 }
 
-std::string Table::get_text_at(size_t row, size_t column) const {
+std::string_view Table::get_text_at(size_t row, size_t column, CellValue const &value) const {
   if (row >= get_row_count() or column >= get_column_count()) {
     return { };
   }
-  return this->model->get_text_at(map_row(row), get_model_column(column));
+  return this->model->get_text_at(map_row(row), get_model_column(column), value, this->text_scratch);
 }
 
 bool Table::is_cell_editable(size_t row, size_t column) const {
   return row < get_row_count() and column < get_column_count() and this->model->is_cell_editable(map_row(row), get_model_column(column));
 }
 
-CellValue Table::value_from_text(size_t row, size_t column, std::string text) const {
+CellValue Table::value_from_text(size_t row, size_t column, std::string_view text) const {
   if (row < get_row_count() and column < get_column_count()) {
-    return this->model->value_from_text(map_row(row), get_model_column(column), std::move(text));
+    return this->model->value_from_text(map_row(row), get_model_column(column), text);
   }
-  return text;
+  return CellValue(text);
 }
 
 void Table::value_changed(size_t row, size_t column, CellValue value) {
@@ -352,9 +353,13 @@ void Table::rebuild_row_order() {
   auto const key = *this->sort_key;
   auto const model_column = get_model_column(key.column);
   auto const &format = this->model->get_column_format(model_column);
-  std::stable_sort(this->row_order.begin(), this->row_order.end(), [this, &key, model_column, &format](size_t left, size_t right) {
-    auto comparison = format.compare(this->model->get_value_at(left, model_column), //
-        this->model->get_value_at(right, model_column));
+  auto values = std::vector<CellValue const *>(count);
+  for (auto row = size_t { 0 }; row != count; ++row) {
+    values[row] = this->model->get_value_at(row, model_column);
+  }
+  std::stable_sort(this->row_order.begin(), this->row_order.end(), [&key, &format, &values](size_t left, size_t right) {
+    auto comparison = format.compare(values[left] ? *values[left] : empty_cell_value(), //
+        values[right] ? *values[right] : empty_cell_value());
     return key.ascending ? comparison < 0 : comparison > 0;
   });
 }
@@ -464,8 +469,8 @@ int Table::get_cell_preferred_width(size_t row, size_t column) const {
   if (row >= get_row_count() or column >= get_column_count()) {
     return 0;
   }
-  auto value = get_value_at(row, column);
-  auto text = get_text_at(row, column);
+  auto const &value = get_value_at(row, column);
+  auto text = get_text_at(row, column, value);
   auto measure = TableCellMeasure { *this, row, column, value, text, get_cell_text_width(row, column) };
   // The text starts at get_cell_text_x; TreeTable indents it, so the column
   // covers the origin offset as well as the renderer's content.
@@ -621,8 +626,8 @@ void Table::refresh_content_size() {
   for (auto row = size_t { 0 }; row < rows; ++row) {
     auto height = get_row_height();
     for (auto column = size_t { 0 }; column < columns; ++column) {
-      auto value = get_value_at(row, column);
-      auto text = get_text_at(row, column);
+      auto const &value = get_value_at(row, column);
+      auto text = get_text_at(row, column, value);
       auto measure = TableCellMeasure { *this, row, column, value, text, get_cell_text_width(row, column) };
       height = std::max(height, get_cell_renderer(column)->get_preferred_height(measure));
     }

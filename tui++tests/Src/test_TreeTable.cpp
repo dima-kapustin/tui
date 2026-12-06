@@ -44,6 +44,26 @@ using namespace tui;
     }                                                                                                                  \
   } while (0)
 
+static CellValue const &value_at(TreeTableModel const &model, std::shared_ptr<TreeNode> const &node, size_t column) {
+  auto const *value = model.get_value_at(node, column);
+  return value ? *value : empty_cell_value();
+}
+
+static std::string text_of(TreeModel const &model, std::shared_ptr<TreeNode> const &node) {
+  auto scratch = std::string { };
+  auto const *value = model.get_value(node);
+  return std::string(model.get_text(node, value ? *value : empty_cell_value(), scratch));
+}
+
+static std::string text_at(TreeTableModel const &model, std::shared_ptr<TreeNode> const &node, size_t column) {
+  auto scratch = std::string { };
+  return std::string(model.get_text_at(node, column, value_at(model, node, column), scratch));
+}
+
+static std::string text_at(Table const &table, size_t row, size_t column) {
+  return std::string(table.get_text_at(row, column, table.get_value_at(row, column)));
+}
+
 static void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
   }
@@ -97,10 +117,10 @@ void test_TreeTable() {
     ++changes;
   });
   CHECK(model->get_root() == root);
-  CHECK((model->get_value_at(root, 0) == CellValue { "root" }));
-  CHECK((model->get_value_at(root, 1) == CellValue { "dir" }));
-  CHECK((model->get_value_at(main, 2) == CellValue { int64_t { 4 } }));
-  CHECK(model->get_text_at(main, 2) == "4");
+  CHECK((value_at(*model, root, 0) == CellValue { "root" }));
+  CHECK((value_at(*model, root, 1) == CellValue { "dir" }));
+  CHECK((value_at(*model, main, 2) == CellValue { int64_t { 4 } }));
+  CHECK(text_at(*model, main, 2) == "4");
   CHECK(model->is_cell_editable(main, 1));
   model->value_changed(src, 1, CellValue { "folder" });
   CHECK((src->get_value(1) == CellValue { "folder" }));
@@ -117,7 +137,7 @@ void test_TreeTable() {
   CHECK(not plain_model->is_cell_editable(plain_root, 1));
   plain_model->value_changed(plain_root, 0, CellValue { "renamed" });
   CHECK((plain_root->get_value() == CellValue { "renamed" }));
-  CHECK(plain_model->get_text(plain_root) == "renamed");
+  CHECK(text_of(*plain_model, plain_root) == "renamed");
 
   auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
       { "Name", 16, { } },
@@ -155,7 +175,7 @@ void test_TreeTable() {
   CHECK((tree_table->get_value_at(1, 0) == CellValue { "src" }));
   CHECK((tree_table->get_value_at(1, 1) == CellValue { "dir" }));
   CHECK(tree_table->get_value_at(1, 2).empty());
-  CHECK(tree_table->get_text_at(1, 1) == "dir");
+  CHECK(text_at(*tree_table, 1, 1) == "dir");
   CHECK(tree_table->get_cell_bounds(1, 0).y == tree_table->get_header_height() + row_height);
   CHECK(tree_table->get_column_width(0) == 16 * cell);
   CHECK(tree_table->get_column_width(1) == 6 * cell);
@@ -179,7 +199,7 @@ void test_TreeTable() {
   CHECK((tree_table->get_value_at(2, 0) == CellValue { "main.cpp" }));
   CHECK((tree_table->get_value_at(2, 1) == CellValue { "cxx" }));
   CHECK((tree_table->get_value_at(2, 2) == CellValue { int64_t { 4 } }));
-  CHECK(tree_table->get_text_at(2, 2) == "4");
+  CHECK(text_at(*tree_table, 2, 2) == "4");
 
   events.clear();
   veto = true;
@@ -273,12 +293,12 @@ void test_TreeTable() {
   field->set_text("42");
   dispatch_key(frame, KeyEvent::VK_ENTER);
   CHECK((main->get_value(2) == CellValue { int64_t { 42 } }));
-  CHECK(tree_table->get_text_at(type_row, 2) == "42");
+  CHECK(text_at(*tree_table, type_row, 2) == "42");
   tree_table->start_editing();
   field->set_text("big");
   dispatch_key(frame, KeyEvent::VK_ENTER);
   CHECK((main->get_value(2) == CellValue { "big" }));
-  CHECK(tree_table->get_text_at(type_row, 2) == "big");
+  CHECK(text_at(*tree_table, type_row, 2) == "big");
   tree_table->value_changed(type_row, 2, CellValue { int64_t { 4 } });
   CHECK((main->get_value(2) == CellValue { int64_t { 4 } }));
 
@@ -359,7 +379,7 @@ void test_TreeTable() {
   // ---- auto width includes the tree indentation ----
   auto tree_cell = tree_table->get_cell_width();
   auto tree_row = size_t(tree_table->get_row_for_node(main));
-  auto text = tree_table->get_text_at(tree_row, 0);
+  auto text = text_at(*tree_table, tree_row, 0);
   columns->set_column_auto_width(0, true);
   // The deepest cell's indent plus its text, two padding cells and the
   // separator cell the auto width reserves.

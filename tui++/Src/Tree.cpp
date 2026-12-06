@@ -154,8 +154,16 @@ std::shared_ptr<TreeModel> Tree::get_model() const {
   return this->model;
 }
 
-std::string Tree::get_text(std::shared_ptr<TreeNode> const &node) const {
-  return node ? this->model->get_text(node) : std::string { };
+CellValue const &Tree::get_value(std::shared_ptr<TreeNode> const &node) const {
+  if (not node) {
+    return empty_cell_value();
+  }
+  auto const *value = this->model->get_value(node);
+  return value ? *value : empty_cell_value();
+}
+
+std::string_view Tree::get_text(std::shared_ptr<TreeNode> const &node, CellValue const &value) const {
+  return node ? this->model->get_text(node, value, this->text_scratch) : std::string_view { };
 }
 
 void Tree::set_selection_model(std::shared_ptr<TreeSelectionModel> model) {
@@ -431,7 +439,7 @@ int Tree::get_cell_text_width(size_t row) const {
 void Tree::refresh_content_size() {
   auto natural_width = get_cell_width();
   for (auto const &row : this->rows) {
-    natural_width = std::max(natural_width, get_text_x(row.depth) + this->cell_renderer->get_preferred_width(*this, *row.node, this->model->get_text(row.node)));
+    natural_width = std::max(natural_width, get_text_x(row.depth) + this->cell_renderer->get_preferred_width(*this, *row.node, get_text(row.node, get_value(row.node))));
   }
 
   // A wrapped tree fills the width its layout assigned, or the viewport's on
@@ -457,8 +465,8 @@ void Tree::refresh_content_size() {
     auto height = get_row_height();
     if (this->line_wrap) {
       auto const &node = this->rows[row].node;
-      auto value = this->model->get_value(node);
-      auto text = this->model->get_text(node);
+      auto const &value = get_value(node);
+      auto text = get_text(node, value);
       auto measure = TreeCellMeasure { *this, *node, value, text, get_cell_text_width(row) };
       height = std::max(height, this->cell_renderer->get_preferred_height(measure));
     }

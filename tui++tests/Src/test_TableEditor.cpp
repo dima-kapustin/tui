@@ -40,6 +40,15 @@ using namespace tui;
     }                                                                                                                  \
   } while (0)
 
+static CellValue const &value_at(TableModel const &model, size_t row, size_t column) {
+  auto const *value = model.get_value_at(row, column);
+  return value ? *value : empty_cell_value();
+}
+
+static std::string text_at(Table const &table, size_t row, size_t column) {
+  return std::string(table.get_text_at(row, column, table.get_value_at(row, column)));
+}
+
 static void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
   }
@@ -155,14 +164,14 @@ void test_TableEditor() {
   field->set_text("42");
   dispatch_key(frame, KeyEvent::VK_ENTER);
   CHECK(not table->is_editing());
-  CHECK((model->get_value_at(0, 0) == CellValue { int64_t { 42 } }));
-  CHECK(table->get_text_at(0, 0) == "42");
+  CHECK((value_at(*model, 0, 0) == CellValue { int64_t { 42 } }));
+  CHECK(text_at(*table, 0, 0) == "42");
 
   table->start_editing(0, 0);
   field->set_text("abc");
   dispatch_key(frame, KeyEvent::VK_ENTER);
   CHECK(not table->is_editing());
-  CHECK((model->get_value_at(0, 0) == CellValue { "abc" }));
+  CHECK((value_at(*model, 0, 0) == CellValue { "abc" }));
 
   // ---- combo box: the dropdown opens with the edit, Down arms the next item
   // and Enter commits that item's typed value ----
@@ -177,7 +186,7 @@ void test_TableEditor() {
   dispatch_key(frame, KeyEvent::VK_ENTER);
   CHECK(not table->is_editing());
   CHECK(not combo->is_popup_visible());
-  CHECK((model->get_value_at(0, 2) == CellValue { int64_t { 2 } }));
+  CHECK((value_at(*model, 0, 2) == CellValue { int64_t { 2 } }));
   CHECK(table->get_cell_editor() == default_editor);
 
   // ---- combo Escape: the first closes only the dropdown, the second cancels
@@ -189,10 +198,10 @@ void test_TableEditor() {
   dispatch_key(frame, KeyEvent::VK_ESCAPE);
   CHECK(not combo->is_popup_visible());
   CHECK(table->is_editing());
-  CHECK((model->get_value_at(1, 2) == CellValue { int64_t { 3 } }));
+  CHECK((value_at(*model, 1, 2) == CellValue { int64_t { 3 } }));
   dispatch_key(frame, KeyEvent::VK_ESCAPE);
   CHECK(not table->is_editing());
-  CHECK((model->get_value_at(1, 2) == CellValue { int64_t { 3 } }));
+  CHECK((value_at(*model, 1, 2) == CellValue { int64_t { 3 } }));
 
   // ---- a type-ahead match from a cancelled edit must not arm the next
   // dropdown: row 2 is Idle, typing "d" matches Done, cancelling the edit
@@ -209,7 +218,7 @@ void test_TableEditor() {
   CHECK(combo->get_selected_item() == "Idle");
   dispatch_key(frame, KeyEvent::VK_DOWN);
   dispatch_key(frame, KeyEvent::VK_ENTER);
-  CHECK((model->get_value_at(2, 2) == CellValue { int64_t { 2 } }));
+  CHECK((value_at(*model, 2, 2) == CellValue { int64_t { 2 } }));
 
   // ---- check box: the box reflects the stored value, and a Space toggle
   // commits the new boolean at once ----
@@ -224,7 +233,7 @@ void test_TableEditor() {
   CHECK(check_box->get_bounds().width == check_cell.width - table->get_cell_width());
   dispatch_key(frame, KeyEvent::VK_SPACE);
   CHECK(not table->is_editing());
-  CHECK((model->get_value_at(1, 1) == CellValue { false }));
+  CHECK((value_at(*model, 1, 1) == CellValue { false }));
   CHECK(not check_box->is_selected());
   CHECK(table->get_cell_editor() == default_editor);
 
@@ -236,7 +245,7 @@ void test_TableEditor() {
   table->start_editing(0, 1);
   CHECK(table->is_editing());
   CHECK(table->get_cell_editor() == check_box_editor);
-  CHECK((model->get_value_at(0, 0) == CellValue { "abc" })); // the draft was not committed
+  CHECK((value_at(*model, 0, 0) == CellValue { "abc" })); // the draft was not committed
   table->stop_editing(false);
   CHECK(not table->is_editing());
 
@@ -256,7 +265,7 @@ void test_TableEditor() {
   CHECK(table->is_editing());
   CHECK(table->get_cell_editor() == combo_editor);
   CHECK(combo->is_popup_visible());
-  CHECK((model->get_value_at(0, 0) == CellValue { "99" }));
+  CHECK((value_at(*model, 0, 0) == CellValue { "99" }));
   model->remove_listener(listener);
   table->stop_editing(false);
   CHECK(not table->is_editing());

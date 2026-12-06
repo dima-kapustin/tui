@@ -1,6 +1,5 @@
 #pragma once
 
-#include <string>
 #include <string_view>
 
 namespace tui {
@@ -25,8 +24,11 @@ namespace laf {
  * Messages::set_locale (and any bundle change) drops the layouts of the live
  * windows and repaints them, so a widget on screen follows with its text and
  * the size it measures.
+ *
+ * The returned view points into the bundle or at `text`; a bundle change
+ * invalidates it, and it never outlives `text`.
  */
-std::string displayed_text(Component const &component, std::string_view text);
+std::string_view displayed_text(Component const &component, std::string_view text);
 
 }
 

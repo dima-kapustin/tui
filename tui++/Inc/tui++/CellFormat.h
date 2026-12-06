@@ -5,6 +5,7 @@
 #include <compare>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace tui {
@@ -15,16 +16,22 @@ namespace tui {
 // TableModel::get_column_format() stays valid until the model replaces that
 // column's format or is destroyed.
 struct CellFormat {
-  std::function<std::string(CellValue const &)> text;
-  std::function<CellValue(std::string const &, CellValue const &)> value;
+  std::function<void(CellValue const &, std::string &)> text;
+  std::function<CellValue(std::string_view, CellValue const &)> value;
   std::function<std::strong_ordering(CellValue const &, CellValue const &)> order;
   std::function<bool(CellValue const &, CellValue const &)> same;
 
-  std::string get_text(CellValue const &input) const {
-    return this->text ? this->text(input) : format_cell_value(input);
+  // Writes the text of `input` into `out`, reusing its capacity.
+  void format_text(CellValue const &input, std::string &out) const {
+    out.clear();
+    if (this->text) {
+      this->text(input, out);
+    } else {
+      format_cell_value(input, out);
+    }
   }
 
-  CellValue get_value(std::string const &input, CellValue const &current) const {
+  CellValue get_value(std::string_view input, CellValue const &current) const {
     return this->value ? this->value(input, current) : parse_cell_value(input, current);
   }
 
@@ -42,22 +49,22 @@ inline CellFormat const &default_cell_format() {
   return format;
 }
 
-// Adapts typed callbacks to the erased format: text(T const&), parse(text)
-// -> optional<T> (a failed parse keeps the current value) and order(T, T).
-// T must be a custom value type: the built-in types already have their text,
-// parsing and order, and a built-in T would never match CellValue's normalized
-// storage.
+// Adapts typed callbacks to the erased format: text(T const&, std::string&),
+// parse(text) -> optional<T> (a failed parse keeps the current value) and
+// order(T, T). T must be a custom value type: the built-in types already have
+// their text, parsing and order, and a built-in T would never match
+// CellValue's normalized storage. `order` and `same` must not change the
+// model: a sort compares values the model lent it.
 template<class T, class Text, class Parse, class Order>
 requires (detail::is_custom_cell_value_v<T>)
 CellFormat cell_format_of(Text text, Parse parse, Order order) {
   return CellFormat {
-    .text = [text = std::move(text)](CellValue const &input) -> std::string {
+    .text = [text = std::move(text)](CellValue const &input, std::string &out) {
       if (auto typed = input.get_if<T>()) {
-        return std::invoke(text, *typed);
+        std::invoke(text, *typed, out);
       }
-      return { };
     },
-    .value = [parse = std::move(parse)](std::string const &input, CellValue const &current) {
+    .value = [parse = std::move(parse)](std::string_view input, CellValue const &current) {
       if (auto typed = std::invoke(parse, input)) {
         return CellValue { std::move(*typed) };
       }

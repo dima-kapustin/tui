@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace tui {
 
@@ -21,7 +22,10 @@ public:
   using TreeModel::value_changed;
   using TreeModel::value_from_text;
 
-  virtual CellValue get_value_at(std::shared_ptr<TreeNode> const &node, size_t column) const = 0;
+  // The value a node stores in one column, or null when the model has none.
+  // The model owns the value; the pointer is valid until the model changes or
+  // removes that value.
+  virtual CellValue const *get_value_at(std::shared_ptr<TreeNode> const &node, size_t column) const = 0;
 
   // The value semantics of one displayed column. The default handles the
   // built-in CellValue types; a custom column overrides it with a CellFormat.
@@ -30,12 +34,16 @@ public:
     return default_cell_format();
   }
 
-  virtual std::string get_text_at(std::shared_ptr<TreeNode> const &node, size_t column) const {
-    return get_column_format(column).get_text(get_value_at(node, column));
+  // The text the view shows for a value. The view is valid until the next text
+  // fetch on the same view.
+  virtual std::string_view get_text_at(std::shared_ptr<TreeNode> const &, size_t column, CellValue const &value, std::string &scratch) const {
+    get_column_format(column).format_text(value, scratch);
+    return scratch;
   }
 
-  virtual CellValue value_from_text(std::shared_ptr<TreeNode> const &node, size_t column, std::string text) const {
-    return get_column_format(column).get_value(text, get_value_at(node, column));
+  virtual CellValue value_from_text(std::shared_ptr<TreeNode> const &node, size_t column, std::string_view text) const {
+    auto const *value = get_value_at(node, column);
+    return get_column_format(column).get_value(text, value ? *value : empty_cell_value());
   }
 
   virtual bool is_cell_editable(std::shared_ptr<TreeNode> const &node, size_t column) const {

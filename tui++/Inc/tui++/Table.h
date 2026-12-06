@@ -102,13 +102,15 @@ public:
 
   // The value of one cell, the text it shows and the value an edit produces.
   // A displayed row and column map through the sort order and the column
-  // model before they reach the model.
+  // model before they reach the model. The value reference points into the
+  // model's storage and the text view into that storage or the table's
+  // scratch; a model change or the next text fetch invalidates them.
   virtual size_t get_row_count() const;
   size_t get_column_count() const;
-  virtual CellValue get_value_at(size_t row, size_t column) const;
-  virtual std::string get_text_at(size_t row, size_t column) const;
+  virtual CellValue const &get_value_at(size_t row, size_t column) const;
+  virtual std::string_view get_text_at(size_t row, size_t column, CellValue const &value) const;
   virtual bool is_cell_editable(size_t row, size_t column) const;
-  virtual CellValue value_from_text(size_t row, size_t column, std::string text) const;
+  virtual CellValue value_from_text(size_t row, size_t column, std::string_view text) const;
   virtual void value_changed(size_t row, size_t column, CellValue value);
 
   // The model column a displayed column shows. The column model assigns it at
@@ -263,6 +265,9 @@ protected:
 
   static size_t mapped_column(size_t column, size_t from, size_t to);
   void refresh_content_size();
+
+  // The buffer `get_text_at` hands a model that derives text.
+  mutable std::string text_scratch;
 
 private:
   std::shared_ptr<TableModel> model;

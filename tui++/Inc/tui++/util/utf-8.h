@@ -384,9 +384,9 @@ constexpr std::string to_utf8(wchar_t wc) {
 }
 
 // One UTF-32 code point to UTF-8 (the wide/UTF-16 overloads above are the
-// multi-character variants; this is the single-scalar one the text area uses
-// when a typed character enters the document). Values above U+10FFFF are not
-// representable in UTF-8 and encode to an empty string.
+// multi-character variants; this is the single-scalar one the text components
+// use when a typed character enters the document). Values above U+10FFFF are
+// not representable in UTF-8 and encode to an empty string.
 constexpr std::string to_utf8(char32_t code) {
   char bytes[4] = { };
   auto const length = c32_to_mb(code, bytes);
@@ -394,9 +394,8 @@ constexpr std::string to_utf8(char32_t code) {
 }
 
 // A UTF-8 string as its code points, and back. The text components keep their
-// content as UTF-32 (the code-point unit) so the caret, the selection and the
-// editing commands count characters, not bytes; UTF-8 is the interchange form
-// (clipboard, the application's strings).
+// content as UTF-8 bytes, so these conversions serve callers that want code
+// points; UTF-8 is the storage and the interchange form.
 inline std::u32string to_u32(std::string_view const &utf8) {
   std::u32string text;
   text.reserve(utf8.size());

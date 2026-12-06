@@ -34,9 +34,10 @@ constexpr int ARROW_GLYPH_COLUMNS = 1;
 
 constexpr auto TYPE_AHEAD_DELAY = std::chrono::milliseconds(800);
 
-// ASCII case folding, as the rest of the toolkit folds mnemonic letters.
-char32_t fold_case(char32_t code) {
-  return code >= 'A' and code <= 'Z' ? code - 'A' + 'a' : code;
+// ASCII case folding, as the rest of the toolkit folds mnemonic letters. The
+// bytes of a multi-byte UTF-8 sequence are left unchanged.
+char fold_case(char code) {
+  return code >= 'A' and code <= 'Z' ? char(code - 'A' + 'a') : code;
 }
 
 // A character the editor accepts: plain (optionally shifted) printable
@@ -46,7 +47,8 @@ bool is_printable(KeyEvent const &e) {
     return false;
   }
   auto code = e.get_key_char().get_code();
-  return code >= 0x20 and code != 0x7f;
+  return code >= 0x20 and code != 0x7f and code <= 0x10FFFF //
+      and (code < 0xD800 or code > 0xDFFF);
 }
 
 }
@@ -407,7 +409,7 @@ void ComboBox::editor_changed() {
   // The user edited the field: the first item matching its text is
   // highlighted live (when the dropdown is open, and by the arrows when a
   // non-editable combo looks items up).
-  set_lookup_prefix(util::to_u32(this->editor->get_text()));
+  set_lookup_prefix(this->editor->get_text());
   update_preferred_size();
 }
 
@@ -546,12 +548,12 @@ void ComboBox::rebuild_popup_rows() {
 
 // ---- lookup ---------------------------------------------------------------
 
-std::optional<size_t> ComboBox::lookup(std::u32string const &prefix) const {
+std::optional<size_t> ComboBox::lookup(std::string_view prefix) const {
   if (prefix.empty()) {
     return std::nullopt;
   }
   for (auto i = size_t { 0 }, n = this->model->get_size(); i != n; ++i) {
-    auto item = util::to_u32(this->model->get_item_at(i));
+    auto item = this->model->get_item_at(i);
     if (item.size() < prefix.size()) {
       continue;
     }
@@ -569,7 +571,7 @@ std::optional<size_t> ComboBox::lookup(std::u32string const &prefix) const {
   return std::nullopt;
 }
 
-void ComboBox::set_lookup_prefix(std::u32string prefix) {
+void ComboBox::set_lookup_prefix(std::string_view prefix) {
   this->lookup_index = lookup(prefix);
   if (this->popup_visible) {
     if (this->lookup_index) {
@@ -852,19 +854,21 @@ void ComboBox::on_key_typed(KeyEvent &e) {
   }
   auto code = e.get_key_char().get_code();
 
-  // Type-ahead lookup on a non-editable combo. Letters that stop matching
-  // drop the buffer's first letter until a match is found again (a sliding
+  // Type-ahead lookup on a non-editable combo. Characters that stop matching
+  // drop the buffer's first character until a match is found again (a sliding
   // window, as Swing's KeySelectionManager searches).
-  this->lookup_buffer.push_back(code);
+  auto typed = util::to_utf8(code);
+  this->lookup_buffer += typed;
   if (this->popup_visible) {
-    set_lookup_prefix(std::u32string { char32_t(code) });
+    set_lookup_prefix(typed);
   } else {
     while (not this->lookup_buffer.empty()) {
       set_lookup_prefix(this->lookup_buffer);
       if (this->lookup_index) {
         break;
       }
-      this->lookup_buffer.erase(this->lookup_buffer.begin());
+      auto length = std::size_t(util::utf8_char_length(this->lookup_buffer.data(), this->lookup_buffer.size()));
+      this->lookup_buffer.erase(0, length);
     }
   }
   this->lookup_buffer_time = EventClock::now();

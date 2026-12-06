@@ -2,20 +2,30 @@
 
 #include <tui++/Screen.h>
 
-#include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <functional>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
-#include <vector>
 
 namespace tui {
 
 namespace {
 
+// A lookup searches with a string_view key, so neither the locale nor the key
+// is copied to construct the map's key type.
+struct TransparentHash {
+  using is_transparent = void;
+
+  std::size_t operator()(std::string_view value) const {
+    return std::hash<std::string_view> { }(value);
+  }
+};
+
 // locale -> key -> translation. The base bundle lives under the empty locale.
-using Bundle = std::unordered_map<std::string, std::string>;
-std::unordered_map<std::string, Bundle> bundles;
+using Bundle = std::unordered_map<std::string, std::string, TransparentHash, std::equal_to<>>;
+std::unordered_map<std::string, Bundle, TransparentHash, std::equal_to<>> bundles;
 
 std::string current_locale;
 std::string default_locale;
@@ -58,42 +68,44 @@ std::string normalize_locale(std::string_view locale) {
 }
 
 // The language part of a locale: "de_AT" -> "de" ("" stays "").
-std::string language_of(std::string const &locale) {
-  if (auto pos = locale.find('_'); pos != std::string::npos) {
+std::string_view language_of(std::string_view locale) {
+  if (auto pos = locale.find('_'); pos != std::string_view::npos) {
     return locale.substr(0, pos);
   }
   return locale;
 }
 
-// The locales a lookup tries, most specific first: the current locale, its
-// language, the default locale, its language, and the base bundle.
-std::vector<std::string> lookup_chain() {
-  auto chain = std::vector<std::string> { };
-  auto add = [&chain](std::string const &locale) {
-    if (not locale.empty() and std::find(chain.begin(), chain.end(), locale) == chain.end()) {
-      chain.emplace_back(locale);
-    }
-  };
-  add(current_locale);
-  add(language_of(current_locale));
-  add(default_locale);
-  add(language_of(default_locale));
-  chain.emplace_back(""); // the base bundle always applies
-  return chain;
-}
-
-// The translation of `key` in the chain, or nothing.
-std::optional<std::string> find_translation(std::string_view key) {
-  for (auto &&locale : lookup_chain()) {
+// The translation of `key` in the chain, or nothing: the current locale, its
+// language, the default locale, its language, then the base bundle.
+std::optional<std::string_view> find_translation(std::string_view key) {
+  auto find_in = [&](std::string_view locale) -> std::optional<std::string_view> {
     auto bundle = bundles.find(locale);
     if (bundle == bundles.end()) {
-      continue;
+      return std::nullopt;
     }
-    if (auto entry = bundle->second.find(std::string(key)); entry != bundle->second.end()) {
-      return entry->second;
+    auto entry = bundle->second.find(key);
+    if (entry == bundle->second.end()) {
+      return std::nullopt;
+    }
+    return std::string_view { entry->second };
+  };
+  if (not current_locale.empty()) {
+    if (auto translation = find_in(current_locale)) {
+      return translation;
+    }
+    if (auto translation = find_in(language_of(current_locale))) {
+      return translation;
     }
   }
-  return std::nullopt;
+  if (not default_locale.empty()) {
+    if (auto translation = find_in(default_locale)) {
+      return translation;
+    }
+    if (auto translation = find_in(language_of(default_locale))) {
+      return translation;
+    }
+  }
+  return find_in("");
 }
 
 // A translation change can change the size of every text on the screen. The
@@ -222,11 +234,11 @@ bool Messages::load(std::string_view locale, std::string_view path) {
   return true;
 }
 
-std::string Messages::get(std::string_view key) {
+std::string_view Messages::get(std::string_view key) {
   if (auto translation = find_translation(key)) {
     return *translation;
   }
-  return std::string(key);
+  return key;
 }
 
 bool Messages::has(std::string_view key) {

@@ -143,7 +143,7 @@ std::optional<std::pair<Color, Color>> focus_colors(AbstractButton const *button
 // `limit`. `focus_underline` underlines the drawn glyphs (the keyboard focus
 // marker of a button whose focus is painted). The mnemonic letter is
 // overlaid bold+underlined, the way menu items show theirs.
-void paint_clipped_text(Graphics &g, TextMetrics const *metrics, std::string const &text, int x, int y, int limit, AbstractButton const *button, bool focus_underline) {
+void paint_clipped_text(Graphics &g, TextMetrics const *metrics, std::string_view text, int x, int y, int limit, AbstractButton const *button, bool focus_underline) {
   if (text.empty()) {
     return;
   }

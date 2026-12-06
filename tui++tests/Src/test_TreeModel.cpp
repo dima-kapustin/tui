@@ -52,8 +52,8 @@ public:
     return this->root;
   }
 
-  CellValue get_value(std::shared_ptr<TreeNode> const &node) const override {
-    return node == this->root ? this->value : CellValue { };
+  CellValue const *get_value(std::shared_ptr<TreeNode> const &node) const override {
+    return node == this->root ? &this->value : nullptr;
   }
 };
 
@@ -66,6 +66,16 @@ public:
       std::abort();                                                                                                    \
     }                                                                                                                  \
   } while (0)
+
+static CellValue const &value_of(TreeModel const &model, std::shared_ptr<TreeNode> const &node) {
+  auto const *value = model.get_value(node);
+  return value ? *value : empty_cell_value();
+}
+
+static std::string text_of(TreeModel const &model, std::shared_ptr<TreeNode> const &node) {
+  auto scratch = std::string { };
+  return std::string(model.get_text(node, value_of(model, node), scratch));
+}
 
 void test_TreeModel() {
   // ---- DefaultMutableTreeNode: value, children and order ----
@@ -175,8 +185,8 @@ void test_TreeModel() {
 
   renaming_model->value_changed(renaming_root, CellValue { "after" });
   CHECK((renaming_root->get_value() == CellValue { "after" }));
-  CHECK((renaming_model->get_value(renaming_model->get_root()) == CellValue { "after" }));
-  CHECK(renaming_model->get_text(renaming_root) == "after");
+  CHECK((value_of(*renaming_model, renaming_model->get_root()) == CellValue { "after" }));
+  CHECK(text_of(*renaming_model, renaming_root) == "after");
   CHECK(rename_changes == 1);
 
   renaming_model->value_changed(renaming_root, CellValue { "after" }); // the same value fires nothing
@@ -188,14 +198,14 @@ void test_TreeModel() {
   auto custom_model = std::make_shared<ImmutableValueModel>(custom_node, CellValue { "custom" });
   renaming_model->value_changed(custom_node, CellValue { "ignored" });
   CHECK(rename_changes == 1);
-  CHECK((custom_model->get_value(custom_node) == CellValue { "custom" }));
+  CHECK((value_of(*custom_model, custom_node) == CellValue { "custom" }));
 
   auto custom_changes = 0;
   custom_model->add_listener([&custom_changes](ChangeEvent &) {
     ++custom_changes;
   });
   custom_model->value_changed(custom_node, CellValue { "ignored" });
-  CHECK((custom_model->get_value(custom_node) == CellValue { "custom" }));
+  CHECK((value_of(*custom_model, custom_node) == CellValue { "custom" }));
   CHECK(custom_changes == 0);
 
   renaming_model->value_changed(nullptr, CellValue { "ignored" });
@@ -204,8 +214,8 @@ void test_TreeModel() {
   // ---- typed values: formatting, edit coercion and equality suppression ----
   auto typed_root = make_tree_node(int64_t { 7 });
   auto typed_model = std::make_shared<DefaultTreeModel>(typed_root);
-  CHECK((typed_model->get_value(typed_root) == CellValue { int64_t { 7 } }));
-  CHECK(typed_model->get_text(typed_root) == "7");
+  CHECK((value_of(*typed_model, typed_root) == CellValue { int64_t { 7 } }));
+  CHECK(text_of(*typed_model, typed_root) == "7");
   CHECK((typed_model->value_from_text(typed_root, "42") == CellValue { int64_t { 42 } }));
   CHECK((typed_model->value_from_text(typed_root, "many") == CellValue { "many" }));
 
@@ -218,7 +228,7 @@ void test_TreeModel() {
   typed_model->value_changed(typed_root, CellValue { int64_t { 42 } });
   CHECK(typed_changes == 1);
   CHECK((typed_root->get_value() == CellValue { int64_t { 42 } }));
-  CHECK(typed_model->get_text(typed_root) == "42");
+  CHECK(text_of(*typed_model, typed_root) == "42");
 
   // A rejected insert through the model fires nothing: a child that still has
   // a parent is not re-parented implicitly, and an ancestor cannot go under

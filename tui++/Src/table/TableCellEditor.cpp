@@ -97,7 +97,8 @@ void TableCellEditor::start_editing(Table &table, size_t row, size_t column) {
   }
   this->component->set_visible(true);
   update_bounds();
-  prepare_component(table.get_value_at(row, column), table.get_text_at(row, column));
+  auto const &value = table.get_value_at(row, column);
+  prepare_component(value, table.get_text_at(row, column, value));
   this->component->request_focus(FocusEvent::Cause::ACTIVATION);
   editor_started();
 
@@ -246,7 +247,7 @@ void TableCellEditor::wire_component() {
   });
 }
 
-void TableCellEditor::prepare_component(CellValue const &, std::string const &text) {
+void TableCellEditor::prepare_component(CellValue const &, std::string_view text) {
   if (auto field = get_text_field()) {
     field->set_text(text);
     field->select_all();

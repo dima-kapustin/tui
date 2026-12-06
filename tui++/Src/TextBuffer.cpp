@@ -53,6 +53,7 @@ struct TextBuffer::Mapping {
 TextBuffer::~TextBuffer() = default;
 
 std::shared_ptr<TextBuffer> TextBuffer::create_empty() {
+  // The constructor is private; std::make_shared cannot call it.
   auto buffer = std::shared_ptr<TextBuffer>(new TextBuffer());
   buffer->file_length = 0;
   buffer->have_tail = true;
@@ -113,6 +114,7 @@ void TextBuffer::build_file_pages() {
 }
 
 std::shared_ptr<TextBuffer> TextBuffer::open_file(std::string const &path) {
+  // The constructor is private; std::make_shared cannot call it.
   auto buffer = std::shared_ptr<TextBuffer>(new TextBuffer());
   buffer->map_file(path);
   buffer->build_file_pages();

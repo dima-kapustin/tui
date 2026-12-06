@@ -47,7 +47,7 @@ class SixelMenuItemUI: public MenuItemUI {
 public:
   virtual std::optional<Dimension> get_preferred_size(std::shared_ptr<const Component> const &c) const override {
     auto menu_item = std::static_pointer_cast<const MenuItem>(c);
-    auto &&text = displayed_text(*menu_item, menu_item->get_text());
+    auto text = displayed_text(*menu_item, menu_item->get_text());
     auto metrics = screen.get_text_metrics();
     auto width = text.empty() ? 0 : metrics->get_width(text);
     auto margin = LookAndFeel::get<Insets>("MenuItem.margin", Insets { 2, 2, 2, 2 });

@@ -169,8 +169,8 @@ protected:
   // TreeTable overrides this to paint the guides and handle of its tree
   // column before the renderer's text.
   virtual void paint_cell(Graphics &g, Table const &table, size_t row, size_t column, Rectangle const &cell_bounds, bool selected) const {
-    auto value = table.get_value_at(row, column);
-    auto text = table.get_text_at(row, column);
+    auto const &value = table.get_value_at(row, column);
+    auto text = table.get_text_at(row, column, value);
     auto has_focus = table.has_cell_focus();
     table.get_cell_renderer(column)->paint_cell(g, //
         TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus });
@@ -204,7 +204,7 @@ protected:
       }
       title_graphics->set_foreground_color(column_focused ? focus_foreground : header_foreground);
 
-      auto title = table.get_column_model()->get_column(column).title;
+      auto const &title = table.get_column_model()->get_column(column).title;
       // A sorted column reserves the right padding cell for the direction
       // glyph; the title keeps the left padding and is clipped at the cell.
       auto title_width = std::max(0, bounds.width - 2 * padding - (sort and sort->column == column ? cell_width : 0));

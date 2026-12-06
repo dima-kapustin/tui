@@ -136,7 +136,7 @@ std::string widget_on_off(bool value) {
 std::string widget_selected_text(std::shared_ptr<AbstractButton> const &button) {
   // The text the widget shows in the current locale, so the status line names
   // the state the way the buttons do.
-  return button->is_selected() ? Messages::get(button->get_text()) : std::string { };
+  return button->is_selected() ? std::string(Messages::get(button->get_text())) : std::string { };
 }
 
 }

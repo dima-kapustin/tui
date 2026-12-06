@@ -5,9 +5,9 @@
 
 namespace tui::laf {
 
-std::string displayed_text(Component const &component, std::string_view text) {
+std::string_view displayed_text(Component const &component, std::string_view text) {
   if (auto translatable = component.get_client_property<bool>(Messages::TRANSLATABLE_PROPERTY); translatable and not *translatable) {
-    return std::string { text };
+    return text;
   }
   return Messages::get(text);
 }

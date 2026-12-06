@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <string_view>
 
 namespace tui {
 
@@ -43,7 +44,7 @@ public:
     draw_rounded_rect(rect.x, rect.y, rect.width, rect.height);
   }
 
-  virtual void draw_string(std::string const &str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) = 0;
+  virtual void draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) = 0;
 
   virtual void draw_vline(int x, int y, int length, std::optional<Attributes> const &attributes = std::nullopt) = 0;
 

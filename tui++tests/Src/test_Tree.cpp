@@ -43,6 +43,11 @@ using namespace tui;
     }                                                                                                                  \
   } while (0)
 
+static CellValue const &value_of(TreeModel const &model, std::shared_ptr<TreeNode> const &node) {
+  auto const *value = model.get_value(node);
+  return value ? *value : empty_cell_value();
+}
+
 static void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
   }
@@ -516,7 +521,7 @@ void test_Tree() {
   edit_field->set_text("renamed");
   tree->stop_editing(true);
   CHECK((b->get_value() == CellValue { "renamed" }));
-  CHECK(tree->get_text(b) == "renamed");
+  CHECK(tree->get_text(b, tree->get_value(b)) == "renamed");
   CHECK(not tree->is_editing());
   CHECK(tree->is_focus_owner());
   CHECK(tree->get_row_count() == 5);
@@ -623,8 +628,8 @@ void test_Tree() {
   model->node_changed(a);
   tree->set_expanded(a, true);
   CHECK(tree->get_row_for_node(count) >= 0);
-  CHECK(tree->get_text(count) == "7");
-  CHECK((model->get_value(count) == CellValue { int64_t { 7 } }));
+  CHECK(tree->get_text(count, tree->get_value(count)) == "7");
+  CHECK((value_of(*model, count) == CellValue { int64_t { 7 } }));
 
   tree->select_row(size_t(tree->get_row_for_node(count)));
   tree->start_editing();
@@ -632,13 +637,13 @@ void test_Tree() {
   edit_field->set_text("42");
   tree->stop_editing(true);
   CHECK((count->get_value() == CellValue { int64_t { 42 } }));
-  CHECK(tree->get_text(count) == "42");
+  CHECK(tree->get_text(count, tree->get_value(count)) == "42");
 
   tree->start_editing();
   edit_field->set_text("many");
   tree->stop_editing(true);
   CHECK((count->get_value() == CellValue { "many" }));
-  CHECK(tree->get_text(count) == "many");
+  CHECK(tree->get_text(count, tree->get_value(count)) == "many");
 
   a->remove(a->get_child_count() - 1);
   model->node_changed(a);

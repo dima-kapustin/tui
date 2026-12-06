@@ -33,13 +33,21 @@ struct Other {
   bool operator==(Other const &) const = default;
 };
 
-static std::string money_text(Money const &money) {
+static void money_text(Money const &money, std::string &out) {
   auto cents = money.cents < 0 ? -money.cents : money.cents;
   auto fraction = std::to_string(cents % 100);
-  return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
+  if (money.cents < 0) {
+    out += '-';
+  }
+  out += std::to_string(cents / 100);
+  out += '.';
+  if (fraction.size() < 2) {
+    out += '0';
+  }
+  out += fraction;
 }
 
-static std::optional<Money> parse_money(std::string const &text) {
+static std::optional<Money> parse_money(std::string_view text) {
   auto begin = text.data();
   auto end = begin + text.size();
   auto negative = begin != end and *begin == '-';
@@ -59,6 +67,12 @@ static std::optional<Money> parse_money(std::string const &text) {
   return Money { (negative ? -1 : 1) * (dollars * 100 + cents) };
 }
 
+static std::string format_text(CellValue const &value) {
+  auto text = std::string { };
+  format_cell_value(value, text);
+  return text;
+}
+
 #define CHECK(cond)                                                                                                    \
   do {                                                                                                                 \
     if (not(cond)) {                                                                                                   \
@@ -69,16 +83,16 @@ static std::optional<Money> parse_money(std::string const &text) {
 
 void test_CellValue() {
   // ---- formatting: each alternative's display text ----
-  CHECK(format_cell_value(CellValue { }).empty());
-  CHECK(format_cell_value(CellValue { std::string { } }).empty());
-  CHECK(format_cell_value(CellValue { true }) == "true");
-  CHECK(format_cell_value(CellValue { false }) == "false");
-  CHECK(format_cell_value(CellValue { int64_t { 0 } }) == "0");
-  CHECK(format_cell_value(CellValue { int64_t { -42 } }) == "-42");
-  CHECK(format_cell_value(CellValue { 2.5 }) == "2.5");
-  CHECK(format_cell_value(CellValue { -0.5 }) == "-0.5");
-  CHECK(format_cell_value(CellValue { 1.0 }) == "1");
-  CHECK(format_cell_value(CellValue { "text" }) == "text");
+  CHECK(format_text(CellValue { }).empty());
+  CHECK(format_text(CellValue { std::string { } }).empty());
+  CHECK(format_text(CellValue { true }) == "true");
+  CHECK(format_text(CellValue { false }) == "false");
+  CHECK(format_text(CellValue { int64_t { 0 } }) == "0");
+  CHECK(format_text(CellValue { int64_t { -42 } }) == "-42");
+  CHECK(format_text(CellValue { 2.5 }) == "2.5");
+  CHECK(format_text(CellValue { -0.5 }) == "-0.5");
+  CHECK(format_text(CellValue { 1.0 }) == "1");
+  CHECK(format_text(CellValue { "text" }) == "text");
 
   // ---- equality: both the alternative and its value must match ----
   CHECK((CellValue { } == CellValue { }));
@@ -187,12 +201,14 @@ void test_CellValue() {
 
   // The built-in formatter leaves a custom value to its format, which supplies
   // the text, parsing and order of the column.
-  CHECK(format_cell_value(money).empty());
+  CHECK(format_text(money).empty());
   CHECK(not parse_money("bad"));
   CHECK((parse_money("1.25") == Money { 125 }));
 
   auto const money_format = cell_format_of<Money>(money_text, parse_money, std::compare_three_way { });
-  CHECK(money_format.get_text(money) == "1.25");
+  auto money_display = std::string { "stale" };
+  money_format.format_text(money, money_display);
+  CHECK(money_display == "1.25");
 
   auto const current = CellValue { Money { 0 } };
   CHECK((money_format.get_value("1.25", current) == CellValue { Money { 125 } }));

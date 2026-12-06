@@ -37,7 +37,7 @@ std::shared_ptr<Component> ComboBoxCellEditor::create_component() {
   return combo;
 }
 
-void ComboBoxCellEditor::prepare_component(CellValue const &value, std::string const &) {
+void ComboBoxCellEditor::prepare_component(CellValue const &value, std::string_view) {
   this->current_value = value;
   if (this->combo) {
     // A type-ahead match left from the previous edit outranks the selection

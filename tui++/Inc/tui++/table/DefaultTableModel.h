@@ -31,11 +31,11 @@ public:
     return this->rows.size();
   }
 
-  CellValue get_value_at(size_t row, size_t column) const override {
+  CellValue const *get_value_at(size_t row, size_t column) const override {
     if (row >= this->rows.size() or column >= this->rows[row].size()) {
-      return { };
+      return nullptr;
     }
-    return this->rows[row][column];
+    return &this->rows[row][column];
   }
 
   CellFormat const &get_column_format(size_t column) const override {

@@ -208,7 +208,7 @@ void SixelGraphics::draw_rounded_rect(int x, int y, int width, int height) {
   draw_rect(x, y, width, height);
 }
 
-void SixelGraphics::draw_string(const std::string &str, int x, int y, std::optional<Attributes> const &attributes) {
+void SixelGraphics::draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes) {
   log_graphics_ln("SixelGraphics::draw_string \"" << str << "\" at (" << x << ", " << y << ")");
   auto cx = x;
   auto index = std::size_t { 0 };

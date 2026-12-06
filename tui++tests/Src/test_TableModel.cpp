@@ -32,13 +32,21 @@ struct Money {
   auto operator<=>(Money const &) const = default;
 };
 
-static std::string money_text(Money const &money) {
+static void money_text(Money const &money, std::string &out) {
   auto cents = money.cents < 0 ? -money.cents : money.cents;
   auto fraction = std::to_string(cents % 100);
-  return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
+  if (money.cents < 0) {
+    out += '-';
+  }
+  out += std::to_string(cents / 100);
+  out += '.';
+  if (fraction.size() < 2) {
+    out += '0';
+  }
+  out += fraction;
 }
 
-static std::optional<Money> parse_money(std::string const &text) {
+static std::optional<Money> parse_money(std::string_view text) {
   auto begin = text.data();
   auto end = begin + text.size();
   auto negative = begin != end and *begin == '-';
@@ -66,6 +74,16 @@ static std::optional<Money> parse_money(std::string const &text) {
     }                                                                                                                  \
   } while (0)
 
+static CellValue const &value_at(TableModel const &model, size_t row, size_t column) {
+  auto const *value = model.get_value_at(row, column);
+  return value ? *value : empty_cell_value();
+}
+
+static std::string text_at(TableModel const &model, size_t row, size_t column) {
+  auto scratch = std::string { };
+  return std::string(model.get_text_at(row, column, value_at(model, row, column), scratch));
+}
+
 void test_TableModel() {
   // ---- DefaultTableModel: rows, ragged values and change events ----
   auto model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
@@ -73,11 +91,11 @@ void test_TableModel() {
       { "beta" },
   });
   CHECK(model->get_row_count() == 2);
-  CHECK((model->get_value_at(0, 0) == CellValue { "alpha" }));
-  CHECK((model->get_value_at(0, 1) == CellValue { "1" }));
-  CHECK(model->get_value_at(1, 1).empty());
-  CHECK(model->get_value_at(9, 0).empty());
-  CHECK(model->get_value_at(0, 9).empty());
+  CHECK((value_at(*model, 0, 0) == CellValue { "alpha" }));
+  CHECK((value_at(*model, 0, 1) == CellValue { "1" }));
+  CHECK(value_at(*model, 1, 1).empty());
+  CHECK(value_at(*model, 9, 0).empty());
+  CHECK(value_at(*model, 0, 9).empty());
   CHECK(model->is_cell_editable(0, 0));
   CHECK(model->is_cell_editable(1, 9));
   CHECK(not model->is_cell_editable(2, 0));
@@ -90,8 +108,8 @@ void test_TableModel() {
   // An edit pads a short row up to the written column and fires once. The
   // same text again is not a change.
   model->value_changed(1, 2, CellValue { "extra" });
-  CHECK((model->get_value_at(1, 0) == CellValue { "beta" }));
-  CHECK((model->get_value_at(1, 2) == CellValue { "extra" }));
+  CHECK((value_at(*model, 1, 0) == CellValue { "beta" }));
+  CHECK((value_at(*model, 1, 2) == CellValue { "extra" }));
   CHECK(changes == 1);
   model->value_changed(1, 2, CellValue { "extra" });
   CHECK(changes == 1);
@@ -100,36 +118,36 @@ void test_TableModel() {
 
   model->add_row({ "gamma", "3" });
   CHECK(model->get_row_count() == 3);
-  CHECK((model->get_value_at(2, 0) == CellValue { "gamma" }));
+  CHECK((value_at(*model, 2, 0) == CellValue { "gamma" }));
   CHECK(changes == 2);
 
   model->insert_row(0, { "first" });
   CHECK(model->get_row_count() == 4);
-  CHECK((model->get_value_at(0, 0) == CellValue { "first" }));
+  CHECK((value_at(*model, 0, 0) == CellValue { "first" }));
   CHECK(changes == 3);
 
   model->remove_row(0);
   CHECK(model->get_row_count() == 3);
-  CHECK((model->get_value_at(0, 0) == CellValue { "alpha" }));
+  CHECK((value_at(*model, 0, 0) == CellValue { "alpha" }));
   CHECK(changes == 4);
   model->remove_row(99);
   CHECK(changes == 4);
 
   model->set_rows({ { "only" } });
   CHECK(model->get_row_count() == 1);
-  CHECK((model->get_value_at(0, 0) == CellValue { "only" }));
+  CHECK((value_at(*model, 0, 0) == CellValue { "only" }));
   CHECK(changes == 5);
 
   // ---- typed raw values: default formatting, edit coercion and no-op edits ----
   auto typed = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
       { CellValue { }, true, int64_t { 42 }, 2.5, "text" },
   });
-  CHECK(typed->get_text_at(0, 0).empty());
-  CHECK(typed->get_text_at(0, 1) == "true");
-  CHECK(typed->get_text_at(0, 2) == "42");
-  CHECK(typed->get_text_at(0, 3) == "2.5");
-  CHECK(typed->get_text_at(0, 4) == "text");
-  CHECK((typed->get_value_at(0, 2) == CellValue { int64_t { 42 } }));
+  CHECK(text_at(*typed, 0, 0).empty());
+  CHECK(text_at(*typed, 0, 1) == "true");
+  CHECK(text_at(*typed, 0, 2) == "42");
+  CHECK(text_at(*typed, 0, 3) == "2.5");
+  CHECK(text_at(*typed, 0, 4) == "text");
+  CHECK((value_at(*typed, 0, 2) == CellValue { int64_t { 42 } }));
 
   // An edit keeps the stored alternative while the text parses as that type;
   // otherwise it becomes text.
@@ -148,8 +166,8 @@ void test_TableModel() {
   CHECK(typed_changes == 0);
   typed->value_changed(0, 2, CellValue { int64_t { 43 } });
   CHECK(typed_changes == 1);
-  CHECK((typed->get_value_at(0, 2) == CellValue { int64_t { 43 } }));
-  CHECK(typed->get_text_at(0, 2) == "43");
+  CHECK((value_at(*typed, 0, 2) == CellValue { int64_t { 43 } }));
+  CHECK(text_at(*typed, 0, 2) == "43");
 
   // ---- a column format: custom text, parsing and equality ----
   auto money = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
@@ -161,7 +179,7 @@ void test_TableModel() {
   });
   money->set_column_format(1, cell_format_of<Money>(money_text, parse_money, std::compare_three_way { }));
   CHECK(money_changes == 1); // the format change rebuilds the views
-  CHECK(money->get_text_at(0, 1) == "1.25");
+  CHECK(text_at(*money, 0, 1) == "1.25");
   CHECK((money->value_from_text(0, 1, "2.50") == CellValue { Money { 250 } }));
   CHECK((money->value_from_text(0, 1, "bad") == CellValue { Money { 125 } }));
 
@@ -170,8 +188,8 @@ void test_TableModel() {
   CHECK(money_changes == 1);
   money->value_changed(0, 1, CellValue { Money { 250 } });
   CHECK(money_changes == 2);
-  CHECK((money->get_value_at(0, 1) == CellValue { Money { 250 } }));
-  CHECK(money->get_text_at(0, 1) == "2.50");
+  CHECK((value_at(*money, 0, 1) == CellValue { Money { 250 } }));
+  CHECK(text_at(*money, 0, 1) == "2.50");
 
   // ---- DefaultTableColumnModel: widths, titles and order ----
   auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {

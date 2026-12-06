@@ -378,6 +378,11 @@ public:
   // A transient status/message line (drawn at the bottom row).
   void show_message(std::string const &message);
 
+  // The message row's current text (empty when none).
+  std::string const& get_message() const {
+    return this->message;
+  }
+
   // Scrollable -----------------------------------------------------------
 
   Dimension get_preferred_scrollable_viewport_size() const override {

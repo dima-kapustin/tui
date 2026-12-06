@@ -200,7 +200,7 @@ std::string status_text(DemoState const &state) {
   auto tree = state.tree;
   auto parts = std::vector<std::string> { };
   for (auto node = tree->get_selection_model()->get_selected_node(); node; node = node->get_parent()) {
-    parts.push_back(tree->get_text(node));
+    parts.push_back(std::string(tree->get_text(node, tree->get_value(node))));
   }
   auto path = std::string { };
   for (auto it = parts.rbegin(); it != parts.rend(); ++it) {

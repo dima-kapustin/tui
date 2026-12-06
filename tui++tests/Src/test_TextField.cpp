@@ -313,6 +313,145 @@ void test_text_field() {
   auto wide = field->get_preferred_size();
   CHECK(wide.width > narrow.width);
 
+  // ---- UTF-8 content: caret and selection positions are byte offsets ----
+  field->set_text("aé日b"); // 1 + 2 + 3 + 1 bytes
+  CHECK(field->get_text() == "aé日b");
+  CHECK(field->get_text().size() == 7);
+
+  field->set_caret_position(0);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 1);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 3);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 6);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 7);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 7);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT);
+  CHECK(field->get_caret_position() == 6);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT);
+  CHECK(field->get_caret_position() == 3);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT);
+  CHECK(field->get_caret_position() == 1);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT);
+  CHECK(field->get_caret_position() == 0);
+
+  // Backspace and Delete remove a whole character, not one byte.
+  field->set_text("aé日b");
+  field->set_caret_position(3);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_BACK_SPACE);
+  CHECK(field->get_text() == "a日b");
+  CHECK(field->get_caret_position() == 1);
+  field->set_text("aé日b");
+  field->set_caret_position(3);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DELETE);
+  CHECK(field->get_text() == "aéb");
+  CHECK(field->get_caret_position() == 3);
+
+  // Word navigation stops on character boundaries across multi-byte text.
+  field->set_text("one é two");
+  field->set_caret_position(0);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(field->get_caret_position() == 3);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(field->get_caret_position() == 6);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(field->get_caret_position() == 10);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
+  CHECK(field->get_caret_position() == 7);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
+  CHECK(field->get_caret_position() == 4);
+
+  // Selection and copy use the byte range and never split a character.
+  field->set_text("aé日b");
+  field->select(1, 3);
+  field->copy();
+  CHECK(Clipboard::get_text() == "é");
+  field->select(3, 6);
+  field->copy();
+  CHECK(Clipboard::get_text() == "日");
+
+  // A programmatic offset inside a character snaps back to its start.
+  field->set_text("é");
+  field->set_caret_position(1);
+  CHECK(field->get_caret_position() == 0);
+  field->select(0, 1);
+  CHECK(field->get_selection_start() == 0);
+  CHECK(field->get_selection_end() == 0);
+
+  // Malformed bytes are dropped at the edit boundary, so every stored offset
+  // is on a character boundary.
+  field->set_text(std::string("A\x80", 2));
+  CHECK(field->get_text() == "A");
+  field->set_caret_position(0);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 1);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT);
+  CHECK(field->get_caret_position() == 0);
+  field->set_text(std::string("\x80X", 2));
+  CHECK(field->get_text() == "X");
+  field->set_caret_position(0);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DELETE);
+  CHECK(field->get_text().empty());
+  field->set_text(std::string("\xC1\x81", 2)); // overlong 'A'
+  CHECK(field->get_text() == "A");
+
+  // A non-scalar typed code point is ignored instead of storing a surrogate.
+  field->set_text("x");
+  field->set_caret_position(1);
+  dispatch_typed(frame, Char(char32_t(0xD800)));
+  CHECK(field->get_text() == "x");
+
+  // The four-byte emoji is one character for movement and deletion.
+  field->set_text("a😀b");
+  CHECK(field->get_text().size() == 6);
+  field->set_caret_position(1);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 5);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT);
+  CHECK(field->get_caret_position() == 6);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_LEFT);
+  CHECK(field->get_caret_position() == 5);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_BACK_SPACE);
+  CHECK(field->get_text() == "ab");
+  CHECK(field->get_caret_position() == 1);
+
+  // Shift+arrow extends the selection by a whole character.
+  field->set_text("aé");
+  field->set_caret_position(1);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT, InputEvent::SHIFT_DOWN);
+  CHECK(field->get_caret_position() == 3);
+  CHECK(field->get_selection_start() == 1 and field->get_selection_end() == 3);
+
+  // get_text returns the field's own content; assigning or replacing with it
+  // must copy before the edit.
+  field->set_text("alias");
+  field->set_text(field->get_text());
+  CHECK(field->get_text() == "alias");
+  field->select(1, 4); // "lia"
+  field->replace_selection(field->get_text());
+  CHECK(field->get_text() == "aaliass");
+  CHECK(field->get_caret_position() == 6);
+
+  // Pasting flattens CR/LF without touching a multi-byte sequence.
+  Clipboard::set_text("é\r\n日");
+  field->set_text("");
+  field->paste();
+  CHECK(field->get_text() == "é 日");
+
+  // The mouse hit test returns byte offsets, and a double-click selects the
+  // non-ASCII word around the click.
+  field->set_text("aé");
+  field->set_caret_position(0);
+  click_window(frame, origin.x + 1 + 1, origin.y); // the cell of é
+  CHECK(field->get_caret_position() == 1);
+  click_window(frame, origin.x + 1 + 2, origin.y); // past the content
+  CHECK(field->get_caret_position() == 3);
+  click_window_twice(frame, origin.x + 1 + 1, origin.y);
+  CHECK(field->get_selection_start() == 0 and field->get_selection_end() == 3);
+
   frame->set_visible(false);
   drain();
   std::fprintf(stderr, "test_text_field: ok\n");

@@ -285,6 +285,11 @@ struct DemoState {
   std::vector<FindHit> hits;
   bool find_capped = false;           // the FIND_ALL_LIMIT cut the list short
   std::size_t previewed = SIZE_MAX;   // the hit last previewed in the file view
+
+  // The message row currently shows the live occurrence text; false once
+  // another message replaces it.
+  bool occurrence_message = false;
+  std::string occurrence_message_text;
 };
 
 // The sizes the active backend's cell metrics determine: the status line is
@@ -449,6 +454,34 @@ std::string status_text(DemoState const &state) {
   return buffer_text;
 }
 
+std::string occurrence_status_message(TextArea const &area) {
+  auto text = area.get_occurrence_text();
+  return text.empty()
+      ? std::string("occurrence highlight on: no word at the caret (move the caret onto a word, or select text)")
+      : "occurrence highlight on: matching \"" + text + "\"";
+}
+
+// Refreshes the status line and, while the occurrence message still owns the
+// message row, its live matched text. Once another message replaces it, the
+// occurrence message stops tracking.
+void refresh_status(DemoState &state) {
+  auto area = state.area;
+  if (not area->is_occurrence_highlight()) {
+    state.occurrence_message = false;
+  } else if (state.occurrence_message) {
+    if (area->get_message() != state.occurrence_message_text) {
+      state.occurrence_message = false;
+    } else {
+      auto message = occurrence_status_message(*area);
+      if (message != state.occurrence_message_text) {
+        state.occurrence_message_text = message;
+        area->show_message(message);
+      }
+    }
+  }
+  state.status->refresh();
+}
+
 // Jumps the file view's caret to hit `index` of the results list (no-op for
 // a marker row beyond the hits, or when the hit is already previewed).
 void preview_result(DemoState &state, std::size_t index) {
@@ -460,7 +493,7 @@ void preview_result(DemoState &state, std::size_t index) {
   // repaints; the caret is drawn once the file area regains the focus (after
   // Enter or a click there).
   state.area->set_caret(state.hits[index].offset);
-  state.status->refresh();
+  refresh_status(state);
 }
 
 // The buffer row the results area's caret sits on (every hit is one row).
@@ -476,7 +509,7 @@ void close_find_panel(DemoState &state) {
     state.find_panel->revalidate();
   }
   state.area->request_input_focus();
-  state.status->refresh();
+  refresh_status(state);
 }
 
 // Shows the Find sidebar -- it floats inside the text view and stays hidden
@@ -592,7 +625,7 @@ void run_find_all(DemoState &state) {
   show_find_panel(state);
   state.results_pane->get_viewport()->set_view_position(0, 0);
   state.results_area->request_input_focus();
-  state.status->refresh();
+  refresh_status(state);
 }
 
 // What main keeps after build: the frame it reattaches on a backend switch,
@@ -632,16 +665,17 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
   // "Highlight Occurrences" item: every occurrence of the word under the
   // caret (or of the selection) that is visible on screen is highlighted.
   // The message reports the text the highlight is actually matching.
-  auto toggle_occurrence_highlight = [](std::shared_ptr<TextArea> const &area) {
-    area->set_occurrence_highlight(not area->is_occurrence_highlight());
-    if (not area->is_occurrence_highlight()) {
+  auto toggle_occurrence_highlight = [state](std::shared_ptr<TextArea> const &area) {
+    auto on = not area->is_occurrence_highlight();
+    area->set_occurrence_highlight(on);
+    state->occurrence_message = on;
+    if (not on) {
+      state->occurrence_message_text.clear();
       area->show_message("occurrence highlight off");
       return;
     }
-    auto text = area->get_occurrence_text();
-    area->show_message(text.empty()
-        ? "occurrence highlight on: no word at the caret (move the caret onto a word, or select text)"
-        : "occurrence highlight on: matching \"" + text + "\"");
+    state->occurrence_message_text = occurrence_status_message(*area);
+    area->show_message(state->occurrence_message_text);
   };
 
   auto frame = make_component<Frame>();
@@ -669,8 +703,8 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
   status->text = [state] {
     return status_text(*state);
   };
-  auto refresh = [status] {
-    status->refresh();
+  auto refresh = [state] {
+    refresh_status(*state);
   };
   pane->get_vertical_scroll_bar()->get_model()->add_change_listener(refresh);
   pane->get_horizontal_scroll_bar()->get_model()->add_change_listener(refresh);

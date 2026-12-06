@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -127,8 +128,9 @@ private:
   void on_mouse_moved(MouseMoveEvent &e);
   void on_mouse_exited(MouseOverEvent &e);
 
-  // The target under a point in the view's coordinates, empty when none.
-  std::string find_link(int x, int y) const;
+  // The target under a point in the view's coordinates, empty when none. The
+  // view is valid until the document is laid out again.
+  std::string_view find_link(int x, int y) const;
   // Runs the callback for an enabled link under `x`, `y`; true when the point
   // is on a link rectangle (a javascript: target and an empty callback still
   // consume the gesture).
@@ -136,9 +138,9 @@ private:
   // Changes the terminal pointer to the hand while `link` is non-empty and
   // back to the default otherwise. The hovered link is also painted inverted,
   // and its bounds are repainted so the change shows immediately.
-  void set_hovered_link(std::string link);
+  void set_hovered_link(std::string_view link);
   // Repaints the document link rectangles of `uri` (the hover highlight).
-  void repaint_link(std::string const &uri);
+  void repaint_link(std::string_view uri);
 
   void rebuild_tables();
   void collect_tables(std::vector<markdown::Block> const &blocks);

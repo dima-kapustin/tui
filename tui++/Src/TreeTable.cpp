@@ -81,22 +81,22 @@ size_t TreeTable::get_row_count() const {
   return this->rows.size();
 }
 
-CellValue TreeTable::get_value_at(size_t row, size_t column) const {
-  if (column >= get_column_count()) {
-    return { };
+CellValue const &TreeTable::get_value_at(size_t row, size_t column) const {
+  if (column < get_column_count()) {
+    if (auto node = get_node_at_row(row)) {
+      if (auto const *value = this->tree_table_model->get_value_at(node, get_model_column(column))) {
+        return *value;
+      }
+    }
   }
-  if (auto node = get_node_at_row(row)) {
-    return this->tree_table_model->get_value_at(node, get_model_column(column));
-  }
-  return { };
+  return empty_cell_value();
 }
 
-std::string TreeTable::get_text_at(size_t row, size_t column) const {
-  if (column >= get_column_count()) {
-    return { };
-  }
-  if (auto node = get_node_at_row(row)) {
-    return this->tree_table_model->get_text_at(node, get_model_column(column));
+std::string_view TreeTable::get_text_at(size_t row, size_t column, CellValue const &value) const {
+  if (column < get_column_count()) {
+    if (auto node = get_node_at_row(row)) {
+      return this->tree_table_model->get_text_at(node, get_model_column(column), value, this->text_scratch);
+    }
   }
   return { };
 }
@@ -106,13 +106,13 @@ bool TreeTable::is_cell_editable(size_t row, size_t column) const {
   return node != nullptr and column < get_column_count() and this->tree_table_model->is_cell_editable(node, get_model_column(column));
 }
 
-CellValue TreeTable::value_from_text(size_t row, size_t column, std::string text) const {
+CellValue TreeTable::value_from_text(size_t row, size_t column, std::string_view text) const {
   if (column < get_column_count()) {
     if (auto node = get_node_at_row(row)) {
-      return this->tree_table_model->value_from_text(node, get_model_column(column), std::move(text));
+      return this->tree_table_model->value_from_text(node, get_model_column(column), text);
     }
   }
-  return text;
+  return CellValue(text);
 }
 
 void TreeTable::value_changed(size_t row, size_t column, CellValue value) {

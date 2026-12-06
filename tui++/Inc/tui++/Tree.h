@@ -38,8 +38,13 @@ public:
   void set_model(std::shared_ptr<TreeModel> model);
   std::shared_ptr<TreeModel> get_model() const;
 
+  // The value one node shows: empty for a null node, else the model's value.
+  // The reference points into the model's storage; a model change invalidates
+  // it.
+  CellValue const &get_value(std::shared_ptr<TreeNode> const &node) const;
   // The text one node shows: empty for a null node, else the model's text.
-  std::string get_text(std::shared_ptr<TreeNode> const &node) const;
+  // `value` is the node's value; the view is valid until the next text fetch.
+  std::string_view get_text(std::shared_ptr<TreeNode> const &node, CellValue const &value) const;
 
   void set_selection_model(std::shared_ptr<TreeSelectionModel> model);
   std::shared_ptr<TreeSelectionModel> get_selection_model() const;
@@ -123,6 +128,7 @@ private:
   std::shared_ptr<TreeCellRenderer> cell_renderer;
   std::shared_ptr<TreeCellEditor> cell_editor;
   std::vector<TreeRow> rows;
+  mutable std::string text_scratch;
   std::unordered_set<TreeNode const *> expanded_nodes;
   int visible_row_count = 20;
 

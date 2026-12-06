@@ -69,8 +69,8 @@ protected:
   virtual void paint_row(Graphics &g, Tree const &tree, size_t row, Rectangle const &bounds, bool selected) const {
     auto node = tree.get_node_for_row(row);
     auto depth = tree.get_row_depth(row);
-    auto value = tree.get_model()->get_value(node);
-    auto text = tree.get_model()->get_text(node);
+    auto const &value = tree.get_value(node);
+    auto text = tree.get_text(node, value);
 
     auto indent = tree.get_indent();
     auto cell = tree.get_cell_width();

@@ -21,7 +21,7 @@ public:
 
 protected:
   std::shared_ptr<Component> create_component() override;
-  void prepare_component(CellValue const &value, std::string const &text) override;
+  void prepare_component(CellValue const &value, std::string_view text) override;
   CellValue get_value() const override;
 
 private:

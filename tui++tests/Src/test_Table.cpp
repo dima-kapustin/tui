@@ -43,10 +43,18 @@ struct Money {
   auto operator<=>(Money const &) const = default;
 };
 
-static std::string money_text(Money const &money) {
+static void money_text(Money const &money, std::string &out) {
   auto cents = money.cents < 0 ? -money.cents : money.cents;
   auto fraction = std::to_string(cents % 100);
-  return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
+  if (money.cents < 0) {
+    out += '-';
+  }
+  out += std::to_string(cents / 100);
+  out += '.';
+  if (fraction.size() < 2) {
+    out += '0';
+  }
+  out += fraction;
 }
 
 // A view that keeps its column order: the header still moves the focus, but
@@ -60,7 +68,7 @@ public:
   }
 };
 
-static std::optional<Money> parse_money(std::string const &text) {
+static std::optional<Money> parse_money(std::string_view text) {
   auto begin = text.data();
   auto end = begin + text.size();
   auto negative = begin != end and *begin == '-';
@@ -87,6 +95,15 @@ static std::optional<Money> parse_money(std::string const &text) {
       std::abort();                                                                                                    \
     }                                                                                                                  \
   } while (0)
+
+static CellValue const &value_at(TableModel const &model, size_t row, size_t column) {
+  auto const *value = model.get_value_at(row, column);
+  return value ? *value : empty_cell_value();
+}
+
+static std::string text_at(Table const &table, size_t row, size_t column) {
+  return std::string(table.get_text_at(row, column, table.get_value_at(row, column)));
+}
 
 static void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
@@ -236,7 +253,7 @@ void test_Table() {
   // Sorting keeps the selection on its model row.
   table->clear_sort();
   table->select_cell(0, 1); // the row with "b"
-  auto name_of_selected = table->get_value_at(table->get_selection_model()->get_selected_cell()->row, 0);
+  auto const &name_of_selected = table->get_value_at(table->get_selection_model()->get_selected_cell()->row, 0);
   CHECK((name_of_selected == CellValue { "b" }));
   table->sort_by_column(1);
   CHECK((table->get_value_at(0, 1) == CellValue { "1" }));
@@ -417,7 +434,7 @@ void test_Table() {
   CHECK((typed_table->get_value_at(1, 0) == CellValue { "two" }));
   CHECK((typed_table->get_value_at(2, 0) == CellValue { "two again" }));
   CHECK((typed_table->get_value_at(3, 1) == CellValue { int64_t { 10 } }));
-  CHECK(typed_table->get_text_at(3, 1) == "10");
+  CHECK(text_at(*typed_table, 3, 1) == "10");
 
   typed_table->set_sort_key(Table::SortKey { 1, false });
   CHECK((typed_table->get_value_at(0, 1) == CellValue { int64_t { 10 } }));
@@ -463,26 +480,26 @@ void test_Table() {
   drain();
 
   // The column format supplies the display text.
-  CHECK(table->get_text_at(0, 1) == "1.25");
-  CHECK(table->get_text_at(1, 1) == "-1.00");
-  CHECK(table->get_text_at(2, 1) == "0.50");
-  CHECK(table->get_text_at(3, 1) == "10.00");
-  CHECK(table->get_text_at(4, 1) == "2.00");
+  CHECK(text_at(*table, 0, 1) == "1.25");
+  CHECK(text_at(*table, 1, 1) == "-1.00");
+  CHECK(text_at(*table, 2, 1) == "0.50");
+  CHECK(text_at(*table, 3, 1) == "10.00");
+  CHECK(text_at(*table, 4, 1) == "2.00");
 
   // Money orders by cents. Formatted text would put "10.00" before "2.00".
   table->set_sort_key(Table::SortKey { 1, true });
-  CHECK(table->get_text_at(0, 1) == "-1.00");
-  CHECK(table->get_text_at(1, 1) == "0.50");
-  CHECK(table->get_text_at(2, 1) == "1.25");
-  CHECK(table->get_text_at(3, 1) == "2.00");
-  CHECK(table->get_text_at(4, 1) == "10.00");
+  CHECK(text_at(*table, 0, 1) == "-1.00");
+  CHECK(text_at(*table, 1, 1) == "0.50");
+  CHECK(text_at(*table, 2, 1) == "1.25");
+  CHECK(text_at(*table, 3, 1) == "2.00");
+  CHECK(text_at(*table, 4, 1) == "10.00");
 
   table->set_sort_key(Table::SortKey { 1, false });
-  CHECK(table->get_text_at(0, 1) == "10.00");
-  CHECK(table->get_text_at(1, 1) == "2.00");
-  CHECK(table->get_text_at(2, 1) == "1.25");
-  CHECK(table->get_text_at(3, 1) == "0.50");
-  CHECK(table->get_text_at(4, 1) == "-1.00");
+  CHECK(text_at(*table, 0, 1) == "10.00");
+  CHECK(text_at(*table, 1, 1) == "2.00");
+  CHECK(text_at(*table, 2, 1) == "1.25");
+  CHECK(text_at(*table, 3, 1) == "0.50");
+  CHECK(text_at(*table, 4, 1) == "-1.00");
 
   // The selection follows its model row across the Money sort.
   table->clear_sort();
@@ -503,8 +520,8 @@ void test_Table() {
   table->get_cell_editor()->get_text_field()->set_text("2.50");
   dispatch_key(frame, KeyEvent::VK_ENTER);
   CHECK(not table->is_editing());
-  CHECK((money_model->get_value_at(1, 1) == CellValue { Money { 250 } }));
-  CHECK(table->get_text_at(1, 1) == "2.50");
+  CHECK((value_at(*money_model, 1, 1) == CellValue { Money { 250 } }));
+  CHECK(text_at(*table, 1, 1) == "2.50");
 
   // ---- pinned header: rows scroll, the header stays at the visible top ----
   auto tall_model = std::make_shared<DefaultTableModel>();

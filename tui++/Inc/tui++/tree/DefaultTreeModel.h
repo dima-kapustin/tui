@@ -34,12 +34,12 @@ public:
   }
 
   // The default node is the one mutable TreeNode; every other implementation
-  // keeps its own storage and reads as an empty value.
-  CellValue get_value(std::shared_ptr<TreeNode> const &node) const override {
+  // keeps its own storage and reads as a missing value.
+  CellValue const *get_value(std::shared_ptr<TreeNode> const &node) const override {
     if (auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node)) {
-      return mutable_node->get_value();
+      return &mutable_node->get_value();
     }
-    return { };
+    return nullptr;
   }
 
   // The default node is mutable; every other TreeNode implementation keeps

@@ -419,20 +419,21 @@ std::vector<MarkdownView::VisualLine> MarkdownViewLayout::wrap(std::vector<markd
 namespace {
 
 class MarkdownTableModel final: public TableModel {
-  std::vector<std::vector<MarkdownCell>> rows;
+  std::vector<std::vector<CellValue>> rows;
 
 public:
   MarkdownTableModel(markdown::Table const &table, size_t columns) {
     this->rows.reserve(table.rows.size());
     for (auto const &source : table.rows) {
-      auto row = std::vector<MarkdownCell>(columns);
+      auto row = std::vector<CellValue>(columns);
       for (auto column = size_t { 0 }; column < columns; ++column) {
-        auto &cell = row[column];
+        auto cell = MarkdownCell { };
         cell.alignment = column < table.alignments.size() ? table.alignments[column] : markdown::Alignment::LEFT;
         if (column < source.size()) {
           cell.spans = source[column];
           cell.text = flattened(cell.spans);
         }
+        row[column] = CellValue(std::move(cell));
       }
       this->rows.push_back(std::move(row));
     }
@@ -442,18 +443,19 @@ public:
     return this->rows.size();
   }
 
-  CellValue get_value_at(size_t row, size_t column) const override {
+  CellValue const *get_value_at(size_t row, size_t column) const override {
     if (row >= this->rows.size() or column >= this->rows[row].size()) {
-      return { };
+      return nullptr;
     }
-    return CellValue(this->rows[row][column]);
+    return &this->rows[row][column];
   }
 
-  std::string get_text_at(size_t row, size_t column) const override {
+  std::string_view get_text_at(size_t row, size_t column, CellValue const &, std::string &) const override {
     if (row >= this->rows.size() or column >= this->rows[row].size()) {
       return { };
     }
-    return this->rows[row][column].text;
+    auto const *cell = this->rows[row][column].get_if<MarkdownCell>();
+    return cell ? std::string_view { cell->text } : std::string_view { };
   }
 };
 
@@ -560,13 +562,13 @@ public:
   // The link under a table-local point, empty when the point is not on the
   // link text of a body cell. Mirrors MarkdownCellRenderer::paint_cell: the
   // same wrap, text origin and alignment offsets place the span rectangles.
-  std::string link_at(int x, int y) const {
+  std::string_view link_at(int x, int y) const {
     auto cell = get_cell_at(x, y);
     auto metrics = screen.get_text_metrics();
     if (not cell or not metrics) {
       return { };
     }
-    auto value = get_value_at(cell->row, cell->column);
+    auto const &value = get_value_at(cell->row, cell->column);
     auto const *content = value.get_if<MarkdownCell>();
     if (not content) {
       return { };
@@ -631,7 +633,7 @@ protected:
 
 private:
   bool activate(int x, int y) {
-    auto link = link_at(x, y);
+    auto link = std::string { link_at(x, y) };
     if (link.empty()) {
       return false;
     }
@@ -749,7 +751,7 @@ void MarkdownView::collect_tables(std::vector<markdown::Block> const &blocks) {
       table->add_listener([this, table_ptr](MouseMoveEvent &e) {
         auto link = table_ptr->link_at(e.x, e.y);
         if (link != table_ptr->hovered_link) {
-          table_ptr->hovered_link = std::move(link);
+          table_ptr->hovered_link = link;
           table_ptr->repaint();
         }
         set_hovered_link(table_ptr->hovered_link);
@@ -948,10 +950,10 @@ void MarkdownView::paint_component(Graphics &g) {
   }
 }
 
-std::string MarkdownView::find_link(int x, int y) const {
+std::string_view MarkdownView::find_link(int x, int y) const {
   for (auto const &hit : this->link_hits) {
     if (hit.bounds.contains(x, y)) {
-      return hit.link ? hit.link->get_uri() : std::string { };
+      return hit.link ? hit.link->get_uri() : std::string_view { };
     }
   }
   return { };
@@ -973,17 +975,17 @@ bool MarkdownView::activate_link(int x, int y) {
   return false;
 }
 
-void MarkdownView::set_hovered_link(std::string link) {
+void MarkdownView::set_hovered_link(std::string_view link) {
   if (link == this->hovered_link) {
     return;
   }
   repaint_link(this->hovered_link);
-  this->hovered_link = std::move(link);
+  this->hovered_link = link;
   repaint_link(this->hovered_link);
   terminal.set_pointer_shape(this->hovered_link.empty() ? std::string_view { } : std::string_view { "pointer" });
 }
 
-void MarkdownView::repaint_link(std::string const &uri) {
+void MarkdownView::repaint_link(std::string_view uri) {
   if (uri.empty()) {
     return;
   }

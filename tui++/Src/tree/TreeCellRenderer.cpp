@@ -21,7 +21,7 @@ int line_height() {
 
 }
 
-int TreeCellRenderer::get_preferred_width(Tree const &, TreeNode const &, std::string const &text) const {
+int TreeCellRenderer::get_preferred_width(Tree const &, TreeNode const &, std::string_view text) const {
   if (auto metrics = screen.get_text_metrics()) {
     return metrics->get_width(text);
   }

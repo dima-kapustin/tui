@@ -25,9 +25,9 @@
 // behalf -- an editable combo box, as Swing's BasicComboBoxEditor -- drives
 // set_editing_focus() and forwards its keys to the key handlers instead.
 //
-// The content is stored as UTF-32 (the code-point unit), so the caret, the
-// selection and the commands count characters, not bytes; UTF-8 is the
-// interchange form with the application and the clipboard.
+// The content is stored as UTF-8, the application's interchange form; the
+// caret and the selection are byte offsets. The commands step by whole
+// characters, so a multi-byte character is never split.
 
 #include <tui++/Component.h>
 #include <tui++/Graphics.h>
@@ -43,6 +43,7 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -76,17 +77,17 @@ public:
   // (the text and the two caret ends), so undo restores the caret and the
   // selection with the text, exactly as they were before the edit.
   struct Snapshot {
-    std::u32string text;
+    std::string text;
     std::size_t dot = 0;
     std::size_t mark = 0;
   };
 
 private:
-  std::u32string text;
+  std::string text;
 
   // The caret (Swing's Caret dot) and the selection's other end (the mark).
   // The selection is the range between them; they are equal when there is
-  // none. Both are code-point indices.
+  // none. Both are byte offsets on character boundaries.
   std::size_t dot = 0;
   std::size_t mark = 0;
 
@@ -127,13 +128,15 @@ private:
 public:
   // ---- content (Swing's getText / setText) ----
 
-  std::string get_text() const;
+  // The content as UTF-8. The reference aliases the field's content and is
+  // updated by later edits; callers that need a snapshot must copy.
+  std::string const& get_text() const;
 
   // Replaces the content; the caret lands after the new text, with no
   // selection (a host that wants the type-to-replace gesture selects it
   // explicitly). The undo history is cleared, as Swing's setText is not an
   // undoable edit.
-  void set_text(std::string const &text);
+  void set_text(std::string_view text);
 
   // ---- sizing and look (Swing's setColumns / setEditable / alignment) ----
 
@@ -249,9 +252,9 @@ public:
 
 protected:
   TextField();
-  TextField(std::string const &text);
+  TextField(std::string_view text);
   TextField(int columns);
-  TextField(std::string const &text, int columns);
+  TextField(std::string_view text, int columns);
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
@@ -275,7 +278,8 @@ private:
   int content_left() const;
   int content_width() const;
 
-  // The cell width of the code points before `index` (the caret's cell).
+  // The cell width of the characters before byte offset `index` (the caret's
+  // cell).
   int cells_before(std::size_t index) const;
 
   // The first content cell shown: the caret is kept visible by scrolling the
@@ -286,8 +290,8 @@ private:
   // The extra x of a text narrower than the field (horizontal alignment).
   int alignment_offset() const;
 
-  // The code-point index nearest to the cell `x` (local coordinates): the
-  // mouse commands' hit test.
+  // The byte offset of the character nearest to cell `x` (local
+  // coordinates): the mouse commands' hit test.
   std::size_t index_at(int x) const;
 
   // ---- word boundaries (the word-wise commands and double-click) ----
@@ -302,9 +306,9 @@ private:
 
   // ---- edits ----
 
-  // Replaces [start, end) with `inserted`, one undoable step; the caret lands
-  // after the insertion and the selection is cleared.
-  void replace_range(std::size_t start, std::size_t end, std::u32string const &inserted);
+  // Replaces the byte range [start, end) with `inserted`, one undoable step;
+  // the caret lands after the insertion and the selection is cleared.
+  void replace_range(std::size_t start, std::size_t end, std::string_view inserted);
 
   void insert_typed(char32_t code);
   void delete_backward(bool word); // Backspace: the selection, or the previous char/word

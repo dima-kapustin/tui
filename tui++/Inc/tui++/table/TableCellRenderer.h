@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 namespace tui {
 
@@ -20,7 +21,8 @@ class Table;
 //
 // `value` is the model's raw value and `text` its formatted text; both are
 // valid only for the duration of the call, so a renderer that keeps either
-// copies it.
+// copies it. Fetching text from the same table while using `text` clobbers a
+// derived text's buffer.
 struct TableCellContext {
   Table const &table;
   Rectangle cell_bounds;
@@ -30,19 +32,20 @@ struct TableCellContext {
   size_t row;
   size_t column;
   CellValue const &value;
-  std::string const &text;
+  std::string_view text;
   bool selected;
   bool has_focus;
 };
 
 // One cell's content for a renderer's size measurement. `text_width` is the
-// content width the cell is painted into, in screen units.
+// content width the cell is painted into, in screen units. `value` and `text`
+// follow the same call-scoped rule as TableCellContext.
 struct TableCellMeasure {
   Table const &table;
   size_t row;
   size_t column;
   CellValue const &value;
-  std::string const &text;
+  std::string_view text;
   int text_width;
 };
 

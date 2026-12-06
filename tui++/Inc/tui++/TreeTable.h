@@ -29,12 +29,13 @@ public:
   void set_tree_table_model(std::shared_ptr<TreeTableModel> model);
   std::shared_ptr<TreeTableModel> get_tree_table_model() const;
 
-  // The cell accessors map visible rows to nodes and columns to the model.
+  // The cell accessors map visible rows to nodes and columns to the model; the
+  // value reference and text view are call-scoped like Table's.
   size_t get_row_count() const override;
-  CellValue get_value_at(size_t row, size_t column) const override;
-  std::string get_text_at(size_t row, size_t column) const override;
+  CellValue const &get_value_at(size_t row, size_t column) const override;
+  std::string_view get_text_at(size_t row, size_t column, CellValue const &value) const override;
   bool is_cell_editable(size_t row, size_t column) const override;
-  CellValue value_from_text(size_t row, size_t column, std::string text) const override;
+  CellValue value_from_text(size_t row, size_t column, std::string_view text) const override;
   void value_changed(size_t row, size_t column, CellValue value) override;
 
   int get_cell_text_x(size_t row, size_t column) const override;

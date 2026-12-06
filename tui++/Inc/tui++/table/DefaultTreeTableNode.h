@@ -23,11 +23,16 @@ public:
       DefaultMutableTreeNode(std::move(value)) {
   }
 
-  CellValue get_value(size_t column) const {
+  CellValue const *find_value(size_t column) const {
     if (column == 0) {
-      return DefaultMutableTreeNode::get_value();
+      return &DefaultMutableTreeNode::get_value();
     }
-    return column - 1 < this->values.size() ? this->values[column - 1] : CellValue { };
+    return column - 1 < this->values.size() ? &this->values[column - 1] : nullptr;
+  }
+
+  CellValue get_value(size_t column) const {
+    auto const *value = find_value(column);
+    return value ? *value : CellValue { };
   }
 
   void set_value(size_t column, CellValue value) {

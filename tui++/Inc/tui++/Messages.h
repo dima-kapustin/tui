@@ -78,10 +78,12 @@ public:
   static bool load(std::string_view locale, std::string_view path);
 
   // The translation of `key` in the current locale and its fallbacks, or the
-  // key itself when none of them carries it. The look-and-feel calls this for
-  // the texts it draws (see laf::displayed_text); a program may call it for
+  // key itself when none of them carries it. The view points into the bundle
+  // or at `key`; changing the bundle (`put`, `load`, `clear`) invalidates it,
+  // and a view of a key outlives only the key. The look-and-feel calls this
+  // for the texts it draws (see laf::displayed_text); a program may call it for
   // its own strings as well.
-  static std::string get(std::string_view key);
+  static std::string_view get(std::string_view key);
 
   // Whether a bundle of the chain carries `key` (a translation may equal the
   // key on purpose, so this is the question `get` cannot answer).

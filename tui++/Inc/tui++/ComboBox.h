@@ -12,6 +12,7 @@
 #include <chrono>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tui {
@@ -87,10 +88,10 @@ class ComboBox: public ComponentExtension<Component, ActionEvent> {
   // itself (a programmatic set_text must not run the lookup as a user edit).
   bool setting_editor_text = false;
 
-  // The letters a non-editable combo collected for its prefix lookup; stale
-  // once the combo's "type-ahead" delay (as Swing's KeySelectionManager
+  // The UTF-8 characters a non-editable combo collected for its prefix lookup;
+  // stale once the combo's "type-ahead" delay (as Swing's KeySelectionManager
   // resets its buffer) has passed.
-  std::u32string lookup_buffer;
+  std::string lookup_buffer;
   EventClock::time_point lookup_buffer_time;
 
   friend class ComboBoxKeyForwarder;
@@ -224,10 +225,10 @@ private:
   void hide_popup(bool revert_edit);
   void rebuild_popup_rows();
 
-  // The item index whose text starts with `prefix` (case-insensitive ASCII),
-  // or nullopt.
-  std::optional<size_t> lookup(std::u32string const &prefix) const;
-  void set_lookup_prefix(std::u32string prefix);
+  // The item index whose text starts with the UTF-8 `prefix` (ASCII
+  // case-insensitive), or nullopt.
+  std::optional<size_t> lookup(std::string_view prefix) const;
+  void set_lookup_prefix(std::string_view prefix);
 
   bool field_hit(int x) const;
 

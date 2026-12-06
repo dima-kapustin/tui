@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 namespace tui {
 
@@ -17,12 +18,13 @@ class TreeNode;
 //
 // `value` is the model's raw value for the node and `text` its formatted text;
 // both are valid only for the duration of the call, so a renderer that keeps
-// either copies it.
+// either copies it. Fetching text from the same tree while using `text`
+// clobbers a derived text's buffer.
 struct TreeCellContext {
   Tree const &tree;
   TreeNode const &node;
   CellValue const &value;
-  std::string const &text;
+  std::string_view text;
   Rectangle row_bounds;
   int text_x;
   // The content width the row is painted into, in screen units.
@@ -35,12 +37,13 @@ struct TreeCellContext {
 };
 
 // One row's content for a renderer's size measurement. `text_width` is the
-// content width the row is painted into, in screen units.
+// content width the row is painted into, in screen units. `value` and `text`
+// follow the same call-scoped rule as TreeCellContext.
 struct TreeCellMeasure {
   Tree const &tree;
   TreeNode const &node;
   CellValue const &value;
-  std::string const &text;
+  std::string_view text;
   int text_width;
 };
 
@@ -55,7 +58,7 @@ public:
   // The width of the formatted text in the screen's units, without the
   // indentation and the handle column (the tree adds those itself). The node
   // stays available for an icon or a marker the renderer measures beside it.
-  virtual int get_preferred_width(Tree const &tree, TreeNode const &node, std::string const &text) const;
+  virtual int get_preferred_width(Tree const &tree, TreeNode const &node, std::string_view text) const;
   // The height the row needs at `measure.text_width`: the wrapped line count
   // for a wrapping tree, one line otherwise; never below one line.
   virtual int get_preferred_height(TreeCellMeasure const &measure) const;

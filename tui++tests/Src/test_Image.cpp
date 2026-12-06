@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -72,6 +74,42 @@ void test_Image() {
   // Empty and undecodable bytes fail rather than return a broken image.
   CHECK(not Image::from_bytes(std::string_view { }));
   CHECK(not Image::from_bytes("not an image"));
+
+  // load() reads the file in one bulk read and decodes it like from_bytes.
+  {
+    auto const path = std::string { "test_image_load.png" };
+    {
+      auto out = std::ofstream { path, std::ios::binary };
+      out.write(reinterpret_cast<char const *>(TINY_PNG), sizeof TINY_PNG);
+    }
+    auto loaded = Image::load(path);
+    CHECK(loaded);
+    CHECK(loaded->get_width() == 1);
+    CHECK(loaded->get_height() == 1);
+    CHECK((loaded->get_pixels() == std::vector<uint8_t> { 0, 0, 0, 0 }));
+    std::remove(path.c_str());
+  }
+  CHECK(not Image::load("test_image_missing.png"));
+
+  // An empty file and a file too short for an image header fail rather than
+  // read a partial image.
+  {
+    auto const path = std::string { "test_image_empty.png" };
+    {
+      auto out = std::ofstream { path, std::ios::binary };
+    }
+    CHECK(not Image::load(path));
+    std::remove(path.c_str());
+  }
+  {
+    auto const path = std::string { "test_image_truncated.png" };
+    {
+      auto out = std::ofstream { path, std::ios::binary };
+      out.write(reinterpret_cast<char const *>(TINY_PNG), sizeof TINY_PNG / 8);
+    }
+    CHECK(not Image::load(path));
+    std::remove(path.c_str());
+  }
 
   // The text backend reserves a deterministic placeholder: 40 cells wide and
   // three lines tall, capped by the bounds it is given.
