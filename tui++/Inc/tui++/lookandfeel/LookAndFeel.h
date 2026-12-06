@@ -23,6 +23,8 @@ class Separator;
 class ToggleButton;
 class Switch;
 class Tree;
+class Table;
+class TreeTable;
 
 class InputMap;
 }
@@ -43,6 +45,8 @@ class ToggleButtonUI;
 class DialogUI;
 class SwitchUI;
 class TreeUI;
+class TableUI;
+class TreeTableUI;
 
 // Interface for a look-and-feel. The concrete instance is created by (and
 // retrieved through) the screen, which is global and always instantiated.
@@ -66,6 +70,8 @@ public:
   virtual std::shared_ptr<DialogUI> create_dialog_ui(Dialog *c) = 0;
   virtual std::shared_ptr<SwitchUI> create_switch_ui(Switch *c) = 0;
   virtual std::shared_ptr<TreeUI> create_tree_ui(Tree *c) = 0;
+  virtual std::shared_ptr<TableUI> create_table_ui(Table *c) = 0;
+  virtual std::shared_ptr<TreeTableUI> create_tree_table_ui(TreeTable *c) = 0;
 
 protected:
   void init_theme(std::shared_ptr<Theme> const &theme) {
@@ -192,6 +198,12 @@ public:
   }
   static std::shared_ptr<TreeUI> create_ui(Tree *c) {
     return get_current()->create_tree_ui(c);
+  }
+  static std::shared_ptr<TableUI> create_ui(Table *c) {
+    return get_current()->create_table_ui(c);
+  }
+  static std::shared_ptr<TreeTableUI> create_ui(TreeTable *c) {
+    return get_current()->create_tree_table_ui(c);
   }
 };
 

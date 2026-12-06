@@ -8,6 +8,7 @@
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/event/TreeSelectionEvent.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -18,20 +19,11 @@ using namespace tui;
 
 namespace {
 
-// A TreeNode that is not a DefaultMutableTreeNode: the model has no way to
-// write into it, so value_changed must leave it alone.
+// A structure-only TreeNode: the value belongs to the model, so this node
+// stores nothing. The default model has no way to write into a node that is
+// not a DefaultMutableTreeNode.
 class ImmutableTreeNode final: public TreeNode {
-  std::string text;
-
 public:
-  explicit ImmutableTreeNode(std::string text) :
-      text(std::move(text)) {
-  }
-
-  std::string const &get_text() const override {
-    return this->text;
-  }
-
   std::shared_ptr<TreeNode> get_parent() const override {
     return { };
   }
@@ -42,6 +34,26 @@ public:
 
   std::shared_ptr<TreeNode> get_child(size_t) const override {
     return { };
+  }
+};
+
+// Supplies the value ImmutableTreeNode does not store, while keeping
+// TreeModel's default no-op value_changed.
+class ImmutableValueModel final: public TreeModel {
+  std::shared_ptr<TreeNode> root;
+  CellValue value;
+
+public:
+  ImmutableValueModel(std::shared_ptr<TreeNode> root, CellValue value) :
+      root(std::move(root)), value(std::move(value)) {
+  }
+
+  std::shared_ptr<TreeNode> get_root() const override {
+    return this->root;
+  }
+
+  CellValue get_value(std::shared_ptr<TreeNode> const &node) const override {
+    return node == this->root ? this->value : CellValue { };
   }
 };
 
@@ -56,15 +68,15 @@ public:
   } while (0)
 
 void test_TreeModel() {
-  // ---- DefaultMutableTreeNode: text, children and order ----
+  // ---- DefaultMutableTreeNode: value, children and order ----
   auto plain = std::make_shared<DefaultMutableTreeNode>();
-  CHECK(plain->get_text().empty());
+  CHECK(plain->get_value().empty());
   CHECK(plain->get_child_count() == 0);
   CHECK(plain->is_leaf());
   CHECK(not plain->get_parent());
 
   auto root = make_tree_node("root");
-  CHECK(root->get_text() == "root");
+  CHECK((root->get_value() == CellValue { "root" }));
 
   auto a = make_tree_node("a");
   auto b = make_tree_node("b");
@@ -153,7 +165,7 @@ void test_TreeModel() {
   model->node_changed(other);
   CHECK(changes == 4);
 
-  // ---- value_changed: a mutable node's text, exactly one ChangeEvent ----
+  // ---- value_changed: a mutable node's value, exactly one ChangeEvent ----
   auto renaming_root = make_tree_node("before");
   auto renaming_model = std::make_shared<DefaultTreeModel>(renaming_root);
   auto rename_changes = 0;
@@ -161,21 +173,52 @@ void test_TreeModel() {
     ++rename_changes;
   });
 
-  renaming_model->value_changed(renaming_root, "after");
-  CHECK(renaming_root->get_text() == "after");
-  CHECK(renaming_model->get_root()->get_text() == "after");
+  renaming_model->value_changed(renaming_root, CellValue { "after" });
+  CHECK((renaming_root->get_value() == CellValue { "after" }));
+  CHECK((renaming_model->get_value(renaming_model->get_root()) == CellValue { "after" }));
+  CHECK(renaming_model->get_text(renaming_root) == "after");
   CHECK(rename_changes == 1);
 
-  renaming_model->value_changed(renaming_root, "after"); // the same text fires nothing
+  renaming_model->value_changed(renaming_root, CellValue { "after" }); // the same value fires nothing
   CHECK(rename_changes == 1);
 
-  auto custom_node = std::make_shared<ImmutableTreeNode>("custom");
-  renaming_model->value_changed(custom_node, "ignored");
-  CHECK(custom_node->get_text() == "custom");
+  // A node outside the default node type has no storage the model can write
+  // into; its own model supplies the value and keeps it.
+  auto custom_node = std::make_shared<ImmutableTreeNode>();
+  auto custom_model = std::make_shared<ImmutableValueModel>(custom_node, CellValue { "custom" });
+  renaming_model->value_changed(custom_node, CellValue { "ignored" });
+  CHECK(rename_changes == 1);
+  CHECK((custom_model->get_value(custom_node) == CellValue { "custom" }));
+
+  auto custom_changes = 0;
+  custom_model->add_listener([&custom_changes](ChangeEvent &) {
+    ++custom_changes;
+  });
+  custom_model->value_changed(custom_node, CellValue { "ignored" });
+  CHECK((custom_model->get_value(custom_node) == CellValue { "custom" }));
+  CHECK(custom_changes == 0);
+
+  renaming_model->value_changed(nullptr, CellValue { "ignored" });
   CHECK(rename_changes == 1);
 
-  renaming_model->value_changed(nullptr, "ignored");
-  CHECK(rename_changes == 1);
+  // ---- typed values: formatting, edit coercion and equality suppression ----
+  auto typed_root = make_tree_node(int64_t { 7 });
+  auto typed_model = std::make_shared<DefaultTreeModel>(typed_root);
+  CHECK((typed_model->get_value(typed_root) == CellValue { int64_t { 7 } }));
+  CHECK(typed_model->get_text(typed_root) == "7");
+  CHECK((typed_model->value_from_text(typed_root, "42") == CellValue { int64_t { 42 } }));
+  CHECK((typed_model->value_from_text(typed_root, "many") == CellValue { "many" }));
+
+  auto typed_changes = 0;
+  typed_model->add_listener([&typed_changes](ChangeEvent &) {
+    ++typed_changes;
+  });
+  typed_model->value_changed(typed_root, CellValue { int64_t { 7 } });
+  CHECK(typed_changes == 0);
+  typed_model->value_changed(typed_root, CellValue { int64_t { 42 } });
+  CHECK(typed_changes == 1);
+  CHECK((typed_root->get_value() == CellValue { int64_t { 42 } }));
+  CHECK(typed_model->get_text(typed_root) == "42");
 
   // A rejected insert through the model fires nothing: a child that still has
   // a parent is not re-parented implicitly, and an ancestor cannot go under

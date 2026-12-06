@@ -168,6 +168,10 @@ public:
   // Shows or dismisses the dropdown (Swing's setPopupVisible).
   void set_popup_visible(bool value);
 
+  // Drops the type-ahead match, so the next dropdown opens on the selected
+  // item rather than on a row matched by earlier typing.
+  void clear_lookup();
+
   // The text the field currently shows: the draft while it is being edited,
   // else the selected item's text.
   std::string get_field_text() const;

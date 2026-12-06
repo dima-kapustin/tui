@@ -1,16 +1,16 @@
 #pragma once
 
+#include <tui++/CellValue.h>
 #include <tui++/tree/TreeNode.h>
 
 #include <memory>
-#include <string>
 #include <utility>
 #include <vector>
 
 namespace tui {
 
 class DefaultMutableTreeNode: public TreeNode, public std::enable_shared_from_this<DefaultMutableTreeNode> {
-  std::string text;
+  CellValue value;
   std::weak_ptr<TreeNode> parent;
   std::vector<std::shared_ptr<TreeNode>> children;
 
@@ -23,8 +23,8 @@ class DefaultMutableTreeNode: public TreeNode, public std::enable_shared_from_th
   }
 
 public:
-  explicit DefaultMutableTreeNode(std::string text = {}) :
-      text(std::move(text)) {
+  explicit DefaultMutableTreeNode(CellValue value = {}) :
+      value(std::move(value)) {
   }
 
   // A node is a shared tree member: a copy would duplicate the child vector
@@ -32,12 +32,12 @@ public:
   DefaultMutableTreeNode(DefaultMutableTreeNode const &) = delete;
   DefaultMutableTreeNode &operator=(DefaultMutableTreeNode const &) = delete;
 
-  std::string const &get_text() const override {
-    return this->text;
+  CellValue const &get_value() const {
+    return this->value;
   }
 
-  void set_text(std::string text) {
-    this->text = std::move(text);
+  void set_value(CellValue value) {
+    this->value = std::move(value);
   }
 
   std::shared_ptr<TreeNode> get_parent() const override {
@@ -98,8 +98,8 @@ public:
   }
 };
 
-inline std::shared_ptr<DefaultMutableTreeNode> make_tree_node(std::string text) {
-  return std::make_shared<DefaultMutableTreeNode>(std::move(text));
+inline std::shared_ptr<DefaultMutableTreeNode> make_tree_node(CellValue value) {
+  return std::make_shared<DefaultMutableTreeNode>(std::move(value));
 }
 
 }

@@ -147,6 +147,10 @@ std::shared_ptr<TreeModel> Tree::get_model() const {
   return this->model;
 }
 
+std::string Tree::get_text(std::shared_ptr<TreeNode> const &node) const {
+  return node ? this->model->get_text(node) : std::string { };
+}
+
 void Tree::set_selection_model(std::shared_ptr<TreeSelectionModel> model) {
   stop_editing(false);
   this->selection_model->remove_listener(this->selection_listener);
@@ -243,66 +247,13 @@ void Tree::selection_changed(TreeSelectionEvent &e) {
 // ---- rows ------------------------------------------------------------------
 
 void Tree::rebuild_rows() {
-  auto reachable = std::unordered_set<TreeNode const *> { };
-  auto next_expanded = std::unordered_set<TreeNode const *> { };
-  auto stack = std::vector<Row> { };
-  if (auto root = this->model->get_root()) {
-    stack.push_back( { root, 0 });
-  }
-
-  // Every node the model can reach, expanded or not: an expansion hidden under
-  // a collapsed ancestor survives the rebuild, and only a node removed from
-  // the model leaves the set.
-  while (not stack.empty()) {
-    auto entry = std::move(stack.back());
-    stack.pop_back();
-    // A custom TreeNode can report a cyclic parent/child relation; visiting a
-    // node once keeps the walk finite (the default node rejects such inserts).
-    if (not reachable.insert(entry.node.get()).second) {
-      continue;
-    }
-    if (this->expanded_nodes.contains(entry.node.get())) {
-      next_expanded.insert(entry.node.get());
-    }
-    for (auto index = entry.node->get_child_count(); index > 0; --index) {
-      if (auto child = entry.node->get_child(index - 1)) {
-        stack.push_back( { child, entry.depth + 1 });
-      }
-    }
-  }
-  this->expanded_nodes = std::move(next_expanded);
-
-  auto next_rows = std::vector<Row> { };
-  auto visited = std::unordered_set<TreeNode const *> { };
-  if (auto root = this->model->get_root()) {
-    stack.push_back( { root, 0 });
-  }
-
-  // Preorder with an explicit stack: a node's children go on in reverse so
-  // the first child is popped first. Only an expanded node's children enter
-  // the stack, so a collapsed subtree costs one row; the visited set keeps a
-  // cyclic custom model finite.
-  while (not stack.empty()) {
-    auto entry = std::move(stack.back());
-    stack.pop_back();
-    if (not visited.insert(entry.node.get()).second) {
-      continue;
-    }
-    next_rows.push_back( { entry.node, entry.depth });
-    if (this->expanded_nodes.contains(entry.node.get())) {
-      for (auto index = entry.node->get_child_count(); index > 0; --index) {
-        if (auto child = entry.node->get_child(index - 1)) {
-          stack.push_back( { child, entry.depth + 1 });
-        }
-      }
-    }
-  }
-  this->rows = std::move(next_rows);
+  auto flattening = flatten_tree_rows(this->model->get_root(), this->expanded_nodes);
+  this->rows = std::move(flattening.rows);
 
   // A selection may be hidden under a collapsed ancestor; it is cleared only
   // when the node is gone from the model.
   auto selected = this->selection_model->get_selected_node();
-  if (selected and not reachable.contains(selected.get())) {
+  if (selected and not flattening.reachable.contains(selected.get())) {
     this->selection_model->clear_selection();
   }
 }
@@ -362,7 +313,8 @@ void Tree::set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded) {
     return;
   }
 
-  auto e = TreeExpansionEvent { std::static_pointer_cast<Tree>(shared_from_this()), node, //
+  auto source = shared_from_this();
+  auto e = TreeExpansionEvent { source, node, //
       expanded ? TreeExpansionEvent::WILL_EXPAND : TreeExpansionEvent::WILL_COLLAPSE };
   fire_event(e);
   if (e.vetoed) {
@@ -388,7 +340,7 @@ void Tree::set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded) {
   }
   refresh_content_size();
 
-  fire_event<TreeExpansionEvent>(std::static_pointer_cast<Tree>(shared_from_this()), node, //
+  fire_event<TreeExpansionEvent>(source, node, //
       expanded ? TreeExpansionEvent::EXPANDED : TreeExpansionEvent::COLLAPSED);
 
   // A hidden node has no row to damage; its subtree enters the view when an
@@ -443,7 +395,7 @@ int Tree::get_text_x(size_t depth) const {
 void Tree::refresh_content_size() {
   auto width = get_cell_width();
   for (auto const &row : this->rows) {
-    width = std::max(width, get_text_x(row.depth) + this->cell_renderer->get_preferred_width(*this, *row.node));
+    width = std::max(width, get_text_x(row.depth) + this->cell_renderer->get_preferred_width(*this, *row.node, this->model->get_text(row.node)));
   }
   auto height = std::max(1, int(this->rows.size()) * get_row_height());
   set_preferred_size(Dimension { width, height });

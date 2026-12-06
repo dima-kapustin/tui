@@ -1,0 +1,279 @@
+#pragma once
+
+#include <tui++/CellValue.h>
+#include <tui++/table/TableCell.h>
+#include <tui++/table/TableCellRenderer.h>
+#include <tui++/table/TableColumnModel.h>
+#include <tui++/table/TableModel.h>
+#include <tui++/table/TableSelectionModel.h>
+
+#include <tui++/Component.h>
+#include <tui++/Rectangle.h>
+#include <tui++/Scrollable.h>
+
+#include <tui++/event/TreeExpansionEvent.h>
+
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace tui {
+
+class TableCellEditor;
+class TableKeyForwarder;
+class Viewport;
+
+// Swing's JTable: the cells of a TableModel laid out by a TableColumnModel,
+// with a pinned column header, a single selected cell and an in-place editor.
+//
+// The header is painted by the table itself, not by a child component: while
+// the table is inside a Viewport it is drawn at the viewport's visible top,
+// so every row scrolls under it while the header stays put. Like Tree, the
+// table expects to be the viewport's direct view (a ScrollPane's view): the
+// pinned offset and the scroll-to-cell geometry are in the view's coordinates.
+// The header owns focus, sorting and column reordering:
+//   - a click focuses the clicked column and toggles its sort;
+//   - Up from the first row focuses the header, Down or Escape returns;
+//   - Left/Right move the focused header column, Ctrl+Left/Right reorder it,
+//     Enter or Space toggles the sort.
+//
+// Table is also the base for TreeTable, which overrides the public cell
+// accessors (get_row_count, get_value_at, get_text_at, is_cell_editable,
+// value_from_text, value_changed) and the protected interaction hooks.
+// TreeExpansionEvent is part of the event base for that subclass; a plain
+// Table never fires it.
+class Table: public ComponentExtension<Component, TreeExpansionEvent>, public Scrollable {
+  using base = ComponentExtension<Component, TreeExpansionEvent>;
+
+public:
+  // The current sort order: a display column and its direction.
+  struct SortKey {
+    size_t column = 0;
+    bool ascending = true;
+
+    bool operator==(SortKey const &) const = default;
+  };
+
+  ~Table() override;
+
+  void set_model(std::shared_ptr<TableModel> model);
+  std::shared_ptr<TableModel> get_model() const;
+
+  void set_column_model(std::shared_ptr<TableColumnModel> model);
+  std::shared_ptr<TableColumnModel> get_column_model() const;
+
+  void set_selection_model(std::shared_ptr<TableSelectionModel> model);
+  std::shared_ptr<TableSelectionModel> get_selection_model() const;
+
+  void set_cell_renderer(std::shared_ptr<TableCellRenderer> renderer);
+  std::shared_ptr<TableCellRenderer> get_cell_renderer() const;
+
+  // The renderer for one column: the column's own renderer, else the table's.
+  std::shared_ptr<TableCellRenderer> get_cell_renderer(size_t column) const;
+
+  // The in-place editor; null installs a new default editor. Replacing an
+  // editor ends the edit in flight without committing it. A column with its
+  // own TableColumn::editor edits with that one instead; the no-argument
+  // getter returns the editor of the edit in flight, else the default.
+  void set_cell_editor(std::shared_ptr<TableCellEditor> editor);
+  std::shared_ptr<TableCellEditor> get_cell_editor() const;
+  std::shared_ptr<TableCellEditor> get_cell_editor(size_t column) const;
+
+  // Starts editing the selected cell, or `row`/`column`. A cell outside the
+  // table or one the model marks read-only is rejected. F2 and Enter are the
+  // keyboard gestures; a double-click is the mouse gesture.
+  void start_editing();
+  void start_editing(size_t row, size_t column);
+  void stop_editing(bool commit);
+  // The focus-loss path ends the edit without taking the focus back: the
+  // component that took it keeps it.
+  void stop_editing(bool commit, bool restore_focus);
+  bool is_editing() const;
+
+  // ---- cell access (the subclass seams) --------------------------------
+
+  // The value of one cell, the text it shows and the value an edit produces.
+  // A displayed row and column map through the sort order and the column
+  // model before they reach the model.
+  virtual size_t get_row_count() const;
+  size_t get_column_count() const;
+  virtual CellValue get_value_at(size_t row, size_t column) const;
+  virtual std::string get_text_at(size_t row, size_t column) const;
+  virtual bool is_cell_editable(size_t row, size_t column) const;
+  virtual CellValue value_from_text(size_t row, size_t column, std::string text) const;
+  virtual void value_changed(size_t row, size_t column, CellValue value);
+
+  // The model column a displayed column shows. The column model assigns it at
+  // construction and keeps it across a reorder, so a display->model lookup
+  // uses this rather than the displayed index.
+  size_t get_model_column(size_t column) const;
+
+  // ---- geometry --------------------------------------------------------
+
+  int get_row_height() const;
+  int get_header_height() const;
+
+  // The header's current top in the table's coordinates: the viewport's
+  // visible top inside a pane, zero otherwise.
+  int get_header_top() const;
+
+  int get_cell_width() const;
+  int get_cell_padding() const;
+  int get_column_width(size_t column) const;
+  int get_column_x(size_t column) const;
+  int get_total_width() const;
+  int get_column_at(int x) const;
+
+  // The visible row whose band contains `y` (content coordinates, the content
+  // header band excluded): -1 outside the rows. The pinned header band is
+  // rejected by get_cell_at, not here.
+  int get_row_at(int y) const;
+  std::optional<TableCell> get_cell_at(int x, int y) const;
+
+  Rectangle get_header_bounds() const;
+  Rectangle get_header_cell_bounds(size_t column) const;
+  Rectangle get_row_bounds(size_t row) const;
+  Rectangle get_cell_bounds(size_t row, size_t column) const;
+
+  // Bounds for the editor field: the cell's content area, one cell of
+  // horizontal padding on each side. TreeTable overrides this for its tree
+  // column, whose text starts after the indentation.
+  virtual Rectangle get_cell_editor_bounds(size_t row, size_t column) const;
+
+  void select_cell(size_t row, size_t column);
+  void scroll_cell_to_visible(size_t row, size_t column);
+
+  bool is_row_selection_enabled() const;
+  void set_row_selection_enabled(bool enabled);
+
+  // Whether the body, not the header, paints the focus face. The table is the
+  // focus owner in both states; only the header sub-focus differs.
+  bool has_cell_focus() const;
+
+  // ---- header focus, sorting and reordering ----------------------------
+
+  bool is_header_focused() const;
+  size_t get_header_focused_column() const;
+  void focus_header(size_t column);
+  void focus_body();
+
+  // Whether the header's sort gesture is meaningful. TreeTable returns false:
+  // sorting its visible rows would flatten the hierarchy.
+  virtual bool is_sortable() const;
+
+  std::optional<SortKey> get_sort_key() const;
+  void sort_by_column(size_t column);
+  void set_sort_key(std::optional<SortKey> key);
+  void clear_sort();
+
+  // Reorders the displayed columns; the column model fires the move event
+  // that keeps the selection, the focused header column and the sort key on
+  // the moved column.
+  void move_column(size_t from, size_t to);
+
+  int get_visible_row_count() const;
+  void set_visible_row_count(int count);
+
+  // Scrollable -----------------------------------------------------------
+
+  Dimension get_preferred_scrollable_viewport_size() const override;
+  int get_scrollable_unit_increment(Rectangle const &visible_rect, Orientation orientation) const override;
+  int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override;
+  bool get_scrollable_tracks_viewport_width() const override;
+  bool get_scrollable_tracks_viewport_width(int available_width) const override;
+  bool get_scrollable_tracks_viewport_height() const override;
+  void scrollable_view_position_changed() override;
+
+  std::string to_string() const override;
+
+protected:
+  Table();
+
+  void init() override;
+  void update_ui() override;
+  void do_layout() override;
+  void add_notify() override;
+  void remove_notify() override;
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
+
+  // Interaction seams: TreeTable adds expansion gestures on its tree column
+  // and follows the edited node through a model change.
+  virtual void on_key_pressed(KeyEvent &e);
+  virtual void on_mouse_pressed(MousePressEvent &e);
+  virtual void on_mouse_clicked(MouseClickEvent &e);
+  virtual void model_changed(ChangeEvent &e);
+
+  // Structural-column hooks, called before the table remaps its own indices,
+  // so a subclass that owns a specific column (TreeTable's tree column) can
+  // remap it too.
+  virtual void column_moved(size_t from, size_t to);
+  virtual void column_inserted(size_t index);
+  virtual void column_removed(size_t index);
+
+  // A column change remaps the selection through the view's row projection.
+  // Table's projection is row_order; TreeTable's rows are unaffected by a
+  // column change, so it maps the displayed row to itself.
+  virtual std::optional<size_t> get_column_change_model_row(size_t row) const;
+  virtual void select_column_change_model_row(size_t model_row, size_t column);
+
+  static size_t mapped_column(size_t column, size_t from, size_t to);
+  void refresh_content_size();
+
+private:
+  std::shared_ptr<TableModel> model;
+  std::shared_ptr<TableColumnModel> column_model;
+  std::shared_ptr<TableSelectionModel> selection_model;
+  std::shared_ptr<TableCellRenderer> cell_renderer;
+  std::shared_ptr<TableCellEditor> cell_editor;
+  // The editor of the edit in flight; empty when no cell is being edited.
+  std::shared_ptr<TableCellEditor> active_editor;
+
+  // The display order of the model's rows; identity until a header sort.
+  std::vector<size_t> row_order;
+  std::optional<SortKey> sort_key;
+
+  bool header_focused = false;
+  size_t header_column = 0;
+  bool row_selection = false;
+  int visible_row_count = 10;
+
+  // Set while the table scrolls a cell into view itself: the viewport hook
+  // must not read an intermediate position as the user scrolling the edit
+  // under the pinned header.
+  bool adjusting_view = false;
+
+  ChangeListener model_listener = std::bind(&Table::model_changed, this, std::placeholders::_1);
+  std::function<void(TableColumnModelEvent &)> column_model_listener = std::bind(&Table::column_model_changed, this, std::placeholders::_1);
+  std::function<void(TableSelectionEvent &)> selection_listener = std::bind(&Table::selection_changed, this, std::placeholders::_1);
+
+  std::shared_ptr<TableKeyForwarder> key_forwarder;
+
+  size_t map_row(size_t row) const;
+  void rebuild_row_order();
+  void remap_selection_after_sort(size_t model_row);
+  void set_selected_model_row(size_t model_row, size_t column);
+  void column_model_changed(TableColumnModelEvent &e);
+  void selection_changed(TableSelectionEvent &e);
+  void notify_scroll_pane();
+  std::shared_ptr<Viewport> get_viewport() const;
+  bool is_header_at(int y) const;
+  void clear_header_focus();
+  void move_selection(int row_delta, int column_delta);
+  void repaint_cell(std::optional<TableCell> const &cell);
+
+  // A component editor started directly (not through start_editing) registers
+  // itself so the table's commit, focus and Escape paths can end the edit.
+  void adopt_editor(std::shared_ptr<TableCellEditor> const &editor);
+
+  friend class TableKeyForwarder;
+  friend class TableCellEditor;
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T> )
+  friend auto make_component(Args&&...);
+};
+
+}

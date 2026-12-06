@@ -1,0 +1,105 @@
+#pragma once
+
+#include <tui++/Table.h>
+#include <tui++/tree/TreeRows.h>
+
+#include <tui++/tree/TreeNode.h>
+
+#include <cstddef>
+#include <memory>
+#include <unordered_set>
+#include <vector>
+
+namespace tui {
+
+class TreeTableModel;
+
+// A tree whose nodes occupy the first visible column of a Table. Expansion is
+// the view's state, as in Tree; the visible rows are flattened with the same
+// helper, and the remaining columns come from the TreeTableModel. The table's
+// header, selection, scrolling, editor and look-and-feel are inherited.
+class TreeTable: public Table {
+  using base = Table;
+
+public:
+  ~TreeTable() override;
+
+  // TreeTable's data path. Table's own TableModel (get_model/set_model) stays
+  // empty and unused here; the cell accessors below read the tree model.
+  void set_tree_table_model(std::shared_ptr<TreeTableModel> model);
+  std::shared_ptr<TreeTableModel> get_tree_table_model() const;
+
+  // The cell accessors map visible rows to nodes and columns to the model.
+  size_t get_row_count() const override;
+  CellValue get_value_at(size_t row, size_t column) const override;
+  std::string get_text_at(size_t row, size_t column) const override;
+  bool is_cell_editable(size_t row, size_t column) const override;
+  CellValue value_from_text(size_t row, size_t column, std::string text) const override;
+  void value_changed(size_t row, size_t column, CellValue value) override;
+
+  Rectangle get_cell_editor_bounds(size_t row, size_t column) const override;
+
+  // Sorting visible rows would flatten the hierarchy; TreeTable's header
+  // focuses and reorders columns but does not sort.
+  bool is_sortable() const override;
+
+  // The displayed column that holds the tree. It moves with the header's
+  // reorder gesture.
+  size_t get_tree_column() const;
+  void set_tree_column(size_t column);
+
+  size_t get_row_depth(size_t row) const;
+  std::shared_ptr<TreeNode> get_node_at_row(size_t row) const;
+  int get_row_for_node(std::shared_ptr<TreeNode> const &node) const;
+
+  bool is_expanded(std::shared_ptr<TreeNode> const &node) const;
+  void set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded);
+  void expand_row(size_t row);
+  void collapse_row(size_t row);
+
+  int get_indent() const;
+  int get_text_x(size_t depth) const;
+  Rectangle get_handle_bounds(size_t row) const;
+
+  std::string to_string() const override;
+
+protected:
+  TreeTable();
+
+  void init() override;
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
+
+  // Tree gestures apply while the selected cell is in the tree column; every
+  // other key keeps the table's behavior.
+  void on_key_pressed(KeyEvent &e) override;
+  void on_mouse_pressed(MousePressEvent &e) override;
+  void on_mouse_clicked(MouseClickEvent &e) override;
+  void model_changed(ChangeEvent &e) override;
+  void column_moved(size_t from, size_t to) override;
+  void column_inserted(size_t index) override;
+  void column_removed(size_t index) override;
+  std::optional<size_t> get_column_change_model_row(size_t row) const override;
+  void select_column_change_model_row(size_t model_row, size_t column) override;
+
+private:
+  std::shared_ptr<TreeTableModel> tree_table_model;
+  std::vector<TreeRow> rows;
+  std::unordered_set<TreeNode const *> expanded_nodes;
+  size_t tree_column = 0;
+
+  ChangeListener tree_model_listener = std::bind(&TreeTable::model_changed, this, std::placeholders::_1);
+
+  void rebuild_rows();
+  // After rows were rebuilt: follow the edited node to its new row and remap
+  // the selection by node identity, or land on `fallback_row` when the
+  // selected node is gone (a collapsed branch).
+  void sync_rows(std::shared_ptr<TreeNode> const &selected_node, size_t selected_column, std::optional<TableCell> edited, std::shared_ptr<TreeNode> const &edited_node, int fallback_row);
+  void toggle_row(size_t row);
+  bool handle_hit(int x, int y, size_t row) const;
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T> )
+  friend auto make_component(Args&&...);
+};
+
+}

@@ -1,0 +1,1160 @@
+#include <tui++/Table.h>
+
+#include <tui++/KeyboardFocusManager.h>
+#include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/TextMetrics.h>
+#include <tui++/Viewport.h>
+#include <tui++/Window.h>
+
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/TableUI.h>
+
+#include <tui++/table/DefaultTableColumnModel.h>
+#include <tui++/table/DefaultTableModel.h>
+#include <tui++/table/TableCellEditor.h>
+
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
+#include <tui++/event/MouseEvent.h>
+
+#include <algorithm>
+#include <numeric>
+#include <utility>
+
+namespace tui {
+
+// The framework dispatches key events to windows, not to the focus owner, so
+// the table registers a forwarder on its owning window while it is displayable.
+// It stays in the tui namespace, not a nested one, so the friend declaration
+// in the header names this class.
+class TableKeyForwarder final: public EventListener<KeyEvent> {
+  std::weak_ptr<Table> table;
+
+public:
+  explicit TableKeyForwarder(std::weak_ptr<Table> const &table) :
+      table(table) {
+  }
+
+  void key_pressed(KeyEvent &e) override {
+    if (not e.consumed) {
+      if (auto table = this->table.lock(); table and KeyboardFocusManager::single->get_focus_owner() == table) {
+        table->on_key_pressed(e);
+      }
+    }
+  }
+
+  void key_typed(KeyEvent &) override {
+  }
+};
+
+Table::Table() :
+    model(std::make_shared<DefaultTableModel>()),
+    column_model(std::make_shared<DefaultTableColumnModel>()),
+    selection_model(std::make_shared<TableSelectionModel>()),
+    cell_renderer(std::make_shared<TableCellRenderer>()),
+    cell_editor(std::make_shared<TableCellEditor>()) {
+}
+
+Table::~Table() {
+  this->model->remove_listener(this->model_listener);
+  this->column_model->remove_listener(this->column_model_listener);
+  this->selection_model->remove_listener(this->selection_listener);
+}
+
+void Table::init() {
+  base::init();
+
+  this->model->add_listener(this->model_listener);
+  this->column_model->add_listener(this->column_model_listener);
+  this->selection_model->add_listener(this->selection_listener);
+
+  add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
+    on_mouse_pressed(e);
+  });
+  add_listener(MouseClickEvent::MOUSE_CLICKED, [this](MouseClickEvent &e) {
+    on_mouse_clicked(e);
+  });
+  // The selection and the header paint their focus state differently while
+  // the table owns the focus, so a focus change repaints both bands.
+  add_listener({ FocusEvent::FOCUS_GAINED, FocusEvent::FOCUS_LOST }, [this](FocusEvent &) {
+    if (not is_focus_owner()) {
+      this->header_focused = false;
+    }
+    repaint();
+  });
+
+  rebuild_row_order();
+  refresh_content_size();
+}
+
+void Table::update_ui() {
+  base::update_ui();
+  refresh_content_size();
+  if (is_editing()) {
+    get_cell_editor()->update_bounds();
+  }
+}
+
+void Table::do_layout() {
+  base::do_layout();
+  if (is_editing()) {
+    get_cell_editor()->update_bounds();
+  }
+}
+
+void Table::add_notify() {
+  if (auto window = get_containing_window()) {
+    this->key_forwarder = std::make_shared<TableKeyForwarder>(std::static_pointer_cast<Table>(shared_from_this()));
+    window->add_listener(this->key_forwarder);
+  }
+  base::add_notify();
+}
+
+void Table::remove_notify() {
+  if (auto window = get_containing_window(); window and this->key_forwarder) {
+    window->remove_listener(this->key_forwarder);
+  }
+  this->key_forwarder.reset();
+  base::remove_notify();
+}
+
+std::shared_ptr<laf::ComponentUI> Table::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
+// ---- model, columns and selection ------------------------------------------
+
+void Table::set_model(std::shared_ptr<TableModel> model) {
+  stop_editing(false);
+  this->model->remove_listener(this->model_listener);
+  if (model) {
+    this->model = std::move(model);
+  } else {
+    this->model = std::make_shared<DefaultTableModel>();
+  }
+  this->model->add_listener(this->model_listener);
+
+  // The column model is unchanged; a sort key that was valid stays valid.
+  rebuild_row_order();
+  // Rebuild before clearing: a selection listener must observe the new rows,
+  // not the rows of the model being replaced.
+  this->selection_model->clear_selection();
+  refresh_content_size();
+  repaint();
+}
+
+std::shared_ptr<TableModel> Table::get_model() const {
+  return this->model;
+}
+
+void Table::set_column_model(std::shared_ptr<TableColumnModel> model) {
+  stop_editing(false);
+  this->column_model->remove_listener(this->column_model_listener);
+  if (model) {
+    this->column_model = std::move(model);
+  } else {
+    this->column_model = std::make_shared<DefaultTableColumnModel>();
+  }
+  this->column_model->add_listener(this->column_model_listener);
+
+  if (this->sort_key and this->sort_key->column >= get_column_count()) {
+    this->sort_key.reset();
+  }
+  if (get_column_count() == 0) {
+    this->header_focused = false;
+    this->header_column = 0;
+  } else if (this->header_column >= get_column_count()) {
+    this->header_column = get_column_count() - 1;
+  }
+  if (auto cell = this->selection_model->get_selected_cell(); cell and cell->column >= get_column_count()) {
+    this->selection_model->clear_selection();
+  }
+  rebuild_row_order();
+  refresh_content_size();
+  repaint();
+}
+
+std::shared_ptr<TableColumnModel> Table::get_column_model() const {
+  return this->column_model;
+}
+
+void Table::set_selection_model(std::shared_ptr<TableSelectionModel> model) {
+  stop_editing(false);
+  this->selection_model->remove_listener(this->selection_listener);
+  if (model) {
+    this->selection_model = std::move(model);
+  } else {
+    this->selection_model = std::make_shared<TableSelectionModel>();
+  }
+  this->selection_model->add_listener(this->selection_listener);
+  if (auto cell = this->selection_model->get_selected_cell(); cell and (cell->row >= get_row_count() or cell->column >= get_column_count())) {
+    this->selection_model->clear_selection();
+  }
+  repaint();
+}
+
+std::shared_ptr<TableSelectionModel> Table::get_selection_model() const {
+  return this->selection_model;
+}
+
+void Table::set_cell_renderer(std::shared_ptr<TableCellRenderer> renderer) {
+  this->cell_renderer = renderer ? std::move(renderer) : std::make_shared<TableCellRenderer>();
+  repaint();
+}
+
+std::shared_ptr<TableCellRenderer> Table::get_cell_renderer() const {
+  return this->cell_renderer;
+}
+
+std::shared_ptr<TableCellRenderer> Table::get_cell_renderer(size_t column) const {
+  if (column < get_column_count()) {
+    if (auto renderer = this->column_model->get_column(column).renderer) {
+      return renderer;
+    }
+  }
+  return this->cell_renderer;
+}
+
+void Table::set_cell_editor(std::shared_ptr<TableCellEditor> editor) {
+  stop_editing(false);
+  this->cell_editor = editor ? std::move(editor) : std::make_shared<TableCellEditor>();
+}
+
+std::shared_ptr<TableCellEditor> Table::get_cell_editor() const {
+  return is_editing() ? this->active_editor : this->cell_editor;
+}
+
+std::shared_ptr<TableCellEditor> Table::get_cell_editor(size_t column) const {
+  if (column < get_column_count()) {
+    if (auto editor = this->column_model->get_column(column).editor) {
+      return editor;
+    }
+  }
+  return this->cell_editor;
+}
+
+void Table::start_editing() {
+  if (auto cell = this->selection_model->get_selected_cell()) {
+    start_editing(cell->row, cell->column);
+  }
+}
+
+void Table::start_editing(size_t row, size_t column) {
+  auto editor = get_cell_editor(column);
+  if (is_editing() and this->active_editor != editor) {
+    stop_editing(false);
+  }
+  this->active_editor = editor;
+  editor->start_editing(*this, row, column);
+  // A listener fired by the start can start another edit; that edit owns the
+  // active editor, so only this editor's own successful start stays here.
+  if (this->active_editor == editor and (not editor->is_editing() or editor->get_table().get() != this)) {
+    this->active_editor.reset();
+  }
+}
+
+void Table::stop_editing(bool commit) {
+  stop_editing(commit, true);
+}
+
+void Table::stop_editing(bool commit, bool restore_focus) {
+  auto editor = std::exchange(this->active_editor, nullptr);
+  // A shared editor can have been reparented to another table since it was
+  // started here; this table no longer owns its edit.
+  if (not editor or editor->get_table().get() != this) {
+    return;
+  }
+  editor->stop_editing(commit, restore_focus);
+  // A commit listener can start an edit; that edit owns the new active editor,
+  // so only a re-entered same editor is restored here.
+  if (editor->is_editing() and editor->get_table().get() == this) {
+    this->active_editor = editor;
+  }
+}
+
+bool Table::is_editing() const {
+  return this->active_editor and this->active_editor->get_table().get() == this and this->active_editor->is_editing();
+}
+
+void Table::adopt_editor(std::shared_ptr<TableCellEditor> const &editor) {
+  if (editor and editor->get_table().get() == this and editor->is_editing()) {
+    this->active_editor = editor;
+  }
+}
+
+size_t Table::get_row_count() const {
+  return this->model->get_row_count();
+}
+
+size_t Table::get_column_count() const {
+  return this->column_model->get_column_count();
+}
+
+CellValue Table::get_value_at(size_t row, size_t column) const {
+  if (row >= get_row_count() or column >= get_column_count()) {
+    return { };
+  }
+  return this->model->get_value_at(map_row(row), get_model_column(column));
+}
+
+std::string Table::get_text_at(size_t row, size_t column) const {
+  if (row >= get_row_count() or column >= get_column_count()) {
+    return { };
+  }
+  return this->model->get_text_at(map_row(row), get_model_column(column));
+}
+
+bool Table::is_cell_editable(size_t row, size_t column) const {
+  return row < get_row_count() and column < get_column_count() and this->model->is_cell_editable(map_row(row), get_model_column(column));
+}
+
+CellValue Table::value_from_text(size_t row, size_t column, std::string text) const {
+  if (row < get_row_count() and column < get_column_count()) {
+    return this->model->value_from_text(map_row(row), get_model_column(column), std::move(text));
+  }
+  return text;
+}
+
+void Table::value_changed(size_t row, size_t column, CellValue value) {
+  if (row < get_row_count() and column < get_column_count()) {
+    this->model->value_changed(map_row(row), get_model_column(column), std::move(value));
+  }
+}
+
+size_t Table::get_model_column(size_t column) const {
+  if (column < get_column_count()) {
+    return this->column_model->get_column(column).model_column;
+  }
+  return column;
+}
+
+size_t Table::map_row(size_t row) const {
+  return row < this->row_order.size() ? this->row_order[row] : row;
+}
+
+void Table::rebuild_row_order() {
+  auto count = this->model->get_row_count();
+  this->row_order.resize(count);
+  std::iota(this->row_order.begin(), this->row_order.end(), size_t { 0 });
+
+  if (not this->sort_key or this->sort_key->column >= get_column_count()) {
+    return;
+  }
+  auto const key = *this->sort_key;
+  auto const model_column = get_model_column(key.column);
+  std::stable_sort(this->row_order.begin(), this->row_order.end(), [this, &key, model_column](size_t left, size_t right) {
+    auto comparison = compare_cell_values(this->model->get_value_at(left, model_column), //
+        this->model->get_value_at(right, model_column));
+    return key.ascending ? comparison < 0 : comparison > 0;
+  });
+}
+
+void Table::remap_selection_after_sort(size_t model_row) {
+  auto selected = this->selection_model->get_selected_cell();
+  if (selected) {
+    set_selected_model_row(model_row, selected->column);
+  }
+}
+
+void Table::set_selected_model_row(size_t model_row, size_t column) {
+  if (column >= get_column_count()) {
+    this->selection_model->clear_selection();
+    return;
+  }
+  for (auto row = size_t { 0 }; row < this->row_order.size(); ++row) {
+    if (this->row_order[row] == model_row) {
+      this->selection_model->set_selected_cell(row, column);
+      return;
+    }
+  }
+  this->selection_model->clear_selection();
+}
+
+// ---- geometry ---------------------------------------------------------------
+
+int Table::get_row_height() const {
+  if (auto metrics = screen.get_text_metrics()) {
+    return std::max(1, metrics->get_line_height());
+  }
+  return 1;
+}
+
+int Table::get_header_height() const {
+  return get_column_count() > 0 ? get_row_height() : 0;
+}
+
+int Table::get_header_top() const {
+  if (auto viewport = get_viewport()) {
+    return viewport->get_view_position().y;
+  }
+  return 0;
+}
+
+int Table::get_cell_width() const {
+  if (auto metrics = screen.get_text_metrics()) {
+    return std::max(1, metrics->get_char_width('M'));
+  }
+  return 1;
+}
+
+int Table::get_cell_padding() const {
+  return get_cell_width();
+}
+
+int Table::get_column_width(size_t column) const {
+  if (column >= get_column_count()) {
+    return 0;
+  }
+  auto const &data = this->column_model->get_column(column);
+  auto cell = std::max(1, get_cell_width());
+  if (data.width > 0) {
+    return data.width * cell;
+  }
+  auto title_width = 0;
+  if (auto metrics = screen.get_text_metrics()) {
+    title_width = metrics->get_width(data.title);
+  }
+  auto cells = (title_width + cell - 1) / cell + 2;
+  return std::max(3, cells) * cell;
+}
+
+int Table::get_column_x(size_t column) const {
+  auto x = 0;
+  auto count = std::min(column, get_column_count());
+  for (auto index = size_t { 0 }; index < count; ++index) {
+    x += get_column_width(index);
+  }
+  return x;
+}
+
+int Table::get_total_width() const {
+  auto width = 0;
+  for (auto column = size_t { 0 }; column < get_column_count(); ++column) {
+    width += get_column_width(column);
+  }
+  return width;
+}
+
+int Table::get_column_at(int x) const {
+  if (x < 0) {
+    return -1;
+  }
+  auto left = 0;
+  for (auto column = size_t { 0 }; column < get_column_count(); ++column) {
+    auto width = get_column_width(column);
+    if (x >= left and x < left + width) {
+      return int(column);
+    }
+    left += width;
+  }
+  return -1;
+}
+
+int Table::get_row_at(int y) const {
+  auto body = y - get_header_height();
+  if (body < 0) {
+    return -1;
+  }
+  auto row = body / get_row_height();
+  return row < int(get_row_count()) ? row : -1;
+}
+
+std::optional<TableCell> Table::get_cell_at(int x, int y) const {
+  // While the table is scrolled, the pinned header covers the top band; a
+  // press there is a header press, not a press on the row painted under it.
+  if (is_header_at(y)) {
+    return { };
+  }
+  auto row = get_row_at(y);
+  auto column = get_column_at(x);
+  if (row < 0 or column < 0) {
+    return { };
+  }
+  return TableCell { size_t(row), size_t(column) };
+}
+
+Rectangle Table::get_header_bounds() const {
+  return { 0, get_header_top(), get_width(), get_header_height() };
+}
+
+Rectangle Table::get_header_cell_bounds(size_t column) const {
+  if (column >= get_column_count()) {
+    return { };
+  }
+  return { get_column_x(column), get_header_top(), get_column_width(column), get_header_height() };
+}
+
+Rectangle Table::get_row_bounds(size_t row) const {
+  if (row >= get_row_count()) {
+    return { };
+  }
+  return { 0, get_header_height() + int(row) * get_row_height(), get_width(), get_row_height() };
+}
+
+Rectangle Table::get_cell_bounds(size_t row, size_t column) const {
+  if (row >= get_row_count() or column >= get_column_count()) {
+    return { };
+  }
+  auto row_bounds = get_row_bounds(row);
+  return { get_column_x(column), row_bounds.y, get_column_width(column), row_bounds.height };
+}
+
+Rectangle Table::get_cell_editor_bounds(size_t row, size_t column) const {
+  auto bounds = get_cell_bounds(row, column);
+  if (bounds.empty()) {
+    return { };
+  }
+  auto padding = get_cell_padding();
+  auto content_width = bounds.width - 2 * padding;
+  if (content_width <= 0) {
+    return bounds;
+  }
+  return { bounds.x + padding, bounds.y, content_width, bounds.height };
+}
+
+void Table::refresh_content_size() {
+  auto width = std::max(1, get_total_width());
+  auto height = std::max(1, get_header_height() + int(get_row_count()) * get_row_height());
+  set_preferred_size(Dimension { width, height });
+  // Grow the viewport's content size immediately so scroll range and clamps
+  // are right without waiting for the next layout pass, then ask the pane
+  // (when there is one) to re-run its bar-visibility decision.
+  if (auto viewport = get_viewport()) {
+    viewport->set_view_size(width, height);
+  }
+  notify_scroll_pane();
+}
+
+void Table::select_cell(size_t row, size_t column) {
+  if (row < get_row_count() and column < get_column_count()) {
+    this->selection_model->set_selected_cell(row, column);
+  }
+}
+
+void Table::scroll_cell_to_visible(size_t row, size_t column) {
+  auto viewport = get_viewport();
+  if (not viewport) {
+    return;
+  }
+  auto bounds = get_cell_bounds(row, column);
+  if (bounds.empty()) {
+    return;
+  }
+  auto previous = std::exchange(this->adjusting_view, true);
+  viewport->scroll_rect_to_visible(bounds);
+  auto position = viewport->get_view_position();
+  auto header = get_header_height();
+  // The pinned header covers the top band of the viewport, so a cell the
+  // scroll put at the very top would be hidden under it.
+  if (header > 0 and bounds.y < position.y + header) {
+    viewport->set_view_position(position.x, std::max(0, bounds.y - header));
+  }
+  this->adjusting_view = previous;
+}
+
+bool Table::is_row_selection_enabled() const {
+  return this->row_selection;
+}
+
+void Table::set_row_selection_enabled(bool enabled) {
+  if (this->row_selection == enabled) {
+    return;
+  }
+  this->row_selection = enabled;
+  repaint();
+}
+
+// ---- header focus, sorting and reordering ----------------------------------
+
+bool Table::is_header_focused() const {
+  return this->header_focused;
+}
+
+size_t Table::get_header_focused_column() const {
+  return this->header_column;
+}
+
+void Table::focus_header(size_t column) {
+  if (get_column_count() == 0) {
+    clear_header_focus();
+    return;
+  }
+  if (not request_focus(false, true, FocusEvent::Cause::ACTIVATION)) {
+    clear_header_focus();
+    return;
+  }
+  this->header_focused = true;
+  this->header_column = std::min(column, get_column_count() - 1);
+
+  if (auto viewport = get_viewport()) {
+    // Reveal the focused column horizontally without disturbing the vertical
+    // position: the header is pinned, so only x scrolls.
+    auto position = viewport->get_view_position();
+    auto visible = Rectangle { get_column_x(this->header_column), position.y, get_column_width(this->header_column), 1 };
+    viewport->scroll_rect_to_visible(visible);
+  }
+  repaint();
+}
+
+bool Table::has_cell_focus() const {
+  return is_focus_owner() and not this->header_focused;
+}
+
+void Table::focus_body() {
+  if (not this->header_focused) {
+    return;
+  }
+  clear_header_focus();
+  if (not this->selection_model->is_selected() and get_row_count() > 0 and get_column_count() > 0) {
+    select_cell(0, std::min(this->header_column, get_column_count() - 1));
+  }
+}
+
+bool Table::is_header_at(int y) const {
+  auto height = get_header_height();
+  auto top = get_header_top();
+  return height > 0 and y >= top and y < top + height;
+}
+
+void Table::clear_header_focus() {
+  if (not this->header_focused) {
+    return;
+  }
+  this->header_focused = false;
+  repaint(get_header_bounds());
+  // The selected cell paints its unfocused face now; repaint it even when the
+  // selection itself did not change.
+  repaint_cell(this->selection_model->get_selected_cell());
+}
+
+bool Table::is_sortable() const {
+  return true;
+}
+
+std::optional<Table::SortKey> Table::get_sort_key() const {
+  return this->sort_key;
+}
+
+void Table::sort_by_column(size_t column) {
+  if (not is_sortable() or column >= get_column_count()) {
+    return;
+  }
+  auto ascending = true;
+  if (this->sort_key and this->sort_key->column == column) {
+    ascending = not this->sort_key->ascending;
+  }
+  set_sort_key(SortKey { column, ascending });
+}
+
+void Table::set_sort_key(std::optional<SortKey> key) {
+  if (not is_sortable()) {
+    key.reset();
+  }
+  if (key and key->column >= get_column_count()) {
+    key.reset();
+  }
+  if (key == this->sort_key) {
+    return;
+  }
+  stop_editing(true);
+
+  auto selected = this->selection_model->get_selected_cell();
+  auto selected_model_row = selected ? std::optional<size_t>(map_row(selected->row)) : std::nullopt;
+
+  this->sort_key = key;
+  rebuild_row_order();
+
+  if (selected and selected_model_row) {
+    remap_selection_after_sort(*selected_model_row);
+  }
+  refresh_content_size();
+  repaint();
+}
+
+void Table::clear_sort() {
+  set_sort_key(std::nullopt);
+}
+
+void Table::move_column(size_t from, size_t to) {
+  auto count = get_column_count();
+  if (from >= count or to >= count or from == to) {
+    return;
+  }
+  // Committing before the model reorders is what keeps the edit on the column
+  // it was started on; the move event then sees no edit in flight.
+  stop_editing(true);
+  this->column_model->move_column(from, to);
+}
+
+size_t Table::mapped_column(size_t column, size_t from, size_t to) {
+  if (column == from) {
+    return to;
+  }
+  if (from < column and column <= to) {
+    return column - 1;
+  }
+  if (to <= column and column < from) {
+    return column + 1;
+  }
+  return column;
+}
+
+// ---- listeners --------------------------------------------------------------
+
+void Table::model_changed(ChangeEvent &) {
+  // A row has no identity in the model: an insertion above the edited row
+  // would leave the field over different data, so any model change cancels
+  // the edit. TreeTable overrides this and follows its edited node instead.
+  if (is_editing()) {
+    stop_editing(false);
+  }
+
+  auto selected = this->selection_model->get_selected_cell();
+  auto selected_model_row = selected and selected->row < this->row_order.size() ? std::optional<size_t>(this->row_order[selected->row]) : std::nullopt;
+
+  if (this->sort_key and this->sort_key->column >= get_column_count()) {
+    this->sort_key.reset();
+  }
+  rebuild_row_order();
+  // The scroll range must cover the new rows before the selection is revealed
+  // again; the viewport clamps the scroll against its content size.
+  refresh_content_size();
+
+  if (selected) {
+    if (selected->column >= get_column_count()) {
+      this->selection_model->clear_selection();
+    } else if (selected_model_row) {
+      set_selected_model_row(*selected_model_row, selected->column);
+    } else if (selected->row >= get_row_count()) {
+      this->selection_model->clear_selection();
+    }
+  }
+
+  repaint();
+}
+
+void Table::column_model_changed(TableColumnModelEvent &e) {
+  auto selected = this->selection_model->get_selected_cell();
+  auto selected_model_row = selected ? get_column_change_model_row(selected->row) : std::nullopt;
+  auto selected_column = selected ? selected->column : size_t { 0 };
+  auto selection = selected.has_value();
+
+  switch (e.id) {
+  case TableColumnModelEvent::COLUMN_MOVED:
+    // A move through Table::move_column already committed the edit; a direct
+    // model move cannot know which cell it was on, so it cancels.
+    if (is_editing()) {
+      stop_editing(false);
+    }
+    column_moved(e.from, e.to);
+    if (selection) {
+      selected_column = mapped_column(selected_column, e.from, e.to);
+    }
+    if (this->sort_key) {
+      this->sort_key->column = mapped_column(this->sort_key->column, e.from, e.to);
+    }
+    if (this->header_focused) {
+      this->header_column = mapped_column(this->header_column, e.from, e.to);
+    }
+    break;
+  case TableColumnModelEvent::COLUMN_INSERTED:
+    if (is_editing()) {
+      stop_editing(false);
+    }
+    column_inserted(e.index);
+    if (selection and selected_column >= e.index) {
+      ++selected_column;
+    }
+    if (this->sort_key and this->sort_key->column >= e.index) {
+      ++this->sort_key->column;
+    }
+    if (this->header_focused and this->header_column >= e.index) {
+      ++this->header_column;
+    }
+    break;
+  case TableColumnModelEvent::COLUMN_REMOVED:
+    if (is_editing()) {
+      stop_editing(false);
+    }
+    column_removed(e.index);
+    if (get_column_count() == 0) {
+      selection = false;
+      this->header_focused = false;
+      this->header_column = 0;
+      this->sort_key.reset();
+    } else {
+      if (selection) {
+        if (selected_column == e.index) {
+          selected_column = std::min(e.index, get_column_count() - 1);
+        } else if (selected_column > e.index) {
+          --selected_column;
+        }
+      }
+      if (this->sort_key) {
+        if (this->sort_key->column == e.index) {
+          this->sort_key.reset();
+        } else if (this->sort_key->column > e.index) {
+          --this->sort_key->column;
+        }
+      }
+      if (this->header_focused) {
+        if (this->header_column > e.index) {
+          --this->header_column;
+        }
+        if (this->header_column >= get_column_count()) {
+          this->header_column = get_column_count() - 1;
+        }
+      }
+    }
+    break;
+  case TableColumnModelEvent::COLUMN_CHANGED:
+    break;
+  }
+
+  rebuild_row_order();
+  refresh_content_size();
+
+  if (selection and selected_model_row) {
+    select_column_change_model_row(*selected_model_row, selected_column);
+  } else if (selection) {
+    this->selection_model->clear_selection();
+  } else if (get_column_count() == 0) {
+    this->selection_model->clear_selection();
+  }
+
+  if (is_editing()) {
+    get_cell_editor()->update_bounds();
+  }
+  if (this->header_focused) {
+    focus_header(this->header_column);
+  }
+  repaint();
+}
+
+void Table::selection_changed(TableSelectionEvent &e) {
+  // A selection made while the editor is open (a program or a model change)
+  // commits the cell being left behind. A cleared selection means the edited
+  // cell left the table, so that path cancels instead of writing it back.
+  if (is_editing()) {
+    auto edited = get_cell_editor()->get_cell();
+    if (edited and e.new_cell != edited) {
+      stop_editing(e.new_cell.has_value());
+    }
+  }
+  repaint_cell(e.old_cell);
+  repaint_cell(e.new_cell);
+  if (e.new_cell) {
+    scroll_cell_to_visible(e.new_cell->row, e.new_cell->column);
+  }
+}
+
+void Table::repaint_cell(std::optional<TableCell> const &cell) {
+  if (not cell or cell->row >= get_row_count() or cell->column >= get_column_count()) {
+    return;
+  }
+  if (this->row_selection) {
+    repaint(get_row_bounds(cell->row));
+  } else {
+    repaint(get_cell_bounds(cell->row, cell->column));
+  }
+}
+
+// ---- mouse ------------------------------------------------------------------
+
+void Table::on_mouse_pressed(MousePressEvent &e) {
+  if (e.button != MouseEvent::LEFT_BUTTON) {
+    return;
+  }
+  // A press elsewhere commits the cell being edited before the press moves
+  // the selection or the header focus.
+  if (is_editing()) {
+    stop_editing(true);
+  }
+  request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
+
+  if (is_header_at(e.y)) {
+    auto column = get_column_at(e.x);
+    if (column >= 0) {
+      focus_header(size_t(column));
+      e.consume();
+    }
+    return;
+  }
+
+  auto row = get_row_at(e.y);
+  auto column = get_column_at(e.x);
+  if (row >= 0 and column >= 0) {
+    clear_header_focus();
+    select_cell(size_t(row), size_t(column));
+    e.consume();
+  }
+}
+
+void Table::on_mouse_clicked(MouseClickEvent &e) {
+  if (e.button != MouseEvent::LEFT_BUTTON) {
+    return;
+  }
+
+  if (is_header_at(e.y)) {
+    auto column = get_column_at(e.x);
+    if (column >= 0 and e.click_count == 1) {
+      // One click on a header toggles its sort (a second click flips the
+      // direction); focus moved on the press.
+      sort_by_column(size_t(column));
+      e.consume();
+    }
+    return;
+  }
+
+  if (e.click_count >= 2) {
+    if (auto cell = get_cell_at(e.x, e.y)) {
+      start_editing(cell->row, cell->column);
+      e.consume();
+    }
+  }
+}
+
+// ---- keyboard ---------------------------------------------------------------
+
+void Table::move_selection(int row_delta, int column_delta) {
+  auto rows = int(get_row_count());
+  auto columns = int(get_column_count());
+  if (rows <= 0 or columns <= 0) {
+    return;
+  }
+  auto selected = this->selection_model->get_selected_cell();
+  if (not selected) {
+    select_cell(0, 0);
+    return;
+  }
+  auto row = std::clamp(int(selected->row) + row_delta, 0, rows - 1);
+  auto column = std::clamp(int(selected->column) + column_delta, 0, columns - 1);
+  select_cell(size_t(row), size_t(column));
+}
+
+void Table::on_key_pressed(KeyEvent &e) {
+  auto page = std::max(1, this->visible_row_count - 1);
+  if (auto viewport = get_viewport()) {
+    page = std::max(1, viewport->get_height() / get_row_height() - 1);
+  }
+
+  if (this->header_focused) {
+    auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
+    switch (e.get_key_code()) {
+    case KeyEvent::VK_LEFT:
+      if (ctrl) {
+        if (this->header_column > 0) {
+          move_column(this->header_column, this->header_column - 1);
+        }
+      } else if (this->header_column > 0) {
+        focus_header(this->header_column - 1);
+      }
+      e.consume();
+      return;
+    case KeyEvent::VK_RIGHT:
+      if (ctrl) {
+        if (this->header_column + 1 < get_column_count()) {
+          move_column(this->header_column, this->header_column + 1);
+        }
+      } else if (this->header_column + 1 < get_column_count()) {
+        focus_header(this->header_column + 1);
+      }
+      e.consume();
+      return;
+    case KeyEvent::VK_HOME:
+      focus_header(0);
+      e.consume();
+      return;
+    case KeyEvent::VK_END:
+      if (get_column_count() > 0) {
+        focus_header(get_column_count() - 1);
+      }
+      e.consume();
+      return;
+    case KeyEvent::VK_ENTER:
+    case KeyEvent::VK_SPACE:
+      sort_by_column(this->header_column);
+      e.consume();
+      return;
+    case KeyEvent::VK_DOWN:
+    case KeyEvent::VK_ESCAPE:
+      focus_body();
+      e.consume();
+      return;
+    default:
+      return;
+    }
+  }
+
+  switch (e.get_key_code()) {
+  case KeyEvent::VK_UP: {
+    auto selected = this->selection_model->get_selected_cell();
+    if (not selected) {
+      move_selection(1, 0); // first row
+    } else if (selected->row == 0) {
+      focus_header(selected->column);
+    } else {
+      move_selection(-1, 0);
+    }
+    e.consume();
+    return;
+  }
+  case KeyEvent::VK_DOWN:
+    move_selection(1, 0);
+    e.consume();
+    return;
+  case KeyEvent::VK_LEFT:
+    move_selection(0, -1);
+    e.consume();
+    return;
+  case KeyEvent::VK_RIGHT:
+    move_selection(0, 1);
+    e.consume();
+    return;
+  case KeyEvent::VK_PAGE_UP:
+    move_selection(-page, 0);
+    e.consume();
+    return;
+  case KeyEvent::VK_PAGE_DOWN:
+    move_selection(page, 0);
+    e.consume();
+    return;
+  case KeyEvent::VK_HOME: {
+    auto selected = this->selection_model->get_selected_cell();
+    select_cell(selected ? selected->row : 0, 0);
+    e.consume();
+    return;
+  }
+  case KeyEvent::VK_END: {
+    if (get_column_count() == 0 or get_row_count() == 0) {
+      e.consume();
+      return;
+    }
+    auto selected = this->selection_model->get_selected_cell();
+    select_cell(selected ? selected->row : 0, get_column_count() - 1);
+    e.consume();
+    return;
+  }
+  case KeyEvent::VK_F2:
+  case KeyEvent::VK_ENTER:
+    start_editing();
+    e.consume();
+    return;
+  default:
+    return;
+  }
+}
+
+// ---- Scrollable ------------------------------------------------------------
+
+Dimension Table::get_preferred_scrollable_viewport_size() const {
+  auto preferred = get_preferred_size();
+  auto rows = std::max(1, std::min(int(get_row_count()), this->visible_row_count));
+  return { preferred.width, get_header_height() + rows * get_row_height() };
+}
+
+int Table::get_scrollable_unit_increment(Rectangle const &, Orientation orientation) const {
+  return orientation == Orientation::VERTICAL ? get_row_height() : get_cell_width();
+}
+
+int Table::get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const {
+  auto extent = orientation == Orientation::VERTICAL ? visible_rect.height : visible_rect.width;
+  return std::max(1, extent - get_scrollable_unit_increment(visible_rect, orientation));
+}
+
+bool Table::get_scrollable_tracks_viewport_width() const {
+  // Swing's JTable fills the viewport while its columns fit; a wider content
+  // keeps its natural width, so the pane grows a horizontal bar.
+  if (auto viewport = get_viewport()) {
+    return get_scrollable_tracks_viewport_width(viewport->get_width());
+  }
+  return false;
+}
+
+bool Table::get_scrollable_tracks_viewport_width(int available_width) const {
+  // The layout pass's width, not the viewport's current (still zero on the
+  // first pass) width: the table fills the viewport from its first paint.
+  return get_preferred_size().width <= available_width;
+}
+
+bool Table::get_scrollable_tracks_viewport_height() const {
+  return false;
+}
+
+int Table::get_visible_row_count() const {
+  return this->visible_row_count;
+}
+
+void Table::set_visible_row_count(int count) {
+  count = std::max(0, count);
+  if (count == this->visible_row_count) {
+    return;
+  }
+  this->visible_row_count = count;
+  notify_scroll_pane();
+  revalidate();
+}
+
+std::string Table::to_string() const {
+  return describe("table");
+}
+
+// ---- layout ----------------------------------------------------------------
+
+std::shared_ptr<Viewport> Table::get_viewport() const {
+  for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
+    if (auto viewport = std::dynamic_pointer_cast<Viewport>(parent)) {
+      return viewport;
+    }
+  }
+  return { };
+}
+
+void Table::notify_scroll_pane() {
+  for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
+    if (auto pane = std::dynamic_pointer_cast<ScrollPane>(parent)) {
+      pane->revalidate();
+      return;
+    }
+  }
+}
+
+void Table::column_moved(size_t, size_t) {
+}
+
+void Table::column_inserted(size_t) {
+}
+
+void Table::column_removed(size_t) {
+}
+
+std::optional<size_t> Table::get_column_change_model_row(size_t row) const {
+  return row < this->row_order.size() ? std::optional<size_t>(this->row_order[row]) : std::nullopt;
+}
+
+void Table::select_column_change_model_row(size_t model_row, size_t column) {
+  set_selected_model_row(model_row, column);
+}
+
+// ---- viewport ---------------------------------------------------------------
+
+void Table::scrollable_view_position_changed() {
+  if (this->adjusting_view or not is_editing()) {
+    return;
+  }
+  auto cell = get_cell_editor()->get_cell();
+  if (not cell) {
+    return;
+  }
+  auto bounds = get_cell_bounds(cell->row, cell->column);
+  // The pinned header is painted last, but the editor is a child and paints
+  // after it; an edit scrolled under the header would cover it and keep the
+  // header's clicks. Ending the edit is what keeps the overlay inside the
+  // cell area.
+  if (not bounds.empty() and bounds.y < get_header_top() + get_header_height()) {
+    stop_editing(false);
+  }
+}
+
+}

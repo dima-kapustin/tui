@@ -353,6 +353,10 @@ void ComboBox::set_popup_visible(bool value) {
   }
 }
 
+void ComboBox::clear_lookup() {
+  this->lookup_index = std::nullopt;
+}
+
 std::string ComboBox::get_field_text() const {
   return display_text();
 }

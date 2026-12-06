@@ -121,7 +121,7 @@ public:
       g.draw_char(Symbols::SQUARE_SOLID_SMALL, context.text_x - context.tree.get_cell_width(), context.row_bounds.y);
       g.set_foreground_color(foreground);
     }
-    g.draw_string(context.node.get_text(), context.text_x, context.row_bounds.y);
+    g.draw_string(context.text, context.text_x, context.row_bounds.y);
   }
 };
 
@@ -200,7 +200,7 @@ std::string status_text(DemoState const &state) {
   auto tree = state.tree;
   auto parts = std::vector<std::string> { };
   for (auto node = tree->get_selection_model()->get_selected_node(); node; node = node->get_parent()) {
-    parts.push_back(node->get_text());
+    parts.push_back(tree->get_text(node));
   }
   auto path = std::string { };
   for (auto it = parts.rbegin(); it != parts.rend(); ++it) {
@@ -349,7 +349,7 @@ TreeDemo build_tree_demo(std::string_view backend, std::shared_ptr<std::string> 
   tree->add_listener([status](TreeExpansionEvent &) {
     status->refresh();
   });
-  // A rename rewrites a node's text; the path and the row count in the status
+  // A rename rewrites a node's value; the path and the row count in the status
   // line follow the model change.
   tree->get_model()->add_listener([status](ChangeEvent &) {
     status->refresh();

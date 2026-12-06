@@ -1,0 +1,241 @@
+// Exercises the table data layer: the default row model's typed values and
+// change events, the column model's widths/order and the single-cell
+// selection model with its old/new event.
+#include <tui++/table/DefaultTableColumnModel.h>
+#include <tui++/table/DefaultTableModel.h>
+#include <tui++/table/TableColumn.h>
+#include <tui++/table/TableSelectionModel.h>
+
+#include <tui++/event/TableColumnModelEvent.h>
+#include <tui++/event/TableSelectionEvent.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace tui;
+
+#define CHECK(cond)                                                                                                    \
+  do {                                                                                                                 \
+    if (not(cond)) {                                                                                                   \
+      std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                            \
+      std::abort();                                                                                                    \
+    }                                                                                                                  \
+  } while (0)
+
+void test_TableModel() {
+  // ---- DefaultTableModel: rows, ragged values and change events ----
+  auto model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "alpha", "1" },
+      { "beta" },
+  });
+  CHECK(model->get_row_count() == 2);
+  CHECK((model->get_value_at(0, 0) == CellValue { "alpha" }));
+  CHECK((model->get_value_at(0, 1) == CellValue { "1" }));
+  CHECK(model->get_value_at(1, 1).empty());
+  CHECK(model->get_value_at(9, 0).empty());
+  CHECK(model->get_value_at(0, 9).empty());
+  CHECK(model->is_cell_editable(0, 0));
+  CHECK(model->is_cell_editable(1, 9));
+  CHECK(not model->is_cell_editable(2, 0));
+
+  auto changes = 0;
+  model->add_listener([&changes](ChangeEvent &) {
+    ++changes;
+  });
+
+  // An edit pads a short row up to the written column and fires once. The
+  // same text again is not a change.
+  model->value_changed(1, 2, CellValue { "extra" });
+  CHECK((model->get_value_at(1, 0) == CellValue { "beta" }));
+  CHECK((model->get_value_at(1, 2) == CellValue { "extra" }));
+  CHECK(changes == 1);
+  model->value_changed(1, 2, CellValue { "extra" });
+  CHECK(changes == 1);
+  model->value_changed(9, 0, CellValue { "missing" });
+  CHECK(changes == 1);
+
+  model->add_row({ "gamma", "3" });
+  CHECK(model->get_row_count() == 3);
+  CHECK((model->get_value_at(2, 0) == CellValue { "gamma" }));
+  CHECK(changes == 2);
+
+  model->insert_row(0, { "first" });
+  CHECK(model->get_row_count() == 4);
+  CHECK((model->get_value_at(0, 0) == CellValue { "first" }));
+  CHECK(changes == 3);
+
+  model->remove_row(0);
+  CHECK(model->get_row_count() == 3);
+  CHECK((model->get_value_at(0, 0) == CellValue { "alpha" }));
+  CHECK(changes == 4);
+  model->remove_row(99);
+  CHECK(changes == 4);
+
+  model->set_rows({ { "only" } });
+  CHECK(model->get_row_count() == 1);
+  CHECK((model->get_value_at(0, 0) == CellValue { "only" }));
+  CHECK(changes == 5);
+
+  // ---- typed raw values: default formatting, edit coercion and no-op edits ----
+  auto typed = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { CellValue { }, true, int64_t { 42 }, 2.5, "text" },
+  });
+  CHECK(typed->get_text_at(0, 0).empty());
+  CHECK(typed->get_text_at(0, 1) == "true");
+  CHECK(typed->get_text_at(0, 2) == "42");
+  CHECK(typed->get_text_at(0, 3) == "2.5");
+  CHECK(typed->get_text_at(0, 4) == "text");
+  CHECK((typed->get_value_at(0, 2) == CellValue { int64_t { 42 } }));
+
+  // An edit keeps the stored alternative while the text parses as that type;
+  // otherwise it becomes text.
+  CHECK((typed->value_from_text(0, 2, "42") == CellValue { int64_t { 42 } }));
+  CHECK((typed->value_from_text(0, 2, "abc") == CellValue { "abc" }));
+  CHECK((typed->value_from_text(0, 1, "false") == CellValue { false }));
+  CHECK((typed->value_from_text(0, 1, "0") == CellValue { "0" }));
+  CHECK((typed->value_from_text(0, 3, "2.25") == CellValue { 2.25 }));
+  CHECK((typed->value_from_text(0, 4, "42") == CellValue { "42" }));
+
+  auto typed_changes = 0;
+  typed->add_listener([&typed_changes](ChangeEvent &) {
+    ++typed_changes;
+  });
+  typed->value_changed(0, 2, CellValue { int64_t { 42 } });
+  CHECK(typed_changes == 0);
+  typed->value_changed(0, 2, CellValue { int64_t { 43 } });
+  CHECK(typed_changes == 1);
+  CHECK((typed->get_value_at(0, 2) == CellValue { int64_t { 43 } }));
+  CHECK(typed->get_text_at(0, 2) == "43");
+
+  // ---- DefaultTableColumnModel: widths, titles and order ----
+  auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+      { "Size", 0, { } },
+  });
+  CHECK(columns->get_column_count() == 2);
+  CHECK(columns->get_column(0).title == "Name");
+  CHECK(columns->get_column(1).title == "Size");
+  CHECK(columns->get_column(2).title.empty());
+  CHECK(columns->get_column(0).model_column == 0);
+  CHECK(columns->get_column(1).model_column == 1);
+
+  auto column_changes = 0;
+  auto last_column_event = TableColumnModelEvent::COLUMN_CHANGED;
+  columns->add_listener([&](TableColumnModelEvent &e) {
+    ++column_changes;
+    last_column_event = e.id;
+  });
+
+  columns->set_column_width(0, 12);
+  CHECK(columns->get_column(0).width == 12);
+  CHECK(column_changes == 1);
+  CHECK(last_column_event == TableColumnModelEvent::COLUMN_CHANGED);
+  columns->set_column_width(0, 12);
+  CHECK(column_changes == 1);
+
+  // Zero restores the title-derived width; a negative width is zero too.
+  columns->set_column_width(1, 5);
+  CHECK(columns->get_column(1).width == 5);
+  CHECK(column_changes == 2);
+  columns->set_column_width(1, 0);
+  CHECK(columns->get_column(1).width == 0);
+  CHECK(column_changes == 3);
+
+  // The move is one erase and one insert; the model identity travels with
+  // the column so the data moves with the title.
+  columns->move_column(0, 1);
+  CHECK(columns->get_column(0).title == "Size");
+  CHECK(columns->get_column(1).title == "Name");
+  CHECK(columns->get_column(0).model_column == 1);
+  CHECK(columns->get_column(1).model_column == 0);
+  CHECK(columns->get_column(1).width == 12);
+  CHECK(column_changes == 4);
+  CHECK(last_column_event == TableColumnModelEvent::COLUMN_MOVED);
+  columns->move_column(0, 0);
+  columns->move_column(0, 9);
+  CHECK(column_changes == 4);
+
+  columns->add_column(TableColumn { "Date", 0, { } });
+  CHECK(columns->get_column_count() == 3);
+  CHECK(columns->get_column(2).title == "Date");
+  CHECK(columns->get_column(2).model_column == 2);
+  CHECK(column_changes == 5);
+  CHECK(last_column_event == TableColumnModelEvent::COLUMN_INSERTED);
+
+  columns->insert_column(0, TableColumn { "Index", 0, { } });
+  CHECK(columns->get_column(0).title == "Index");
+  CHECK(columns->get_column(0).model_column == 3);
+  CHECK(column_changes == 6);
+
+  columns->remove_column(0);
+  CHECK(columns->get_column(0).title == "Size");
+  CHECK(column_changes == 7);
+  CHECK(last_column_event == TableColumnModelEvent::COLUMN_REMOVED);
+  columns->remove_column(99);
+  CHECK(column_changes == 7);
+
+  columns->set_column_title(0, "Bytes");
+  CHECK(columns->get_column(0).title == "Bytes");
+  CHECK(column_changes == 8);
+  columns->set_column_title(0, "Bytes");
+  CHECK(column_changes == 8);
+
+  // An explicit model identity survives a remove/re-add; an auto-assigned
+  // identity takes the first unused slot, not just the column count.
+  auto manual = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      TableColumn { "One", 5, { }, 4 },
+  });
+  CHECK(manual->get_column(0).model_column == 4);
+  manual->add_column(TableColumn { "Auto", 5, { } });
+  CHECK(manual->get_column(1).model_column == 0);
+  auto saved = manual->get_column(1);
+  manual->remove_column(1);
+  manual->add_column(saved);
+  CHECK(manual->get_column(1).model_column == 0);
+  manual->add_column(TableColumn { "Next", 5, { } });
+  CHECK(manual->get_column(2).model_column == 1);
+
+  // ---- TableSelectionModel: one cell and its old/new event ----
+  auto selection = std::make_shared<TableSelectionModel>();
+  CHECK(not selection->is_selected());
+  CHECK(not selection->get_selected_cell());
+
+  auto selection_events = 0;
+  auto last_old = std::optional<TableCell> { TableCell { 99, 99 } };
+  auto last_new = std::optional<TableCell> { TableCell { 99, 99 } };
+  selection->add_listener([&](TableSelectionEvent &e) {
+    ++selection_events;
+    last_old = e.old_cell;
+    last_new = e.new_cell;
+  });
+
+  selection->set_selected_cell(1, 2);
+  CHECK(selection->is_selected());
+  CHECK((selection->get_selected_cell() == TableCell { 1, 2 }));
+  CHECK(selection_events == 1);
+  CHECK(not last_old);
+  CHECK((last_new == TableCell { 1, 2 }));
+
+  selection->set_selected_cell(1, 2);
+  CHECK(selection_events == 1);
+
+  selection->set_selected_cell(TableCell { 2, 0 });
+  CHECK(selection_events == 2);
+  CHECK((last_old == TableCell { 1, 2 }));
+  CHECK((last_new == TableCell { 2, 0 }));
+
+  selection->clear_selection();
+  CHECK(not selection->is_selected());
+  CHECK(selection_events == 3);
+  CHECK((last_old == TableCell { 2, 0 }));
+  CHECK(not last_new);
+
+  selection->clear_selection();
+  CHECK(selection_events == 3);
+}

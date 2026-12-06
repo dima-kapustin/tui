@@ -1,0 +1,93 @@
+#pragma once
+
+#include <tui++/Graphics.h>
+#include <tui++/Rectangle.h>
+#include <tui++/Symbols.h>
+#include <tui++/tree/TreeNode.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+namespace tui::laf {
+
+// Whether a later sibling follows the node under its parent. A node the
+// parent does not list (a broken chain) has no successor.
+inline bool has_next_sibling(std::shared_ptr<TreeNode> const &node) {
+  if (auto parent = node->get_parent()) {
+    auto seen = false;
+    for (auto index = size_t { 0 }; index < parent->get_child_count(); ++index) {
+      if (parent->get_child(index) == node) {
+        seen = true;
+      } else if (seen) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The node and its ancestors up to the root, root first. The walk is capped
+// at `depth` steps, so a chain that is shorter than the row's depth yields
+// what exists instead of overrunning.
+inline std::vector<std::shared_ptr<TreeNode>> tree_path(std::shared_ptr<TreeNode> const &node, size_t depth) {
+  auto path = std::vector<std::shared_ptr<TreeNode>> { };
+  auto current = node;
+  for (auto level = size_t { 0 }; current and level <= depth; ++level) {
+    path.push_back(current);
+    current = current->get_parent();
+  }
+  std::reverse(path.begin(), path.end());
+  return path;
+}
+
+// The text backend's guides: vertical glyphs down the ancestor columns and an
+// elbow into the row. `row_bounds` is in the caller's coordinate space (the
+// tree row, or a tree-table cell with its origin at 0).
+inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width) {
+  auto path = tree_path(node, depth);
+  for (auto k = size_t { 0 }; k + 1 < depth; ++k) {
+    if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
+      g.draw_char(Symbols::VERTICAL_LIGHT, int(k) * indent, row_bounds.y);
+    }
+  }
+  if (depth > 0) {
+    auto x = int(depth - 1) * indent;
+    g.draw_char(has_next_sibling(node) ? Symbols::T_LEFT_LIGHT : Symbols::UP_AND_RIGHT_LIGHT, x, row_bounds.y);
+    g.draw_char(Symbols::HORIZONTAL_LIGHT, x + cell_width, row_bounds.y);
+  }
+}
+
+// The sixel backend's guides: pixel lines through the middle of the indent
+// cells. A last sibling's elbow stops at the row's middle; a continuing one
+// keeps the vertical line down to the next row.
+inline void paint_sixel_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int row_height) {
+  auto path = tree_path(node, depth);
+  for (auto k = size_t { 0 }; k + 1 < depth; ++k) {
+    if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
+      g.draw_vline(int(k) * indent + cell_width / 2, row_bounds.y, row_height);
+    }
+  }
+  if (depth > 0) {
+    auto x = int(depth - 1) * indent + cell_width / 2;
+    auto mid_y = row_bounds.y + row_height / 2;
+    auto handle_center = int(depth) * indent + cell_width / 2;
+    g.draw_vline(x, row_bounds.y, has_next_sibling(node) ? row_height : std::max(1, row_height / 2));
+    g.draw_hline(x, mid_y, handle_center - x);
+  }
+}
+
+// The expand/collapse triangle in the indent column; the same glyph on both
+// backends (the sixel tree paints only its guides as pixel lines).
+inline void paint_tree_handle(Graphics &g, std::shared_ptr<TreeNode> const &node, bool expanded, size_t depth, Rectangle const &row_bounds, int indent) {
+  if (node->is_leaf()) {
+    return;
+  }
+  auto handle = expanded //
+      ? Symbols::TRIANGLE_DOWN_POINTING_SMALL_BLACK //
+      : Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK;
+  g.draw_char(handle, int(depth) * indent, row_bounds.y);
+}
+
+}

@@ -51,6 +51,13 @@ public:
     (void)orientation;
     (void)amount;
   }
+
+  // Called after the viewport's position changed (wheel, bar, drag or a
+  // programmatic scroll). A view with a fixed overlay of its own (a table
+  // header, an editor over a cell) uses this to react to the new clipping;
+  // the default does nothing.
+  virtual void scrollable_view_position_changed() {
+  }
 };
 
 }

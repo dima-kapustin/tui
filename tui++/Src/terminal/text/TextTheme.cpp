@@ -258,6 +258,21 @@ void TextTheme::init_component_defaults() {
   put("Tree.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
   put("Tree.HashColor", controlDkShadow.value_or(GRAY_COLOR));
 
+  // The table's rows sit on the window colors and its selection on the text
+  // highlight pair. The header gets its own control-colored band so it reads
+  // as fixed while the rows scroll under it; its focused column and the sort
+  // direction use the same highlight pair as the selection.
+  put("Table.BackgroundColor", window);
+  put("Table.ForegroundColor", textText);
+  put("Table.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("Table.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
+  put("Table.HeaderBackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("Table.HeaderForegroundColor", controlText.value_or(BLACK_COLOR));
+  put("Table.HeaderFocusBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("Table.HeaderFocusForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+  put("Table.GridColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("Table.ShowVerticalLines", true);
+
 //  put( { { "MenuItem.border", margin_border } });
 //
 //  auto border = get_border("MenuItem.border");

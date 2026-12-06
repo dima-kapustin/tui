@@ -6,14 +6,16 @@
 
 #include <tui++/lookandfeel/sixel/SixelMenuItemUI.h>
 #include <tui++/lookandfeel/sixel/SixelMenuUI.h>
+#include <tui++/lookandfeel/sixel/SixelTreeTableUI.h>
 #include <tui++/lookandfeel/sixel/SixelTreeUI.h>
 
 namespace tui::laf {
 
 // Look-and-feel for the "sixel" (sixel) terminal. It reuses the text
-// look-and-feel's delegates except for menu items and menus, whose sizes and
-// text positions are expressed in pixels. The cell size the terminal reports
-// is passed to the theme, which derives the pixel metrics from it.
+// look-and-feel's delegates except for menu items and menus (pixel sizes and
+// text positions) and the tree and tree-table guides (pixel lines instead of
+// glyphs). The cell size the terminal reports is passed to the theme, which
+// derives the pixel metrics from it.
 class SixelLookAndFeel: public TextLookAndFeel {
 public:
   explicit SixelLookAndFeel(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }) {
@@ -31,6 +33,10 @@ public:
 
   virtual std::shared_ptr<TreeUI> create_tree_ui(Tree *c) override {
     return std::make_shared<SixelTreeUI>();
+  }
+
+  virtual std::shared_ptr<TreeTableUI> create_tree_table_ui(TreeTable *c) override {
+    return std::make_shared<SixelTreeTableUI>();
   }
 };
 

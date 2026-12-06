@@ -1,0 +1,384 @@
+// Exercises the Table view on the text screen: column geometry, the pinned
+// header, sorting and reordering, selection, keyboard navigation, the mouse
+// gestures, the Scrollable contract and the in-place editor. The LaF painting
+// is covered by test_TableUI.
+#include <tui++/Frame.h>
+#include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/Table.h>
+#include <tui++/TextField.h>
+#include <tui++/Viewport.h>
+
+#include <tui++/table/DefaultTableColumnModel.h>
+#include <tui++/table/DefaultTableModel.h>
+#include <tui++/table/TableCellEditor.h>
+
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
+#include <tui++/event/MouseEvent.h>
+#include <tui++/terminal/Terminal.h>
+
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace tui;
+
+#define CHECK(cond)                                                                                                    \
+  do {                                                                                                                 \
+    if (not(cond)) {                                                                                                   \
+      std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                            \
+      std::abort();                                                                                                    \
+    }                                                                                                                  \
+  } while (0)
+
+static void drain() {
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+}
+
+static void dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code, InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
+  drain();
+  screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, modifiers);
+  auto event = screen.get_event_queue().pop();
+  frame->dispatch_event(*event);
+  drain();
+}
+
+static void dispatch_press(std::shared_ptr<Table> const &table, int x, int y, MouseEvent::Button button = MouseEvent::LEFT_BUTTON) {
+  auto event = MousePressEvent { table, MousePressEvent::MOUSE_PRESSED, button, to_modifiers(button), x, y, false };
+  table->dispatch_event(event);
+}
+
+static void dispatch_click(std::shared_ptr<Table> const &table, int x, int y, unsigned click_count, MouseEvent::Button button = MouseEvent::LEFT_BUTTON) {
+  auto event = MouseClickEvent { table, button, to_modifiers(button), x, y, click_count, false };
+  table->dispatch_event(event);
+}
+
+void test_Table() {
+  terminal.set_type("text");
+  auto cell = 1; // the text screen's single-cell glyph
+
+  auto model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "b", "2" },
+      { "a", "1" },
+      { "c", "3" },
+  });
+  auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 8, { } },
+      { "Size", 6, { } },
+  });
+
+  auto frame = make_component<Frame>();
+  frame->set_size(screen.get_size());
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto table = make_component<Table>();
+  pane->set_viewport_view(table);
+  table->set_model(model);
+  table->set_column_model(columns);
+
+  auto row_height = table->get_row_height();
+  cell = table->get_cell_width();
+  CHECK(cell >= 1);
+  CHECK(row_height >= 1);
+
+  // ---- geometry: the header band precedes the rows ----
+  CHECK(table->get_header_height() == row_height);
+  CHECK(table->get_row_height() == row_height);
+  CHECK(table->get_column_width(0) == 8 * cell);
+  CHECK(table->get_column_width(1) == 6 * cell);
+  CHECK(table->get_column_x(0) == 0);
+  CHECK(table->get_column_x(1) == 8 * cell);
+  CHECK(table->get_total_width() == 14 * cell);
+  CHECK(table->get_preferred_size().height == row_height + 3 * row_height);
+  CHECK(table->get_row_bounds(0).y == row_height);
+  CHECK(table->get_cell_bounds(1, 1).y == row_height + row_height);
+  CHECK(table->get_row_at(row_height - 1) == -1); // header
+  CHECK(table->get_row_at(row_height) == 0);
+  CHECK(table->get_column_at(0) == 0);
+  CHECK(table->get_column_at(8 * cell - 1) == 0);
+  CHECK(table->get_column_at(8 * cell) == 1);
+  CHECK(table->get_column_at(14 * cell) == -1);
+  CHECK(not table->get_cell_at(cell, row_height / 2)); // header band
+  CHECK((table->get_cell_at(cell, row_height + row_height / 2) == TableCell { 0, 0 }));
+  CHECK((table->get_cell_at(9 * cell, row_height + row_height / 2) == TableCell { 0, 1 }));
+
+  // ---- Scrollable ----
+  CHECK(table->get_scrollable_unit_increment({ }, Orientation::VERTICAL) == row_height);
+  CHECK(table->get_scrollable_unit_increment({ }, Orientation::HORIZONTAL) == cell);
+  CHECK(table->get_scrollable_tracks_viewport_width(1000));
+  CHECK(not table->get_scrollable_tracks_viewport_width(2 * cell));
+  CHECK(not table->get_scrollable_tracks_viewport_height());
+
+  frame->set_visible(true);
+  table->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(table->is_focus_owner());
+
+  // A press selects a cell; the header is not a cell.
+  dispatch_press(table, cell, row_height + row_height / 2);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
+  dispatch_press(table, cell, row_height / 2);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
+  CHECK(table->is_header_focused());
+  table->focus_body();
+
+  // ---- keyboard: rows and columns ----
+  table->select_cell(0, 0);
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 0 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 1 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 1 }));
+  dispatch_key(frame, KeyEvent::VK_LEFT);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 0 }));
+  dispatch_key(frame, KeyEvent::VK_HOME);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 0 }));
+  dispatch_key(frame, KeyEvent::VK_END);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 1 }));
+  dispatch_key(frame, KeyEvent::VK_PAGE_UP);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 1 }));
+  dispatch_key(frame, KeyEvent::VK_PAGE_DOWN);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 2, 1 }));
+
+  // Up from the first row enters the header; Down returns to the body.
+  table->select_cell(0, 1);
+  dispatch_key(frame, KeyEvent::VK_UP);
+  CHECK(table->is_header_focused());
+  CHECK(table->get_header_focused_column() == 1);
+  dispatch_key(frame, KeyEvent::VK_LEFT);
+  CHECK(table->get_header_focused_column() == 0);
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  CHECK(not table->is_header_focused());
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 1 }));
+
+  // ---- header sorting: click toggles the direction ----
+  auto header_y = row_height / 2;
+  dispatch_click(table, cell, header_y, 1);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, true }));
+  CHECK((table->get_value_at(0, 0) == CellValue { "a" }));
+  dispatch_click(table, cell, header_y, 1);
+  CHECK((table->get_sort_key() == Table::SortKey { 0, false }));
+  CHECK((table->get_value_at(0, 0) == CellValue { "c" }));
+
+  // Sorting keeps the selection on its model row.
+  table->clear_sort();
+  table->select_cell(0, 1); // the row with "b"
+  auto name_of_selected = table->get_value_at(table->get_selection_model()->get_selected_cell()->row, 0);
+  CHECK((name_of_selected == CellValue { "b" }));
+  table->sort_by_column(1);
+  CHECK((table->get_value_at(0, 1) == CellValue { "1" }));
+  CHECK((table->get_value_at(table->get_selection_model()->get_selected_cell()->row, 0) == CellValue { "b" }));
+  CHECK(table->get_selection_model()->get_selected_cell()->row == 1);
+  table->clear_sort();
+
+  // ---- header reordering keeps the selected column with its data ----
+  table->select_cell(0, 0);
+  table->focus_header(0);
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(columns->get_column(0).title == "Size");
+  CHECK(columns->get_column(1).title == "Name");
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 1 }));
+  CHECK(table->get_header_focused_column() == 1);
+  // The data followed the titles: display 0 is the model's Size column and
+  // display 1 its Name column.
+  CHECK((table->get_value_at(0, 0) == CellValue { "2" }));
+  CHECK((table->get_value_at(0, 1) == CellValue { "b" }));
+
+  // Sorting uses the model column behind the displayed one.
+  table->sort_by_column(1);
+  CHECK((table->get_value_at(0, 1) == CellValue { "a" }));
+  CHECK((table->get_value_at(table->get_selection_model()->get_selected_cell()->row, 1) == CellValue { "b" }));
+  table->clear_sort();
+
+  // An edit in the moved column writes its own model column.
+  table->select_cell(0, 1);
+  table->start_editing();
+  table->get_cell_editor()->get_text_field()->set_text("renamed");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK((table->get_value_at(0, 1) == CellValue { "renamed" }));
+  CHECK((table->get_value_at(0, 0) == CellValue { "2" }));
+
+  // The field's focus loss returned the table to the body; focus the header
+  // again before the reorder gesture.
+  table->focus_header(1);
+  dispatch_key(frame, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
+  CHECK(columns->get_column(0).title == "Name");
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
+  CHECK((table->get_value_at(0, 0) == CellValue { "renamed" }));
+  table->focus_body();
+
+  // ---- editing ----
+  table->select_cell(0, 0);
+  table->start_editing();
+  CHECK(table->is_editing());
+  auto editor = table->get_cell_editor();
+  CHECK(editor);
+  auto field = editor->get_text_field();
+  CHECK(field);
+  field->set_text("edited");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(not table->is_editing());
+  CHECK((table->get_value_at(0, 0) == CellValue { "edited" }));
+  CHECK(table->is_focus_owner());
+
+  // Escape cancels through the editor's window forwarder.
+  table->start_editing();
+  field->set_text("nope");
+  dispatch_key(frame, KeyEvent::VK_ESCAPE);
+  CHECK(not table->is_editing());
+  CHECK((table->get_value_at(0, 0) == CellValue { "edited" }));
+
+  // A double-click starts editing; F2 does too.
+  dispatch_click(table, cell, row_height + row_height / 2, 2);
+  CHECK(table->is_editing());
+  table->stop_editing(false);
+  dispatch_key(frame, KeyEvent::VK_F2);
+  CHECK(table->is_editing());
+  table->stop_editing(false);
+
+  // A press elsewhere commits the edit.
+  table->start_editing();
+  field->set_text("committed");
+  dispatch_press(table, 9 * cell, row_height + row_height / 2);
+  CHECK(not table->is_editing());
+  CHECK((table->get_value_at(0, 0) == CellValue { "committed" }));
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 1 }));
+
+  // A model change cancels the edit: a row has no identity, so the field
+  // cannot stay over an index that may now hold another row.
+  table->start_editing();
+  CHECK(table->is_editing());
+  model->add_row({ "d", "4" });
+  drain();
+  CHECK(not table->is_editing());
+  CHECK((table->get_value_at(0, 0) == CellValue { "committed" }));
+  model->remove_row(3);
+  drain();
+
+  // A column width change rewrites the content size and the editor bounds.
+  auto width_before = table->get_preferred_size().width;
+  columns->set_column_width(0, 12);
+  drain();
+  CHECK(table->get_preferred_size().width == width_before + 4 * cell);
+  columns->set_column_width(0, 8);
+  drain();
+
+  // A structural column change shifts the selection with its column, and the
+  // displayed index still reads the model column behind the descriptor.
+  columns->insert_column(0, TableColumn { "Index", 4, { } });
+  CHECK(columns->get_column_count() == 3);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 2 }));
+  CHECK((table->get_value_at(0, 1) == CellValue { "committed" }));
+  CHECK((table->get_value_at(0, 2) == CellValue { "2" }));
+  columns->remove_column(0);
+  CHECK(columns->get_column_count() == 2);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 1 }));
+  CHECK((table->get_value_at(0, 1) == CellValue { "2" }));
+
+  // ---- typed sorting: numbers order numerically, not as text ----
+  auto typed_table = make_component<Table>();
+  auto typed_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "two", int64_t { 2 }, 2.5 },
+      { "ten", int64_t { 10 }, 1.5 },
+      { "minus", int64_t { -1 }, 10.5 },
+      { "two again", int64_t { 2 }, 0.5 },
+  });
+  auto typed_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 10, { } },
+      { "Count", 6, { } },
+      { "Ratio", 6, { } },
+  });
+  typed_table->set_model(typed_model);
+  typed_table->set_column_model(typed_columns);
+
+  // Lexicographic text would put "10" before "2"; int64 compares 2 < 10.
+  typed_table->set_sort_key(Table::SortKey { 1, true });
+  CHECK((typed_table->get_value_at(0, 1) == CellValue { int64_t { -1 } }));
+  CHECK((typed_table->get_value_at(1, 1) == CellValue { int64_t { 2 } }));
+  CHECK((typed_table->get_value_at(1, 0) == CellValue { "two" }));
+  CHECK((typed_table->get_value_at(2, 0) == CellValue { "two again" }));
+  CHECK((typed_table->get_value_at(3, 1) == CellValue { int64_t { 10 } }));
+  CHECK(typed_table->get_text_at(3, 1) == "10");
+
+  typed_table->set_sort_key(Table::SortKey { 1, false });
+  CHECK((typed_table->get_value_at(0, 1) == CellValue { int64_t { 10 } }));
+  CHECK((typed_table->get_value_at(3, 1) == CellValue { int64_t { -1 } }));
+
+  // Equal keys keep their model order in both directions (stable sort).
+  CHECK((typed_table->get_value_at(1, 0) == CellValue { "two" }));
+  CHECK((typed_table->get_value_at(2, 0) == CellValue { "two again" }));
+
+  // Doubles compare numerically too.
+  typed_table->set_sort_key(Table::SortKey { 2, true });
+  CHECK((typed_table->get_value_at(0, 2) == CellValue { 0.5 }));
+  CHECK((typed_table->get_value_at(1, 2) == CellValue { 1.5 }));
+  CHECK((typed_table->get_value_at(2, 2) == CellValue { 2.5 }));
+  CHECK((typed_table->get_value_at(3, 2) == CellValue { 10.5 }));
+  typed_table->set_sort_key(Table::SortKey { 2, false });
+  CHECK((typed_table->get_value_at(0, 2) == CellValue { 10.5 }));
+  CHECK((typed_table->get_value_at(3, 2) == CellValue { 0.5 }));
+
+  // The selection follows its model row through the typed sort.
+  typed_table->clear_sort();
+  typed_table->select_cell(1, 0); // "ten"
+  typed_table->set_sort_key(Table::SortKey { 1, true });
+  CHECK((typed_table->get_selection_model()->get_selected_cell() == TableCell { 3, 0 }));
+  CHECK((typed_table->get_value_at(3, 0) == CellValue { "ten" }));
+  typed_table->clear_sort();
+
+  // ---- pinned header: rows scroll, the header stays at the visible top ----
+  auto tall_model = std::make_shared<DefaultTableModel>();
+  for (auto index = 0; index < 60; ++index) {
+    tall_model->add_row({ "row", std::to_string(index) });
+  }
+  table->set_model(tall_model);
+  table->set_visible_row_count(10);
+  drain();
+
+  auto viewport = pane->get_viewport();
+  viewport->set_view_position(0, 10);
+  drain();
+  CHECK(table->get_header_top() == 10);
+  CHECK(table->get_header_bounds().y == 10);
+  CHECK(table->get_header_cell_bounds(0).y == 10);
+  CHECK(not table->get_cell_at(cell, 10 + row_height / 2)); // the pinned header
+  CHECK(table->get_cell_at(cell, 10 + row_height + row_height / 2).has_value());
+
+  // Revealing a cell below the pinned header scrolls it clear of the band.
+  viewport->set_view_position(0, 30);
+  drain();
+  table->scroll_cell_to_visible(20, 0);
+  drain();
+  auto row_20 = table->get_row_bounds(20);
+  auto position = viewport->get_view_position();
+  CHECK(row_20.y >= position.y + table->get_header_height());
+  CHECK(position.y == row_20.y - table->get_header_height());
+
+  // An edit scrolled under the pinned header ends: its field is a child and
+  // would otherwise paint over the header and take its clicks.
+  table->select_cell(20, 0);
+  table->start_editing();
+  CHECK(table->is_editing());
+  // A reveal the table performs itself is not the user scrolling the edit
+  // under the header; only an external view-position change ends it.
+  table->scroll_cell_to_visible(25, 0);
+  drain();
+  CHECK(table->is_editing());
+  table->scroll_cell_to_visible(20, 0);
+  drain();
+  CHECK(table->is_editing());
+  viewport->set_view_position(0, row_20.y);
+  drain();
+  CHECK(not table->is_editing());
+
+  frame->set_visible(false);
+}

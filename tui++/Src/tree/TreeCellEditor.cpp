@@ -98,7 +98,7 @@ void TreeCellEditor::start_editing(Tree &tree, std::shared_ptr<TreeNode> const &
     tree.add(this->field);
   }
   this->field->set_visible(true);
-  this->field->set_text(node->get_text());
+  this->field->set_text(tree.get_text(node));
   this->field->select_all();
   update_bounds();
   this->field->request_input_focus();
@@ -140,7 +140,10 @@ void TreeCellEditor::stop_editing(bool commit, bool restore_focus) {
   }
 
   if (commit and tree) {
-    tree->get_model()->value_changed(edited_node, std::move(text));
+    auto model = tree->get_model();
+    if (model) {
+      model->value_changed(edited_node, model->value_from_text(edited_node, std::move(text)));
+    }
   }
 
   if (tree and restore_focus) {

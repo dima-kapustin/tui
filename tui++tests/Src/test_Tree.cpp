@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -419,7 +420,7 @@ void test_Tree() {
 
   // ... and keeps its natural width, showing the horizontal bar, when the
   // content is wider.
-  pane_root->set_text(std::string(60, 'x'));
+  pane_root->set_value(std::string(60, 'x'));
   pane_model->node_changed(pane_root);
   pane->invalidate();
   pane->validate();
@@ -514,7 +515,8 @@ void test_Tree() {
 
   edit_field->set_text("renamed");
   tree->stop_editing(true);
-  CHECK(b->get_text() == "renamed");
+  CHECK((b->get_value() == CellValue { "renamed" }));
+  CHECK(tree->get_text(b) == "renamed");
   CHECK(not tree->is_editing());
   CHECK(tree->is_focus_owner());
   CHECK(tree->get_row_count() == 5);
@@ -527,7 +529,7 @@ void test_Tree() {
   CHECK(editor->get_text_field() == edit_field);
   edit_field->set_text("nope");
   tree->stop_editing(false);
-  CHECK(b->get_text() == "renamed");
+  CHECK((b->get_value() == CellValue { "renamed" }));
   CHECK(not tree->is_editing());
 
   // F2 starts editing the selected visible row.
@@ -542,7 +544,7 @@ void test_Tree() {
   tree->start_editing();
   edit_field->set_text("enter");
   dispatch_key(frame, KeyEvent::VK_ENTER);
-  CHECK(b->get_text() == "enter");
+  CHECK((b->get_value() == CellValue { "enter" }));
   CHECK(not tree->is_editing());
   CHECK(tree->is_focus_owner());
 
@@ -550,7 +552,7 @@ void test_Tree() {
   tree->start_editing();
   edit_field->set_text("escape");
   dispatch_key(frame, KeyEvent::VK_ESCAPE);
-  CHECK(b->get_text() == "enter");
+  CHECK((b->get_value() == CellValue { "enter" }));
   CHECK(not tree->is_editing());
 
   // A press on another row commits before the selection moves.
@@ -558,7 +560,7 @@ void test_Tree() {
   edit_field->set_text("clicked");
   auto press_row = size_t(tree->get_row_for_node(a));
   dispatch_press(tree, tree->get_text_x(1), tree->get_row_bounds(press_row).y + tree->get_row_height() / 2);
-  CHECK(b->get_text() == "clicked");
+  CHECK((b->get_value() == CellValue { "clicked" }));
   CHECK(not tree->is_editing());
   CHECK(tree->get_selection_model()->get_selected_node() == a);
 
@@ -570,7 +572,7 @@ void test_Tree() {
   edit_field->set_text("focus loss");
   other->request_focus(FocusEvent::Cause::ACTIVATION);
   drain();
-  CHECK(b->get_text() == "focus loss");
+  CHECK((b->get_value() == CellValue { "focus loss" }));
   CHECK(not tree->is_editing());
   CHECK(other->is_focus_owner());
 
@@ -584,7 +586,7 @@ void test_Tree() {
   edit_field->set_text("hidden edit");
   tree->set_expanded(a, false);
   CHECK(not tree->is_editing());
-  CHECK(a1x->get_text() != "hidden edit");
+  CHECK((a1x->get_value() != CellValue { "hidden edit" }));
 
   // Removing the edited node from the model cancels: there is no row left to
   // write the text back to.
@@ -600,7 +602,7 @@ void test_Tree() {
   }
   model->remove_node(root, b_index);
   CHECK(not tree->is_editing());
-  CHECK(b->get_text() == "focus loss");
+  CHECK((b->get_value() == CellValue { "focus loss" }));
   CHECK(not b->get_parent());
 
   // Inserting a row above the edited one moves it; the field follows it.
@@ -614,6 +616,32 @@ void test_Tree() {
   CHECK(edit_field->get_y() == tree->get_row_bounds(size_t(new_row)).y);
   model->remove_node(root, 0);
   tree->stop_editing(false);
+
+  // ---- a typed node value displays formatted and keeps its type on an edit ----
+  auto count = make_tree_node(int64_t { 7 });
+  a->add(count);
+  model->node_changed(a);
+  tree->set_expanded(a, true);
+  CHECK(tree->get_row_for_node(count) >= 0);
+  CHECK(tree->get_text(count) == "7");
+  CHECK((model->get_value(count) == CellValue { int64_t { 7 } }));
+
+  tree->select_row(size_t(tree->get_row_for_node(count)));
+  tree->start_editing();
+  CHECK(edit_field->get_text() == "7");
+  edit_field->set_text("42");
+  tree->stop_editing(true);
+  CHECK((count->get_value() == CellValue { int64_t { 42 } }));
+  CHECK(tree->get_text(count) == "42");
+
+  tree->start_editing();
+  edit_field->set_text("many");
+  tree->stop_editing(true);
+  CHECK((count->get_value() == CellValue { "many" }));
+  CHECK(tree->get_text(count) == "many");
+
+  a->remove(a->get_child_count() - 1);
+  model->node_changed(a);
 
   // Swapping the model, the selection model or the editor cancels an edit.
   auto cancel_tree = make_component<Tree>();

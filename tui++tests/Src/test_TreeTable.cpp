@@ -1,0 +1,348 @@
+// Exercises the TreeTable view: the flattened tree rows, expansion (including
+// veto and selection remapping), node-identity editing across a model change,
+// the tree-column gestures and the shared header reorder/focus.
+#include <tui++/Frame.h>
+#include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/Symbols.h>
+#include <tui++/TextField.h>
+#include <tui++/TreeTable.h>
+#include <tui++/Viewport.h>
+
+#include <tui++/table/DefaultTableColumnModel.h>
+#include <tui++/table/DefaultTreeTableModel.h>
+#include <tui++/table/DefaultTreeTableNode.h>
+#include <tui++/table/TableCellEditor.h>
+
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
+#include <tui++/event/MouseEvent.h>
+#include <tui++/event/TreeExpansionEvent.h>
+#include <tui++/terminal/Terminal.h>
+#include <tui++/terminal/text/TextScreen.h>
+
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace tui;
+
+#define CHECK(cond)                                                                                                    \
+  do {                                                                                                                 \
+    if (not(cond)) {                                                                                                   \
+      std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                            \
+      std::abort();                                                                                                    \
+    }                                                                                                                  \
+  } while (0)
+
+static void drain() {
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+}
+
+static void dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code, InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
+  drain();
+  screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, modifiers);
+  auto event = screen.get_event_queue().pop();
+  frame->dispatch_event(*event);
+  drain();
+}
+
+static void dispatch_press(std::shared_ptr<Table> const &table, int x, int y, MouseEvent::Button button = MouseEvent::LEFT_BUTTON) {
+  auto event = MousePressEvent { table, MousePressEvent::MOUSE_PRESSED, button, to_modifiers(button), x, y, false };
+  table->dispatch_event(event);
+}
+
+static void dispatch_click(std::shared_ptr<Table> const &table, int x, int y, unsigned click_count, MouseEvent::Button button = MouseEvent::LEFT_BUTTON) {
+  auto event = MouseClickEvent { table, button, to_modifiers(button), x, y, click_count, false };
+  table->dispatch_event(event);
+}
+
+void test_TreeTable() {
+  terminal.set_type("text");
+
+  auto root = make_tree_table_node("root");
+  auto src = make_tree_table_node("src");
+  auto main = make_tree_table_node("main.cpp");
+  auto util = make_tree_table_node("util.cpp");
+  auto docs = make_tree_table_node("docs");
+  auto guide = make_tree_table_node("guide.md");
+  root->set_value(1, "dir");
+  src->set_value(1, "dir");
+  docs->set_value(1, "dir");
+  main->set_value(1, "cxx");
+  main->set_value(2, int64_t { 4 });
+  util->set_value(1, "cxx");
+  util->set_value(2, int64_t { 2 });
+  guide->set_value(1, "md");
+  guide->set_value(2, int64_t { 1 });
+  src->add(main);
+  src->add(util);
+  docs->add(guide);
+  root->add(src);
+  root->add(docs);
+
+  auto model = std::make_shared<DefaultTreeTableModel>(root);
+  auto changes = 0;
+  model->add_listener([&changes](ChangeEvent &) {
+    ++changes;
+  });
+  CHECK(model->get_root() == root);
+  CHECK((model->get_value_at(root, 0) == CellValue { "root" }));
+  CHECK((model->get_value_at(root, 1) == CellValue { "dir" }));
+  CHECK((model->get_value_at(main, 2) == CellValue { int64_t { 4 } }));
+  CHECK(model->get_text_at(main, 2) == "4");
+  CHECK(model->is_cell_editable(main, 1));
+  model->value_changed(src, 1, CellValue { "folder" });
+  CHECK((src->get_value(1) == CellValue { "folder" }));
+  CHECK(changes == 1);
+  model->value_changed(src, 1, CellValue { "folder" });
+  CHECK(changes == 1);
+  src->set_value(1, "dir");
+
+  // A plain DefaultMutableTreeNode still edits its column-0 text; only the
+  // extra columns need the tree-table node.
+  auto plain_root = make_tree_node("plain");
+  auto plain_model = std::make_shared<DefaultTreeTableModel>(plain_root);
+  CHECK(plain_model->is_cell_editable(plain_root, 0));
+  CHECK(not plain_model->is_cell_editable(plain_root, 1));
+  plain_model->value_changed(plain_root, 0, CellValue { "renamed" });
+  CHECK((plain_root->get_value() == CellValue { "renamed" }));
+  CHECK(plain_model->get_text(plain_root) == "renamed");
+
+  auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 16, { } },
+      { "Type", 6, { } },
+      { "Size", 4, { } },
+  });
+
+  auto frame = make_component<Frame>();
+  frame->set_size(screen.get_size());
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto tree_table = make_component<TreeTable>();
+  pane->set_viewport_view(tree_table);
+  tree_table->set_column_model(columns);
+  tree_table->set_tree_table_model(model);
+
+  auto row_height = tree_table->get_row_height();
+  auto cell = tree_table->get_cell_width();
+  CHECK(cell >= 1);
+
+  // ---- visible rows: the model expands its root on installation ----
+  CHECK(tree_table->get_row_count() == 3); // root, src, docs
+  CHECK(tree_table->get_node_at_row(0) == root);
+  CHECK(tree_table->get_node_at_row(1) == src);
+  CHECK(tree_table->get_node_at_row(2) == docs);
+  CHECK(tree_table->get_row_depth(0) == 0);
+  CHECK(tree_table->get_row_depth(1) == 1);
+  CHECK(tree_table->get_row_depth(2) == 1);
+  CHECK(tree_table->get_row_for_node(main) == -1);
+  CHECK(tree_table->is_expanded(root));
+  CHECK(not tree_table->is_expanded(src));
+  CHECK(tree_table->get_tree_column() == 0);
+
+  // Cell values come from the node's columns, including the tree column.
+  CHECK((tree_table->get_value_at(1, 0) == CellValue { "src" }));
+  CHECK((tree_table->get_value_at(1, 1) == CellValue { "dir" }));
+  CHECK(tree_table->get_value_at(1, 2).empty());
+  CHECK(tree_table->get_text_at(1, 1) == "dir");
+  CHECK(tree_table->get_cell_bounds(1, 0).y == tree_table->get_header_height() + row_height);
+  CHECK(tree_table->get_column_width(0) == 16 * cell);
+  CHECK(tree_table->get_column_width(1) == 6 * cell);
+
+  // ---- expansion events and veto ----
+  auto events = std::vector<TreeExpansionEvent::Id> { };
+  auto veto = false;
+  tree_table->add_listener([&](TreeExpansionEvent &e) {
+    events.push_back(e.id);
+    if (veto and e.id == TreeExpansionEvent::WILL_EXPAND) {
+      e.vetoed = true;
+    }
+  });
+
+  tree_table->set_expanded(src, true);
+  CHECK(events.size() == 2);
+  CHECK(events[0] == TreeExpansionEvent::WILL_EXPAND);
+  CHECK(events[1] == TreeExpansionEvent::EXPANDED);
+  CHECK(tree_table->get_row_count() == 5); // root, src, main, util, docs
+  CHECK(tree_table->get_row_depth(2) == 2);
+  CHECK((tree_table->get_value_at(2, 0) == CellValue { "main.cpp" }));
+  CHECK((tree_table->get_value_at(2, 1) == CellValue { "cxx" }));
+  CHECK((tree_table->get_value_at(2, 2) == CellValue { int64_t { 4 } }));
+  CHECK(tree_table->get_text_at(2, 2) == "4");
+
+  events.clear();
+  veto = true;
+  tree_table->set_expanded(docs, true);
+  CHECK(events.size() == 1);
+  CHECK(events[0] == TreeExpansionEvent::WILL_EXPAND);
+  CHECK(not tree_table->is_expanded(docs));
+  CHECK(tree_table->get_row_count() == 5);
+  veto = false;
+
+  // ---- a collapse over the selection lands on the closed branch ----
+  auto main_row = size_t(tree_table->get_row_for_node(main));
+  tree_table->select_cell(main_row, 0);
+  tree_table->set_expanded(src, false);
+  CHECK(not tree_table->is_expanded(src));
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { 1, 0 }));
+  CHECK((tree_table->get_value_at(1, 0) == CellValue { "src" }));
+
+  // ---- a model insertion keeps the selection on its node ----
+  tree_table->set_expanded(src, true);
+  main_row = size_t(tree_table->get_row_for_node(main));
+  tree_table->select_cell(main_row, 0);
+  auto before = make_tree_table_node("before");
+  before->set_value(1, "dir");
+  model->insert_node(root, before, 0);
+  CHECK((tree_table->get_value_at(0, 0) == CellValue { "root" }));
+  CHECK((tree_table->get_value_at(1, 0) == CellValue { "before" }));
+  CHECK(tree_table->get_row_for_node(before) == 1);
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { size_t(tree_table->get_row_for_node(main)), 0 }));
+  model->remove_node(root, 0);
+
+  // ---- keyboard: Left/Right are tree gestures on the tree column ----
+  frame->set_visible(true);
+  tree_table->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(tree_table->is_focus_owner());
+
+  auto src_row = size_t(tree_table->get_row_for_node(src));
+  tree_table->select_cell(src_row, 0);
+  dispatch_key(frame, KeyEvent::VK_LEFT);
+  CHECK(not tree_table->is_expanded(src));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK(tree_table->is_expanded(src));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { src_row + 1, 0 }));
+  CHECK(tree_table->get_node_at_row(src_row + 1) == main);
+
+  // ---- mouse: the handle toggles, a double-click toggles the row ----
+  tree_table->set_expanded(src, false);
+  auto handle = tree_table->get_handle_bounds(src_row);
+  CHECK(not handle.empty());
+  dispatch_press(tree_table, handle.x + handle.width / 2, handle.y + handle.height / 2);
+  CHECK(tree_table->is_expanded(src));
+
+  tree_table->set_expanded(src, false);
+  auto text_x = tree_table->get_column_x(0) + tree_table->get_text_x(1);
+  auto src_y = tree_table->get_row_bounds(src_row).y + row_height / 2;
+  dispatch_click(tree_table, text_x, src_y, 2);
+  CHECK(tree_table->is_expanded(src));
+  CHECK(not tree_table->is_editing());
+
+  // ---- editing the tree column and an extra column ----
+  tree_table->select_cell(main_row, 0);
+  tree_table->start_editing();
+  CHECK(tree_table->is_editing());
+  auto editor = tree_table->get_cell_editor();
+  auto field = editor->get_text_field();
+  CHECK(field);
+  field->set_text("main.cxx");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(not tree_table->is_editing());
+  CHECK((main->get_value() == CellValue { "main.cxx" }));
+  CHECK((tree_table->get_value_at(main_row, 0) == CellValue { "main.cxx" }));
+
+  auto type_row = size_t(tree_table->get_row_for_node(main));
+  tree_table->select_cell(type_row, 1);
+  tree_table->start_editing();
+  field->set_text("hxx");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK((main->get_value(1) == CellValue { "hxx" }));
+  CHECK((tree_table->get_value_at(type_row, 1) == CellValue { "hxx" }));
+
+  // A typed size cell displays its number, keeps it when the edit parses and
+  // turns to text when it does not.
+  tree_table->select_cell(type_row, 2);
+  tree_table->start_editing();
+  CHECK(field->get_text() == "4");
+  field->set_text("42");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK((main->get_value(2) == CellValue { int64_t { 42 } }));
+  CHECK(tree_table->get_text_at(type_row, 2) == "42");
+  tree_table->start_editing();
+  field->set_text("big");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK((main->get_value(2) == CellValue { "big" }));
+  CHECK(tree_table->get_text_at(type_row, 2) == "big");
+  tree_table->value_changed(type_row, 2, CellValue { int64_t { 4 } });
+  CHECK((main->get_value(2) == CellValue { int64_t { 4 } }));
+
+  // The tree column's editor starts after the indentation.
+  auto edit_bounds = tree_table->get_cell_editor_bounds(type_row, 0);
+  CHECK(edit_bounds.x == tree_table->get_column_x(0) + tree_table->get_text_x(2));
+  CHECK(edit_bounds.y == tree_table->get_row_bounds(type_row).y);
+
+  // ---- an insertion above the edited node moves the edit with the node ----
+  tree_table->select_cell(type_row, 0);
+  tree_table->start_editing();
+  CHECK(tree_table->is_editing());
+  auto before_edit = make_tree_table_node("before-edit");
+  model->insert_node(root, before_edit, 0);
+  CHECK(tree_table->is_editing());
+  CHECK((editor->get_cell() == TableCell { size_t(tree_table->get_row_for_node(main)), 0 }));
+  CHECK((main->get_value() == CellValue { "main.cxx" }));
+  tree_table->stop_editing(false);
+  model->remove_node(root, 0);
+
+  // ---- the header focuses and reorders; sorting is disabled ----
+  auto src_type_row = size_t(tree_table->get_row_for_node(src));
+  tree_table->select_cell(src_type_row, 0);
+  tree_table->focus_header(0);
+  CHECK(tree_table->is_header_focused());
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(not tree_table->get_sort_key());
+  // Moving the tree column carries its tree-column index with it; the
+  // focused header column follows the moved column.
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(columns->get_column(0).title == "Type");
+  CHECK(columns->get_column(1).title == "Name");
+  CHECK(tree_table->get_tree_column() == 1);
+  CHECK(tree_table->get_header_focused_column() == 1);
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { src_type_row, 1 }));
+  // The tree descriptors moved with their data: display 0 is Type and the
+  // tree column at display 1 still reads the node model column 0.
+  CHECK((tree_table->get_value_at(src_type_row, 0) == CellValue { "dir" }));
+  CHECK((tree_table->get_value_at(src_type_row, 1) == CellValue { "src" }));
+  CHECK(tree_table->get_cell_editor_bounds(src_type_row, 1).x == tree_table->get_column_x(1) + tree_table->get_text_x(1));
+  dispatch_key(frame, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
+  CHECK(columns->get_column(0).title == "Name");
+  CHECK(tree_table->get_tree_column() == 0);
+  CHECK(tree_table->get_header_focused_column() == 0);
+  CHECK((tree_table->get_selection_model()->get_selected_cell() == TableCell { src_type_row, 0 }));
+  CHECK((tree_table->get_value_at(src_type_row, 0) == CellValue { "src" }));
+  tree_table->focus_body();
+
+  // ---- the delegate paints the hierarchy, the titles and the extra values ----
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  tree_table->set_expanded(src, true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  std::cout.rdbuf(old_cout);
+
+  auto emitted = capture.str();
+  auto glyph = [](Char const &c) {
+    return std::string { std::string_view(c) };
+  };
+  for (auto text : { "Name", "Type", "root", "src", "main.cxx", "hxx", "docs" }) {
+    CHECK(emitted.find(text) != std::string::npos);
+  }
+  CHECK(emitted.find(glyph(Symbols::TRIANGLE_DOWN_POINTING_SMALL_BLACK)) != std::string::npos);
+  CHECK(emitted.find(glyph(Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK)) != std::string::npos);
+  CHECK(emitted.find(glyph(Symbols::VERTICAL_LIGHT)) != std::string::npos or
+      emitted.find(glyph(Symbols::T_LEFT_LIGHT)) != std::string::npos or
+      emitted.find(glyph(Symbols::UP_AND_RIGHT_LIGHT)) != std::string::npos);
+
+  frame->set_visible(false);
+}

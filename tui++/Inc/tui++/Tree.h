@@ -5,6 +5,7 @@
 #include <tui++/Component.h>
 #include <tui++/Scrollable.h>
 #include <tui++/tree/TreeModel.h>
+#include <tui++/tree/TreeRows.h>
 #include <tui++/tree/TreeSelectionModel.h>
 #include <tui++/tree/TreeNode.h>
 
@@ -36,6 +37,9 @@ public:
   // expansion state, expands its root and clears the selection.
   void set_model(std::shared_ptr<TreeModel> model);
   std::shared_ptr<TreeModel> get_model() const;
+
+  // The text one node shows: empty for a null node, else the model's text.
+  std::string get_text(std::shared_ptr<TreeNode> const &node) const;
 
   void set_selection_model(std::shared_ptr<TreeSelectionModel> model);
   std::shared_ptr<TreeSelectionModel> get_selection_model() const;
@@ -103,16 +107,11 @@ protected:
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
-  struct Row {
-    std::shared_ptr<TreeNode> node;
-    size_t depth;
-  };
-
   std::shared_ptr<TreeModel> model;
   std::shared_ptr<TreeSelectionModel> selection_model;
   std::shared_ptr<TreeCellRenderer> cell_renderer;
   std::shared_ptr<TreeCellEditor> cell_editor;
-  std::vector<Row> rows;
+  std::vector<TreeRow> rows;
   std::unordered_set<TreeNode const *> expanded_nodes;
   int visible_row_count = 20;
 

@@ -56,6 +56,13 @@ void ScrollPane::init() {
   // did not actually move anything cannot ping-pong.
   this->viewport->on_view_position_changed = [this] {
     sync_scroll_bar_values();
+    // A view with a fixed overlay (the table header, the in-place editor's
+    // clip) sees the new position too; this is not a scroll request.
+    if (auto view = this->viewport->get_view()) {
+      if (auto scrollable = std::dynamic_pointer_cast<Scrollable>(view)) {
+        scrollable->scrollable_view_position_changed();
+      }
+    }
   };
 
   hook_vertical_bar();

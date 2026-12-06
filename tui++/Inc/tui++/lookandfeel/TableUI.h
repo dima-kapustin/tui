@@ -1,0 +1,180 @@
+#pragma once
+
+#include <tui++/Color.h>
+#include <tui++/Graphics.h>
+#include <tui++/Symbols.h>
+#include <tui++/Table.h>
+#include <tui++/table/TableCellRenderer.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+
+#include <algorithm>
+#include <memory>
+#include <string>
+
+namespace tui::laf {
+
+// Paints a Table on either backend: the pinned column header, the visible
+// rows and cells, the selection band and the column separators. Every
+// primitive (draw_string, draw_vline, fill_rect, a clipped sub-graphics) is
+// backend-neutral, so there is no separate sixel table delegate. TreeTable
+// subclasses this delegate and overrides paint_cell for its tree column.
+class TableUI: public ComponentUI {
+public:
+  void install_ui(std::shared_ptr<Component> const &c) override {
+    LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>("Table.Opaque", true));
+    LookAndFeel::install_colors(c.get(), "Table.BackgroundColor", "Table.ForegroundColor");
+  }
+
+  void uninstall_ui(std::shared_ptr<Component> const &) override {
+  }
+
+protected:
+  void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
+    auto const &table = static_cast<Table const &>(*c);
+    auto row_height = table.get_row_height();
+    auto rows = int(table.get_row_count());
+    auto columns = table.get_column_count();
+    auto header_height = table.get_header_height();
+    auto header_top = table.get_header_top();
+    auto clip = g.get_clip_rect();
+
+    auto table_background = table.get_background_color().value_or(Color { 0, 0, 0 });
+    auto table_foreground = table.get_foreground_color().value_or(Color { WHITE_COLOR });
+    auto selection_background = LookAndFeel::get<Color>(&table, "Table.SelectionBackground", Color { 0, 0, 128 });
+    auto selection_foreground = LookAndFeel::get<Color>(&table, "Table.SelectionForeground", Color { WHITE_COLOR });
+    auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
+    auto show_vertical_lines = LookAndFeel::get<bool>(&table, "Table.ShowVerticalLines", true);
+
+    auto selected = table.get_selection_model()->get_selected_cell();
+    auto row_selection = table.is_row_selection_enabled();
+
+    // The visible rows are an index range: the clip is in table coordinates,
+    // and the header band occupies the top `header_height` units of content.
+    auto first_row = std::max(0, (clip.y - header_height) / row_height);
+    auto last_row = std::min(rows, (clip.y + clip.height - header_height + row_height - 1) / row_height);
+    for (auto row = first_row; row < last_row; ++row) {
+      auto row_bounds = table.get_row_bounds(size_t(row));
+      auto row_selected = selected and selected->row == size_t(row);
+      auto selection_band = row_selected and row_selection;
+
+      // Every row sets its background, not only a selected one: the text
+      // backend stores the background with each glyph, so a row painted after
+      // the selection band would otherwise keep the band's color.
+      g.set_background_color(selection_band ? selection_background : table_background);
+      g.set_foreground_color(selection_band ? selection_foreground : table_foreground);
+      if (selection_band) {
+        g.fill_rect(row_bounds);
+      }
+
+      for (auto column = size_t { 0 }; column < columns; ++column) {
+        auto cell_bounds = table.get_cell_bounds(size_t(row), column);
+        if (cell_bounds.empty() or not g.hit_clip_rect(cell_bounds)) {
+          continue;
+        }
+        auto cell_selected = row_selected and not row_selection and selected->column == column;
+        auto selected_cell = selection_band or cell_selected;
+        if (cell_selected) {
+          g.set_background_color(selection_background);
+          g.fill_rect(cell_bounds);
+        }
+
+        // The cell's own graphics keeps a renderer from painting over its
+        // neighbour, and puts the cell origin at (0, 0).
+        auto cell_graphics = g.create(cell_bounds);
+        cell_graphics->set_background_color(cell_selected or selection_band ? selection_background : table_background);
+        cell_graphics->set_foreground_color(cell_selected or selection_band ? selection_foreground : table_foreground);
+        paint_cell(*cell_graphics, table, size_t(row), column, cell_bounds, selected_cell);
+      }
+    }
+
+    if (show_vertical_lines and columns > 1 and first_row < last_row) {
+      // Each separator cell belongs to the cell on its left, so it must carry
+      // that cell's background: a selected last row would otherwise leave the
+      // selection background on every separator in the table. Drawing the
+      // line one row at a time also keeps the selection band continuous.
+      for (auto row = first_row; row < last_row; ++row) {
+        auto row_bounds = table.get_row_bounds(size_t(row));
+        for (auto column = size_t { 0 }; column + 1 < columns; ++column) {
+          auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
+          if (not g.hit_clip_rect(x, row_bounds.y, 1, row_height)) {
+            continue;
+          }
+          auto delimiter_selected = selected and selected->row == size_t(row) and (row_selection or selected->column == column);
+          g.set_background_color(delimiter_selected ? selection_background : table_background);
+          g.set_foreground_color(grid_color);
+          g.draw_vline(x, row_bounds.y, row_height);
+        }
+      }
+    }
+
+    if (header_height > 0 and g.hit_clip_rect(0, header_top, table.get_width(), header_height)) {
+      paint_header(g, table, header_top, header_height, columns);
+    }
+  }
+
+  // One cell's content, already clipped and translated to the cell's origin.
+  // TreeTable overrides this to paint the guides and handle of its tree
+  // column before the renderer's text.
+  virtual void paint_cell(Graphics &g, Table const &table, size_t row, size_t column, Rectangle const &cell_bounds, bool selected) const {
+    auto value = table.get_value_at(row, column);
+    auto text = table.get_text_at(row, column);
+    auto has_focus = table.has_cell_focus();
+    table.get_cell_renderer(column)->paint_cell(g, //
+        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_padding(), row, column, value, text, selected, has_focus });
+  }
+
+  void paint_header(Graphics &g, Table const &table, int header_top, int header_height, size_t columns) const {
+    auto header_background = LookAndFeel::get<Color>(&table, "Table.HeaderBackgroundColor", Color { 64, 64, 64 });
+    auto header_foreground = LookAndFeel::get<Color>(&table, "Table.HeaderForegroundColor", Color { WHITE_COLOR });
+    auto focus_background = LookAndFeel::get<Color>(&table, "Table.HeaderFocusBackgroundColor", Color { 0, 0, 128 });
+    auto focus_foreground = LookAndFeel::get<Color>(&table, "Table.HeaderFocusForegroundColor", Color { WHITE_COLOR });
+    auto show_vertical_lines = LookAndFeel::get<bool>(&table, "Table.ShowVerticalLines", true);
+    auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
+    auto cell_width = table.get_cell_width();
+    auto padding = table.get_cell_padding();
+    auto focused = table.is_header_focused() ? std::optional<size_t>(table.get_header_focused_column()) : std::nullopt;
+    auto sort = table.get_sort_key();
+
+    g.set_background_color(header_background);
+    g.fill_rect(0, header_top, table.get_width(), header_height);
+
+    for (auto column = size_t { 0 }; column < columns; ++column) {
+      auto bounds = table.get_header_cell_bounds(column);
+      if (bounds.empty() or not g.hit_clip_rect(bounds)) {
+        continue;
+      }
+      auto column_focused = focused and *focused == column;
+      auto title_graphics = g.create(Rectangle { bounds.x, bounds.y, std::max(1, bounds.width - (show_vertical_lines ? 1 : 0)), bounds.height });
+      if (column_focused) {
+        title_graphics->set_background_color(focus_background);
+        title_graphics->fill_rect(0, 0, title_graphics->get_clip_rect().width, header_height);
+      }
+      title_graphics->set_foreground_color(column_focused ? focus_foreground : header_foreground);
+
+      auto title = table.get_column_model()->get_column(column).title;
+      // A sorted column reserves the right padding cell for the direction
+      // glyph; the title keeps the left padding and is clipped at the cell.
+      auto title_width = std::max(0, bounds.width - 2 * padding - (sort and sort->column == column ? cell_width : 0));
+      if (title_width > 0) {
+        auto title_graphics_cell = title_graphics->create(padding, 0, title_width, header_height);
+        title_graphics_cell->draw_string(title, 0, 0);
+      }
+      if (sort and sort->column == column) {
+        auto glyph = sort->ascending ? Symbols::TRIANGLE_UP_POINTING_BLACK : Symbols::TRIANGLE_DOWN_POINTING_BLACK;
+        title_graphics->draw_char(glyph, std::max(0, bounds.width - padding - cell_width - (show_vertical_lines ? 1 : 0)), 0);
+      }
+
+      if (show_vertical_lines and column + 1 < columns) {
+        auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
+        // The separator cell is inside this column's right padding, so it
+        // takes the header's focused or normal background, never the state
+        // left behind by the last title.
+        g.set_background_color(column_focused ? focus_background : header_background);
+        g.set_foreground_color(grid_color);
+        g.draw_vline(x, header_top, header_height);
+      }
+    }
+  }
+};
+
+}
