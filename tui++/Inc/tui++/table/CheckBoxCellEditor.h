@@ -23,7 +23,6 @@ protected:
   std::shared_ptr<Component> create_component() override;
   void prepare_component(CellValue const &value, std::string const &text) override;
   CellValue get_value() const override;
-  Rectangle get_editor_bounds(Table const &table, size_t row, size_t column) const override;
 
 private:
   std::shared_ptr<CheckBox> check_box;

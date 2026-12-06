@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tui++/CellFormat.h>
 #include <tui++/CellValue.h>
 #include <tui++/Object.h>
 
@@ -22,16 +23,22 @@ public:
   // The value a node stores, which a tree shows in its one column.
   virtual CellValue get_value(std::shared_ptr<TreeNode> const &node) const = 0;
 
+  // The value semantics of the tree's one column. The default handles the
+  // built-in CellValue types; a custom type overrides it with a CellFormat.
+  virtual CellFormat const &get_cell_format() const {
+    return default_cell_format();
+  }
+
   // The text the view shows for a node's value. The default formats the
   // value; a model with its own display text overrides it.
   virtual std::string get_text(std::shared_ptr<TreeNode> const &node) const {
-    return format_cell_value(get_value(node));
+    return get_cell_format().get_text(get_value(node));
   }
 
   // The value an in-place edit produces. The default keeps the node's
-  // alternative when the text parses as that type.
+  // type when the text parses as that type.
   virtual CellValue value_from_text(std::shared_ptr<TreeNode> const &node, std::string text) const {
-    return parse_cell_value(text, get_value(node));
+    return get_cell_format().get_value(text, get_value(node));
   }
 
   // Writes an edited value back to a node. The default is a no-op: a model

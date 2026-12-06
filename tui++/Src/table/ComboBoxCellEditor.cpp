@@ -2,7 +2,6 @@
 
 #include <tui++/ComboBox.h>
 #include <tui++/Component.h>
-#include <tui++/Table.h>
 
 #include <tui++/event/ActionEvent.h>
 
@@ -55,12 +54,6 @@ CellValue ComboBoxCellEditor::get_value() const {
     }
   }
   return this->current_value;
-}
-
-Rectangle ComboBoxCellEditor::get_editor_bounds(Table const &table, size_t row, size_t column) const {
-  // The combo paints its own frame and arrow, so it takes the whole cell
-  // rather than the text field's one-cell padding.
-  return table.get_cell_bounds(row, column);
 }
 
 void ComboBoxCellEditor::editor_started() {

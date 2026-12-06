@@ -96,8 +96,8 @@ void TableCellEditor::start_editing(Table &table, size_t row, size_t column) {
     table.add(this->component);
   }
   this->component->set_visible(true);
-  prepare_component(table.get_value_at(row, column), table.get_text_at(row, column));
   update_bounds();
+  prepare_component(table.get_value_at(row, column), table.get_text_at(row, column));
   this->component->request_focus(FocusEvent::Cause::ACTIVATION);
   editor_started();
 
@@ -111,6 +111,8 @@ void TableCellEditor::start_editing(Table &table, size_t row, size_t column) {
   if (not table.is_editing() or table.get_cell_editor() == self_editor) {
     table.adopt_editor(self_editor);
   }
+  // The edited cell's separators are painted unhighlighted from the first frame.
+  table.repaint_cell(this->cell);
 }
 
 void TableCellEditor::stop_editing(bool commit) {
@@ -145,6 +147,10 @@ void TableCellEditor::stop_editing(bool commit, bool restore_focus) {
 
   if (commit and table) {
     table->value_changed(edited_cell->row, edited_cell->column, std::move(value));
+  }
+  // The edited cell's separators return to their selection face.
+  if (table) {
+    table->repaint_cell(edited_cell);
   }
   // A commit listener can start a new edit; that edit owns the component and
   // the focus, so the old teardown must not take either back.
@@ -205,9 +211,6 @@ std::shared_ptr<Component> TableCellEditor::get_component() const {
 
 std::shared_ptr<Component> TableCellEditor::create_component() {
   auto field = make_component<TextField>();
-  // The cell text starts at the field's origin; the default TextField margin
-  // would shift the edit by a cell and narrow the visible content.
-  field->set_client_property("TextField.margin", Insets { 0, 0, 0, 0 });
   auto weak_editor = weak_from_this();
   // Enter commits through the field's ActionEvent. The focus-loss commit
   // covers the gestures that move the focus straight to another window (a
@@ -251,10 +254,6 @@ CellValue TableCellEditor::get_value() const {
   return table->value_from_text(this->cell->row, this->cell->column, field->get_text());
 }
 
-Rectangle TableCellEditor::get_editor_bounds(Table const &table, size_t row, size_t column) const {
-  return table.get_cell_editor_bounds(row, column);
-}
-
 void TableCellEditor::editor_started() {
 }
 
@@ -270,6 +269,7 @@ void TableCellEditor::move_to(size_t row, size_t column) {
   if (not this->cell) {
     return;
   }
+  auto previous = this->cell;
   this->cell = TableCell { row, column };
   // A row that moved under the pinned header must still be editable; the
   // scroll also keeps the component out of the header band.
@@ -277,6 +277,12 @@ void TableCellEditor::move_to(size_t row, size_t column) {
     table->scroll_cell_to_visible(row, column);
   }
   update_bounds();
+  // Both rows' edit faces change: the old row is no longer edited, the new
+  // one is. Built-in callers repaint around the move; a direct move does not.
+  if (auto table = this->table.lock()) {
+    table->repaint_cell(previous);
+    table->repaint_cell(this->cell);
+  }
 }
 
 void TableCellEditor::update_bounds() {
@@ -288,9 +294,22 @@ void TableCellEditor::update_bounds() {
     return;
   }
 
-  auto bounds = get_editor_bounds(*table, this->cell->row, this->cell->column);
+  // The editor covers the cell's content area but leaves the last character
+  // cell to the table: it is the column's delimiter cell, which must stay
+  // visible (and unhighlighted) while the cell is edited. The table keeps the
+  // edit alive for a press on that cell. The field margin keeps the text at
+  // the cell's painted origin.
+  auto bounds = table->get_cell_bounds(this->cell->row, this->cell->column);
+  bounds.width = std::max(1, bounds.width - table->get_cell_width());
   if (this->component->get_bounds() != bounds) {
     this->component->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
+  }
+  if (auto field = get_text_field()) {
+    auto left = std::clamp(table->get_cell_text_x(this->cell->row, this->cell->column), 0, bounds.width - 1);
+    auto margin = Insets { 0, left, 0, 0 };
+    if (auto current = field->get_client_property<Insets>("TextField.margin"); not current or *current != margin) {
+      field->set_client_property("TextField.margin", margin);
+    }
   }
 }
 

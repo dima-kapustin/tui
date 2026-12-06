@@ -1,6 +1,6 @@
-// Exercises the table data layer: the default row model's typed values and
-// change events, the column model's widths/order and the single-cell
-// selection model with its old/new event.
+// Exercises the table data layer: the default row model's typed values, column
+// formats and change events, the column model's widths/order and the
+// single-cell selection model with its old/new event.
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/DefaultTableModel.h>
 #include <tui++/table/TableColumn.h>
@@ -9,16 +9,54 @@
 #include <tui++/event/TableColumnModelEvent.h>
 #include <tui++/event/TableSelectionEvent.h>
 
+#include <charconv>
+#include <compare>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 using namespace tui;
+
+// A value the built-in alternatives do not cover: a column format supplies its
+// text, parsing and order.
+struct Money {
+  int64_t cents = 0;
+
+  bool operator==(Money const &) const = default;
+  auto operator<=>(Money const &) const = default;
+};
+
+static std::string money_text(Money const &money) {
+  auto cents = money.cents < 0 ? -money.cents : money.cents;
+  auto fraction = std::to_string(cents % 100);
+  return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
+}
+
+static std::optional<Money> parse_money(std::string const &text) {
+  auto begin = text.data();
+  auto end = begin + text.size();
+  auto negative = begin != end and *begin == '-';
+  if (negative) {
+    ++begin;
+  }
+  auto dollars = int64_t { };
+  auto whole = std::from_chars(begin, end, dollars);
+  if (whole.ec != std::errc { } or whole.ptr == end or *whole.ptr != '.' or end - whole.ptr != 3) {
+    return std::nullopt;
+  }
+  auto cents = int64_t { };
+  auto fraction = std::from_chars(whole.ptr + 1, end, cents);
+  if (fraction.ec != std::errc { } or fraction.ptr != end) {
+    return std::nullopt;
+  }
+  return Money { (negative ? -1 : 1) * (dollars * 100 + cents) };
+}
 
 #define CHECK(cond)                                                                                                    \
   do {                                                                                                                 \
@@ -112,6 +150,28 @@ void test_TableModel() {
   CHECK(typed_changes == 1);
   CHECK((typed->get_value_at(0, 2) == CellValue { int64_t { 43 } }));
   CHECK(typed->get_text_at(0, 2) == "43");
+
+  // ---- a column format: custom text, parsing and equality ----
+  auto money = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "price", Money { 125 } },
+  });
+  auto money_changes = 0;
+  money->add_listener([&money_changes](ChangeEvent &) {
+    ++money_changes;
+  });
+  money->set_column_format(1, cell_format_of<Money>(money_text, parse_money, std::compare_three_way { }));
+  CHECK(money_changes == 1); // the format change rebuilds the views
+  CHECK(money->get_text_at(0, 1) == "1.25");
+  CHECK((money->value_from_text(0, 1, "2.50") == CellValue { Money { 250 } }));
+  CHECK((money->value_from_text(0, 1, "bad") == CellValue { Money { 125 } }));
+
+  // A no-op edit is suppressed through the format's equality; a new value fires.
+  money->value_changed(0, 1, CellValue { Money { 125 } });
+  CHECK(money_changes == 1);
+  money->value_changed(0, 1, CellValue { Money { 250 } });
+  CHECK(money_changes == 2);
+  CHECK((money->get_value_at(0, 1) == CellValue { Money { 250 } }));
+  CHECK(money->get_text_at(0, 1) == "2.50");
 
   // ---- DefaultTableColumnModel: widths, titles and order ----
   auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {

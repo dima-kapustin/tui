@@ -4,13 +4,17 @@
 #include <tui++/table/TreeTableModel.h>
 
 #include <cstddef>
+#include <deque>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace tui {
 
 class DefaultTreeTableModel: public TreeTableModel {
   std::shared_ptr<TreeNode> root;
+  // A deque keeps refs to existing formats valid when a later column is set.
+  std::deque<CellFormat> formats;
 
   void changed() {
     fire_event<ChangeEvent>(shared_from_this());
@@ -43,6 +47,25 @@ public:
     return { };
   }
 
+  CellFormat const &get_column_format(size_t column) const override {
+    return column < this->formats.size() ? this->formats[column] : default_cell_format();
+  }
+
+  // The tree's one-column hooks read column 0.
+  CellFormat const &get_cell_format() const override {
+    return get_column_format(0);
+  }
+
+  // A format changes the text, parsing and order of a column, so the views
+  // rebuild as they would for a value change.
+  void set_column_format(size_t column, CellFormat format) {
+    if (column >= this->formats.size()) {
+      this->formats.resize(column + 1);
+    }
+    this->formats[column] = std::move(format);
+    changed();
+  }
+
   bool is_cell_editable(std::shared_ptr<TreeNode> const &node, size_t column) const override {
     if (not node) {
       return false;
@@ -63,7 +86,7 @@ public:
   void value_changed(std::shared_ptr<TreeNode> const &node, size_t column, CellValue value) override {
     if (column == 0) {
       auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node);
-      if (not mutable_node or mutable_node->get_value() == value) {
+      if (not mutable_node or get_column_format(0).is_equal(mutable_node->get_value(), value)) {
         return;
       }
       mutable_node->set_value(std::move(value));
@@ -71,7 +94,7 @@ public:
       return;
     }
     auto table_node = std::dynamic_pointer_cast<DefaultTreeTableNode>(node);
-    if (not table_node or table_node->get_value(column) == value) {
+    if (not table_node or get_column_format(column).is_equal(table_node->get_value(column), value)) {
       return;
     }
     table_node->set_value(column, std::move(value));

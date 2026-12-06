@@ -2,7 +2,6 @@
 
 #include <tui++/CheckBox.h>
 #include <tui++/Component.h>
-#include <tui++/Table.h>
 
 #include <tui++/event/ActionEvent.h>
 
@@ -44,12 +43,6 @@ CellValue CheckBoxCellEditor::get_value() const {
     return this->check_box->is_selected();
   }
   return this->current_value;
-}
-
-Rectangle CheckBoxCellEditor::get_editor_bounds(Table const &table, size_t row, size_t column) const {
-  // The box and its focus ring use the whole cell; the indicator stays at the
-  // leading edge.
-  return table.get_cell_bounds(row, column);
 }
 
 }

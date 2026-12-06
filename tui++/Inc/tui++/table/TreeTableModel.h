@@ -23,12 +23,19 @@ public:
 
   virtual CellValue get_value_at(std::shared_ptr<TreeNode> const &node, size_t column) const = 0;
 
+  // The value semantics of one displayed column. The default handles the
+  // built-in CellValue types; a custom column overrides it with a CellFormat.
+  virtual CellFormat const &get_column_format(size_t column) const {
+    (void) column;
+    return default_cell_format();
+  }
+
   virtual std::string get_text_at(std::shared_ptr<TreeNode> const &node, size_t column) const {
-    return format_cell_value(get_value_at(node, column));
+    return get_column_format(column).get_text(get_value_at(node, column));
   }
 
   virtual CellValue value_from_text(std::shared_ptr<TreeNode> const &node, size_t column, std::string text) const {
-    return parse_cell_value(text, get_value_at(node, column));
+    return get_column_format(column).get_value(text, get_value_at(node, column));
   }
 
   virtual bool is_cell_editable(std::shared_ptr<TreeNode> const &node, size_t column) const {

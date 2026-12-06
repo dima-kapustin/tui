@@ -46,6 +46,7 @@ protected:
     auto show_vertical_lines = LookAndFeel::get<bool>(&table, "Table.ShowVerticalLines", true);
 
     auto selected = table.get_selection_model()->get_selected_cell();
+    auto edited = table.get_edited_cell();
     auto row_selection = table.is_row_selection_enabled();
 
     // The visible rows are an index range: the clip is in table coordinates,
@@ -71,27 +72,46 @@ protected:
         if (cell_bounds.empty() or not g.hit_clip_rect(cell_bounds)) {
           continue;
         }
-        auto cell_selected = row_selected and not row_selection and selected->column == column;
+        auto cell_edited = edited and edited->row == size_t(row) and edited->column == column;
+        auto cell_selected = row_selected and not row_selection and selected->column == column and not cell_edited;
         auto selected_cell = selection_band or cell_selected;
         if (cell_selected) {
           g.set_background_color(selection_background);
           g.fill_rect(cell_bounds);
         }
 
+        // The editor leaves the edited cell's last character cell to the
+        // table as the column delimiter, so the renderer is clipped before it.
+        auto paint_bounds = cell_edited
+            ? Rectangle { cell_bounds.x, cell_bounds.y, std::max(1, cell_bounds.width - table.get_cell_width()), cell_bounds.height }
+            : cell_bounds;
+
         // The cell's own graphics keeps a renderer from painting over its
         // neighbour, and puts the cell origin at (0, 0).
-        auto cell_graphics = g.create(cell_bounds);
+        auto cell_graphics = g.create(paint_bounds);
         cell_graphics->set_background_color(cell_selected or selection_band ? selection_background : table_background);
         cell_graphics->set_foreground_color(cell_selected or selection_band ? selection_foreground : table_foreground);
+        // The renderer still lays out against the whole cell; the clip keeps it
+        // out of the delimiter cell the editor leaves to the table.
         paint_cell(*cell_graphics, table, size_t(row), column, cell_bounds, selected_cell);
+
+        if (cell_edited) {
+          // The editor leaves the cell's last character cell uncovered; paint it
+          // as table background so a delimiter (or the table's trailing edge)
+          // never shows the selection face or the renderer's content.
+          auto strip = table.get_cell_width();
+          g.set_background_color(table_background);
+          g.fill_rect(cell_bounds.x + cell_bounds.width - strip, cell_bounds.y, strip, cell_bounds.height);
+        }
       }
     }
 
     if (show_vertical_lines and columns > 1 and first_row < last_row) {
       // Each separator cell belongs to the cell on its left, so it must carry
-      // that cell's background: a selected last row would otherwise leave the
-      // selection background on every separator in the table. Drawing the
-      // line one row at a time also keeps the selection band continuous.
+      // that cell's background. A selected cell owns its right separator and
+      // also the previous column's right separator, which is its left edge;
+      // an edited cell leaves both to the plain grid so they stay unhighlighted.
+      // Drawing the line one row at a time also keeps the band continuous.
       for (auto row = first_row; row < last_row; ++row) {
         auto row_bounds = table.get_row_bounds(size_t(row));
         for (auto column = size_t { 0 }; column + 1 < columns; ++column) {
@@ -99,8 +119,17 @@ protected:
           if (not g.hit_clip_rect(x, row_bounds.y, 1, row_height)) {
             continue;
           }
-          auto delimiter_selected = selected and selected->row == size_t(row) and (row_selection or selected->column == column);
+          auto delimiter_edited = edited and edited->row == size_t(row) and
+              (edited->column == column or edited->column == column + 1);
+          auto delimiter_selected = not delimiter_edited and selected and selected->row == size_t(row) and
+              (row_selection or selected->column == column or selected->column == column + 1);
           g.set_background_color(delimiter_selected ? selection_background : table_background);
+          // Sixel's draw_vline paints only the line pixels, so the separator
+          // cell's background must be filled explicitly; on text the fill and
+          // the line share the same background.
+          if (delimiter_selected) {
+            g.fill_rect(x, row_bounds.y, 1, row_height);
+          }
           g.set_foreground_color(grid_color);
           g.draw_vline(x, row_bounds.y, row_height);
         }
@@ -120,7 +149,7 @@ protected:
     auto text = table.get_text_at(row, column);
     auto has_focus = table.has_cell_focus();
     table.get_cell_renderer(column)->paint_cell(g, //
-        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_padding(), row, column, value, text, selected, has_focus });
+        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), row, column, value, text, selected, has_focus });
   }
 
   void paint_header(Graphics &g, Table const &table, int header_top, int header_height, size_t columns) const {
@@ -167,9 +196,15 @@ protected:
       if (show_vertical_lines and column + 1 < columns) {
         auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
         // The separator cell is inside this column's right padding, so it
-        // takes the header's focused or normal background, never the state
-        // left behind by the last title.
-        g.set_background_color(column_focused ? focus_background : header_background);
+        // takes the header's focused or normal background. The focused
+        // column also owns the previous column's right separator, its left
+        // edge, so both sides of the focus band match.
+        auto separator_focused = focused and (*focused == column or *focused == column + 1);
+        g.set_background_color(separator_focused ? focus_background : header_background);
+        // As in the body, the pixel line does not fill its cell on sixel.
+        if (separator_focused) {
+          g.fill_rect(x, header_top, 1, header_height);
+        }
         g.set_foreground_color(grid_color);
         g.draw_vline(x, header_top, header_height);
       }

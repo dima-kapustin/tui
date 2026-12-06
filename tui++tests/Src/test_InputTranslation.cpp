@@ -403,6 +403,32 @@ static void test_mouse_state_machine() {
   }
   expect_no_pending_events();
 
+  // A click at another cell inside the double-click window starts a new
+  // single-click window. Only a second click at the same cell (and button)
+  // is a double click; time alone used to turn a single click on a different
+  // cell into click_count 2 and start a table editor.
+  terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 6, 6);
+  terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 6, 6);
+  terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 7, 7);
+  terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 7, 7);
+  terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 7, 7);
+  terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 7, 7);
+  {
+    pop_as<MousePressEvent>(MousePressEvent::MOUSE_PRESSED);
+    pop_as<MousePressEvent>(MousePressEvent::MOUSE_RELEASED);
+    auto click_at_six = pop_as<MouseClickEvent>(MouseClickEvent::MOUSE_CLICKED);
+    CHECK(click_at_six->click_count == 1);
+    pop_as<MousePressEvent>(MousePressEvent::MOUSE_PRESSED);
+    pop_as<MousePressEvent>(MousePressEvent::MOUSE_RELEASED);
+    auto click_at_seven = pop_as<MouseClickEvent>(MouseClickEvent::MOUSE_CLICKED);
+    CHECK(click_at_seven->click_count == 1); // a different cell is not a double click
+    pop_as<MousePressEvent>(MousePressEvent::MOUSE_PRESSED);
+    pop_as<MousePressEvent>(MousePressEvent::MOUSE_RELEASED);
+    auto double_at_seven = pop_as<MouseClickEvent>(MouseClickEvent::MOUSE_CLICKED);
+    CHECK(double_at_seven->click_count == 2);
+  }
+  expect_no_pending_events();
+
   // Scenario 7 -- wheel events pass their rotation and modifiers through
   // without touching the button state.
   terminal.new_mouse_wheel_event(1, InputEvent::SHIFT_DOWN, 5, 5);

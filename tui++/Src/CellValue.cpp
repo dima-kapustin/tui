@@ -17,8 +17,20 @@ bool parse_number(std::string const &text, T &value) {
   return result.ec == std::errc { } and result.ptr == last;
 }
 
-bool is_numeric(size_t index) {
-  return index == 2 or index == 3;
+int rank(CellValue const &value) {
+  if (value.empty()) {
+    return 0;
+  }
+  if (value.get_if<bool>()) {
+    return 1;
+  }
+  if (value.get_if<int64_t>() or value.get_if<double>()) {
+    return 2;
+  }
+  if (value.get_if<std::string>()) {
+    return 3;
+  }
+  return 4; // custom: the column's CellFormat supplies the order
 }
 
 std::strong_ordering compare_reals(double left, double right) {
@@ -30,11 +42,56 @@ std::strong_ordering compare_reals(double left, double right) {
   return left < right ? std::strong_ordering::less : left > right ? std::strong_ordering::greater : std::strong_ordering::equal;
 }
 
+std::strong_ordering compare_real_int(double left, int64_t right) {
+  if (std::isnan(left)) {
+    return std::strong_ordering::less;
+  }
+  auto right_real = (long double) right;
+  return (long double) left < right_real ? std::strong_ordering::less : (long double) left > right_real ? std::strong_ordering::greater : std::strong_ordering::equal;
+}
+
+std::strong_ordering compare_int_real(int64_t left, double right) {
+  if (std::isnan(right)) {
+    return std::strong_ordering::greater;
+  }
+  auto left_real = (long double) left;
+  return left_real < (long double) right ? std::strong_ordering::less : left_real > (long double) right ? std::strong_ordering::greater : std::strong_ordering::equal;
+}
+
+}
+
+bool CellValue::operator==(CellValue const &other) const {
+  if (empty() or other.empty()) {
+    return empty() and other.empty();
+  }
+  if (this->storage.type() != other.storage.type()) {
+    return false;
+  }
+  if (this->equals or other.equals) {
+    auto equals = this->equals ? this->equals : other.equals;
+    return equals(this->storage, other.storage);
+  }
+  if (auto flag = get_if<bool>()) {
+    return *flag == *other.get_if<bool>();
+  }
+  if (auto number = get_if<int64_t>()) {
+    return *number == *other.get_if<int64_t>();
+  }
+  if (auto number = get_if<double>()) {
+    return *number == *other.get_if<double>();
+  }
+  if (auto text = get_if<std::string>()) {
+    return *text == *other.get_if<std::string>();
+  }
+  return false;
 }
 
 std::string format_cell_value(CellValue const &value) {
   if (value.empty()) {
     return { };
+  }
+  if (auto text = value.get_if<std::string>()) {
+    return *text;
   }
   if (auto flag = value.get_if<bool>()) {
     return *flag ? "true" : "false";
@@ -45,7 +102,7 @@ std::string format_cell_value(CellValue const &value) {
   if (auto number = value.get_if<double>()) {
     return std::format("{}", *number);
   }
-  return *value.get_if<std::string>();
+  return { };
 }
 
 CellValue parse_cell_value(std::string const &text, CellValue const &current) {
@@ -71,39 +128,31 @@ CellValue parse_cell_value(std::string const &text, CellValue const &current) {
 }
 
 std::strong_ordering compare_cell_values(CellValue const &left, CellValue const &right) {
-  auto const &a = left.storage;
-  auto const &b = right.storage;
-  auto left_index = a.index();
-  auto right_index = b.index();
-
-  if (left_index != right_index) {
-    if (is_numeric(left_index) and is_numeric(right_index)) {
-      if (auto real = std::get_if<double>(&b)) {
-        if (std::isnan(*real)) {
-          return std::strong_ordering::greater;
-        }
-      }
-      if (auto real = std::get_if<double>(&a)) {
-        if (std::isnan(*real)) {
-          return std::strong_ordering::less;
-        }
-      }
-      auto left_number = left_index == 2 ? (long double) std::get<int64_t>(a) : (long double) std::get<double>(a);
-      auto right_number = right_index == 2 ? (long double) std::get<int64_t>(b) : (long double) std::get<double>(b);
-      return left_number < right_number ? std::strong_ordering::less : left_number > right_number ? std::strong_ordering::greater : std::strong_ordering::equal;
-    }
-    return left_index <=> right_index;
+  auto left_rank = rank(left);
+  auto right_rank = rank(right);
+  if (left_rank != right_rank) {
+    return left_rank <=> right_rank;
   }
 
-  switch (left_index) {
+  switch (left_rank) {
   case 1:
-    return std::get<bool>(a) <=> std::get<bool>(b);
-  case 2:
-    return std::get<int64_t>(a) <=> std::get<int64_t>(b);
+    return *left.get_if<bool>() <=> *right.get_if<bool>();
+  case 2: {
+    auto left_real = left.get_if<double>();
+    auto right_real = right.get_if<double>();
+    if (left_real and right_real) {
+      return compare_reals(*left_real, *right_real);
+    }
+    if (left_real) {
+      return compare_real_int(*left_real, *right.get_if<int64_t>());
+    }
+    if (right_real) {
+      return compare_int_real(*left.get_if<int64_t>(), *right_real);
+    }
+    return *left.get_if<int64_t>() <=> *right.get_if<int64_t>();
+  }
   case 3:
-    return compare_reals(std::get<double>(a), std::get<double>(b));
-  case 4:
-    return std::get<std::string>(a) <=> std::get<std::string>(b);
+    return *left.get_if<std::string>() <=> *right.get_if<std::string>();
   default:
     return std::strong_ordering::equal;
   }

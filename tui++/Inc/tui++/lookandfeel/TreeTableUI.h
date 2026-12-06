@@ -43,7 +43,7 @@ protected:
     auto text = tree_table.get_text_at(row, column);
     auto has_focus = table.has_cell_focus();
     table.get_cell_renderer(column)->paint_cell(g, //
-        TableCellContext { table, local_bounds, tree_table.get_text_x(depth), row, column, value, text, selected, has_focus });
+        TableCellContext { table, local_bounds, tree_table.get_cell_text_x(row, column), row, column, value, text, selected, has_focus });
   }
 
   virtual void paint_guides(Graphics &g, TreeTable const &table, size_t row, Rectangle const &cell_bounds) const {

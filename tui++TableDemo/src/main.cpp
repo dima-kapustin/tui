@@ -31,6 +31,7 @@
 
 #include <tui++/BorderLayout.h>
 #include <tui++/ButtonGroup.h>
+#include <tui++/CellFormat.h>
 #include <tui++/CellValue.h>
 #include <tui++/Char.h>
 #include <tui++/CheckBoxMenuItem.h>
@@ -67,14 +68,19 @@
 #include <tui++/util/log.h>
 
 #include <algorithm>
+#include <charconv>
+#include <compare>
 #include <cstddef>
 #include <cstdio>
+#include <format>
 #include <functional>
 #include <initializer_list>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -167,6 +173,47 @@ public:
     }
   }
 };
+
+// The Modified column's value: a typed date, with its own text and order.
+struct Date {
+  int year;
+  int month;
+  int day;
+  bool operator==(Date const &) const = default;
+  auto operator<=>(Date const &) const = default;
+};
+
+// The Modified column's format: a YYYY-MM-DD text, the same form parsed back
+// and the date's own order.
+CellFormat date_format() {
+  auto parse = [](std::string_view text) -> std::optional<Date> {
+    if (text.size() != 10 or text[4] != '-' or text[7] != '-') {
+      return std::nullopt;
+    }
+    auto date = Date { };
+    auto field = [text](std::size_t offset, std::size_t width, int &value) {
+      if (text[offset] < '0' or text[offset] > '9') {
+        return false;
+      }
+      auto first = text.data() + offset;
+      auto result = std::from_chars(first, first + width, value);
+      return result.ec == std::errc { } and result.ptr == first + width;
+    };
+    if (not field(0, 4, date.year) or not field(5, 2, date.month) or not field(8, 2, date.day)) {
+      return std::nullopt;
+    }
+    if (date.month < 1 or date.month > 12 or date.day < 1 or date.day > 31) {
+      return std::nullopt;
+    }
+    return date;
+  };
+  return cell_format_of<Date>(
+      [](Date const &date) {
+        return std::format("{:04}-{:02}-{:02}", date.year, date.month, date.day);
+      },
+      std::move(parse),
+      [](Date const &left, Date const &right) { return left <=> right; });
+}
 
 // The tree-table root and the branch the demo opens before the first paint.
 struct ProjectTable {
@@ -499,32 +546,34 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   auto table = make_component<DemoTable>();
   state->table = table;
   table->set_name("file table");
-  table->set_model(std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
-      { "CMakeLists.txt", "script", 2048, "2026-11-02", false, "done" },
-      { "build.sh", "script", 3072, "2026-11-02", true, "open" },
-      { "README.md", "docs", 12288, "2026-11-04", true, "done" },
-      { "Table.h", "header", 9216, "2026-12-01", false, "busy" },
-      { "TreeTable.h", "header", 5120, "2026-12-01", false, "open" },
-      { "Table.cpp", "source", 38912, "2026-12-03", true, "busy" },
-      { "TreeTable.cpp", "source", 14336, "2026-12-03", true, "open" },
-      { "TableColumnModel.h", "header", 3072, "2026-11-28", false, "done" },
-      { "DefaultTableModel.h", "header", 4096, "2026-11-28", false, "paused" },
-      { "DefaultTreeTableModel.h", "header", 4096, "2026-11-30", false, "done" },
-      { "DefaultTreeTableNode.h", "header", 2048, "2026-11-30", true, "open" },
-      { "TableCellRenderer.cpp", "source", 6144, "2026-11-26", false, "done" },
-      { "TableCellEditor.cpp", "source", 8192, "2026-11-26", true, "busy" },
-      { "TableUI.h", "header", 7168, "2026-12-02", false, "paused" },
-      { "TreeTableUI.h", "header", 3072, "2026-12-02", true, "open" },
-      { "test_Table.cpp", "test", 26624, "2026-12-04", true, "busy" },
-      { "test_TreeTable.cpp", "test", 22528, "2026-12-04", false, "done" },
-      { "test_TableUI.cpp", "test", 15360, "2026-12-04", true, "paused" },
-      { "guide.md", "docs", 11264, "2026-10-19", false, "done" },
-      { "layout.md", "docs", 8192, "2026-10-21", false, "open" },
-      { "look_and_feel.md", "docs", 9216, "2026-10-25", true, "done" },
-      { "scroll_pane.cpp", "source", 12288, "2026-11-09", false, "busy" },
-      { "menu.cpp", "source", 17408, "2026-11-12", true, "paused" },
-      { "theme.cpp", "source", 10240, "2026-11-16", false, "open" },
-  }));
+  auto table_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "CMakeLists.txt", "script", 2048, Date { 2026, 11, 2 }, false, "done" },
+      { "build.sh", "script", 3072, Date { 2026, 11, 2 }, true, "open" },
+      { "README.md", "docs", 12288, Date { 2026, 11, 4 }, true, "done" },
+      { "Table.h", "header", 9216, Date { 2026, 12, 1 }, false, "busy" },
+      { "TreeTable.h", "header", 5120, Date { 2026, 12, 1 }, false, "open" },
+      { "Table.cpp", "source", 38912, Date { 2026, 12, 3 }, true, "busy" },
+      { "TreeTable.cpp", "source", 14336, Date { 2026, 12, 3 }, true, "open" },
+      { "TableColumnModel.h", "header", 3072, Date { 2026, 11, 28 }, false, "done" },
+      { "DefaultTableModel.h", "header", 4096, Date { 2026, 11, 28 }, false, "paused" },
+      { "DefaultTreeTableModel.h", "header", 4096, Date { 2026, 11, 30 }, false, "done" },
+      { "DefaultTreeTableNode.h", "header", 2048, Date { 2026, 11, 30 }, true, "open" },
+      { "TableCellRenderer.cpp", "source", 6144, Date { 2026, 11, 26 }, false, "done" },
+      { "TableCellEditor.cpp", "source", 8192, Date { 2026, 11, 26 }, true, "busy" },
+      { "TableUI.h", "header", 7168, Date { 2026, 12, 2 }, false, "paused" },
+      { "TreeTableUI.h", "header", 3072, Date { 2026, 12, 2 }, true, "open" },
+      { "test_Table.cpp", "test", 26624, Date { 2026, 12, 4 }, true, "busy" },
+      { "test_TreeTable.cpp", "test", 22528, Date { 2026, 12, 4 }, false, "done" },
+      { "test_TableUI.cpp", "test", 15360, Date { 2026, 12, 4 }, true, "paused" },
+      { "guide.md", "docs", 11264, Date { 2026, 10, 19 }, false, "done" },
+      { "layout.md", "docs", 8192, Date { 2026, 10, 21 }, false, "open" },
+      { "look_and_feel.md", "docs", 9216, Date { 2026, 10, 25 }, true, "done" },
+      { "scroll_pane.cpp", "source", 12288, Date { 2026, 11, 9 }, false, "busy" },
+      { "menu.cpp", "source", 17408, Date { 2026, 11, 12 }, true, "paused" },
+      { "theme.cpp", "source", 10240, Date { 2026, 11, 16 }, false, "open" },
+  });
+  table_model->set_column_format(3, date_format());
+  table->set_model(table_model);
   auto status_editor = std::make_shared<ComboBoxCellEditor>(std::vector<ComboBoxCellEditor::Item> {
       { "open", "open" },
       { "busy", "busy" },

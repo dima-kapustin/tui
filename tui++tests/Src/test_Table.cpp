@@ -1,7 +1,7 @@
 // Exercises the Table view on the text screen: column geometry, the pinned
 // header, sorting and reordering, selection, keyboard navigation, the mouse
-// gestures, the Scrollable contract and the in-place editor. The LaF painting
-// is covered by test_TableUI.
+// gestures, the Scrollable contract, the in-place editor and custom column
+// formats. The LaF painting is covered by test_TableUI.
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -18,7 +18,9 @@
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
 
+#include <charconv>
 #include <chrono>
+#include <compare>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -26,9 +28,45 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace tui;
+
+// A value the built-in alternatives do not cover: a column format supplies its
+// text, parsing and order.
+struct Money {
+  int64_t cents = 0;
+
+  bool operator==(Money const &) const = default;
+  auto operator<=>(Money const &) const = default;
+};
+
+static std::string money_text(Money const &money) {
+  auto cents = money.cents < 0 ? -money.cents : money.cents;
+  auto fraction = std::to_string(cents % 100);
+  return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
+}
+
+static std::optional<Money> parse_money(std::string const &text) {
+  auto begin = text.data();
+  auto end = begin + text.size();
+  auto negative = begin != end and *begin == '-';
+  if (negative) {
+    ++begin;
+  }
+  auto dollars = int64_t { };
+  auto whole = std::from_chars(begin, end, dollars);
+  if (whole.ec != std::errc { } or whole.ptr == end or *whole.ptr != '.' or end - whole.ptr != 3) {
+    return std::nullopt;
+  }
+  auto cents = int64_t { };
+  auto fraction = std::from_chars(whole.ptr + 1, end, cents);
+  if (fraction.ec != std::errc { } or fraction.ptr != end) {
+    return std::nullopt;
+  }
+  return Money { (negative ? -1 : 1) * (dollars * 100 + cents) };
+}
 
 #define CHECK(cond)                                                                                                    \
   do {                                                                                                                 \
@@ -334,6 +372,67 @@ void test_Table() {
   CHECK((typed_table->get_selection_model()->get_selected_cell() == TableCell { 3, 0 }));
   CHECK((typed_table->get_value_at(3, 0) == CellValue { "ten" }));
   typed_table->clear_sort();
+
+  // ---- a column format: formatted text, numeric sorting and a parsed edit ----
+  auto money_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "plus", Money { 125 } },
+      { "minus", Money { -100 } },
+      { "half", Money { 50 } },
+      { "ten", Money { 1000 } },
+      { "two", Money { 200 } },
+  });
+  money_model->set_column_format(1, cell_format_of<Money>(money_text, parse_money, std::compare_three_way { }));
+  auto money_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 8, { } },
+      { "Amount", 8, { } },
+  });
+  table->set_model(money_model);
+  table->set_column_model(money_columns);
+  drain();
+
+  // The column format supplies the display text.
+  CHECK(table->get_text_at(0, 1) == "1.25");
+  CHECK(table->get_text_at(1, 1) == "-1.00");
+  CHECK(table->get_text_at(2, 1) == "0.50");
+  CHECK(table->get_text_at(3, 1) == "10.00");
+  CHECK(table->get_text_at(4, 1) == "2.00");
+
+  // Money orders by cents. Formatted text would put "10.00" before "2.00".
+  table->set_sort_key(Table::SortKey { 1, true });
+  CHECK(table->get_text_at(0, 1) == "-1.00");
+  CHECK(table->get_text_at(1, 1) == "0.50");
+  CHECK(table->get_text_at(2, 1) == "1.25");
+  CHECK(table->get_text_at(3, 1) == "2.00");
+  CHECK(table->get_text_at(4, 1) == "10.00");
+
+  table->set_sort_key(Table::SortKey { 1, false });
+  CHECK(table->get_text_at(0, 1) == "10.00");
+  CHECK(table->get_text_at(1, 1) == "2.00");
+  CHECK(table->get_text_at(2, 1) == "1.25");
+  CHECK(table->get_text_at(3, 1) == "0.50");
+  CHECK(table->get_text_at(4, 1) == "-1.00");
+
+  // The selection follows its model row across the Money sort.
+  table->clear_sort();
+  table->select_cell(2, 0); // "half"
+  table->set_sort_key(Table::SortKey { 1, true });
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 0 }));
+  CHECK((table->get_value_at(1, 0) == CellValue { "half" }));
+  table->set_sort_key(Table::SortKey { 1, false });
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 3, 0 }));
+  CHECK((table->get_value_at(3, 0) == CellValue { "half" }));
+
+  // An edit commits through the column format: "2.50" parses back to Money and
+  // the formatted display follows the stored value.
+  table->clear_sort();
+  table->select_cell(1, 1); // "minus"
+  table->start_editing();
+  CHECK(table->is_editing());
+  table->get_cell_editor()->get_text_field()->set_text("2.50");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(not table->is_editing());
+  CHECK((money_model->get_value_at(1, 1) == CellValue { Money { 250 } }));
+  CHECK(table->get_text_at(1, 1) == "2.50");
 
   // ---- pinned header: rows scroll, the header stays at the visible top ----
   auto tall_model = std::make_shared<DefaultTableModel>();

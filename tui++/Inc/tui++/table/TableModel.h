@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tui++/CellFormat.h>
 #include <tui++/CellValue.h>
 #include <tui++/Object.h>
 
@@ -19,6 +20,13 @@ public:
 
   virtual size_t get_row_count() const = 0;
 
+  // The value semantics of one column. The default handles the built-in
+  // CellValue types; a custom column overrides it with a CellFormat.
+  virtual CellFormat const &get_column_format(size_t column) const {
+    (void) column;
+    return default_cell_format();
+  }
+
   // The value of one cell. A row whose stored values are shorter yields an
   // empty value rather than an error, so a ragged model still paints.
   virtual CellValue get_value_at(size_t row, size_t column) const = 0;
@@ -26,13 +34,13 @@ public:
   // The text the view shows for a value. The default formats the value; a
   // model with its own display text overrides it.
   virtual std::string get_text_at(size_t row, size_t column) const {
-    return format_cell_value(get_value_at(row, column));
+    return get_column_format(column).get_text(get_value_at(row, column));
   }
 
   // The value an in-place edit produces. The default keeps the cell's
-  // alternative when the text parses as that type.
+  // type when the text parses as that type.
   virtual CellValue value_from_text(size_t row, size_t column, std::string text) const {
-    return parse_cell_value(text, get_value_at(row, column));
+    return get_column_format(column).get_value(text, get_value_at(row, column));
   }
 
   // A read-only model keeps the default; DefaultTableModel edits every cell.

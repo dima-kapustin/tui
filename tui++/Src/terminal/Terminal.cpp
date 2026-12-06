@@ -380,13 +380,19 @@ void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Butt
     if (type == MousePressEvent::MOUSE_PRESSED) {
       prev_mouse_press_time = Clock::now();
     } else if (type == MousePressEvent::MOUSE_RELEASED) {
-      if (prev_mouse_event.button == button and (Clock::now() - prev_mouse_press_time) < mouse_click_detection_timeout) {
-        auto click_count = 1;
-        if ((Clock::now() - prev_mouse_click_time) < mouse_double_click_detection_timeout) {
+      auto now = Clock::now();
+      if (prev_mouse_event.button == button and (now - prev_mouse_press_time) < mouse_click_detection_timeout) {
+        auto same_click = prev_mouse_click.button == button and prev_mouse_click.x == x and prev_mouse_click.y == y;
+        auto click_count = 1u;
+        if (same_click and (now - prev_mouse_click.time) < mouse_double_click_detection_timeout) {
           click_count = 2;
-          prev_mouse_click_time = { };
+          prev_mouse_click.time = { };
+          prev_mouse_click.button = MousePressEvent::NO_BUTTON;
         } else {
-          prev_mouse_click_time = Clock::now();
+          prev_mouse_click.time = now;
+          prev_mouse_click.x = x;
+          prev_mouse_click.y = y;
+          prev_mouse_click.button = button;
         }
         screen.post_system<MouseClickEvent>(window, button, modifiers, p.x, p.y, click_count, is_popup_trigger(type, button));
       }

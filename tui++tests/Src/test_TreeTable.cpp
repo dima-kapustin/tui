@@ -2,6 +2,7 @@
 // veto and selection remapping), node-identity editing across a model change,
 // the tree-column gestures and the shared header reorder/focus.
 #include <tui++/Frame.h>
+#include <tui++/Insets.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/Symbols.h>
@@ -278,15 +279,22 @@ void test_TreeTable() {
   tree_table->value_changed(type_row, 2, CellValue { int64_t { 4 } });
   CHECK((main->get_value(2) == CellValue { int64_t { 4 } }));
 
-  // The tree column's editor starts after the indentation.
-  auto edit_bounds = tree_table->get_cell_editor_bounds(type_row, 0);
-  CHECK(edit_bounds.x == tree_table->get_column_x(0) + tree_table->get_text_x(2));
-  CHECK(edit_bounds.y == tree_table->get_row_bounds(type_row).y);
+  // The tree column's editor covers the whole cell and insets its text after
+  // the indentation, so the edit starts at the painted text origin.
+  auto edit_row = size_t(tree_table->get_row_for_node(main));
+  auto cell_bounds = tree_table->get_cell_bounds(edit_row, 0);
+  CHECK(cell_bounds.x == tree_table->get_column_x(0));
+  CHECK(cell_bounds.y == tree_table->get_row_bounds(edit_row).y);
+  CHECK(tree_table->get_cell_text_x(edit_row, 0) == tree_table->get_text_x(2));
 
   // ---- an insertion above the edited node moves the edit with the node ----
-  tree_table->select_cell(type_row, 0);
+  tree_table->select_cell(edit_row, 0);
   tree_table->start_editing();
   CHECK(tree_table->is_editing());
+  auto edit_margin = field->get_client_property<Insets>("TextField.margin");
+  CHECK((edit_margin and edit_margin->left == tree_table->get_text_x(2)));
+  CHECK(field->get_x() == cell_bounds.x);
+  CHECK(field->get_width() == cell_bounds.width - tree_table->get_cell_width());
   auto before_edit = make_tree_table_node("before-edit");
   model->insert_node(root, before_edit, 0);
   CHECK(tree_table->is_editing());
@@ -314,7 +322,8 @@ void test_TreeTable() {
   // tree column at display 1 still reads the node model column 0.
   CHECK((tree_table->get_value_at(src_type_row, 0) == CellValue { "dir" }));
   CHECK((tree_table->get_value_at(src_type_row, 1) == CellValue { "src" }));
-  CHECK(tree_table->get_cell_editor_bounds(src_type_row, 1).x == tree_table->get_column_x(1) + tree_table->get_text_x(1));
+  CHECK(tree_table->get_cell_text_x(src_type_row, 1) == tree_table->get_text_x(1));
+  CHECK(tree_table->get_cell_text_x(src_type_row, 0) == tree_table->get_cell_padding());
   dispatch_key(frame, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
   CHECK(columns->get_column(0).title == "Name");
   CHECK(tree_table->get_tree_column() == 0);

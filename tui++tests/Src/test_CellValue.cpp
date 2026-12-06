@@ -1,17 +1,63 @@
 // Exercises the cell value: the text each alternative shows, the value a text
-// edit produces, equality, and the total order the table's sort uses.
+// edit produces, equality, the total order the table's sort uses, and the
+// custom type a column format covers.
+#include <tui++/CellFormat.h>
 #include <tui++/CellValue.h>
 
 #include <algorithm>
+#include <charconv>
 #include <compare>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace tui;
+
+// A value the built-in alternatives do not cover: a column format supplies its
+// text, parsing and order.
+struct Money {
+  int64_t cents = 0;
+
+  bool operator==(Money const &) const = default;
+  auto operator<=>(Money const &) const = default;
+};
+
+struct Other {
+  int value = 0;
+
+  bool operator==(Other const &) const = default;
+};
+
+static std::string money_text(Money const &money) {
+  auto cents = money.cents < 0 ? -money.cents : money.cents;
+  auto fraction = std::to_string(cents % 100);
+  return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
+}
+
+static std::optional<Money> parse_money(std::string const &text) {
+  auto begin = text.data();
+  auto end = begin + text.size();
+  auto negative = begin != end and *begin == '-';
+  if (negative) {
+    ++begin;
+  }
+  auto dollars = int64_t { };
+  auto whole = std::from_chars(begin, end, dollars);
+  if (whole.ec != std::errc { } or whole.ptr == end or *whole.ptr != '.' or end - whole.ptr != 3) {
+    return std::nullopt;
+  }
+  auto cents = int64_t { };
+  auto fraction = std::from_chars(whole.ptr + 1, end, cents);
+  if (fraction.ec != std::errc { } or fraction.ptr != end) {
+    return std::nullopt;
+  }
+  return Money { (negative ? -1 : 1) * (dollars * 100 + cents) };
+}
 
 #define CHECK(cond)                                                                                                    \
   do {                                                                                                                 \
@@ -131,4 +177,35 @@ void test_CellValue() {
       CellValue { "a" },
       CellValue { "b" },
   }));
+
+  // ---- a custom value: stored as-is, with equality from its own type ----
+  auto money = CellValue { Money { 125 } };
+  CHECK(money.get_if<Money>() != nullptr);
+  CHECK(money.get_if<Money>()->cents == 125);
+  CHECK((money == CellValue { Money { 125 } }));
+  CHECK((money != CellValue { Money { 126 } }));
+
+  // The built-in formatter leaves a custom value to its format, which supplies
+  // the text, parsing and order of the column.
+  CHECK(format_cell_value(money).empty());
+  CHECK(not parse_money("bad"));
+  CHECK((parse_money("1.25") == Money { 125 }));
+
+  auto const money_format = cell_format_of<Money>(money_text, parse_money, std::compare_three_way { });
+  CHECK(money_format.get_text(money) == "1.25");
+
+  auto const current = CellValue { Money { 0 } };
+  CHECK((money_format.get_value("1.25", current) == CellValue { Money { 125 } }));
+  CHECK((money_format.get_value("bad", current) == current));
+  CHECK(money_format.compare(CellValue { Money { -100 } }, money) == std::strong_ordering::less);
+  CHECK(money_format.is_equal(money, CellValue { Money { 125 } }));
+  CHECK(not money_format.is_equal(money, CellValue { Money { 126 } }));
+
+  // A value of another custom type is ordered before Money, not equivalent to
+  // every Money value: the fallback must stay a strict weak ordering.
+  auto other = CellValue { Other { 1 } };
+  CHECK(money_format.compare(CellValue { }, money) == std::strong_ordering::less);
+  CHECK(money_format.compare(money, other) == std::strong_ordering::less);
+  CHECK(money_format.compare(other, money) == std::strong_ordering::greater);
+  CHECK(money_format.compare(other, CellValue { Other { 2 } }) == std::strong_ordering::equal);
 }

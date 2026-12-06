@@ -288,7 +288,15 @@ private:
   } prev_mouse_event;
   InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS;
   Clock::time_point prev_mouse_press_time;
-  Clock::time_point prev_mouse_click_time;
+  // The last click is a double-click candidate only at the same cell with the
+  // same button; time alone would turn a click on another cell into the second
+  // half of a double click.
+  struct {
+    Clock::time_point time;
+    int x = 0;
+    int y = 0;
+    MousePressEvent::Button button = MousePressEvent::NO_BUTTON;
+  } prev_mouse_click;
 
   std::chrono::milliseconds read_input_timeout { 20 };
   std::chrono::milliseconds mouse_click_detection_timeout { 400 };

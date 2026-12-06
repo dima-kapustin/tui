@@ -37,7 +37,7 @@ public:
   CellValue value_from_text(size_t row, size_t column, std::string text) const override;
   void value_changed(size_t row, size_t column, CellValue value) override;
 
-  Rectangle get_cell_editor_bounds(size_t row, size_t column) const override;
+  int get_cell_text_x(size_t row, size_t column) const override;
 
   // Sorting visible rows would flatten the hierarchy; TreeTable's header
   // focuses and reorders columns but does not sort.

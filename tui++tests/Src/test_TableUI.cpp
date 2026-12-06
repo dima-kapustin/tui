@@ -1,7 +1,7 @@
 // Exercises the table's look-and-feel wiring: the text theme's Table
 // defaults, both backends' delegates, the properties a Table installs from
 // the theme, and a text-backend paint of the pinned header, the cells and the
-// column separators.
+// column separators around a selected cell.
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -85,15 +85,16 @@ void test_TableUI() {
   CHECK(table->get_foreground_color() == foreground);
 
   // The text delegate paints the header titles, the cell values and the
-  // column separator. The capture follows test_TreeUI: show a real window
+  // column separators. The capture follows test_TreeUI: show a real window
   // tree, re-emit it, and inspect the escape stream before the frame hides.
   auto model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
-      { "alpha", "1" },
-      { "beta", "2" },
+      { "alpha", "1", "x" },
+      { "beta", "2", "y" },
   });
   auto columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
       { "Name", 8, { } },
       { "Size", 6, { } },
+      { "Type", 6, { } },
   });
 
   auto capture = std::ostringstream { };
@@ -109,56 +110,98 @@ void test_TableUI() {
   paint_table->set_column_model(columns);
   paint_table->sort_by_column(0);
 
-  // A selected last row used to leave its selection background on every
-  // separator because the delimiter pass reused the last row's background.
+  // The selected middle cell of the last row owns both adjacent separators:
+  // the previous column's right separator (its left edge) and its own.
   auto table_background = Color { 250, 250, 250 };
   auto selection_background = Color { 1, 2, 3 };
   paint_table->set_background_color(table_background);
   paint_table->set_client_property("Table.SelectionBackground", selection_background);
-  paint_table->select_cell(1, 0); // the last painted row
+  paint_table->select_cell(1, 1); // the middle cell of the last painted row
   pane->set_viewport_view(paint_table);
 
   frame->set_visible(true);
   dynamic_cast<TextScreen &>(screen).clear();
   screen.refresh();
-  frame->set_visible(false);
-  std::cout.rdbuf(old_cout);
 
   auto emitted = capture.str();
   auto glyph = [](Char const &c) {
     return std::string { std::string_view(c) };
   };
-  for (auto text : { "Name", "Size", "alpha", "beta", "1", "2" }) {
+  for (auto text : { "Name", "Size", "Type", "alpha", "beta", "1", "2", "x", "y" }) {
     CHECK(emitted.find(text) != std::string::npos);
   }
   CHECK(emitted.find(glyph(Symbols::VERTICAL_LIGHT)) != std::string::npos);
   CHECK(emitted.find(glyph(Symbols::TRIANGLE_UP_POINTING_BLACK)) != std::string::npos);
 
-  // The header has one separator, then each data row has one. The nearest
+  // The header has two separators, then each data row has two. The nearest
   // background SGR before a separator is the cell background it was drawn
-  // with. Row 0 is not selected, so its separator must be the table
-  // background even though the selected last row is painted after it; the
-  // selected row's own separator keeps the selection background.
+  // with. Row 0 is not selected, so both of its separators must be the table
+  // background even though the selected last row is painted after it. The
+  // selected middle cell owns row 1's left and right separators, so both keep
+  // the selection background; the left one used to stay table-colored.
   auto marker = std::string { "\x1b[48;2;" };
-  auto background_before = [&](size_t position) -> std::optional<Color> {
-    auto found = emitted.rfind(marker, position);
+  auto background_before = [&](std::string const &stream, size_t position) -> std::optional<Color> {
+    auto found = stream.rfind(marker, position);
     if (found == std::string::npos) {
       return std::nullopt;
     }
     auto red = 0, green = 0, blue = 0, consumed = 0;
-    if (std::sscanf(emitted.c_str() + found + marker.size(), "%d;%d;%dm%n", &red, &green, &blue, &consumed) != 3) {
+    if (std::sscanf(stream.c_str() + found + marker.size(), "%d;%d;%dm%n", &red, &green, &blue, &consumed) != 3) {
       return std::nullopt;
     }
     return Color { uint8_t(red), uint8_t(green), uint8_t(blue) };
   };
   auto separator = emitted.find(glyph(Symbols::VERTICAL_LIGHT));
-  CHECK(separator != std::string::npos); // header
+  CHECK(separator != std::string::npos); // header, column 0
   separator = emitted.find(glyph(Symbols::VERTICAL_LIGHT), separator + 1);
-  CHECK(separator != std::string::npos); // row 0
-  auto row_0_background = background_before(separator);
-  CHECK(row_0_background == table_background);
+  CHECK(separator != std::string::npos); // header, column 1
   separator = emitted.find(glyph(Symbols::VERTICAL_LIGHT), separator + 1);
-  CHECK(separator != std::string::npos); // row 1
-  auto row_1_background = background_before(separator);
-  CHECK(row_1_background == selection_background);
+  CHECK(separator != std::string::npos); // row 0, left
+  CHECK(background_before(emitted, separator) == table_background);
+  separator = emitted.find(glyph(Symbols::VERTICAL_LIGHT), separator + 1);
+  CHECK(separator != std::string::npos); // row 0, right
+  CHECK(background_before(emitted, separator) == table_background);
+  separator = emitted.find(glyph(Symbols::VERTICAL_LIGHT), separator + 1);
+  CHECK(separator != std::string::npos); // row 1, left
+  CHECK(background_before(emitted, separator) == selection_background);
+  separator = emitted.find(glyph(Symbols::VERTICAL_LIGHT), separator + 1);
+  CHECK(separator != std::string::npos); // row 1, right
+  CHECK(background_before(emitted, separator) == selection_background);
+
+  // While a cell is edited, both of its separators are painted with the normal
+  // background: the editor leaves the delimiter cell uncovered and the table
+  // neither highlights nor fills over it. The last two separators in the
+  // row-major stream are the edited last row's left and right edges.
+  capture.str("");
+  paint_table->start_editing(1, 1);
+  CHECK(paint_table->is_editing());
+  screen.repaint_damaged();
+  auto edited_stream = capture.str();
+  auto right_separator = edited_stream.rfind(glyph(Symbols::VERTICAL_LIGHT));
+  CHECK(right_separator != std::string::npos); // row 1, right
+  CHECK(background_before(edited_stream, right_separator) == table_background);
+  auto left_separator = right_separator > 0 ? edited_stream.rfind(glyph(Symbols::VERTICAL_LIGHT), right_separator - 1) : std::string::npos;
+  CHECK(left_separator != std::string::npos); // row 1, left
+  CHECK(background_before(edited_stream, left_separator) == table_background);
+  paint_table->stop_editing(false);
+  screen.repaint_damaged();
+
+  // Moving the selection to the last column of row 0 must repaint that cell's
+  // left separator, which belongs to the previous column and is outside the
+  // cell's own bounds. A damage that omits it leaves the old table background
+  // there while the right edge updates.
+  capture.str("");
+  paint_table->select_cell(0, 2);
+  screen.repaint_damaged();
+  frame->set_visible(false);
+  std::cout.rdbuf(old_cout);
+
+  auto incremental = capture.str();
+  auto selection_separator = false;
+  for (auto found = incremental.find(glyph(Symbols::VERTICAL_LIGHT)); found != std::string::npos; found = incremental.find(glyph(Symbols::VERTICAL_LIGHT), found + 1)) {
+    if (background_before(incremental, found) == selection_background) {
+      selection_separator = true;
+    }
+  }
+  CHECK(selection_separator);
 }

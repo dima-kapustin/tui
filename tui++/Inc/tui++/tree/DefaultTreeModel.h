@@ -11,6 +11,7 @@ namespace tui {
 
 class DefaultTreeModel: public TreeModel {
   std::shared_ptr<TreeNode> root;
+  CellFormat cell_format;
 
 public:
   explicit DefaultTreeModel(std::shared_ptr<TreeNode> root = {}) :
@@ -19,6 +20,17 @@ public:
 
   std::shared_ptr<TreeNode> get_root() const override {
     return this->root;
+  }
+
+  CellFormat const &get_cell_format() const override {
+    return this->cell_format;
+  }
+
+  // A format changes the text, parsing and order of the one column, so the
+  // view rebuilds as it would for a value change.
+  void set_cell_format(CellFormat format) {
+    this->cell_format = std::move(format);
+    fire_event<ChangeEvent>(shared_from_this());
   }
 
   // The default node is the one mutable TreeNode; every other implementation
@@ -34,7 +46,7 @@ public:
   // its own storage and ignores the edit.
   void value_changed(std::shared_ptr<TreeNode> const &node, CellValue value) override {
     auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node);
-    if (not mutable_node or mutable_node->get_value() == value) {
+    if (not mutable_node or get_cell_format().is_equal(mutable_node->get_value(), value)) {
       return;
     }
     mutable_node->set_value(std::move(value));

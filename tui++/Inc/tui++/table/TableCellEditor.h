@@ -1,7 +1,6 @@
 #pragma once
 
 #include <tui++/CellValue.h>
-#include <tui++/Rectangle.h>
 #include <tui++/table/TableCell.h>
 
 #include <cstddef>
@@ -74,10 +73,6 @@ protected:
   virtual std::shared_ptr<Component> create_component();
   virtual void prepare_component(CellValue const &value, std::string const &text);
   virtual CellValue get_value() const;
-
-  // The component's bounds: the cell's content area by default. A component
-  // that paints its own frame, such as a combo box, takes the whole cell.
-  virtual Rectangle get_editor_bounds(Table const &table, size_t row, size_t column) const;
 
   // Called after the component owns the focus; a combo opens its dropdown here.
   virtual void editor_started();

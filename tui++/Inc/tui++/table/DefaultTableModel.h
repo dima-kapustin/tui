@@ -3,6 +3,7 @@
 #include <tui++/table/TableModel.h>
 
 #include <cstddef>
+#include <deque>
 #include <utility>
 #include <vector>
 
@@ -12,6 +13,8 @@ namespace tui {
 // value reads as empty, and an edit pads the row up to the written column.
 class DefaultTableModel: public TableModel {
   std::vector<std::vector<CellValue>> rows;
+  // A deque keeps refs to existing formats valid when a later column is set.
+  std::deque<CellFormat> formats;
 
   void changed() {
     fire_event<ChangeEvent>(shared_from_this());
@@ -35,6 +38,20 @@ public:
     return this->rows[row][column];
   }
 
+  CellFormat const &get_column_format(size_t column) const override {
+    return column < this->formats.size() ? this->formats[column] : default_cell_format();
+  }
+
+  // A format changes the text, parsing and order of a column, so the views
+  // rebuild as they would for a value change.
+  void set_column_format(size_t column, CellFormat format) {
+    if (column >= this->formats.size()) {
+      this->formats.resize(column + 1);
+    }
+    this->formats[column] = std::move(format);
+    changed();
+  }
+
   bool is_cell_editable(size_t row, size_t column) const override {
     (void) column;
     return row < this->rows.size();
@@ -48,7 +65,7 @@ public:
     if (column >= values.size()) {
       values.resize(column + 1);
     }
-    if (values[column] == value) {
+    if (get_column_format(column).is_equal(values[column], value)) {
       return;
     }
     values[column] = std::move(value);

@@ -26,6 +26,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace tui;
@@ -56,6 +57,20 @@ static void dispatch_typed(std::shared_ptr<Frame> const &frame, Char c) {
   screen.post<KeyEvent>(frame, c, InputEvent::NO_MODIFIERS);
   auto event = screen.get_event_queue().pop();
   frame->dispatch_event(*event);
+  drain();
+}
+
+// A full click through the window hit-testing: press, release, then the click
+// with the terminal's count. The press must reach the component under the
+// pointer, so the editor overlay taking the second click is observable.
+static void window_click(std::shared_ptr<Frame> const &frame, Point const &point, unsigned click_count) {
+  drain();
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, point.x, point.y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, point.x, point.y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  screen.post<MouseClickEvent>(frame, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, point.x, point.y, click_count, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
   drain();
 }
 
@@ -188,6 +203,8 @@ void test_TableEditor() {
   CHECK(check_box);
   CHECK(check_box->is_selected()); // the cell stores true
   CHECK(check_box->is_focus_owner());
+  auto check_cell = table->get_cell_bounds(1, 1);
+  CHECK(check_box->get_bounds().width == check_cell.width - table->get_cell_width());
   dispatch_key(frame, KeyEvent::VK_SPACE);
   CHECK(not table->is_editing());
   CHECK((model->get_value_at(1, 1) == CellValue { false }));
@@ -233,6 +250,67 @@ void test_TableEditor() {
   table->start_editing(0, 0);
   CHECK(table->get_cell_editor() == default_editor);
   CHECK(table->get_cell_editor()->get_text_field());
+  table->stop_editing(false);
+
+  // ---- a single click selects; the next click is the terminal's second
+  // click (count 2) and starts the editor; the click after that is the second
+  // physical click of the same gesture and must land on the editor field, not
+  // close the edit through the table ----
+  auto cell_bounds = table->get_cell_bounds(0, 0);
+  auto cell_point = convert_point_from_screen(convert_point_to_screen(cell_bounds.x + cell_bounds.width / 2, cell_bounds.y + cell_bounds.height / 2, table), frame);
+  window_click(frame, cell_point, 1);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
+  CHECK(not table->is_editing());
+  window_click(frame, cell_point, 2);
+  CHECK(table->is_editing());
+  CHECK(table->get_cell_editor()->get_text_field()->get_bounds().width == cell_bounds.width - table->get_cell_width());
+  window_click(frame, cell_point, 1);
+  CHECK(table->is_editing());
+  table->stop_editing(false);
+
+  // The same gesture aimed at the cell's last character cell: the editor
+  // leaves that delimiter cell to the table, which keeps the edit alive.
+  auto delimiter_point = Point {
+      cell_bounds.x + cell_bounds.width - 1,
+      cell_bounds.y + cell_bounds.height / 2,
+  };
+  auto frame_delimiter_point = convert_point_from_screen(convert_point_to_screen(delimiter_point, table), frame);
+  window_click(frame, frame_delimiter_point, 1);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
+  CHECK(not table->is_editing());
+  window_click(frame, frame_delimiter_point, 2);
+  CHECK(table->is_editing());
+  window_click(frame, frame_delimiter_point, 1);
+  CHECK(table->is_editing());
+  table->stop_editing(false);
+
+  // The terminal's own click counter merges the select click with the first
+  // click of the double, so the pair arrives as counts 1, 2, 1. The count-1
+  // click lands on the delimiter cell the editor leaves uncovered; the table
+  // must keep the edit alive.
+  std::this_thread::sleep_for(std::chrono::milliseconds(350));
+  terminal.new_mouse_move_event(InputEvent::NO_MODIFIERS, 0, 0);
+  drain();
+  auto screen_point = convert_point_to_screen(delimiter_point, table);
+  auto dispatch_next = [&] {
+    auto event = screen.get_event_queue().pop(std::chrono::milliseconds(1000));
+    CHECK(event);
+    frame->dispatch_event(*event);
+  };
+  auto terminal_click = [&] {
+    terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, screen_point.x, screen_point.y);
+    dispatch_next();
+    terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, screen_point.x, screen_point.y);
+    dispatch_next();
+    dispatch_next();
+    drain();
+  };
+  terminal_click();
+  CHECK(not table->is_editing());
+  terminal_click();
+  CHECK(table->is_editing());
+  terminal_click();
+  CHECK(table->is_editing());
   table->stop_editing(false);
 
   // ---- a directly started editor is adopted by the table, so Escape still

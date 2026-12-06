@@ -123,19 +123,8 @@ void TreeTable::value_changed(size_t row, size_t column, CellValue value) {
   }
 }
 
-Rectangle TreeTable::get_cell_editor_bounds(size_t row, size_t column) const {
-  auto tree_column = get_tree_column();
-  if (column != tree_column) {
-    return Table::get_cell_editor_bounds(row, column);
-  }
-  auto row_bounds = get_row_bounds(row);
-  if (row_bounds.empty()) {
-    return { };
-  }
-  auto column_left = get_column_x(tree_column);
-  auto column_right = column_left + get_column_width(tree_column);
-  auto x = std::min(column_left + get_text_x(get_row_depth(row)), column_right - 1);
-  return { x, row_bounds.y, std::max(1, column_right - x), row_bounds.height };
+int TreeTable::get_cell_text_x(size_t row, size_t column) const {
+  return column == get_tree_column() ? get_text_x(get_row_depth(row)) : Table::get_cell_text_x(row, column);
 }
 
 bool TreeTable::is_sortable() const {

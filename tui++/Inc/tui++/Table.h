@@ -93,6 +93,10 @@ public:
   void stop_editing(bool commit, bool restore_focus);
   bool is_editing() const;
 
+  // The cell being edited, if any. The look-and-feel paints its separators
+  // unhighlighted and the editor leaves the cell's last character cell to them.
+  std::optional<TableCell> get_edited_cell() const;
+
   // ---- cell access (the subclass seams) --------------------------------
 
   // The value of one cell, the text it shows and the value an edit produces.
@@ -138,10 +142,10 @@ public:
   Rectangle get_row_bounds(size_t row) const;
   Rectangle get_cell_bounds(size_t row, size_t column) const;
 
-  // Bounds for the editor field: the cell's content area, one cell of
-  // horizontal padding on each side. TreeTable overrides this for its tree
-  // column, whose text starts after the indentation.
-  virtual Rectangle get_cell_editor_bounds(size_t row, size_t column) const;
+  // The cell-local x where the cell's text is painted. An editor insets its
+  // text the same way, so the edit starts at the painted origin. TreeTable
+  // overrides this for its tree column, whose text follows the indentation.
+  virtual int get_cell_text_x(size_t row, size_t column) const;
 
   void select_cell(size_t row, size_t column);
   void scroll_cell_to_visible(size_t row, size_t column);

@@ -14,7 +14,9 @@ class Table;
 // What one table cell is painted with. The bounds and the text origin are in
 // the cell's own coordinates: the look-and-feel hands the renderer a graphics
 // clipped to the cell, so a renderer never translates or overwrites a
-// neighbouring column.
+// neighbouring column. While the cell is edited, the bounds still cover the
+// whole cell but the clip ends before its last character cell, which the
+// editor leaves to the table as the delimiter.
 //
 // `value` is the model's raw value and `text` its formatted text; both are
 // valid only for the duration of the call, so a renderer that keeps either

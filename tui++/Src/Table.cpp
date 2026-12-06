@@ -234,6 +234,10 @@ std::shared_ptr<TableCellEditor> Table::get_cell_editor(size_t column) const {
   return this->cell_editor;
 }
 
+std::optional<TableCell> Table::get_edited_cell() const {
+  return is_editing() ? get_cell_editor()->get_cell() : std::nullopt;
+}
+
 void Table::start_editing() {
   if (auto cell = this->selection_model->get_selected_cell()) {
     start_editing(cell->row, cell->column);
@@ -343,8 +347,9 @@ void Table::rebuild_row_order() {
   }
   auto const key = *this->sort_key;
   auto const model_column = get_model_column(key.column);
-  std::stable_sort(this->row_order.begin(), this->row_order.end(), [this, &key, model_column](size_t left, size_t right) {
-    auto comparison = compare_cell_values(this->model->get_value_at(left, model_column), //
+  auto const &format = this->model->get_column_format(model_column);
+  std::stable_sort(this->row_order.begin(), this->row_order.end(), [this, &key, model_column, &format](size_t left, size_t right) {
+    auto comparison = format.compare(this->model->get_value_at(left, model_column), //
         this->model->get_value_at(right, model_column));
     return key.ascending ? comparison < 0 : comparison > 0;
   });
@@ -500,17 +505,8 @@ Rectangle Table::get_cell_bounds(size_t row, size_t column) const {
   return { get_column_x(column), row_bounds.y, get_column_width(column), row_bounds.height };
 }
 
-Rectangle Table::get_cell_editor_bounds(size_t row, size_t column) const {
-  auto bounds = get_cell_bounds(row, column);
-  if (bounds.empty()) {
-    return { };
-  }
-  auto padding = get_cell_padding();
-  auto content_width = bounds.width - 2 * padding;
-  if (content_width <= 0) {
-    return bounds;
-  }
-  return { bounds.x + padding, bounds.y, content_width, bounds.height };
+int Table::get_cell_text_x(size_t, size_t) const {
+  return get_cell_padding();
 }
 
 void Table::refresh_content_size() {
@@ -855,9 +851,17 @@ void Table::repaint_cell(std::optional<TableCell> const &cell) {
   }
   if (this->row_selection) {
     repaint(get_row_bounds(cell->row));
-  } else {
-    repaint(get_cell_bounds(cell->row, cell->column));
+    return;
   }
+  auto bounds = get_cell_bounds(cell->row, cell->column);
+  // The cell's left separator is the previous column's rightmost cell, outside
+  // the cell's own bounds. A selection change that skips it would leave the
+  // old background on the left edge while the right edge updates.
+  if (cell->column > 0) {
+    bounds.x -= get_cell_width();
+    bounds.width += get_cell_width();
+  }
+  repaint(bounds);
 }
 
 // ---- mouse ------------------------------------------------------------------
@@ -866,14 +870,13 @@ void Table::on_mouse_pressed(MousePressEvent &e) {
   if (e.button != MouseEvent::LEFT_BUTTON) {
     return;
   }
-  // A press elsewhere commits the cell being edited before the press moves
-  // the selection or the header focus.
-  if (is_editing()) {
-    stop_editing(true);
-  }
-  request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
 
   if (is_header_at(e.y)) {
+    // A header press commits the cell being edited before focusing the header.
+    if (is_editing()) {
+      stop_editing(true);
+    }
+    request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
     auto column = get_column_at(e.x);
     if (column >= 0) {
       focus_header(size_t(column));
@@ -884,6 +887,22 @@ void Table::on_mouse_pressed(MousePressEvent &e) {
 
   auto row = get_row_at(e.y);
   auto column = get_column_at(e.x);
+  // The editor leaves the cell's last character cell to the table as its
+  // delimiter; a press there still belongs to the edit. Taking it would stop
+  // the edit and move the focus to the table.
+  if (is_editing() and row >= 0 and column >= 0) {
+    if (auto edited = get_edited_cell(); edited and edited->row == size_t(row) and edited->column == size_t(column)) {
+      e.consume();
+      return;
+    }
+  }
+  // A press elsewhere commits the cell being edited before the press moves
+  // the selection.
+  if (is_editing()) {
+    stop_editing(true);
+  }
+  request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
+
   if (row >= 0 and column >= 0) {
     clear_header_focus();
     select_cell(size_t(row), size_t(column));
@@ -909,6 +928,12 @@ void Table::on_mouse_clicked(MouseClickEvent &e) {
 
   if (e.click_count >= 2) {
     if (auto cell = get_cell_at(e.x, e.y)) {
+      // A click on the edited cell's uncovered delimiter must not restart the
+      // edit: the press kept it alive and the field owns the text selection.
+      if (auto edited = get_edited_cell(); edited and *edited == *cell) {
+        e.consume();
+        return;
+      }
       start_editing(cell->row, cell->column);
       e.consume();
     }
