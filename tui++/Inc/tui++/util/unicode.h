@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -38,22 +37,94 @@ enum class WordBreak : uint8_t {
   ZWJ,
 };
 
-// Inline so every TU shares one COMDAT copy instead of embedding its own:
-// the map is 2 MiB and would otherwise be duplicated per translation unit.
+namespace detail {
+
+constexpr size_t BLOCK_BITS = 8;
+constexpr size_t BLOCK_SIZE = size_t { 1 } << BLOCK_BITS;
+constexpr size_t BLOCK_COUNT = UNICODE_CHAR_COUNT >> BLOCK_BITS;
+constexpr size_t MAX_ROWS = 256;
+
+static_assert(UNICODE_CHAR_COUNT % BLOCK_SIZE == 0);
+static_assert(MAX_ROWS <= 256); // stage1 stores a row index in a uint8_t
+
+template<typename Row>
+// 16 evenly spaced values identify a row in practice; find_row resolves a
+// fingerprint collision with a full compare.
+constexpr uint64_t row_hash(const Row &row) {
+  auto hash = uint64_t { 14695981039346656037ull };
+  auto count = row.size() < 16 ? row.size() : 16;
+  auto step = row.size() / count;
+  for (auto i = size_t { 0 }; i < count; ++i) {
+    hash = (hash ^ static_cast<uint64_t>(row[i * step])) * 1099511628211ull;
+  }
+  return hash;
+}
+
+template<typename Row, size_t N>
+constexpr size_t find_row(const std::array<Row, N> &rows, const std::array<uint64_t, N> &hashes, size_t count, uint64_t hash, const Row &row) {
+  for (auto i = size_t { 0 }; i < count; ++i) {
+    if (hashes[i] == hash and rows[i] == row) {
+      return i;
+    }
+  }
+  return count;
+}
+
+}
+
+// Two-stage table shared by every TU: the high bits select one of the
+// deduplicated 256-value rows and the low 8 bits index it, so a 2 MiB direct
+// map becomes an 8 KiB directory plus the unique rows. The initializer list is
+// sorted and disjoint, so construction walks it with a single cursor.
 inline constexpr class WordBreakMap {
-  std::array<WordBreak, UNICODE_CHAR_COUNT> map = { };
+  using Row = std::array<WordBreak, detail::BLOCK_SIZE>;
+
+  std::array<uint8_t, detail::BLOCK_COUNT> stage1 = { };
+  std::array<Row, detail::MAX_ROWS> stage2 = { };
+
 public:
   constexpr WordBreakMap(std::initializer_list<std::pair<CodePointInterval, WordBreak>> list) {
-    for (auto&& [interval, word_break] : list) {
-      for (auto ch = interval.from; ch <= interval.to; ++ch) {
-        this->map[ch] = word_break;
+    auto intervals = list.begin();
+    auto rows = size_t { 1 }; // stage2[0] is the all-None row
+    auto hashes = std::array<uint64_t, detail::MAX_ROWS> { };
+    hashes[0] = detail::row_hash(Row { });
+
+    for (auto block = size_t { 0 }; block < detail::BLOCK_COUNT; ++block) {
+      auto start = static_cast<char32_t>(block * detail::BLOCK_SIZE);
+      auto stop = static_cast<char32_t>(start + detail::BLOCK_SIZE - 1);
+      while (intervals != list.end() and intervals->first.to < start) {
+        ++intervals;
       }
+      if (intervals == list.end() or intervals->first.from > stop) {
+        this->stage1[block] = 0;
+        continue;
+      }
+
+      auto row = Row { };
+      for (auto interval = intervals; interval != list.end() and interval->first.from <= stop; ++interval) {
+        auto from = interval->first.from < start ? start : interval->first.from;
+        auto to = interval->first.to > stop ? stop : interval->first.to;
+        for (auto cp = from; cp <= to; ++cp) {
+          row[cp - start] = interval->second;
+        }
+      }
+
+      auto hash = detail::row_hash(row);
+      auto index = detail::find_row(this->stage2, hashes, rows, hash, row);
+      if (index == rows) {
+        // at() fails the constant evaluation if the data outgrows MAX_ROWS.
+        this->stage2.at(rows) = row;
+        hashes[rows] = hash;
+        ++rows;
+      }
+      this->stage1[block] = static_cast<uint8_t>(index);
     }
   }
 
   constexpr WordBreak operator[](char32_t cp) const {
-    if (cp < this->map.size()) {
-      return this->map[cp];
+    if (cp < UNICODE_CHAR_COUNT) {
+      auto row = this->stage1[cp >> detail::BLOCK_BITS];
+      return this->stage2[row][cp & (detail::BLOCK_SIZE - 1)];
     }
     return WordBreak::None;
   }
@@ -1349,21 +1420,61 @@ public:
       { { 0xE0100, 0xE01EF }, WordBreak::Extend }, //
     };
 
-// Inline for the same reason as word_break_map: one copy per program.
+// The same two-stage layout as word_break_map, packed to one bit per code
+// point.
 inline constexpr class FullWidthMap {
-  std::bitset<UNICODE_CHAR_COUNT> map { };
+  static constexpr size_t WORD_BITS = 64;
+  static constexpr size_t WORDS = detail::BLOCK_SIZE / WORD_BITS;
+  using Row = std::array<uint64_t, WORDS>;
+
+  std::array<uint8_t, detail::BLOCK_COUNT> stage1 = { };
+  std::array<Row, detail::MAX_ROWS> stage2 = { };
+
 public:
   constexpr FullWidthMap(std::initializer_list<CodePointInterval> list) {
-    for (auto &&interval : list) {
-      for (auto ch = interval.from; ch <= interval.to; ++ch) {
-        this->map[ch] = true;
+    auto intervals = list.begin();
+    auto rows = size_t { 1 }; // stage2[0] is the all-zero row
+    auto hashes = std::array<uint64_t, detail::MAX_ROWS> { };
+    hashes[0] = detail::row_hash(Row { });
+
+    for (auto block = size_t { 0 }; block < detail::BLOCK_COUNT; ++block) {
+      auto start = static_cast<char32_t>(block * detail::BLOCK_SIZE);
+      auto stop = static_cast<char32_t>(start + detail::BLOCK_SIZE - 1);
+      while (intervals != list.end() and intervals->to < start) {
+        ++intervals;
       }
+      if (intervals == list.end() or intervals->from > stop) {
+        this->stage1[block] = 0;
+        continue;
+      }
+
+      auto row = Row { };
+      for (auto interval = intervals; interval != list.end() and interval->from <= stop; ++interval) {
+        auto from = interval->from < start ? start : interval->from;
+        auto to = interval->to > stop ? stop : interval->to;
+        for (auto cp = from; cp <= to; ++cp) {
+          auto bit = cp - start;
+          row[bit / WORD_BITS] |= uint64_t { 1 } << (bit % WORD_BITS);
+        }
+      }
+
+      auto hash = detail::row_hash(row);
+      auto index = detail::find_row(this->stage2, hashes, rows, hash, row);
+      if (index == rows) {
+        // at() fails the constant evaluation if the data outgrows MAX_ROWS.
+        this->stage2.at(rows) = row;
+        hashes[rows] = hash;
+        ++rows;
+      }
+      this->stage1[block] = static_cast<uint8_t>(index);
     }
   }
 
   constexpr bool operator[](char32_t cp) const {
-    if (cp < this->map.size()) {
-      return this->map[cp];
+    if (cp < UNICODE_CHAR_COUNT) {
+      auto row = this->stage1[cp >> detail::BLOCK_BITS];
+      auto bit = cp & (detail::BLOCK_SIZE - 1);
+      return (this->stage2[row][bit / WORD_BITS] >> (bit % WORD_BITS)) & 1;
     }
     return false;
   }
