@@ -2,11 +2,13 @@
 
 #include <tui++/Font.h>
 #include <tui++/Dimension.h>
+#include <tui++/Image.h>
 
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <string_view>
 
 namespace tui {
@@ -43,6 +45,23 @@ public:
 
   Dimension get_size(std::string_view text) const {
     return { get_width(text), get_height(text) };
+  }
+
+  // Size, in this metrics' units, at which `image` is drawn, fitted into the
+  // bounds (0 means unlimited).
+  //
+  //   - The base reserves a placeholder box 40 characters wide and three lines
+  //     tall, capped by the bounds.
+  //   - The pixel backend overrides it with the image's own pixels.
+  virtual Dimension get_image_size(Image const &image, int max_width, int max_height = 0) const {
+    (void)image;
+    auto natural = 40 * get_char_width('M');
+    auto width = max_width > 0 ? std::min(max_width, natural) : natural;
+    auto height = 3 * get_line_height();
+    if (max_height > 0) {
+      height = std::min(height, max_height);
+    }
+    return { width, height };
   }
 
   const Font& get_font() const {
@@ -134,6 +153,24 @@ public:
 
   virtual int get_height(std::string_view text) const override {
     return text.empty() ? 0 : int(detail::count_lines(text) * get_line_height());
+  }
+
+  // Aspect-fits the image's own pixels into the bounds (0 means unlimited).
+  //
+  //   - Never upscales past the image's pixel size.
+  //   - Never returns less than one pixel per side.
+  virtual Dimension get_image_size(Image const &image, int max_width, int max_height = 0) const override {
+    auto width = image.get_width();
+    auto height = image.get_height();
+    if (max_width > 0 and width > max_width) {
+      height = std::max(1, int(std::int64_t(height) * max_width / width));
+      width = max_width;
+    }
+    if (max_height > 0 and height > max_height) {
+      width = std::max(1, int(std::int64_t(width) * max_height / height));
+      height = max_height;
+    }
+    return { width, height };
   }
 };
 

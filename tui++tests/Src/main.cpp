@@ -62,6 +62,11 @@ void test_ColorChooser();
 void test_Shadow();
 void test_ContextMenu();
 void test_Dialog();
+void test_TextLayout();
+void test_Hyperlink();
+void test_Image();
+void test_Markdown();
+void test_MarkdownView();
 
 int main(int argc, char *argv[]) {
   // stderr/stdout are file-buffered when redirected; abort() would lose the
@@ -120,6 +125,11 @@ int main(int argc, char *argv[]) {
   test_Shadow();
   test_ContextMenu();
   test_Dialog();
+  test_TextLayout();
+  test_Hyperlink();
+  test_Image();
+  test_Markdown();
+  test_MarkdownView();
 
   if (argc > 1) {
     // The modes that used to run here point at their new homes instead of

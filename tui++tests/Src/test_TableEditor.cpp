@@ -367,6 +367,27 @@ void test_TableEditor() {
   CHECK(not table2->is_editing());
   frame2->set_visible(false);
   drain();
+
+  // ---- a tall wrapping row keeps its editor one base line at the row top ----
+  auto tall_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcdef", int64_t { 1 } },
+  });
+  auto tall_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Text", 6, { } },
+      { "N", 4, { } },
+  });
+  tall_columns->set_column_wrap(0, true);
+  table->set_model(tall_model);
+  table->set_column_model(tall_columns);
+  CHECK(table->get_row_height(0) > table->get_row_height());
+  auto tall_cell = table->get_cell_bounds(0, 0);
+  table->start_editing(0, 0);
+  CHECK(table->is_editing());
+  CHECK(field->get_height() == table->get_row_height());
+  CHECK(field->get_height() < tall_cell.height);
+  CHECK(field->get_y() == tall_cell.y);
+  table->stop_editing(false);
+
   frame->set_visible(false);
   drain();
 }

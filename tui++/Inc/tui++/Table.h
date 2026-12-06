@@ -118,7 +118,11 @@ public:
 
   // ---- geometry --------------------------------------------------------
 
+  // The base line height and one row's height at the current layout.
   int get_row_height() const;
+  int get_row_height(size_t row) const;
+  // The row's top in the table's coordinates; the header height for row 0.
+  int get_row_y(size_t row) const;
   int get_header_height() const;
 
   // The header's current top in the table's coordinates: the viewport's
@@ -131,6 +135,22 @@ public:
   int get_column_x(size_t column) const;
   int get_total_width() const;
   int get_column_at(int x) const;
+
+  // The width the column fits around this cell, and the content width a
+  // renderer paints into: the column minus the text origin, the padding and a
+  // separator cell on a column with a right neighbour.
+  virtual int get_cell_preferred_width(size_t row, size_t column) const;
+  virtual int get_cell_text_width(size_t row, size_t column) const;
+  bool is_cell_wrapped(size_t column) const;
+
+  // Whether the look-and-feel paints the column separator cells.
+  bool is_vertical_lines_shown() const;
+
+  // Caps the geometry at `available_width`: auto-width columns share the
+  // shortfall in proportion to their natural widths, each no narrower than
+  // three cells. Zero clears the cap and restores the natural widths. The
+  // column model keeps its own widths; the fit lives in the table.
+  void fit_to_width(int available_width);
 
   // The visible row whose band contains `y` (content coordinates, the content
   // header band excluded): -1 outside the rows. The pinned header band is
@@ -168,6 +188,11 @@ public:
   // Whether the header's sort gesture is meaningful. TreeTable returns false:
   // sorting its visible rows would flatten the hierarchy.
   virtual bool is_sortable() const;
+
+  // Whether the header's Ctrl+Left/Right gesture reorders columns.
+  virtual bool is_column_reorder_enabled() const {
+    return true;
+  }
 
   std::optional<SortKey> get_sort_key() const;
 
@@ -269,7 +294,18 @@ private:
 
   std::shared_ptr<TableKeyForwarder> key_forwarder;
 
+  // The effective layout: column widths, per-row heights and the row prefix
+  // sums (index 0 is the header height). Rebuilt by refresh_content_size.
+  std::vector<int> column_widths;
+  std::vector<int> row_heights;
+  std::vector<int> row_offsets { 0 };
+  // The width fit_to_width was given; zero means the natural widths.
+  int fitted_width = 0;
+
   size_t map_row(size_t row) const;
+  // The column's natural width; `measure_cells` adds the auto-width cells' own
+  // preferred widths, which is skipped by the not-yet-cached fallback.
+  int natural_column_width(size_t column, bool measure_cells) const;
   void rebuild_row_order();
   void remap_selection_after_sort(size_t model_row);
   void set_selected_model_row(size_t model_row, size_t column);

@@ -309,6 +309,8 @@ void TableCellEditor::update_bounds() {
   // the cell's painted origin.
   auto bounds = table->get_cell_bounds(this->cell->row, this->cell->column);
   bounds.width = std::max(1, bounds.width - table->get_cell_width());
+  // A tall row keeps its editor one base line at the row top.
+  bounds.height = std::min(bounds.height, table->get_row_height());
   if (this->component->get_bounds() != bounds) {
     this->component->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
   }

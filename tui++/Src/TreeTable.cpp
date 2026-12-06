@@ -187,7 +187,7 @@ void TreeTable::set_expanded(std::shared_ptr<TreeNode> const &node, bool expande
   }
 
   auto row = get_row_for_node(node);
-  auto old_height = std::max(1, get_header_height() + int(this->rows.size()) * get_row_height());
+  auto old_height = get_preferred_size().height;
 
   auto selected = get_selection_model()->get_selected_cell();
   auto selected_node = selected ? get_node_at_row(selected->row) : nullptr;
@@ -215,13 +215,13 @@ void TreeTable::set_expanded(std::shared_ptr<TreeNode> const &node, bool expande
       expanded ? TreeExpansionEvent::EXPANDED : TreeExpansionEvent::COLLAPSED);
 
   // Only the rows from the toggled one down can have moved; the content above
-  // it is untouched, so the damage stays in a tail band.
+  // it is untouched, so the damage stays in a tail band. The preferred height
+  // spans it whether rows were inserted or removed.
   if (row < 0) {
     return;
   }
-  auto y = get_header_height() + row * get_row_height();
-  auto new_height = std::max(1, get_header_height() + int(this->rows.size()) * get_row_height());
-  auto height = std::max(old_height, new_height) - y;
+  auto y = get_row_bounds(size_t(row)).y;
+  auto height = std::max(old_height, get_preferred_size().height) - y;
   if (height > 0) {
     repaint(0, y, get_width(), height);
   }

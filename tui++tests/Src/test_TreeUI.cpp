@@ -130,4 +130,47 @@ void test_TreeUI() {
   CHECK(emitted.find(glyph(Symbols::VERTICAL_LIGHT)) != std::string::npos);
   CHECK(emitted.find(glyph(Symbols::T_LEFT_LIGHT)) != std::string::npos or
       emitted.find(glyph(Symbols::UP_AND_RIGHT_LIGHT)) != std::string::npos);
+
+  // A wrapped tree paints every wrapped line in the taller row, and a running
+  // ancestor guide still reaches the row's later lines.
+  auto wrap_capture = std::ostringstream { };
+  auto *wrap_old_cout = std::cout.rdbuf(wrap_capture.rdbuf());
+
+  auto wrap_frame = make_component<Frame>();
+  wrap_frame->set_size( { 24, 10 });
+  auto wrap_pane = make_component<ScrollPane>();
+  wrap_frame->add(wrap_pane);
+
+  // root (expanded)
+  //   outer (expanded)
+  //     long (wraps; its root-to-outer column keeps a vertical guide)
+  //   sibling
+  auto wrap_tree = make_component<Tree>();
+  wrap_tree->set_line_wrap(true);
+  auto wrap_root = make_tree_node("root");
+  auto wrap_outer = make_tree_node("outer");
+  auto wrap_long = make_tree_node("alpha " + std::string(30, 'x') + " omega");
+  wrap_long->add(make_tree_node("hidden"));
+  wrap_outer->add(wrap_long);
+  wrap_root->add(wrap_outer);
+  wrap_root->add(make_tree_node("sibling"));
+  wrap_tree->set_model(std::make_shared<DefaultTreeModel>(wrap_root));
+  wrap_tree->set_expanded(wrap_outer, true);
+  wrap_pane->set_viewport_view(wrap_tree);
+
+  wrap_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  wrap_frame->set_visible(false);
+  std::cout.rdbuf(wrap_old_cout);
+
+  auto wrapped = wrap_capture.str();
+  CHECK(wrap_tree->get_width() == wrap_pane->get_viewport()->get_width());
+  auto long_row = size_t(wrap_tree->get_row_for_node(wrap_long));
+  CHECK(wrap_tree->get_row_height(long_row) > wrap_tree->get_row_height());
+  CHECK(wrapped.find("alpha") != std::string::npos);
+  CHECK(wrapped.find("omega") != std::string::npos);
+  CHECK(wrapped.find(glyph(Symbols::VERTICAL_LIGHT)) != std::string::npos);
+  CHECK(wrapped.find(glyph(Symbols::T_LEFT_LIGHT)) != std::string::npos or
+      wrapped.find(glyph(Symbols::UP_AND_RIGHT_LIGHT)) != std::string::npos);
 }

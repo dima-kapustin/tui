@@ -31,7 +31,6 @@ public:
 protected:
   void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
     auto const &table = static_cast<Table const &>(*c);
-    auto row_height = table.get_row_height();
     auto rows = int(table.get_row_count());
     auto columns = table.get_column_count();
     auto header_height = table.get_header_height();
@@ -53,17 +52,21 @@ protected:
     auto focus_cell_background = LookAndFeel::get<Color>(&table, "Table.FocusCellBackgroundColor", default_focus_background);
     auto focus_cell_foreground = LookAndFeel::get<Color>(&table, "Table.FocusCellForegroundColor", selection_foreground);
     auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
-    auto show_vertical_lines = LookAndFeel::get<bool>(&table, "Table.ShowVerticalLines", true);
+    auto show_vertical_lines = table.is_vertical_lines_shown();
 
     auto selected = table.get_selection_model()->get_selected_cell();
     auto edited = table.get_edited_cell();
     auto row_selection = table.is_row_selection_enabled();
     auto cell_focus = table.has_cell_focus();
 
-    // The visible rows are an index range: the clip is in table coordinates,
-    // and the header band occupies the top `header_height` units of content.
-    auto first_row = std::max(0, (clip.y - header_height) / row_height);
-    auto last_row = std::min(rows, (clip.y + clip.height - header_height + row_height - 1) / row_height);
+    // Rows have their own heights, so the first visible one is the row band
+    // containing the clip top and the last is the first band starting at or
+    // below the clip bottom. A clip in the header starts at row 0.
+    auto first_row = std::max(0, table.get_row_at(clip.y));
+    auto last_row = first_row;
+    while (last_row < rows and table.get_row_bounds(size_t(last_row)).y < clip.y + clip.height) {
+      ++last_row;
+    }
     for (auto row = first_row; row < last_row; ++row) {
       auto row_bounds = table.get_row_bounds(size_t(row));
       auto row_selected = selected and selected->row == size_t(row);
@@ -130,7 +133,7 @@ protected:
         auto focus_row = selected and row_selection and cell_focus and selected->row == size_t(row);
         for (auto column = size_t { 0 }; column + 1 < columns; ++column) {
           auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
-          if (not g.hit_clip_rect(x, row_bounds.y, 1, row_height)) {
+          if (not g.hit_clip_rect(x, row_bounds.y, 1, row_bounds.height)) {
             continue;
           }
           auto delimiter_edited = edited and edited->row == size_t(row) and
@@ -141,18 +144,18 @@ protected:
               (row_selection or selected->column == column or selected->column == column + 1);
           if (delimiter_focus) {
             g.set_background_color(focus_cell_background);
-            g.fill_rect(x, row_bounds.y, 1, row_height);
+            g.fill_rect(x, row_bounds.y, 1, row_bounds.height);
           } else if (delimiter_selected) {
             g.set_background_color(selection_background);
             // Sixel's draw_vline paints only the line pixels, so the separator
             // cell's background must be filled explicitly; on text the fill and
             // the line share the same background.
-            g.fill_rect(x, row_bounds.y, 1, row_height);
+            g.fill_rect(x, row_bounds.y, 1, row_bounds.height);
           } else {
             g.set_background_color(table_background);
           }
           g.set_foreground_color(grid_color);
-          g.draw_vline(x, row_bounds.y, row_height);
+          g.draw_vline(x, row_bounds.y, row_bounds.height);
         }
       }
     }
@@ -170,7 +173,7 @@ protected:
     auto text = table.get_text_at(row, column);
     auto has_focus = table.has_cell_focus();
     table.get_cell_renderer(column)->paint_cell(g, //
-        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), row, column, value, text, selected, has_focus });
+        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus });
   }
 
   void paint_header(Graphics &g, Table const &table, int header_top, int header_height, size_t columns) const {
@@ -178,7 +181,7 @@ protected:
     auto header_foreground = LookAndFeel::get<Color>(&table, "Table.HeaderForegroundColor", Color { WHITE_COLOR });
     auto focus_background = LookAndFeel::get<Color>(&table, "Table.HeaderFocusBackgroundColor", Color { 0, 0, 128 });
     auto focus_foreground = LookAndFeel::get<Color>(&table, "Table.HeaderFocusForegroundColor", Color { WHITE_COLOR });
-    auto show_vertical_lines = LookAndFeel::get<bool>(&table, "Table.ShowVerticalLines", true);
+    auto show_vertical_lines = table.is_vertical_lines_shown();
     auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
     auto cell_width = table.get_cell_width();
     auto padding = table.get_cell_padding();

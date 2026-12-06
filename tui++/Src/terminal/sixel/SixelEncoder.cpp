@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -141,20 +142,23 @@ struct KeySet {
   }
 };
 
-// Maps pixels to palette indices by a direct table instead of a hash lookup
-// per pixel: palette keys are the top `bits` bits of each channel, so at
-// most 2^(3*bits) distinct keys exist. An exact (8-bit) palette keys its
-// 5-5-5 bucket table; when two exact colors share a bucket they are rare
-// enough to resolve through a short collision list.
+// Maps pixels to palette indices. An image with at most MAX_PALETTE_SIZE
+// distinct colors keeps them all exactly (the UI case: text, its antialiasing
+// shades and the window colors). A busier image is reduced by a median cut
+// over 5-bit color buckets: a flat white face and a light-gray header stay
+// separate entries, unlike a uniform bit reduction where both land in one
+// coarse bucket and the first color seen wins. Pixels then take the nearest
+// entry; image regions are dithered at the band level (classify_band_dither).
 struct PaletteMap {
-  int bits = 8; // palette key resolution (2..8)
+  bool quantized = false;
+  int bits = 8; // exact palettes: 8; quantized: 5-bit bucket cache
 
-  // Direct table: +1 = palette index, 0 = absent, -1 = collided bucket
-  // (only possible for the 5-5-5 table of an exact palette).
+  // Exact palette: 5-5-5 bucket table with a collision list.
   std::vector<int16_t> table;
-
-  // (exact key, palette index) pairs of colors that share one 5-5-5 bucket.
   std::vector<std::pair<uint32_t, int>> collided;
+
+  // Quantized palette: nearest-entry cache per 5-bit bucket (+1; 0 = unset).
+  std::vector<int16_t> nearest;
 
   static int bucket_bits(int bits) {
     return bits < 5 ? bits : 5;
@@ -176,10 +180,35 @@ struct PaletteMap {
     return 0;
   }
 
-  // Builds the palette (ordered by first occurrence) and the lookup table
-  // for one image. Exact colors are kept while at most MAX_PALETTE_SIZE of
-  // them exist (the editor's handful of colors round-trips exactly);
-  // otherwise the color resolution is reduced until they fit.
+  int lookup_nearest(const uint8_t *rgb, std::vector<RGB> const &colors) {
+    auto q = quantize(rgb, 5);
+    auto &slot = this->nearest[q];
+    if (slot == 0) {
+      auto r = int((q >> 10) & 31) * 8 + 4;
+      auto g = int((q >> 5) & 31) * 8 + 4;
+      auto b = int(q & 31) * 8 + 4;
+      auto best = 0;
+      auto best_distance = std::numeric_limits<int>::max();
+      for (auto i = size_t { 0 }; i < colors.size(); ++i) {
+        auto dr = r - int(colors[i].red);
+        auto dg = g - int(colors[i].green);
+        auto db = b - int(colors[i].blue);
+        auto distance = dr * dr + dg * dg + db * db;
+        if (distance < best_distance) {
+          best_distance = distance;
+          best = int(i);
+          if (distance == 0) {
+            break;
+          }
+        }
+      }
+      slot = int16_t(best + 1);
+    }
+    return slot - 1;
+  }
+
+  // Builds the palette (exact colors in first-occurrence order, or the
+  // median-cut representative colors) for one image.
   void build(const uint8_t *rgb, int width, int height, int stride, std::vector<RGB> &palette) {
     // Pass 1: the distinct exact colors of the image, in order of first
     // occurrence. UI pixels are contiguous, so a pixel whose color equals its
@@ -204,43 +233,164 @@ struct PaletteMap {
           continue;
         }
         prev = raw;
-        auto key = quantize(px, 8);
-        if (exact_seen.insert(key)) {
+        if (exact_seen.insert(quantize(px, 8))) {
+          if (int(exact.size()) == MAX_PALETTE_SIZE) {
+            this->build_quantized(rgb, width, height, stride, palette);
+            return;
+          }
           exact.emplace_back(px[0], px[1], px[2]);
-          exact_keys.push_back(key);
+          exact_keys.push_back(quantize(px, 8));
         }
       }
     }
 
-    if (int(exact.size()) <= MAX_PALETTE_SIZE) {
-      palette = std::move(exact);
-      this->bits = 8;
-      build_table(palette, exact_keys);
-      return;
-    }
-
-    // Pass 2: quantize the exact colors until they fit one palette. Two bits
-    // per channel yields at most 64 colors, so the loop always terminates.
-    for (this->bits = 5; this->bits >= 2; --this->bits) {
-      palette.clear();
-      auto keys = std::vector<uint32_t> { };
-      keys.reserve(exact.size());
-      auto keyed = KeySet(std::min<std::size_t>(exact.size(), std::size_t(1) << (3 * this->bits)));
-      for (auto const &color : exact) {
-        auto key = quantize(color, this->bits);
-        if (keyed.insert(key)) {
-          keys.push_back(key);
-          palette.push_back(color);
-        }
-      }
-      if (int(palette.size()) <= MAX_PALETTE_SIZE) {
-        build_table(palette, keys);
-        return;
-      }
-    }
+    palette = std::move(exact);
+    this->bits = 8;
+    this->quantized = false;
+    this->build_table(palette, exact_keys);
   }
 
 private:
+  void build_quantized(const uint8_t *rgb, int width, int height, int stride, std::vector<RGB> &palette) {
+    struct Bucket {
+      uint32_t count = 0;
+      uint64_t red = 0, green = 0, blue = 0;
+    };
+    struct Entry {
+      uint64_t red, green, blue;
+      uint32_t count;
+      uint8_t r, g, b;
+    };
+    struct Box {
+      size_t begin, end;
+      uint64_t count = 0;
+      uint8_t rmin = 255, rmax = 0, gmin = 255, gmax = 0, bmin = 255, bmax = 0;
+    };
+
+    this->quantized = true;
+    this->nearest.assign(size_t(1) << 15, 0);
+
+    // The 5-bit histogram: each bucket keeps the sums so its representative
+    // is the weighted average of the exact colors in it.
+    auto buckets = std::vector<Bucket>(size_t(1) << 15);
+    for (auto y = 0; y < height; ++y) {
+      for (auto x = 0; x < width; ++x) {
+        auto const *px = rgb + (y * stride + x) * 3;
+        auto &bucket = buckets[quantize(px, 5)];
+        ++bucket.count;
+        bucket.red += px[0];
+        bucket.green += px[1];
+        bucket.blue += px[2];
+      }
+    }
+
+    auto entries = std::vector<Entry> { };
+    entries.reserve(size_t(1) << 12);
+    for (auto const &bucket : buckets) {
+      if (bucket.count == 0) {
+        continue;
+      }
+      auto round = [&](uint64_t sum) {
+        return uint8_t((sum + bucket.count / 2) / bucket.count);
+      };
+      entries.push_back({ bucket.red, bucket.green, bucket.blue, bucket.count, round(bucket.red), round(bucket.green), round(bucket.blue) });
+    }
+
+    if (entries.size() <= MAX_PALETTE_SIZE) {
+      palette.clear();
+      for (auto const &entry : entries) {
+        palette.push_back(RGB { entry.r, entry.g, entry.b });
+      }
+      return;
+    }
+
+    // Median cut: split the box with the most pixels along its widest channel
+    // until there are MAX_PALETTE_SIZE boxes. A flat color (a white face, a
+    // header band) occupies its own bucket and stays its own box, so it keeps
+    // an entry of its own even when a busy image shares the palette.
+    auto fill = [&entries](Box &box) {
+      box.count = 0;
+      box.rmin = box.gmin = box.bmin = 255;
+      box.rmax = box.gmax = box.bmax = 0;
+      for (auto i = box.begin; i < box.end; ++i) {
+        auto const &entry = entries[i];
+        box.count += entry.count;
+        box.rmin = std::min(box.rmin, entry.r);
+        box.rmax = std::max(box.rmax, entry.r);
+        box.gmin = std::min(box.gmin, entry.g);
+        box.gmax = std::max(box.gmax, entry.g);
+        box.bmin = std::min(box.bmin, entry.b);
+        box.bmax = std::max(box.bmax, entry.b);
+      }
+    };
+
+    auto boxes = std::vector<Box> { Box { 0, entries.size() } };
+    fill(boxes[0]);
+    while (boxes.size() < MAX_PALETTE_SIZE) {
+      auto best = boxes.size();
+      auto best_count = uint64_t { 0 };
+      for (auto i = size_t { 0 }; i < boxes.size(); ++i) {
+        auto const &box = boxes[i];
+        if (box.end - box.begin > 1 and box.count > best_count and (box.rmax > box.rmin or box.gmax > box.gmin or box.bmax > box.bmin)) {
+          best = i;
+          best_count = box.count;
+        }
+      }
+      if (best == boxes.size()) {
+        break;
+      }
+
+      auto &box = boxes[best];
+      auto red_range = int(box.rmax) - int(box.rmin);
+      auto green_range = int(box.gmax) - int(box.gmin);
+      auto blue_range = int(box.bmax) - int(box.bmin);
+      auto channel = red_range >= green_range and red_range >= blue_range ? 0 : (green_range >= blue_range ? 1 : 2);
+      std::sort(entries.begin() + std::ptrdiff_t(box.begin), entries.begin() + std::ptrdiff_t(box.end), [channel](Entry const &a, Entry const &b) {
+        return channel == 0 ? a.r < b.r : (channel == 1 ? a.g < b.g : a.b < b.b);
+      });
+
+      auto half = box.count / 2;
+      auto split = box.begin + 1;
+      auto cumulative = uint64_t { 0 };
+      for (auto i = box.begin; i + 1 < box.end; ++i) {
+        cumulative += entries[i].count;
+        split = i + 1;
+        if (cumulative >= half) {
+          break;
+        }
+      }
+      if (split <= box.begin or split >= box.end) {
+        break;
+      }
+
+      auto left = Box { box.begin, split };
+      auto right = Box { split, box.end };
+      fill(left);
+      fill(right);
+      boxes[best] = left;
+      boxes.push_back(right);
+    }
+
+    palette.clear();
+    palette.reserve(boxes.size());
+    for (auto const &box : boxes) {
+      if (box.count == 0) {
+        continue;
+      }
+      uint64_t red = 0, green = 0, blue = 0;
+      for (auto i = box.begin; i < box.end; ++i) {
+        red += entries[i].red;
+        green += entries[i].green;
+        blue += entries[i].blue;
+      }
+      palette.push_back(RGB {
+          uint8_t((red + box.count / 2) / box.count),
+          uint8_t((green + box.count / 2) / box.count),
+          uint8_t((blue + box.count / 2) / box.count),
+      });
+    }
+  }
+
   void build_table(std::vector<RGB> const &palette, std::vector<uint32_t> const &keys) {
     auto b = bucket_bits(this->bits);
     this->table.assign(size_t(1) << (3 * b), 0);
@@ -265,6 +415,17 @@ private:
     }
   }
 };
+
+// The image rectangle test the dither pass uses: at most a few regions, so a
+// linear scan is cheaper than any index.
+bool contains(std::vector<Rectangle> const &regions, int x, int y) {
+  for (auto const &region : regions) {
+    if (x >= region.x and x < region.right() and y >= region.y and y < region.bottom()) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Classifies the columns of one band: every pixel's color index is resolved
 // once through the direct lookup table and recorded as a row mask per column
@@ -330,13 +491,81 @@ void classify_band(PaletteMap const &pm, const uint8_t *rgb, int width, int band
   });
 }
 
+void classify_band_dither(PaletteMap &pm, std::vector<RGB> const &palette, const uint8_t *rgb, int width, int band_y, int band_height, int stride, int height, std::vector<std::vector<uint8_t>> &color_mask, std::vector<int> &pass_order, std::vector<Rectangle> const &regions, std::vector<int> &err_cur, std::vector<int> &err_next) {
+  auto counts = std::array<int, MAX_PALETTE_SIZE> { };
+  for (auto &row : color_mask) {
+    std::memset(row.data(), 0, std::size_t(width));
+  }
+  pass_order.resize(palette.size());
+  auto dither = not regions.empty();
+
+  // Row-major, serpentine Floyd-Steinberg. Only image pixels are adjusted;
+  // a text pixel keeps the plain nearest entry, so the error the image
+  // produces never turns glyph edges into noise.
+  for (auto row = 0; row < band_height; ++row) {
+    auto y = band_y + row;
+    auto left_to_right = (y % 2) == 0;
+    auto direction = left_to_right ? 1 : -1;
+    for (auto step = 0; step < width; ++step) {
+      auto x = left_to_right ? step : width - 1 - step;
+      auto const *px = rgb + (y * stride + x) * 3;
+      auto index = 0;
+      if (dither and contains(regions, x, y)) {
+        auto adjusted = std::array<int, 3> { };
+        auto color = std::array<uint8_t, 3> { };
+        for (auto channel = 0; channel < 3; ++channel) {
+          adjusted[std::size_t(channel)] = std::clamp(int(px[channel]) + err_cur[std::size_t(3 * x + channel)], 0, 255);
+          color[std::size_t(channel)] = uint8_t(adjusted[std::size_t(channel)]);
+        }
+        index = pm.lookup_nearest(color.data(), palette);
+        auto const &entry = palette[std::size_t(index)];
+        auto error = std::array<int, 3> { adjusted[0] - int(entry.red), adjusted[1] - int(entry.green), adjusted[2] - int(entry.blue) };
+        auto distribute = [&](int dx, int dy, int weight) {
+          if (dx < 0 or dx >= width) {
+            return;
+          }
+          auto *dst = dy == 0 ? err_cur.data() : err_next.data();
+          for (auto channel = 0; channel < 3; ++channel) {
+            dst[std::size_t(3 * dx + channel)] += error[std::size_t(channel)] * weight / 16;
+          }
+        };
+        distribute(x + direction, 0, 7);
+        if (y + 1 < height) {
+          distribute(x - direction, 1, 3);
+          distribute(x, 1, 5);
+          distribute(x + direction, 1, 1);
+        }
+      } else {
+        index = pm.lookup_nearest(px, palette);
+      }
+
+      color_mask[std::size_t(index)][std::size_t(x)] |= uint8_t(1 << row);
+      ++counts[std::size_t(index)];
+    }
+
+    std::swap(err_cur, err_next);
+    std::fill(err_next.begin(), err_next.end(), 0);
+  }
+
+  for (auto color = 0; color < int(palette.size()); ++color) {
+    pass_order[std::size_t(color)] = color;
+  }
+  std::sort(pass_order.begin(), pass_order.end(), [&counts](int a, int b) {
+    return counts[std::size_t(a)] != counts[std::size_t(b)] ? counts[std::size_t(a)] > counts[std::size_t(b)] : a < b;
+  });
+}
+
 // Emits one band: the band advance, then one pass per color, each pass
 // painting only the rows where that color occurs (rewound with `$` between
 // the passes). Every pixel is painted exactly once, by its own color, and
 // every pass emits exactly one data char per image column, so nothing shifts
 // to the right. The image palette is defined once by the caller.
-void emit_band(std::string &out, PaletteMap const &pm, const uint8_t *rgb, int width, int band_y, int band_height, int stride, int palette_size, std::vector<std::vector<uint8_t>> &color_mask, std::vector<int> &pass_order) {
-  classify_band(pm, rgb, width, band_y, band_height, stride, palette_size, color_mask, pass_order);
+void emit_band(std::string &out, PaletteMap &pm, std::vector<RGB> const &palette, const uint8_t *rgb, int width, int band_y, int band_height, int stride, int height, std::vector<Rectangle> const &regions, std::vector<std::vector<uint8_t>> &color_mask, std::vector<int> &pass_order, std::vector<int> &err_cur, std::vector<int> &err_next) {
+  if (pm.quantized) {
+    classify_band_dither(pm, palette, rgb, width, band_y, band_height, stride, height, color_mask, pass_order, regions, err_cur, err_next);
+  } else {
+    classify_band(pm, rgb, width, band_y, band_height, stride, int(palette.size()), color_mask, pass_order);
+  }
 
   if (band_y > 0) {
     // Carriage return, then advance to the next band row.
@@ -384,6 +613,10 @@ void emit_band(std::string &out, PaletteMap const &pm, const uint8_t *rgb, int w
 }
 
 std::string SixelEncoder::encode(const uint8_t *rgb, int width, int height, int stride) {
+  return encode(rgb, width, height, stride, { });
+}
+
+std::string SixelEncoder::encode(const uint8_t *rgb, int width, int height, int stride, std::vector<Rectangle> const &dither_regions) {
   if (not rgb or width <= 0 or height <= 0) {
     return { };
   }
@@ -410,9 +643,15 @@ std::string SixelEncoder::encode(const uint8_t *rgb, int width, int height, int 
 
   auto color_mask = std::vector<std::vector<uint8_t>>(std::size_t(palette.size()), std::vector<uint8_t>(std::size_t(width), 0));
   auto pass_order = std::vector<int> { };
+  auto err_cur = std::vector<int> { };
+  auto err_next = std::vector<int> { };
+  if (pm.quantized) {
+    err_cur.assign(std::size_t(width) * 3, 0);
+    err_next.assign(std::size_t(width) * 3, 0);
+  }
   for (auto band_y = 0; band_y < height; band_y += BAND_HEIGHT) {
     auto band_height = std::min(BAND_HEIGHT, height - band_y);
-    emit_band(out, pm, rgb, width, band_y, band_height, stride, int(palette.size()), color_mask, pass_order);
+    emit_band(out, pm, palette, rgb, width, band_y, band_height, stride, height, dither_regions, color_mask, pass_order, err_cur, err_next);
   }
 
   // ST: end of the DCS.

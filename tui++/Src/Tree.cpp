@@ -94,6 +94,13 @@ void Tree::update_ui() {
 
 void Tree::do_layout() {
   base::do_layout();
+  // The viewport sizes a wrapped tree to its own width, so the row heights are
+  // measured at the width the layout just assigned. Only a changed width needs
+  // the re-measure; refresh_content_size reports only a changed preferred size,
+  // so the pass cannot recurse through the pane.
+  if (this->line_wrap and get_width() != this->content_width) {
+    refresh_content_size();
+  }
   if (is_editing()) {
     this->cell_editor->update_bounds();
   }
@@ -179,6 +186,22 @@ void Tree::set_cell_renderer(std::shared_ptr<TreeCellRenderer> renderer) {
 
 std::shared_ptr<TreeCellRenderer> Tree::get_cell_renderer() const {
   return this->cell_renderer;
+}
+
+void Tree::set_line_wrap(bool wrap) {
+  if (this->line_wrap == wrap) {
+    return;
+  }
+  this->line_wrap = wrap;
+  refresh_content_size();
+  // The width-tracking contract changed even when the measured size did not,
+  // so the pane has to re-resolve the view size.
+  revalidate();
+  repaint();
+}
+
+bool Tree::is_line_wrap() const {
+  return this->line_wrap;
 }
 
 void Tree::set_cell_editor(std::shared_ptr<TreeCellEditor> editor) {
@@ -283,25 +306,26 @@ int Tree::get_row_for_node(std::shared_ptr<TreeNode> const &node) const {
 }
 
 int Tree::get_row_at(int y) const {
-  if (y < 0) {
+  if (y < 0 or y >= this->row_offsets.back()) {
     return -1;
   }
-  auto row = y / get_row_height();
-  return row < int(this->rows.size()) ? row : -1;
+  auto next = std::upper_bound(this->row_offsets.begin(), this->row_offsets.end(), y);
+  auto row = size_t(next - this->row_offsets.begin()) - 1;
+  return row < this->rows.size() ? int(row) : -1;
 }
 
 Rectangle Tree::get_row_bounds(size_t row) const {
   if (row >= this->rows.size()) {
     return { };
   }
-  return { 0, int(row) * get_row_height(), get_width(), get_row_height() };
+  return { 0, get_row_y(row), get_width(), get_row_height(row) };
 }
 
 Rectangle Tree::get_handle_bounds(size_t row) const {
   if (row >= this->rows.size() or this->rows[row].node->is_leaf()) {
     return { };
   }
-  return { int(this->rows[row].depth) * get_indent(), int(row) * get_row_height(), get_cell_width(), get_row_height() };
+  return { int(this->rows[row].depth) * get_indent(), get_row_y(row), get_cell_width(), get_row_height(row) };
 }
 
 bool Tree::is_expanded(std::shared_ptr<TreeNode> const &node) const {
@@ -322,7 +346,7 @@ void Tree::set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded) {
   }
 
   auto row = get_row_for_node(node);
-  auto old_height = std::max(1, int(this->rows.size()) * get_row_height());
+  auto old_height = get_preferred_size().height;
 
   if (expanded) {
     this->expanded_nodes.insert(node.get());
@@ -349,10 +373,10 @@ void Tree::set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded) {
     return;
   }
   // Only the rows from the toggled one down can have moved; the content above
-  // it is untouched, so the damage stays in a tail band.
-  auto y = row * get_row_height();
-  auto new_height = std::max(1, int(this->rows.size()) * get_row_height());
-  auto height = std::max(old_height, new_height) - y;
+  // it is untouched, so the damage stays in a tail band. The preferred height
+  // spans it whether rows were inserted or removed.
+  auto y = get_row_bounds(size_t(row)).y;
+  auto height = std::max(old_height, get_preferred_size().height) - y;
   if (height > 0) {
     repaint(0, y, get_width(), height);
   }
@@ -377,6 +401,14 @@ int Tree::get_row_height() const {
   return 1;
 }
 
+int Tree::get_row_height(size_t row) const {
+  return row < this->row_heights.size() ? this->row_heights[row] : get_row_height();
+}
+
+int Tree::get_row_y(size_t row) const {
+  return row < this->row_offsets.size() ? this->row_offsets[row] : this->row_offsets.back();
+}
+
 int Tree::get_cell_width() const {
   if (auto metrics = screen.get_text_metrics()) {
     return std::max(1, metrics->get_char_width('M'));
@@ -392,16 +424,61 @@ int Tree::get_text_x(size_t depth) const {
   return int(depth) * get_indent() + 2 * get_cell_width();
 }
 
+int Tree::get_cell_text_width(size_t row) const {
+  return row < this->rows.size() ? std::max(1, this->content_width - get_text_x(this->rows[row].depth)) : 1;
+}
+
 void Tree::refresh_content_size() {
-  auto width = get_cell_width();
+  auto natural_width = get_cell_width();
   for (auto const &row : this->rows) {
-    width = std::max(width, get_text_x(row.depth) + this->cell_renderer->get_preferred_width(*this, *row.node, this->model->get_text(row.node)));
+    natural_width = std::max(natural_width, get_text_x(row.depth) + this->cell_renderer->get_preferred_width(*this, *row.node, this->model->get_text(row.node)));
   }
-  auto height = std::max(1, int(this->rows.size()) * get_row_height());
-  set_preferred_size(Dimension { width, height });
+
+  // A wrapped tree fills the width its layout assigned, or the viewport's on
+  // the first pass before any width exists; the text then wraps to what is
+  // left after the indentation. An unwrapped tree keeps its natural width.
+  this->content_width = natural_width;
+  if (this->line_wrap) {
+    auto assigned = get_width();
+    if (assigned <= 0) {
+      if (auto viewport = get_viewport()) {
+        assigned = viewport->get_width();
+      }
+    }
+    if (assigned > 0) {
+      this->content_width = assigned;
+    }
+  }
+
+  auto rows = this->rows.size();
+  this->row_heights.assign(rows, get_row_height());
+  this->row_offsets.assign(rows + 1, 0);
+  for (auto row = size_t { 0 }; row < rows; ++row) {
+    auto height = get_row_height();
+    if (this->line_wrap) {
+      auto const &node = this->rows[row].node;
+      auto value = this->model->get_value(node);
+      auto text = this->model->get_text(node);
+      auto measure = TreeCellMeasure { *this, *node, value, text, get_cell_text_width(row) };
+      height = std::max(height, this->cell_renderer->get_preferred_height(measure));
+    }
+    this->row_heights[row] = height;
+    this->row_offsets[row + 1] = this->row_offsets[row] + height;
+  }
+
+  auto width = this->content_width;
+  auto height = std::max(1, this->row_offsets.back());
+  auto size = Dimension { width, height };
+  auto changed = size != get_preferred_size();
+  set_preferred_size(size);
   // Grow the viewport's content size immediately so scroll range and clamps
   // are right without waiting for the next layout pass, then ask the pane
-  // (when there is one) to re-run its bar-visibility decision.
+  // (when there is one) to re-run its bar-visibility decision. A pass whose
+  // size did not change stays silent: a layout may call this and must not
+  // revalidate the pane that is running it.
+  if (not changed) {
+    return;
+  }
   if (auto viewport = get_viewport()) {
     viewport->set_view_size(width, height);
   }
@@ -438,8 +515,8 @@ void Tree::set_visible_row_count(int count) {
     return;
   }
   this->visible_row_count = count;
-  // The pane's preferred height is the visible row count times the row height,
-  // so both the pane and this component must re-run their layout.
+  // The pane's preferred height is the sum of the visible rows' heights, so
+  // both the pane and this component must re-run their layout.
   notify_scroll_pane();
   revalidate();
 }
@@ -449,7 +526,7 @@ void Tree::set_visible_row_count(int count) {
 Dimension Tree::get_preferred_scrollable_viewport_size() const {
   auto preferred = get_preferred_size();
   auto rows = std::max(1, std::min(int(this->rows.size()), this->visible_row_count));
-  return { preferred.width, rows * get_row_height() };
+  return { preferred.width, std::max(get_row_height(), get_row_y(size_t(rows))) };
 }
 
 int Tree::get_scrollable_unit_increment(Rectangle const &, Orientation orientation) const {
@@ -462,8 +539,12 @@ int Tree::get_scrollable_block_increment(Rectangle const &visible_rect, Orientat
 }
 
 bool Tree::get_scrollable_tracks_viewport_width() const {
+  // A wrapped tree wraps to the viewport, so it always fills it. Otherwise
   // Swing's JTree fills the viewport while its content fits; a wider content
   // keeps its natural width, so the pane grows a horizontal bar.
+  if (this->line_wrap) {
+    return true;
+  }
   if (auto viewport = get_viewport()) {
     return get_scrollable_tracks_viewport_width(viewport->get_width());
   }
@@ -473,7 +554,7 @@ bool Tree::get_scrollable_tracks_viewport_width() const {
 bool Tree::get_scrollable_tracks_viewport_width(int available_width) const {
   // The layout pass's width, not the viewport's current (still zero on the
   // first pass) width: the tree fills the viewport from its first paint.
-  return get_preferred_size().width <= available_width;
+  return this->line_wrap or get_preferred_size().width <= available_width;
 }
 
 bool Tree::get_scrollable_tracks_viewport_height() const {

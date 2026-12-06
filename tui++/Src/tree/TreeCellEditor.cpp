@@ -180,7 +180,9 @@ void TreeCellEditor::update_bounds() {
 
   auto row_bounds = tree->get_row_bounds(size_t(row));
   auto x = row_bounds.x + tree->get_text_x(tree->get_row_depth(size_t(row)));
-  auto bounds = Rectangle { x, row_bounds.y, std::max(tree->get_cell_width(), row_bounds.right() - x), row_bounds.height };
+  // A tall row keeps its editor one base line at the row top.
+  auto height = std::min(row_bounds.height, tree->get_row_height());
+  auto bounds = Rectangle { x, row_bounds.y, std::max(tree->get_cell_width(), row_bounds.right() - x), height };
   if (this->field->get_bounds() != bounds) {
     this->field->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
   }

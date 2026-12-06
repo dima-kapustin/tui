@@ -474,8 +474,17 @@ TextColor TextScreen::to_terminal(Color const &c) {
   return detail::TrueColor { c.red(), c.green(), c.blue() };
 }
 
+// Two cells linked to the same URI leave the terminal's open link alone;
+// only a different target costs a close and an open.
+static bool same_link(std::shared_ptr<Hyperlink const> const &a, std::shared_ptr<Hyperlink const> const &b) {
+  if (a == b) {
+    return true;
+  }
+  return a and b and *a == *b;
+}
+
 bool TextScreen::same_cell(CharView const &a, CharView const &b) {
-  if (a.ch.get_code() != b.ch.get_code() or a.attributes != b.attributes or a.background_color != b.background_color) {
+  if (a.ch.get_code() != b.ch.get_code() or a.attributes != b.attributes or a.background_color != b.background_color or not same_link(a.hyperlink, b.hyperlink)) {
     return false;
   }
   // A plain blank cell (space, no attributes) shows only its background: the
@@ -514,6 +523,18 @@ void TextScreen::escape_to(CharView const &cv) {
 
   if (this->last_state.foreground_color != cv.foreground_color) {
     escape_foreground_color(cv.foreground_color);
+  }
+
+  // OSC 8 is state of its own, independent of SGR: a link change closes the
+  // open target before opening the next one, whichever attributes the cells
+  // carry.
+  if (not same_link(this->last_state.hyperlink, cv.hyperlink)) {
+    if (this->last_state.hyperlink and not this->last_state.hyperlink->is_empty()) {
+      terminal << "\x1b]8;;\x1b\\"sv;
+    }
+    if (cv.hyperlink and not cv.hyperlink->is_empty()) {
+      terminal << "\x1b]8;;"sv << cv.hyperlink->get_uri() << "\x1b\\"sv;
+    }
   }
 
   this->last_state = cv;

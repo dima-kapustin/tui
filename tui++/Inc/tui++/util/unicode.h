@@ -38,7 +38,9 @@ enum class WordBreak : uint8_t {
   ZWJ,
 };
 
-constexpr class WordBreakMap {
+// Inline so every TU shares one COMDAT copy instead of embedding its own:
+// the map is 2 MiB and would otherwise be duplicated per translation unit.
+inline constexpr class WordBreakMap {
   std::array<WordBreak, UNICODE_CHAR_COUNT> map = { };
 public:
   constexpr WordBreakMap(std::initializer_list<std::pair<CodePointInterval, WordBreak>> list) {
@@ -1347,7 +1349,8 @@ public:
       { { 0xE0100, 0xE01EF }, WordBreak::Extend }, //
     };
 
-constexpr class FullWidthMap {
+// Inline for the same reason as word_break_map: one copy per program.
+inline constexpr class FullWidthMap {
   std::bitset<UNICODE_CHAR_COUNT> map { };
 public:
   constexpr FullWidthMap(std::initializer_list<CodePointInterval> list) {

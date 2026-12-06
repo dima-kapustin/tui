@@ -1,0 +1,182 @@
+#pragma once
+
+#include <tui++/Attributes.h>
+#include <tui++/Component.h>
+#include <tui++/Hyperlink.h>
+#include <tui++/Rectangle.h>
+#include <tui++/Scrollable.h>
+#include <tui++/markdown/Markdown.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace tui {
+
+class Graphics;
+class Image;
+class KeyEvent;
+class MarkdownViewKeyForwarder;
+class MouseClickEvent;
+class MouseMoveEvent;
+class MouseOverEvent;
+class MousePressEvent;
+class Table;
+class Viewport;
+
+struct MarkdownViewLayout;
+
+// A scrollable view of one Markdown document: paragraphs, headings, lists,
+// quotes, code, rules, images and GFM tables.
+//
+//   - The view tracks the viewport width, so paragraphs, list items and table
+//     cells wrap to it; the height follows the laid-out document.
+//   - A TABLE block becomes a real read-only Table child, so its header and
+//     cells are painted and selected by the Table's own UI.
+//   - A link span opens OSC 8 while it is painted and is also a hit rectangle:
+//     a press on it calls on_link_activated (a javascript: target is not
+//     opened), and hovering it changes the terminal pointer to the hand
+//     (OSC 22, where the terminal supports it) and repaints it inverted. A
+//     link in a table cell is hit-tested the same way by the Table child,
+//     which forwards the activation to this view.
+//   - Images resolve local paths against the base path and are decoded once;
+//     a missing image keeps the placeholder box on both backends.
+//
+// The Markdown text is program data: no label is looked up in Messages.
+class MarkdownView: public Component, public Scrollable {
+  using base = Component;
+
+public:
+  MarkdownView();
+
+  // Parses `markdown`, replaces the document and rebuilds the table children.
+  // The parser never throws; unsupported input stays literal.
+  void set_markdown(std::string markdown);
+
+  std::string const& get_markdown() const {
+    return this->source;
+  }
+
+  // The directory relative image sources resolve against.
+  void set_base_path(std::string base_path);
+
+  // Called with the target of an activated link. Not called for javascript:.
+  std::function<void(std::string const &)> on_link_activated;
+
+  std::string to_string() const override;
+
+  // ---- Scrollable ------------------------------------------------------
+
+  Dimension get_preferred_scrollable_viewport_size() const override;
+  int get_scrollable_unit_increment(Rectangle const &visible_rect, Orientation orientation) const override;
+  int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override;
+  bool get_scrollable_tracks_viewport_width() const override;
+  bool get_scrollable_tracks_viewport_width(int available_width) const override;
+  bool get_scrollable_tracks_viewport_height() const override;
+
+protected:
+  void init() override;
+  void update_ui() override;
+  void do_layout() override;
+  void paint_component(Graphics &g) override;
+  void add_notify() override;
+  void remove_notify() override;
+
+private:
+  // One run of a painted line, at an absolute x in the view's coordinates.
+  struct VisualSpan {
+    int x = 0;
+    int width = 0;
+    std::string text;
+    Attributes attributes = Attributes::NONE;
+    bool code = false;
+    std::shared_ptr<Hyperlink const> link;
+  };
+
+  // One painted row. A text row carries an optional list/heading marker and
+  // its spans; a rule row paints a thematic break across `left`/`width`.
+  struct VisualLine {
+    int y = 0;
+    int left = 0;
+    int width = 0;
+    int heading = 0;
+    bool rule = false;
+    bool code = false;
+    std::string marker;
+    std::vector<VisualSpan> spans;
+  };
+
+  struct LinkHit {
+    Rectangle bounds;
+    std::shared_ptr<Hyperlink const> link;
+  };
+
+  struct ImagePlacement {
+    std::shared_ptr<Image> image;
+    Rectangle bounds;
+    std::string alt;
+  };
+
+  void on_key_pressed(KeyEvent &e);
+  // A press on a link activates it; the click that follows the same press is
+  // consumed without a second callback.
+  void on_mouse_pressed(MousePressEvent &e);
+  void on_mouse_clicked(MouseClickEvent &e);
+  void on_mouse_moved(MouseMoveEvent &e);
+  void on_mouse_exited(MouseOverEvent &e);
+
+  // The target under a point in the view's coordinates, empty when none.
+  std::string find_link(int x, int y) const;
+  // Runs the callback for an enabled link under `x`, `y`; true when the point
+  // is on a link rectangle (a javascript: target and an empty callback still
+  // consume the gesture).
+  bool activate_link(int x, int y);
+  // Changes the terminal pointer to the hand while `link` is non-empty and
+  // back to the default otherwise. The hovered link is also painted inverted,
+  // and its bounds are repainted so the change shows immediately.
+  void set_hovered_link(std::string link);
+  // Repaints the document link rectangles of `uri` (the hover highlight).
+  void repaint_link(std::string const &uri);
+
+  void rebuild_tables();
+  void collect_tables(std::vector<markdown::Block> const &blocks);
+  std::string resolve_image_path(std::string const &source) const;
+  std::shared_ptr<Image> load_image(std::string const &source);
+
+  std::shared_ptr<Viewport> get_viewport() const;
+  void notify_window();
+  int line_height() const;
+  int cell_width() const;
+
+  std::string source;
+  std::string base_path;
+  markdown::Document document;
+
+  std::vector<VisualLine> lines;
+  std::vector<Rectangle> quote_bars;
+  std::vector<LinkHit> link_hits;
+  std::vector<ImagePlacement> images;
+  std::vector<std::shared_ptr<Table>> table_children;
+  std::unordered_map<std::string, std::shared_ptr<Image>> image_cache;
+
+  std::shared_ptr<MarkdownViewKeyForwarder> key_forwarder;
+
+  // The width the current visual lines were laid out at; -1 forces a layout.
+  int layout_width = -1;
+  bool layout_valid = false;
+
+  // The link the pointer is over and the link a press already activated.
+  std::string hovered_link;
+  std::string pressed_link;
+
+  friend class MarkdownViewKeyForwarder;
+  friend struct MarkdownViewLayout;
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T> )
+  friend auto make_component(Args&&...);
+};
+
+}

@@ -13,6 +13,7 @@
 namespace tui {
 
 class SixelGraphics;
+class Image;
 
 // A screen that rasterizes the component tree into a pixel framebuffer and
 // outputs it using the DEC sixel graphics protocol. Its size (and therefore
@@ -50,6 +51,10 @@ private:
   // re-encode) everything between them, at ~10x the cost of the two images.
   bool in_repaint_pass = false;
   std::vector<Rectangle> pass_rects;
+
+  // Image rectangles painted during the current repaint pass: the encoder
+  // dithers these pixels and leaves text elsewhere crisp.
+  std::vector<Rectangle> image_regions;
 
   std::shared_ptr<laf::LookAndFeel> look_and_feel;
   std::shared_ptr<TextMetrics> text_metrics;
@@ -232,6 +237,14 @@ public:
   // outside it: a repaint region would leak its text into the rows above a
   // damage band.
   void blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground, Rectangle const &clip);
+
+  // Scales `image` over the whole of `dest` with bilinear sampling and
+  // composites every sample over the framebuffer by its alpha.
+  //
+  //   - Only the part of `dest` inside `clip` and the framebuffer is written
+  //     and marked dirty; clipping never changes the scale, because the image
+  //     maps over the full destination.
+  void blit_image(Image const &image, Rectangle const &dest, Rectangle const &clip);
 
   void clear();
   void flush();

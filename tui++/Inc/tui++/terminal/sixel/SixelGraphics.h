@@ -53,6 +53,8 @@ public:
 
   virtual void draw_char(const Char &c, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) override;
 
+  virtual void draw_image(Image const &image, int x, int y, int width, int height) override;
+
   virtual void draw_hline(int x, int y, int length, std::optional<Attributes> const &attributes = std::nullopt) override;
 
   virtual void draw_rect(int x, int y, int width, int height) override;

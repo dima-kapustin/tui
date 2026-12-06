@@ -39,6 +39,7 @@ private:
   std::optional<Color> foreground_color;
   std::optional<Color> background_color;
   std::optional<Attributes> attributes;
+  std::shared_ptr<Hyperlink const> hyperlink;
 
 public:
   TextGraphics(TextScreen &screen);
@@ -87,6 +88,9 @@ public:
 
   virtual Font get_font() const override;
   virtual void set_font(const Font &font) override;
+
+  virtual void set_hyperlink(std::shared_ptr<Hyperlink const> const &link) override;
+  virtual std::shared_ptr<Hyperlink const> get_hyperlink() const override;
 
   virtual Stroke get_stroke() const override;
   virtual void set_stroke(Stroke stroke) override;

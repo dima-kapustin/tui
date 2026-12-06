@@ -178,7 +178,7 @@ std::unique_ptr<Graphics> TextGraphics::create(int x, int y, int width, int heig
 
 void TextGraphics::draw_char(const Char &c, int x, int y, std::optional<Attributes> const &attributes) {
   if (this->clip.contains(x + this->dx, y + this->dy)) {
-    this->screen.draw_char(c, x + this->dx, y + this->dy, this->foreground_color, this->background_color, this->attributes | attributes);
+    this->screen.draw_char(c, x + this->dx, y + this->dy, this->foreground_color, this->background_color, this->attributes | attributes, this->hyperlink);
   }
 }
 
@@ -208,7 +208,7 @@ void TextGraphics::draw_string(const std::string &str, int x, int y, std::option
     for (auto &&ch : to_chars(str)) {
       auto glyph_width = metrics->get_char_width(ch.get_code());
       if ((x + glyph_width) >= left) {
-        this->screen.draw_char(ch, x, y, this->foreground_color, this->background_color, this->attributes | attributes);
+        this->screen.draw_char(ch, x, y, this->foreground_color, this->background_color, this->attributes | attributes, this->hyperlink);
       }
       x += glyph_width;
       if (x >= right) {
@@ -269,11 +269,20 @@ Font TextGraphics::get_font() const {
   return this->font;
 }
 
+void TextGraphics::set_hyperlink(std::shared_ptr<Hyperlink const> const &link) {
+  this->hyperlink = link;
+}
+
+std::shared_ptr<Hyperlink const> TextGraphics::get_hyperlink() const {
+  return this->hyperlink;
+}
+
 void TextGraphics::reset(const Rectangle &clip) {
   this->foreground_color = { };
   this->background_color = { };
   this->font = { };
   this->attributes = Attributes::NONE;
+  this->hyperlink = { };
   this->clip = clip;
   this->dx = this->dy = 0;
 }

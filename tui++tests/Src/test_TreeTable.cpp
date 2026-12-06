@@ -356,5 +356,49 @@ void test_TreeTable() {
       emitted.find(glyph(Symbols::T_LEFT_LIGHT)) != std::string::npos or
       emitted.find(glyph(Symbols::UP_AND_RIGHT_LIGHT)) != std::string::npos);
 
+  // ---- auto width includes the tree indentation ----
+  auto tree_cell = tree_table->get_cell_width();
+  auto tree_row = size_t(tree_table->get_row_for_node(main));
+  auto text = tree_table->get_text_at(tree_row, 0);
+  columns->set_column_auto_width(0, true);
+  // The deepest cell's indent plus its text, two padding cells and the
+  // separator cell the auto width reserves.
+  CHECK(tree_table->get_column_width(0) == (int(text.size()) + tree_table->get_text_x(2) + 2) * tree_cell);
+
+  // ---- a narrow wrapped tree column grows its rows ----
+  columns->set_column_max_width(0, 6);
+  CHECK(tree_table->get_column_width(0) == (6 + 2 + 1) * tree_cell);
+  columns->set_column_wrap(0, true);
+  CHECK(tree_table->get_row_height(tree_row) > tree_table->get_row_height());
+  CHECK(tree_table->get_row_bounds(tree_row).height == tree_table->get_row_height(tree_row));
+
+  // ---- a tall wrapped tree cell spans its guides; the handle stays on the
+  // first line ----
+  auto long_branch = make_tree_table_node("branch");
+  long_branch->add(make_tree_table_node("child"));
+  model->insert_node(src, long_branch, 0);
+  auto long_row = size_t(tree_table->get_row_for_node(long_branch));
+  auto long_bounds = tree_table->get_row_bounds(long_row);
+  CHECK(long_bounds.height > tree_table->get_row_height());
+  auto long_handle = tree_table->get_handle_bounds(long_row);
+  CHECK(not long_handle.empty());
+  CHECK(long_handle.y == long_bounds.y);
+  CHECK(long_handle.height == tree_table->get_row_height());
+
+  auto wrap_capture = std::ostringstream { };
+  auto *wrap_old_cout = std::cout.rdbuf(wrap_capture.rdbuf());
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  std::cout.rdbuf(wrap_old_cout);
+
+  // The tall cell's ancestor column carries one vertical glyph per line.
+  auto wrap_emitted = wrap_capture.str();
+  auto vertical = glyph(Symbols::VERTICAL_LIGHT);
+  auto verticals = size_t { 0 };
+  for (auto at = wrap_emitted.find(vertical); at != std::string::npos; at = wrap_emitted.find(vertical, at + vertical.size())) {
+    ++verticals;
+  }
+  CHECK(verticals >= size_t(long_bounds.height));
+
   frame->set_visible(false);
 }

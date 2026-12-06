@@ -24,19 +24,18 @@ protected:
 
     auto indent = tree.get_indent();
     auto cell = tree.get_cell_width();
-    auto row_height = tree.get_row_height();
     auto foreground = selected
         ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForeground", Color { WHITE_COLOR })
         : tree.get_foreground_color().value_or(Color { WHITE_COLOR });
 
     g.set_foreground_color(LookAndFeel::get<Color>(&tree, "Tree.HashColor", Color { 128, 128, 128 }));
-    paint_sixel_tree_guides(g, node, depth, bounds, indent, cell, row_height);
+    paint_sixel_tree_guides(g, node, depth, bounds, indent, cell, bounds.height);
 
     g.set_foreground_color(foreground);
     paint_tree_handle(g, node, tree.is_expanded(node), depth, bounds, indent);
 
     tree.get_cell_renderer()->paint_cell(g, //
-        TreeCellContext { tree, *node, value, text, bounds, tree.get_text_x(depth), row, depth, selected, tree.is_expanded(node), tree.is_focus_owner() });
+        TreeCellContext { tree, *node, value, text, bounds, tree.get_text_x(depth), tree.get_cell_text_width(row), row, depth, selected, tree.is_expanded(node), tree.is_focus_owner() });
   }
 };
 

@@ -3,6 +3,7 @@
 // gestures, the Scrollable contract, the in-place editor and custom column
 // formats. The LaF painting is covered by test_TableUI.
 #include <tui++/Frame.h>
+#include <tui++/Panel.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/Table.h>
@@ -47,6 +48,17 @@ static std::string money_text(Money const &money) {
   auto fraction = std::to_string(cents % 100);
   return (money.cents < 0 ? "-" : "") + std::to_string(cents / 100) + "." + (fraction.size() < 2 ? "0" : "") + fraction;
 }
+
+// A view that keeps its column order: the header still moves the focus, but
+// Ctrl+Left/Right leaves the columns where they are.
+class FixedColumnTable: public Table {
+public:
+  FixedColumnTable() = default;
+
+  bool is_column_reorder_enabled() const override {
+    return false;
+  }
+};
 
 static std::optional<Money> parse_money(std::string const &text) {
   auto begin = text.data();
@@ -538,6 +550,172 @@ void test_Table() {
   viewport->set_view_position(0, row_20.y);
   drain();
   CHECK(not table->is_editing());
+
+  // ---- column policy: auto widths, a cap and wrapping ----
+  auto policy_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcde", "1234" },
+      { "ab", "1" },
+  });
+  auto policy_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+      { "Size", 0, { } },
+  });
+  policy_columns->set_column_auto_width(0, true);
+  policy_columns->set_column_auto_width(1, true);
+  auto policy = make_component<Table>();
+  policy->set_model(policy_model);
+  policy->set_column_model(policy_columns);
+
+  // The header counts too: "Name" is 4 wide and the widest cell 5, so the
+  // content takes 5 cells plus two padding cells and the separator.
+  CHECK(policy->get_column_width(0) == (5 + 2 + 1) * cell);
+  CHECK(policy->get_column_width(1) == (4 + 2) * cell);
+  CHECK(policy->get_cell_preferred_width(0, 0) == 5 * cell);
+  CHECK(policy->get_cell_preferred_width(1, 0) == 2 * cell);
+
+  // max_width caps the content before the padding is added.
+  policy_columns->set_column_max_width(0, 3);
+  CHECK(policy->get_column_width(0) == (3 + 2 + 1) * cell);
+
+  // Explicit and title-derived widths keep the old rule, without the extra
+  // separator cell an auto width reserves.
+  auto plain_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Title", 0, { } },
+      { "Fixed", 8, { } },
+  });
+  auto plain = make_component<Table>();
+  plain->set_model(policy_model);
+  plain->set_column_model(plain_columns);
+  CHECK(plain->get_column_width(0) == (5 + 2) * cell);
+  CHECK(plain->get_column_width(1) == 8 * cell);
+
+  // ---- wrapping grows the row and the row bands follow its height ----
+  auto wrap_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcdef", "b" },
+      { "x", "a" },
+  });
+  auto wrap_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Text", 6, { } },
+      { "Key", 4, { } },
+  });
+  wrap_columns->set_column_wrap(0, true);
+  auto wrapped = make_component<Table>();
+  wrapped->set_model(wrap_model);
+  wrapped->set_column_model(wrap_columns);
+
+  // The explicit 6-cell column leaves 3 content cells: "abcdef" takes two.
+  CHECK(wrapped->get_row_height(0) == 2 * row_height);
+  CHECK(wrapped->get_row_height(1) == row_height);
+  CHECK(wrapped->get_row_bounds(0).y == row_height);
+  CHECK(wrapped->get_row_bounds(1).y == row_height + 2 * row_height);
+  CHECK(wrapped->get_row_at(row_height) == 0);
+  CHECK(wrapped->get_row_at(row_height + row_height) == 0);
+  CHECK(wrapped->get_row_at(row_height + 2 * row_height) == 1);
+  CHECK(wrapped->get_row_at(row_height + 3 * row_height) == -1);
+  CHECK(wrapped->get_cell_bounds(0, 0).height == 2 * row_height);
+  CHECK(wrapped->get_cell_bounds(1, 0).y == row_height + 2 * row_height);
+
+  // A sort reorders the displayed rows, so their heights move with them.
+  wrapped->set_sort_key(Table::SortKey { 1, true });
+  CHECK(wrapped->get_row_height(0) == row_height);
+  CHECK(wrapped->get_row_height(1) == 2 * row_height);
+  CHECK(wrapped->get_row_bounds(0).y == row_height);
+  CHECK(wrapped->get_row_bounds(1).y == row_height + row_height);
+
+  // ---- fitting shrinks the auto columns and the narrower cells wrap ----
+  auto fit_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcdefghij", "abcdefghij" },
+  });
+  auto fit_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "A", 0, { } },
+      { "B", 0, { } },
+  });
+  fit_columns->set_column_auto_width(0, true);
+  fit_columns->set_column_auto_width(1, true);
+  fit_columns->set_column_wrap(0, true);
+  fit_columns->set_column_wrap(1, true);
+  auto fitted = make_component<Table>();
+  fitted->set_model(fit_model);
+  fitted->set_column_model(fit_columns);
+
+  auto natural_first = fitted->get_column_width(0);
+  auto natural_second = fitted->get_column_width(1);
+  CHECK(natural_first == (10 + 2 + 1) * cell);
+  CHECK(natural_second == (10 + 2) * cell);
+  CHECK(fitted->get_row_height(0) == row_height);
+
+  fitted->fit_to_width(12 * cell);
+  CHECK(fitted->get_column_width(0) < natural_first);
+  CHECK(fitted->get_column_width(1) < natural_second);
+  CHECK(fitted->get_column_width(0) >= 3 * cell);
+  CHECK(fitted->get_column_width(1) >= 3 * cell);
+  CHECK(fitted->get_row_height(0) > row_height);
+  CHECK(fitted->get_preferred_size().width <= 12 * cell);
+
+  // Clearing the fit restores the natural widths and the one-line rows.
+  fitted->fit_to_width(0);
+  CHECK(fitted->get_column_width(0) == natural_first);
+  CHECK(fitted->get_column_width(1) == natural_second);
+  CHECK(fitted->get_row_height(0) == row_height);
+
+  // ---- a table nested inside the viewport's view is not the scrolled view ----
+  auto nested_frame = make_component<Frame>();
+  nested_frame->set_size(screen.get_size());
+  auto nested_pane = make_component<ScrollPane>();
+  nested_frame->add(nested_pane);
+  auto host = make_component<Panel>();
+  auto inner = make_component<Panel>();
+  host->add(inner);
+  auto nested_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "a" },
+  });
+  auto nested_table = make_component<Table>();
+  inner->add(nested_table);
+  nested_table->set_model(nested_model);
+  nested_table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "N", 4, { } },
+  }));
+  nested_pane->set_viewport_view(host);
+  auto nested_viewport = nested_pane->get_viewport();
+  nested_viewport->set_view_size(40, 10);
+  nested_viewport->set_view_position(0, 5);
+  // A pinned header would follow the view position; the nested table keeps 0.
+  CHECK(nested_table->get_header_top() == 0);
+  nested_viewport->set_view_position(0, 0);
+
+  // The table's own content change must neither pin its header nor clobber the
+  // document viewport size. The check runs before the pending layout pass,
+  // which belongs to the pane and not to the table.
+  nested_model->add_row({ "b" });
+  CHECK(nested_table->get_header_top() == 0);
+  CHECK(nested_viewport->get_view_size().width == 40);
+  CHECK(nested_viewport->get_view_size().height == 10);
+  drain();
+  CHECK(nested_table->get_header_top() == 0);
+
+  // ---- a view can keep Ctrl+Left/Right from reordering the columns ----
+  auto fixed_frame = make_component<Frame>();
+  fixed_frame->set_size(screen.get_size());
+  auto fixed_pane = make_component<ScrollPane>();
+  fixed_frame->add(fixed_pane);
+  auto fixed = make_component<FixedColumnTable>();
+  fixed_pane->set_viewport_view(fixed);
+  fixed->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "One", 4, { } },
+      { "Two", 4, { } },
+  }));
+  fixed_frame->set_visible(true);
+  fixed->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(not fixed->is_column_reorder_enabled());
+  fixed->focus_header(0);
+  dispatch_key(fixed_frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(fixed->get_column_model()->get_column(0).title == "One");
+  CHECK(fixed->get_column_model()->get_column(1).title == "Two");
+  // The plain Right still moves the header focus.
+  dispatch_key(fixed_frame, KeyEvent::VK_RIGHT);
+  CHECK(fixed->get_header_focused_column() == 1);
+  fixed_frame->set_visible(false);
 
   frame->set_visible(false);
 }

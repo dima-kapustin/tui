@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -364,5 +365,64 @@ void test_SixelEncoder() {
     assert(duplicates == sorted.end());
 
     assert(round_trip("one palette for the whole image", img, W, H));
+  }
+
+  // The reported white -> table-header-gray flip: a tile with a gray header
+  // band, a white face and enough image colors to exceed 256 exact colors.
+  // The old uniform bit reduction collapsed white and #E8E8E8 into one 3-bit
+  // bucket; the first color seen (the header) won, so the white face decoded
+  // as gray. The median-cut palette keeps the flat colors as separate entries.
+  {
+    constexpr auto W = 64, H = 64;
+    constexpr auto PATCH_X = 40, PATCH_Y = 8, PATCH_W = 20, PATCH_H = 40;
+    auto img = std::vector<RGB>(std::size_t(W) * H);
+    for (auto y = 0; y < H; ++y) {
+      for (auto x = 0; x < W; ++x) {
+        auto px = y < 8 ? RGB { 232, 232, 232 } : RGB { 255, 255, 255 };
+        if (x >= PATCH_X and x < PATCH_X + PATCH_W and y >= PATCH_Y and y < PATCH_Y + PATCH_H) {
+          auto i = (y - PATCH_Y) * PATCH_W + (x - PATCH_X);
+          px = RGB { static_cast<unsigned char>(i * 7), static_cast<unsigned char>(i * 13), static_cast<unsigned char>(i * 29) };
+        }
+        img[std::size_t(y) * W + x] = px;
+      }
+    }
+
+    auto packed = std::vector<unsigned char> { };
+    packed.reserve(img.size() * 3);
+    for (auto const &p : img) {
+      packed.push_back(p.r);
+      packed.push_back(p.g);
+      packed.push_back(p.b);
+    }
+
+    auto check_flat = [&](std::string const &encoded) {
+      auto dec = Decoder { W, H };
+      assert(dec.decode(encoded));
+      auto gray_off = 0;
+      auto white_off = 0;
+      for (auto y = 0; y < H; ++y) {
+        for (auto x = 0; x < W; ++x) {
+          if (x >= PATCH_X and x < PATCH_X + PATCH_W and y >= PATCH_Y and y < PATCH_Y + PATCH_H) {
+            continue;
+          }
+          auto const &p = dec.out[std::size_t(y) * W + x];
+          if (y < 8) {
+            gray_off += std::abs(int(p.r) - 232) + std::abs(int(p.g) - 232) + std::abs(int(p.b) - 232);
+          } else if (p.r < 250 or p.g < 250 or p.b < 250) {
+            ++white_off;
+          }
+        }
+      }
+      assert(gray_off <= 8 * W * 3 && "the header band must stay gray");
+      assert(white_off == 0 && "the white face must not take the header color");
+      for (auto n : dec.writes) {
+        assert(n == 1);
+      }
+    };
+
+    check_flat(SixelEncoder::encode(packed.data(), W, H, W));
+
+    // The image region is dithered; the flat face outside it stays exact.
+    check_flat(SixelEncoder::encode(packed.data(), W, H, W, { Rectangle { PATCH_X, PATCH_Y, PATCH_W, PATCH_H } }));
   }
 }

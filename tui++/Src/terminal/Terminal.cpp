@@ -315,17 +315,27 @@ void Terminal::deinit() {
   reset_option(DECModeOption::USE_ALTERNATE_SCREEN_BUFFER);
   set_option(DECModeOption::SIXEL_DISPLAY_MODE);
 
-  // The cursor and line wrap are changed outside the option list (init()
-  // hides the cursor and resets line wrap), so restore them here too. This
-  // matches RESTORE_SEQUENCE, which the signal handlers emit on abnormal
-  // exits.
-  std::cout << "\x1b[?25h\x1b[?7h"sv;
+  // The cursor, line wrap and pointer shape are changed outside the option
+  // list (init() hides the cursor and resets line wrap), so restore them here
+  // too. This matches RESTORE_SEQUENCE, which the signal handlers emit on
+  // abnormal exits.
+  std::cout << "\x1b]22;\x1b\\\x1b[?25h\x1b[?7h"sv;
+  this->pointer_shape.clear();
 
   flush();
 }
 
 void Terminal::set_title(const std::string &title) {
   print_ocs('0', title);
+  flush();
+}
+
+void Terminal::set_pointer_shape(std::string_view shape) {
+  if (shape == this->pointer_shape) {
+    return;
+  }
+  this->pointer_shape.assign(shape);
+  print_ocs(22, shape);
   flush();
 }
 

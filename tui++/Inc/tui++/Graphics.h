@@ -12,6 +12,8 @@
 namespace tui {
 
 class Char;
+class Hyperlink;
+class Image;
 
 class Graphics {
 public:
@@ -63,6 +65,21 @@ public:
     blend_rect(rect.x, rect.y, rect.width, rect.height, color, opacity);
   }
 
+  // Draws `image` scaled into the given rectangle.
+  //
+  //   - A backend with no pixels inherits this no-op; the caller paints its
+  //     placeholder instead, sized by TextMetrics::get_image_size.
+  virtual void draw_image(Image const &image, int x, int y, int width, int height) {
+    (void)image;
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
+  }
+  void draw_image(Image const &image, Rectangle const &rect) {
+    draw_image(image, rect.x, rect.y, rect.width, rect.height);
+  }
+
   virtual Rectangle get_clip_rect() const = 0;
   virtual void set_clip_rect(Rectangle const &rect) = 0;
   void set_clip_rect(int x, int y, int width, int height) {
@@ -83,6 +100,17 @@ public:
   void set_color(std::optional<Color> const &color) {
     set_foreground_color(color);
     set_background_color(color);
+  }
+
+  // The OSC 8 link the following text draws carry. The text backend attaches
+  // it to the cells it draws; a backend whose output has no terminal links
+  // (sixel pixels) inherits this no-op.
+  virtual void set_hyperlink(std::shared_ptr<Hyperlink const> const &link) {
+    (void)link;
+  }
+
+  virtual std::shared_ptr<Hyperlink const> get_hyperlink() const {
+    return { };
   }
 
   virtual Font get_font() const = 0;

@@ -2,6 +2,7 @@
 #include <tui++/terminal/sixel/SixelGraphics.h>
 #include <tui++/terminal/Terminal.h>
 
+#include <tui++/Image.h>
 #include <tui++/Window.h>
 
 #include <tui++/terminal/sixel/SixelEncoder.h>
@@ -271,6 +272,71 @@ void SixelScreen::blit_glyph(int x, int y, GlyphMask const &glyph, Color const &
   mark_dirty({ left, top, right - left, bottom - top });
 }
 
+void SixelScreen::blit_image(Image const &image, Rectangle const &dest, Rectangle const &clip) {
+  if (dest.empty()) {
+    return;
+  }
+  auto left = std::max({ dest.x, clip.x, 0 });
+  auto top = std::max({ dest.y, clip.y, 0 });
+  auto right = std::min({ dest.right(), clip.right(), get_pixel_width() });
+  auto bottom = std::min({ dest.bottom(), clip.bottom(), get_pixel_height() });
+  if (left >= right or top >= bottom) {
+    return;
+  }
+
+  auto const src_width = image.get_width();
+  auto const src_height = image.get_height();
+  auto const *src = image.get_pixels().data();
+  auto painted = false;
+
+  auto blend = [](uint8_t from, uint8_t to, int alpha) {
+    return uint8_t((int(from) * (255 - alpha) + int(to) * alpha + 127) / 255);
+  };
+
+  for (auto py = top; py < bottom; ++py) {
+    // Pixel-centre sampling: a destination pixel's centre maps back into the
+    // source, so an integer scale samples each source pixel's centre.
+    auto sy = (py - dest.y + 0.5) * src_height / dest.height - 0.5;
+    auto y0 = int(std::floor(sy));
+    auto ty = sy - y0;
+    auto ya = std::clamp(y0, 0, src_height - 1);
+    auto yb = std::clamp(y0 + 1, 0, src_height - 1);
+    auto *row = this->pixels.data() + (std::size_t(py) * get_pixel_width() + left) * 3;
+    for (auto px = left; px < right; ++px, row += 3) {
+      auto sx = (px - dest.x + 0.5) * src_width / dest.width - 0.5;
+      auto x0 = int(std::floor(sx));
+      auto tx = sx - x0;
+      auto xa = std::clamp(x0, 0, src_width - 1);
+      auto xb = std::clamp(x0 + 1, 0, src_width - 1);
+      auto const *p00 = src + (std::size_t(ya) * src_width + xa) * 4;
+      auto const *p10 = src + (std::size_t(ya) * src_width + xb) * 4;
+      auto const *p01 = src + (std::size_t(yb) * src_width + xa) * 4;
+      auto const *p11 = src + (std::size_t(yb) * src_width + xb) * 4;
+      auto sample = [&](int channel) {
+        auto a = (1 - tx) * p00[channel] + tx * p10[channel];
+        auto b = (1 - tx) * p01[channel] + tx * p11[channel];
+        return (1 - ty) * a + ty * b;
+      };
+      auto alpha = int(std::lround(sample(3)));
+      if (alpha <= 0) {
+        continue;
+      }
+      painted = true;
+      for (auto channel = 0; channel < 3; ++channel) {
+        auto value = uint8_t(std::lround(sample(channel)));
+        row[channel] = alpha >= 255 ? value : blend(row[channel], value, alpha);
+      }
+    }
+  }
+
+  if (painted) {
+    // The encoder dithers this rectangle and leaves the text outside it
+    // crisp; the region is in screen pixels and is intersected per tile.
+    this->image_regions.push_back(Rectangle { left, top, right - left, bottom - top });
+    mark_dirty({ left, top, right - left, bottom - top });
+  }
+}
+
 void SixelScreen::clear() {
   this->fill_pixels(Rectangle { 0, 0, get_pixel_width(), get_pixel_height() }, this->screen_background());
 }
@@ -280,6 +346,7 @@ void SixelScreen::refresh() {
   // queued repaint invocation then becomes a no-op instead of repainting the
   // whole screen a second time.
   this->damaged_regions.clear();
+  this->image_regions.clear();
 
   // A repaint starts from the cleared buffer: pixels the tree no longer
   // paints must go back to the default instead of keeping the old image (a
@@ -345,6 +412,10 @@ void SixelScreen::repaint_region(Rectangle const &rect) {
     return;
   }
 
+  if (not this->in_repaint_pass) {
+    this->image_regions.clear();
+  }
+
   // The damaged region is repainted from scratch: reset its pixels to the
   // terminal background, as an empty text cell, so a component that moved or
   // shrank does not leave its old content in the pixels it no longer paints.
@@ -370,6 +441,7 @@ void SixelScreen::repaint_region(Rectangle const &rect) {
 void SixelScreen::repaint_pass_begin() {
   this->in_repaint_pass = true;
   this->pass_rects.clear();
+  this->image_regions.clear();
 }
 
 void SixelScreen::repaint_pass_end() {
@@ -533,6 +605,7 @@ void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
   auto encode_t0 = std::chrono::steady_clock::now();
   std::string out;
   auto total_bytes = size_t { 0 };
+  auto tile_regions = std::vector<Rectangle> { };
 
   for (auto const &dirty : rects) {
     // The sixel image is addressed in whole terminal cells, so align the
@@ -581,7 +654,14 @@ void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
         }
         ++this->emitted_tiles;
 
-        auto data = SixelEncoder::encode(this->pixels.data() + (ty * get_pixel_width() + tx) * 3, tw, th, get_pixel_width());
+        tile_regions.clear();
+        for (auto const &region : this->image_regions) {
+          auto visible = region & tile;
+          if (not visible.empty()) {
+            tile_regions.push_back(Rectangle { visible.x - tile.x, visible.y - tile.y, visible.width, visible.height });
+          }
+        }
+        auto data = SixelEncoder::encode(this->pixels.data() + (ty * get_pixel_width() + tx) * 3, tw, th, get_pixel_width(), tile_regions);
         total_bytes += data.size();
 
         // Move to the tile origin and emit its image. One combined write and
@@ -606,6 +686,7 @@ void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
   this->emitted_tiles = 0;
 
   if (out.empty()) {
+    this->image_regions.clear();
     return;
   }
 
@@ -617,6 +698,7 @@ void SixelScreen::write_images(std::vector<Rectangle> const &rects) {
   this->last_write_ms = std::chrono::duration<double, std::milli>(write_t1 - write_t0).count();
   this->last_bytes = total_bytes;
   ++this->flush_count;
+  this->image_regions.clear();
 }
 
 }

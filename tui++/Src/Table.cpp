@@ -19,6 +19,7 @@
 #include <tui++/event/MouseEvent.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <numeric>
 #include <utility>
 
@@ -200,6 +201,9 @@ std::shared_ptr<TableSelectionModel> Table::get_selection_model() const {
 
 void Table::set_cell_renderer(std::shared_ptr<TableCellRenderer> renderer) {
   this->cell_renderer = renderer ? std::move(renderer) : std::make_shared<TableCellRenderer>();
+  // A renderer supplies the preferred widths and heights of every cell, so a
+  // replacement can change auto columns and wrapped row heights.
+  refresh_content_size();
   repaint();
 }
 
@@ -385,6 +389,14 @@ int Table::get_row_height() const {
   return 1;
 }
 
+int Table::get_row_height(size_t row) const {
+  return row < this->row_heights.size() ? this->row_heights[row] : get_row_height();
+}
+
+int Table::get_row_y(size_t row) const {
+  return row < this->row_offsets.size() ? this->row_offsets[row] : this->row_offsets.back();
+}
+
 int Table::get_header_height() const {
   return get_column_count() > 0 ? get_row_height() : 0;
 }
@@ -407,21 +419,86 @@ int Table::get_cell_padding() const {
   return get_cell_width();
 }
 
-int Table::get_column_width(size_t column) const {
-  if (column >= get_column_count()) {
-    return 0;
-  }
+int Table::natural_column_width(size_t column, bool measure_cells) const {
   auto const &data = this->column_model->get_column(column);
   auto cell = std::max(1, get_cell_width());
-  if (data.width > 0) {
-    return data.width * cell;
-  }
   auto title_width = 0;
   if (auto metrics = screen.get_text_metrics()) {
     title_width = metrics->get_width(data.title);
   }
-  auto cells = (title_width + cell - 1) / cell + 2;
-  return std::max(3, cells) * cell;
+  auto width = 0;
+  if (data.auto_width) {
+    auto content = title_width;
+    if (measure_cells) {
+      for (auto row = size_t { 0 }; row < get_row_count(); ++row) {
+        content = std::max(content, get_cell_preferred_width(row, column));
+      }
+    }
+    if (data.max_width > 0) {
+      content = std::min(content, data.max_width * cell);
+    }
+    width = std::max(3, (content + cell - 1) / cell + 2) * cell;
+    // The separator cell sits inside the auto column's right padding; the
+    // title-derived width predates it and keeps its old size.
+    if (is_vertical_lines_shown() and column + 1 < get_column_count()) {
+      width += cell;
+    }
+  } else if (data.width > 0) {
+    width = data.width * cell;
+  } else {
+    width = std::max(3, (title_width + cell - 1) / cell + 2) * cell;
+  }
+  return width;
+}
+
+int Table::get_column_width(size_t column) const {
+  if (column >= get_column_count()) {
+    return 0;
+  }
+  // Before the first refresh, and while a new column has no cache entry yet,
+  // the title-derived width is available without measuring any cell.
+  return column < this->column_widths.size() ? this->column_widths[column] : natural_column_width(column, false);
+}
+
+int Table::get_cell_preferred_width(size_t row, size_t column) const {
+  if (row >= get_row_count() or column >= get_column_count()) {
+    return 0;
+  }
+  auto value = get_value_at(row, column);
+  auto text = get_text_at(row, column);
+  auto measure = TableCellMeasure { *this, row, column, value, text, get_cell_text_width(row, column) };
+  // The text starts at get_cell_text_x; TreeTable indents it, so the column
+  // covers the origin offset as well as the renderer's content.
+  return std::max(0, get_cell_renderer(column)->get_preferred_width(measure) + get_cell_text_x(row, column) - get_cell_padding());
+}
+
+int Table::get_cell_text_width(size_t row, size_t column) const {
+  if (column >= get_column_count()) {
+    return 1;
+  }
+  auto width = get_column_width(column) - get_cell_text_x(row, column) - get_cell_padding();
+  if (is_vertical_lines_shown() and column + 1 < get_column_count()) {
+    width -= get_cell_width();
+  }
+  return std::max(1, width);
+}
+
+bool Table::is_cell_wrapped(size_t column) const {
+  return column < get_column_count() and this->column_model->get_column(column).wrap;
+}
+
+bool Table::is_vertical_lines_shown() const {
+  return laf::LookAndFeel::get<bool>(this, "Table.ShowVerticalLines", true);
+}
+
+void Table::fit_to_width(int available_width) {
+  available_width = std::max(0, available_width);
+  if (this->fitted_width == available_width) {
+    return;
+  }
+  this->fitted_width = available_width;
+  refresh_content_size();
+  repaint();
 }
 
 int Table::get_column_x(size_t column) const {
@@ -457,12 +534,12 @@ int Table::get_column_at(int x) const {
 }
 
 int Table::get_row_at(int y) const {
-  auto body = y - get_header_height();
-  if (body < 0) {
+  if (y < get_header_height() or y >= this->row_offsets.back()) {
     return -1;
   }
-  auto row = body / get_row_height();
-  return row < int(get_row_count()) ? row : -1;
+  auto next = std::upper_bound(this->row_offsets.begin(), this->row_offsets.end(), y);
+  auto row = size_t(next - this->row_offsets.begin()) - 1;
+  return row < get_row_count() ? int(row) : -1;
 }
 
 std::optional<TableCell> Table::get_cell_at(int x, int y) const {
@@ -494,7 +571,7 @@ Rectangle Table::get_row_bounds(size_t row) const {
   if (row >= get_row_count()) {
     return { };
   }
-  return { 0, get_header_height() + int(row) * get_row_height(), get_width(), get_row_height() };
+  return { 0, get_row_y(row), get_width(), get_row_height(row) };
 }
 
 Rectangle Table::get_cell_bounds(size_t row, size_t column) const {
@@ -510,8 +587,51 @@ int Table::get_cell_text_x(size_t, size_t) const {
 }
 
 void Table::refresh_content_size() {
+  auto cell = std::max(1, get_cell_width());
+  auto columns = get_column_count();
+  auto widths = std::vector<int>(columns);
+  auto auto_columns = std::vector<size_t> { };
+  auto natural_total = 0;
+  for (auto column = size_t { 0 }; column < columns; ++column) {
+    widths[column] = natural_column_width(column, true);
+    natural_total += widths[column];
+    if (this->column_model->get_column(column).auto_width) {
+      auto_columns.push_back(column);
+    }
+  }
+
+  // The fitted width takes its shortfall out of the auto columns in
+  // proportion to their natural widths; an explicit column keeps its size.
+  if (this->fitted_width > 0 and natural_total > this->fitted_width and not auto_columns.empty()) {
+    auto auto_total = 0;
+    for (auto column : auto_columns) {
+      auto_total += widths[column];
+    }
+    auto target = std::max(0, this->fitted_width - (natural_total - auto_total));
+    for (auto column : auto_columns) {
+      auto share = int(int64_t(widths[column]) * target / auto_total);
+      widths[column] = std::max(3 * cell, share);
+    }
+  }
+  this->column_widths = std::move(widths);
+
+  auto rows = get_row_count();
+  this->row_heights.assign(rows, get_row_height());
+  this->row_offsets.assign(rows + 1, get_header_height());
+  for (auto row = size_t { 0 }; row < rows; ++row) {
+    auto height = get_row_height();
+    for (auto column = size_t { 0 }; column < columns; ++column) {
+      auto value = get_value_at(row, column);
+      auto text = get_text_at(row, column);
+      auto measure = TableCellMeasure { *this, row, column, value, text, get_cell_text_width(row, column) };
+      height = std::max(height, get_cell_renderer(column)->get_preferred_height(measure));
+    }
+    this->row_heights[row] = height;
+    this->row_offsets[row + 1] = this->row_offsets[row] + height;
+  }
+
   auto width = std::max(1, get_total_width());
-  auto height = std::max(1, get_header_height() + int(get_row_count()) * get_row_height());
+  auto height = std::max(1, this->row_offsets.back());
   set_preferred_size(Dimension { width, height });
   // Grow the viewport's content size immediately so scroll range and clamps
   // are right without waiting for the next layout pass, then ask the pane
@@ -985,7 +1105,7 @@ void Table::on_key_pressed(KeyEvent &e) {
     switch (e.get_key_code()) {
     case KeyEvent::VK_LEFT:
       if (ctrl) {
-        if (this->header_column > 0) {
+        if (is_column_reorder_enabled() and this->header_column > 0) {
           move_column(this->header_column, this->header_column - 1);
         }
       } else if (this->header_column > 0) {
@@ -995,7 +1115,7 @@ void Table::on_key_pressed(KeyEvent &e) {
       return;
     case KeyEvent::VK_RIGHT:
       if (ctrl) {
-        if (this->header_column + 1 < get_column_count()) {
+        if (is_column_reorder_enabled() and this->header_column + 1 < get_column_count()) {
           move_column(this->header_column, this->header_column + 1);
         }
       } else if (this->header_column + 1 < get_column_count()) {
@@ -1092,7 +1212,8 @@ void Table::on_key_pressed(KeyEvent &e) {
 Dimension Table::get_preferred_scrollable_viewport_size() const {
   auto preferred = get_preferred_size();
   auto rows = std::max(1, std::min(int(get_row_count()), this->visible_row_count));
-  return { preferred.width, get_header_height() + rows * get_row_height() };
+  auto height = rows < int(this->row_offsets.size()) ? this->row_offsets[size_t(rows)] : preferred.height;
+  return { preferred.width, height };
 }
 
 int Table::get_scrollable_unit_increment(Rectangle const &, Orientation orientation) const {
@@ -1144,9 +1265,12 @@ std::string Table::to_string() const {
 // ---- layout ----------------------------------------------------------------
 
 std::shared_ptr<Viewport> Table::get_viewport() const {
+  // Only the viewport that scrolls this table owns its pinned header and
+  // content size; a table nested inside the viewport's view must not touch
+  // either.
   for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
     if (auto viewport = std::dynamic_pointer_cast<Viewport>(parent)) {
-      return viewport;
+      return viewport->get_view().get() == this ? viewport : nullptr;
     }
   }
   return { };

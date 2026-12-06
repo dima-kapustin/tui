@@ -263,6 +263,23 @@ void TextTheme::init_component_defaults() {
   put("Table.GridColor", controlDkShadow.value_or(GRAY_COLOR));
   put("Table.ShowVerticalLines", true);
 
+  // The Markdown view's face follows the window colors; links take the text
+  // highlight, code spans the control face and decorations the dim control
+  // shadow. MaxImageHeight caps one image in text rows (the pixel backend
+  // scales the same row height). Markdown is program data, so none of its
+  // texts goes through Messages.
+  put("MarkdownView.BackgroundColor", window);
+  put("MarkdownView.ForegroundColor", textText);
+  put("MarkdownView.HeadingForegroundColor", textText.value_or(WHITE_COLOR));
+  put("MarkdownView.LinkForegroundColor", textHighlight.value_or(Color { 0, 0, 255 }));
+  put("MarkdownView.CodeBackgroundColor", control.value_or(Color { 64, 64, 64 }));
+  put("MarkdownView.CodeForegroundColor", textText.value_or(WHITE_COLOR));
+  put("MarkdownView.QuoteBarColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("MarkdownView.MarkerForegroundColor", textInactiveText.value_or(GRAY_COLOR));
+  put("MarkdownView.RuleColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("MarkdownView.ImageBorderColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("MarkdownView.MaxImageHeight", 20);
+
 //  put( { { "MenuItem.border", margin_border } });
 //
 //  auto border = get_border("MenuItem.border");

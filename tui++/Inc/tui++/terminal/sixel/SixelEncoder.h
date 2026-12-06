@@ -1,7 +1,10 @@
 #pragma once
 
+#include <tui++/Rectangle.h>
+
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace tui {
 
@@ -23,7 +26,18 @@ public:
   // pass drawing only the rows where that color occurs with a `$` carriage
   // return between the passes, so every pixel keeps its exact color, is
   // painted exactly once, and no column shifts.
+  //
+  // An image with at most 256 distinct colors keeps them all exactly. A
+  // busier image is reduced by a median cut over 5-bit color buckets, so
+  // flat UI colors (a white face, a gray header) stay separate palette
+  // entries instead of collapsing into one coarse bucket.
   static std::string encode(const uint8_t *rgb, int width, int height, int stride);
+
+  // As above, with error-diffusion dithering confined to `dither_regions`
+  // (image rectangles in this image's own pixel coordinates). Pixels outside
+  // them take the plain nearest palette entry, so text stays crisp while a
+  // scaled photograph or gradient is smoothed.
+  static std::string encode(const uint8_t *rgb, int width, int height, int stride, std::vector<Rectangle> const &dither_regions);
 };
 
 }

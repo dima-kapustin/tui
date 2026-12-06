@@ -44,12 +44,17 @@ inline std::vector<std::shared_ptr<TreeNode>> tree_path(std::shared_ptr<TreeNode
 
 // The text backend's guides: vertical glyphs down the ancestor columns and an
 // elbow into the row. `row_bounds` is in the caller's coordinate space (the
-// tree row, or a tree-table cell with its origin at 0).
-inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width) {
+// tree row, or a tree-table cell with its origin at 0); a tall row draws the
+// verticals on every `line_height` line, while the elbow and its connector
+// stay on the first line.
+inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int line_height) {
   auto path = tree_path(node, depth);
-  for (auto k = size_t { 0 }; k + 1 < depth; ++k) {
-    if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
-      g.draw_char(Symbols::VERTICAL_LIGHT, int(k) * indent, row_bounds.y);
+  line_height = std::max(1, line_height);
+  for (auto y = row_bounds.y; y < row_bounds.y + row_bounds.height; y += line_height) {
+    for (auto k = size_t { 0 }; k + 1 < depth; ++k) {
+      if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
+        g.draw_char(Symbols::VERTICAL_LIGHT, int(k) * indent, y);
+      }
     }
   }
   if (depth > 0) {
@@ -61,7 +66,8 @@ inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node
 
 // The sixel backend's guides: pixel lines through the middle of the indent
 // cells. A last sibling's elbow stops at the row's middle; a continuing one
-// keeps the vertical line down to the next row.
+// keeps the vertical line down to the next row. `row_height` is the whole tall
+// row (or tree-table cell), so the verticals span it.
 inline void paint_sixel_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int row_height) {
   auto path = tree_path(node, depth);
   for (auto k = size_t { 0 }; k + 1 < depth; ++k) {

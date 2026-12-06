@@ -197,6 +197,14 @@ private:
   void validate_tree() {
     if (not this->flags.is_valid or descend_unconditionally_when_validating) {
       do_layout();
+      // The component's own layout is current from here on. Marking it valid
+      // before the children run lets a child that resizes the content -- and
+      // revalidates the layout above it during its own validation -- leave
+      // this component invalid, so the scheduled validation pass runs. Setting
+      // the flag after the loop would swallow that request and leave the
+      // container laid out against a content size the child only reported
+      // afterwards.
+      this->flags.is_valid = true;
       for (auto &&c : this->components) {
         if (not c->is_valid() or descend_unconditionally_when_validating) {
           if (not is_window(c)) {
@@ -207,7 +215,6 @@ private:
         }
       }
     }
-    this->flags.is_valid = true;
   }
 
   void validate_unconditionally() {

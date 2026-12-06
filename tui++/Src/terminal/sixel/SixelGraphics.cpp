@@ -1,6 +1,8 @@
 #include <tui++/terminal/sixel/SixelGraphics.h>
 #include <tui++/terminal/sixel/SixelScreen.h>
 
+#include <tui++/Image.h>
+
 #include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <tui++/util/utf-8.h>
@@ -88,6 +90,14 @@ void SixelGraphics::draw_char(const Char &c, int x, int y, std::optional<Attribu
   blit_glyph(c.get_code(), x, y, attributes);
 }
 
+void SixelGraphics::draw_image(Image const &image, int x, int y, int width, int height) {
+  if (width <= 0 or height <= 0) {
+    return;
+  }
+  log_graphics_ln("SixelGraphics::draw_image (" << x + this->dx << ", " << y + this->dy << " " << width << 'x' << height << ")");
+  this->screen.blit_image(image, Rectangle { x + this->dx, y + this->dy, width, height }, this->clip);
+}
+
 void SixelGraphics::blit_glyph(char32_t code, int x, int y, std::optional<Attributes> const &attributes) {
   auto width = std::max(this->font.get_size(), 1);
   auto height = 2 * width;
@@ -108,14 +118,28 @@ void SixelGraphics::blit_glyph(char32_t code, int x, int y, std::optional<Attrib
     this->screen.fill_pixels(Rectangle { px, py, width, height } & this->clip, *background);
   }
   auto foreground = inverse ? this->background_color.value_or(BLACK_COLOR) : this->foreground_color.value_or(WHITE_COLOR);
+  auto style = this->font.get_style();
+  if (attributes) {
+    if (*attributes & Attribute::BOLD) {
+      style |= Font::BOLD;
+    }
+    if (*attributes & Attribute::ITALIC) {
+      style |= Font::ITALIC;
+    }
+  }
   log_graphics_ln("SixelGraphics::blit_glyph U+" << std::hex << std::uppercase << uint32_t(code) << std::nouppercase << std::dec << " at (" << px << ", " << py << " " << width << 'x' << height << ") fg=" << color_hex(foreground));
-  this->screen.blit_glyph(px, py, this->screen.get_glyph_font().get(code, width, this->font.get_style()), foreground, this->clip);
+  this->screen.blit_glyph(px, py, this->screen.get_glyph_font().get(code, width, style), foreground, this->clip);
 
   // UNDERLINE is a rule along the cell's bottom edge, in the glyph's color
   // (both underline flag bits draw the single rule the text screen's terminal
   // emits for either).
   if (attributes and (*attributes & (Attribute::UNDERLINE | Attribute::DOUBLE_UNDERLINE))) {
     this->screen.fill_pixels(Rectangle { px, py + height - 1, width, 1 } & this->clip, foreground);
+  }
+
+  // CROSSED_OUT is a rule through the cell's middle, in the glyph's color.
+  if (attributes and (*attributes & Attribute::CROSSED_OUT)) {
+    this->screen.fill_pixels(Rectangle { px, py + height / 2, width, 1 } & this->clip, foreground);
   }
 }
 

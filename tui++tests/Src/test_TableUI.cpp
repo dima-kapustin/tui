@@ -241,6 +241,31 @@ void test_TableUI() {
   paint_table->clear_sort();
   screen.repaint_damaged();
   auto cleared_stream = capture.str();
+
+  // A wrapping column paints every wrapped line: the explicit 7-cell column
+  // leaves 4 content cells, so "one two" takes two lines top to bottom.
+  auto wrapped_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "W", 7, { } },
+      { "S", 3, { } },
+  });
+  wrapped_columns->set_column_wrap(0, true);
+  auto wrapped_table = make_component<Table>();
+  wrapped_table->set_model(std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "one two", "x" },
+  }));
+  wrapped_table->set_column_model(wrapped_columns);
+  pane->set_viewport_view(wrapped_table);
+  frame->validate();
+  capture.str("");
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  auto wrapped_stream = capture.str();
+  auto first_line = wrapped_stream.find("one");
+  auto second_line = wrapped_stream.find("two");
+  CHECK(first_line != std::string::npos);
+  CHECK(second_line != std::string::npos);
+  CHECK(first_line < second_line);
+
   frame->set_visible(false);
   std::cout.rdbuf(old_cout);
 

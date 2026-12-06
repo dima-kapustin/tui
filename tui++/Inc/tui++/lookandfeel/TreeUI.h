@@ -30,22 +30,27 @@ public:
 protected:
   void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
     auto const &tree = static_cast<Tree const &>(*c);
-    auto row_height = tree.get_row_height();
     auto row_count = tree.get_row_count();
     if (row_count == 0) {
       return;
     }
 
     // The clip is in the tree's local coordinates, the same space
-    // get_row_bounds returns, so the visible bands are an index range.
+    // get_row_bounds returns, so the first visible row is the band containing
+    // the clip top and the last is the first band starting at or below its
+    // bottom. Rows have their own heights, so neither end is a division.
     auto clip = g.get_clip_rect();
-    auto first = size_t(std::max(0, clip.y / row_height));
-    auto last = std::min(row_count, size_t(std::max(0, (clip.y + clip.height + row_height - 1) / row_height)));
-
+    auto first = tree.get_row_at(std::max(0, clip.y));
+    if (first < 0) {
+      return;
+    }
     auto selected_node = tree.get_selection_model()->get_selected_node();
-    for (auto row = first; row < last; ++row) {
+    for (auto row = size_t(first); row < row_count; ++row) {
       auto node = tree.get_node_for_row(row);
       auto bounds = tree.get_row_bounds(row);
+      if (bounds.y >= clip.y + clip.height) {
+        break;
+      }
       auto selected = node and selected_node == node;
 
       // The background is set for every row, not only the selected one: the
@@ -74,13 +79,13 @@ protected:
         : tree.get_foreground_color().value_or(Color { WHITE_COLOR });
 
     g.set_foreground_color(LookAndFeel::get<Color>(&tree, "Tree.HashColor", Color { 128, 128, 128 }));
-    paint_tree_guides(g, node, depth, bounds, indent, cell);
+    paint_tree_guides(g, node, depth, bounds, indent, cell, tree.get_row_height());
 
     g.set_foreground_color(foreground);
     paint_tree_handle(g, node, tree.is_expanded(node), depth, bounds, indent);
 
     tree.get_cell_renderer()->paint_cell(g, //
-        TreeCellContext { tree, *node, value, text, bounds, tree.get_text_x(depth), row, depth, selected, tree.is_expanded(node), tree.is_focus_owner() });
+        TreeCellContext { tree, *node, value, text, bounds, tree.get_text_x(depth), tree.get_cell_text_width(row), row, depth, selected, tree.is_expanded(node), tree.is_focus_owner() });
   }
 };
 

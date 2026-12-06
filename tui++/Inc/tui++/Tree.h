@@ -47,6 +47,11 @@ public:
   void set_cell_renderer(std::shared_ptr<TreeCellRenderer> renderer);
   std::shared_ptr<TreeCellRenderer> get_cell_renderer() const;
 
+  // Wraps each row's text into the tree's width and grows the row to the
+  // wrapped line count. Off by default: a row is one base line.
+  void set_line_wrap(bool wrap);
+  bool is_line_wrap() const;
+
   // The in-place editor; null installs a new default editor. Replacing an
   // editor ends the edit in flight without committing it.
   void set_cell_editor(std::shared_ptr<TreeCellEditor> editor);
@@ -74,10 +79,16 @@ public:
   void expand_row(size_t row);
   void collapse_row(size_t row);
 
+  // The base line height and one row's height at the current layout.
   int get_row_height() const;
+  int get_row_height(size_t row) const;
+  // The row's top in the tree's coordinates; the first row starts at zero.
+  int get_row_y(size_t row) const;
   int get_cell_width() const;
   int get_indent() const;
   int get_text_x(size_t depth) const;
+  // The content width a renderer paints a row's text into, in screen units.
+  int get_cell_text_width(size_t row) const;
 
   void select_row(size_t row);
   void scroll_row_to_visible(size_t row);
@@ -114,6 +125,15 @@ private:
   std::vector<TreeRow> rows;
   std::unordered_set<TreeNode const *> expanded_nodes;
   int visible_row_count = 20;
+
+  // The effective layout: per-row heights and the row prefix sums (index 0 is
+  // the first row's top). Rebuilt by refresh_content_size.
+  std::vector<int> row_heights;
+  std::vector<int> row_offsets { 0 };
+  // The content width the row heights were measured at. A wrapped tree
+  // remeasures when its assigned width differs.
+  int content_width = 0;
+  bool line_wrap = false;
 
   ChangeListener model_listener = std::bind(&Tree::model_changed, this, std::placeholders::_1);
   std::function<void(TreeSelectionEvent &)> selection_listener = std::bind(&Tree::selection_changed, this, std::placeholders::_1);

@@ -43,12 +43,12 @@ protected:
     auto text = tree_table.get_text_at(row, column);
     auto has_focus = table.has_cell_focus();
     table.get_cell_renderer(column)->paint_cell(g, //
-        TableCellContext { table, local_bounds, tree_table.get_cell_text_x(row, column), row, column, value, text, selected, has_focus });
+        TableCellContext { table, local_bounds, tree_table.get_cell_text_x(row, column), tree_table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus });
   }
 
   virtual void paint_guides(Graphics &g, TreeTable const &table, size_t row, Rectangle const &cell_bounds) const {
     if (auto node = table.get_node_at_row(row)) {
-      paint_tree_guides(g, node, table.get_row_depth(row), cell_bounds, table.get_indent(), table.get_cell_width());
+      paint_tree_guides(g, node, table.get_row_depth(row), cell_bounds, table.get_indent(), table.get_cell_width(), table.get_row_height());
     }
   }
 };

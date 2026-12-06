@@ -1,10 +1,12 @@
 #pragma once
 
 #include <vector>
+#include <memory>
 #include <optional>
 
 #include <tui++/Char.h>
 #include <tui++/Color.h>
+#include <tui++/Hyperlink.h>
 #include <tui++/Screen.h>
 #include <tui++/Attributes.h>
 
@@ -23,6 +25,7 @@ class TextScreen: public Screen {
     Attributes attributes = Attributes::NONE;
     TextColor foreground_color = { };
     TextColor background_color = { };
+    std::shared_ptr<Hyperlink const> hyperlink;
   };
 
   static CharView EMPTY_CHAR_VIEW;
@@ -111,7 +114,7 @@ private:
 
   TextColor to_terminal(Color const& c);
 
-  void draw_char(Char ch, int x, int y, std::optional<Color> const &foreground_color, std::optional<Color> const &background_color, std::optional<Attributes> const &attributes) {
+  void draw_char(Char ch, int x, int y, std::optional<Color> const &foreground_color, std::optional<Color> const &background_color, std::optional<Attributes> const &attributes, std::shared_ptr<Hyperlink const> const &hyperlink = { }) {
     auto &cv = this->view[y][x];
     cv.ch = ch;
     if (attributes) {
@@ -123,6 +126,7 @@ private:
     if (background_color) {
       cv.background_color = to_terminal(background_color.value());
     }
+    cv.hyperlink = hyperlink;
   }
 
   // Shifts the colors of every cell of `rect` towards `color` by `opacity`:

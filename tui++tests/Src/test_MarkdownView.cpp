@@ -1,0 +1,284 @@
+// Exercises the Markdown view on the text screen: preferred size, wrapping,
+// every block kind, the Table child of a GFM table, OSC 8 links, press and
+// hover link handling, image placeholders, basic HTML and a live look-and-feel
+// re-measure. The sixel image path is exercised by the demo, not here.
+#include <tui++/Frame.h>
+#include <tui++/MarkdownView.h>
+#include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/Symbols.h>
+#include <tui++/Table.h>
+#include <tui++/TextMetrics.h>
+
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/terminal/Terminal.h>
+#include <tui++/terminal/text/TextScreen.h>
+
+#include <tui++/event/MouseEvent.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <sstream>
+#include <string>
+
+using namespace tui;
+
+#define CHECK(cond)                                                                                                    \
+  do {                                                                                                                 \
+    if (not(cond)) {                                                                                                   \
+      std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);                                            \
+      std::abort();                                                                                                    \
+    }                                                                                                                  \
+  } while (0)
+
+static std::string glyph(Char const &c) {
+  return std::string(std::string_view(c));
+}
+
+static void settle(std::shared_ptr<Frame> const &frame) {
+  frame->validate();
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+  // A view that grew its content size revalidates the pane once more.
+  frame->validate();
+}
+
+void test_MarkdownView() {
+  std::fprintf(stderr, "test_MarkdownView: layout, tables, links, images\n");
+  terminal.set_type("text");
+
+  auto theme = laf::LookAndFeel::get_current_theme();
+  CHECK(theme->get<std::optional<Color>>("MarkdownView.BackgroundColor").has_value());
+  CHECK(theme->get<std::optional<Color>>("MarkdownView.ForegroundColor").has_value());
+  CHECK((theme->get<Color>("MarkdownView.LinkForegroundColor", Color { 1, 2, 3 }) != Color { 1, 2, 3 }));
+  CHECK(theme->get<int>("MarkdownView.MaxImageHeight", 0) == 20);
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+
+  auto frame = make_component<Frame>();
+  frame->set_size(screen.get_size());
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto view = make_component<MarkdownView>();
+  pane->set_viewport_view(view);
+  frame->set_visible(true);
+
+  auto paint = [&] {
+    capture.str("");
+    dynamic_cast<TextScreen &>(screen).clear();
+    screen.refresh();
+    return capture.str();
+  };
+
+  // ---- the Scrollable contract ----
+  CHECK(view->get_scrollable_tracks_viewport_width());
+  CHECK(view->get_scrollable_tracks_viewport_width(10));
+  CHECK(not view->get_scrollable_tracks_viewport_height());
+  CHECK(view->get_scrollable_unit_increment({ }, Orientation::VERTICAL) >= 1);
+  CHECK(view->get_scrollable_block_increment(Rectangle { 0, 0, 10, 10 }, Orientation::VERTICAL) >= 1);
+
+  // ---- the preferred size follows the content ----
+  view->set_markdown("one line");
+  settle(frame);
+  auto short_height = view->get_preferred_size().height;
+  CHECK(short_height >= 1);
+
+  auto long_markdown = std::string { };
+  for (auto i = 0; i < 20; ++i) {
+    long_markdown += "paragraph " + std::to_string(i) + "\n\n";
+  }
+  view->set_markdown(long_markdown);
+  settle(frame);
+  CHECK(view->get_preferred_size().height > short_height);
+  // The pane must see the grown content at startup: the vertical bar is shown
+  // and the wheel has a range, without waiting for a key press to re-layout.
+  CHECK(pane->vertical_bar_needed());
+  CHECK(pane->get_viewport()->get_view_size().height > pane->get_viewport()->get_extent_size().height);
+
+  // ---- every block kind paints ----
+  view->set_markdown(
+      "# Heading one\n\n"
+      "A paragraph with **bold** and `code` and [link](https://example.com).\n\n"
+      "- item one\n"
+      "- [x] task done\n\n"
+      "> quoted line\n\n"
+      "```txt\nverbatim line\n```\n\n"
+      "---\n");
+  settle(frame);
+  auto blocks = paint();
+  for (auto text : { "Heading one", "paragraph with", "bold", "code", "link", "item one", "task done", "quoted line", "verbatim line" }) {
+    CHECK(blocks.find(text) != std::string::npos);
+  }
+  CHECK(blocks.find("#") != std::string::npos);
+  CHECK(blocks.find(glyph(Symbols::HORIZONTAL_LIGHT)) != std::string::npos);
+  CHECK(blocks.find(glyph(Symbols::CHECK_BOX_CHECKED)) != std::string::npos);
+
+  // ---- a narrow width wraps a paragraph ----
+  frame->set_size(Dimension { 12, 20 });
+  settle(frame);
+  view->set_markdown("alpha beta gamma delta epsilon zeta");
+  settle(frame);
+  CHECK(view->get_preferred_size().height >= 3);
+  auto wrapped = paint();
+  CHECK(wrapped.find("alpha") != std::string::npos);
+  CHECK(wrapped.find("gamma") != std::string::npos);
+  CHECK(wrapped.find("alpha") < wrapped.find("gamma"));
+
+  // ---- a GFM table becomes a real, wrapping Table child ----
+  frame->set_size(screen.get_size());
+  settle(frame);
+  frame->set_size(Dimension { 24, 20 });
+  settle(frame);
+  view->set_markdown(
+      "| K | Note |\n"
+      "| --- | --- |\n"
+      "| a | one two three four five six |\n");
+  settle(frame);
+  CHECK(view->get_component_count() == 1);
+  auto table = std::dynamic_pointer_cast<Table>(view->get_component(0));
+  CHECK(table);
+  CHECK(not table->is_sortable());
+  CHECK(not table->is_column_reorder_enabled());
+  CHECK(table->get_preferred_size().width <= view->get_width());
+  CHECK(view->get_preferred_size().height >= 3 * view->get_scrollable_unit_increment({ }, Orientation::VERTICAL));
+  auto table_stream = paint();
+  for (auto text : { "K", "Note", "a", "one", "five", "six" }) {
+    CHECK(table_stream.find(text) != std::string::npos);
+  }
+
+  // ---- links open OSC 8 while they paint ----
+  frame->set_size(screen.get_size());
+  settle(frame);
+  view->set_markdown("[link](https://example.com)");
+  settle(frame);
+  auto link_stream = paint();
+  CHECK(link_stream.find("\x1b]8;;https://example.com\x1b\\") != std::string::npos);
+  CHECK(link_stream.find("\x1b]8;;\x1b\\") != std::string::npos);
+
+  // ---- an image degrades to its alt placeholder on the text backend ----
+  view->set_markdown("![Alt text](missing.png)");
+  settle(frame);
+  auto image_stream = paint();
+  CHECK(image_stream.find("Alt text") != std::string::npos);
+
+  // ---- basic HTML headings and links ----
+  view->set_markdown("<h2>Html Head</h2>\n\n<a href=\"https://html.example/x\">html link</a>");
+  settle(frame);
+  auto html_stream = paint();
+  CHECK(html_stream.find("Html Head") != std::string::npos);
+  CHECK(html_stream.find("html link") != std::string::npos);
+  CHECK(html_stream.find("\x1b]8;;https://html.example/x\x1b\\") != std::string::npos);
+
+  // ---- a click inside a link rectangle calls the callback ----
+  view->set_markdown("[go](https://click.example)");
+  settle(frame);
+  auto activated = std::string { };
+  view->on_link_activated = [&](std::string const &url) {
+    activated = url;
+  };
+  auto click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->dispatch_event(click);
+  CHECK(activated == "https://click.example");
+
+  // ---- a press activates the link and its click does not repeat it ----
+  auto activations = 0;
+  view->on_link_activated = [&](std::string const &url) {
+    ++activations;
+    activated = url;
+  };
+  auto press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
+  view->dispatch_event(press);
+  CHECK(activations == 1);
+  CHECK(activated == "https://click.example");
+  auto repeated_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->dispatch_event(repeated_click);
+  CHECK(activations == 1);
+
+  // ---- hovering a link shows the hand, leaving it restores the pointer ----
+  capture.str("");
+  auto hover = MouseMoveEvent { view, InputEvent::NO_MODIFIERS, 0, 0 };
+  view->dispatch_event(hover);
+  CHECK(capture.str().find("\x1b]22;pointer\x1b\\") != std::string::npos);
+  capture.str("");
+  auto leave = MouseMoveEvent { view, InputEvent::NO_MODIFIERS, 5000, 5000 };
+  view->dispatch_event(leave);
+  CHECK(capture.str().find("\x1b]22;\x1b\\") != std::string::npos);
+
+  // The hovered link paints inverted, so the hover is visible on terminals
+  // that ignore OSC 22 too.
+  auto inverted = [](std::string const &stream) {
+    return stream.find("\x1b[7m") != std::string::npos or stream.find("\x1b[4;7m") != std::string::npos;
+  };
+  capture.str("");
+  view->dispatch_event(hover);
+  CHECK(inverted(paint()));
+  view->dispatch_event(leave);
+  CHECK(not inverted(paint()));
+
+  // A javascript: target is not handed to the program.
+  activated.clear();
+  view->set_markdown("[x](javascript:alert(1))");
+  settle(frame);
+  auto javascript_stream = paint();
+  CHECK(javascript_stream.find("\x1b]8;;javascript:alert(1)\x1b\\") != std::string::npos);
+  auto javascript_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->dispatch_event(javascript_click);
+  CHECK(activated.empty());
+  view->on_link_activated = { };
+
+  // ---- a link in a table cell is hit-tested and hoverable ----
+  view->set_markdown("| H |\n| --- |\n| [cell](https://cell.example) |");
+  settle(frame);
+  auto cell_table = std::dynamic_pointer_cast<Table>(view->get_component(0));
+  CHECK(cell_table);
+  auto metrics = screen.get_text_metrics();
+  auto step = metrics->get_line_height();
+  auto cell_bounds = cell_table->get_cell_bounds(0, 0);
+  auto link_x = cell_bounds.x + cell_table->get_cell_text_x(0, 0) + std::max(1, metrics->get_char_width('M') / 2);
+  auto link_y = cell_bounds.y + step / 2;
+  view->on_link_activated = [&](std::string const &url) {
+    activated = url;
+  };
+
+  capture.str("");
+  auto table_hover = MouseMoveEvent { cell_table, InputEvent::NO_MODIFIERS, link_x, link_y };
+  cell_table->dispatch_event(table_hover);
+  CHECK(capture.str().find("\x1b]22;pointer\x1b\\") != std::string::npos);
+
+  auto table_click = MouseClickEvent { cell_table, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, 1, false };
+  cell_table->dispatch_event(table_click);
+  CHECK(activated == "https://cell.example");
+  CHECK(not cell_table->is_editing());
+
+  // A press activates the cell link; the following click does not repeat it.
+  activated.clear();
+  auto table_press = MousePressEvent { cell_table, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, false };
+  cell_table->dispatch_event(table_press);
+  CHECK(activated == "https://cell.example");
+  activated.clear();
+  auto table_press_click = MouseClickEvent { cell_table, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, 1, false };
+  cell_table->dispatch_event(table_press_click);
+  CHECK(activated.empty());
+  CHECK(not cell_table->is_editing());
+  view->on_link_activated = { };
+
+  // ---- a live look-and-feel re-measure keeps the document ----
+  view->set_markdown("# Live\n\ntext");
+  settle(frame);
+  auto before_switch = view->get_preferred_size();
+  static_cast<Component &>(*view).update_ui();
+  settle(frame);
+  auto after_switch = view->get_preferred_size();
+  CHECK(after_switch.height == before_switch.height);
+  CHECK(after_switch.height > 0);
+  auto live_stream = paint();
+  CHECK(live_stream.find("Live") != std::string::npos);
+
+  frame->set_visible(false);
+  std::cout.rdbuf(old_cout);
+}

@@ -703,6 +703,68 @@ void test_Tree() {
   CHECK(tree->get_node_for_row(1) == a1x);
   CHECK(tree->get_row_depth(2) == 0);
 
+  // ---- line wrap: a long row grows to its wrapped line count, and every
+  // geometry lookup follows the per-row heights ----
+  auto wrap_frame = make_component<Frame>();
+  wrap_frame->set_size( { 80, 24 });
+  auto wrap_content = wrap_frame->get_content_pane();
+  auto wrap_tree = make_component<Tree>();
+  auto wrap_root = make_tree_node("wrap root");
+  auto wrap_branch = make_tree_node(std::string(120, 'x') + " tail");
+  wrap_branch->add(make_tree_node("wrap leaf"));
+  wrap_root->add(wrap_branch);
+  auto wrap_model = std::make_shared<DefaultTreeModel>(wrap_root);
+  wrap_tree->set_model(wrap_model);
+  wrap_content->add(wrap_tree);
+  wrap_frame->set_visible(true);
+  drain();
+
+  // Wrapping off keeps one base line per row and a uniform row grid.
+  CHECK(not wrap_tree->is_line_wrap());
+  CHECK(wrap_tree->get_row_count() == 2);
+  CHECK(wrap_tree->get_row_height(0) == row_height);
+  CHECK(wrap_tree->get_row_height(1) == row_height);
+  CHECK(wrap_tree->get_row_y(1) == row_height);
+  CHECK(wrap_tree->get_row_at(row_height) == 1);
+  CHECK(wrap_tree->get_row_at(2 * row_height) == -1);
+  CHECK(wrap_tree->get_preferred_size().height == 2 * row_height);
+
+  // Turning wrap on re-measures against the assigned width: the long node
+  // becomes taller while the short one keeps one line.
+  wrap_tree->set_line_wrap(true);
+  CHECK(wrap_tree->is_line_wrap());
+  auto tall_height = wrap_tree->get_row_height(1);
+  CHECK(tall_height > row_height);
+  CHECK(wrap_tree->get_row_height(0) == row_height);
+  CHECK(wrap_tree->get_row_y(1) == row_height);
+  CHECK(wrap_tree->get_row_y(2) == row_height + tall_height);
+  CHECK(wrap_tree->get_row_bounds(1) == (Rectangle { 0, row_height, wrap_tree->get_width(), tall_height }));
+  CHECK(wrap_tree->get_row_at(row_height) == 1);
+  CHECK(wrap_tree->get_row_at(row_height + tall_height - 1) == 1);
+  CHECK(wrap_tree->get_row_at(row_height + tall_height) == -1);
+  auto wrap_handle = wrap_tree->get_handle_bounds(1);
+  CHECK(wrap_handle.y == row_height);
+  CHECK(wrap_handle.height == tall_height);
+  CHECK(wrap_tree->get_handle_bounds(0).height == row_height);
+  CHECK(wrap_tree->get_preferred_size().height == row_height + tall_height);
+  CHECK(wrap_tree->get_preferred_scrollable_viewport_size().height == row_height + tall_height);
+
+  // An expansion damages from the toggled row to the new end, measured with
+  // the row's own bounds; the wrapped node's lines sit inside the band.
+  wrap_tree->set_cell_renderer(recording);
+  settle();
+  wrap_tree->set_expanded(wrap_branch, true);
+  screen.repaint_damaged();
+  // The band starts at the toggled row's own top, never at row 0, and covers
+  // the rows the expansion appended.
+  CHECK(std::all_of(recording->painted_rows.begin(), recording->painted_rows.end(), [](size_t row) {
+    return row >= 1;
+  }));
+  CHECK(std::find(recording->painted_rows.begin(), recording->painted_rows.end(), size_t(2)) != recording->painted_rows.end());
+  recording->painted_rows.clear();
+  wrap_frame->set_visible(false);
+  drain();
+
   frame->set_visible(false);
   drain();
 }

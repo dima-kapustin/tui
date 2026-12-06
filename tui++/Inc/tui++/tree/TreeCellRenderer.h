@@ -25,11 +25,23 @@ struct TreeCellContext {
   std::string const &text;
   Rectangle row_bounds;
   int text_x;
+  // The content width the row is painted into, in screen units.
+  int text_width;
   size_t row;
   size_t depth;
   bool selected;
   bool expanded;
   bool has_focus;
+};
+
+// One row's content for a renderer's size measurement. `text_width` is the
+// content width the row is painted into, in screen units.
+struct TreeCellMeasure {
+  Tree const &tree;
+  TreeNode const &node;
+  CellValue const &value;
+  std::string const &text;
+  int text_width;
 };
 
 // Draws one tree row's content. The look-and-feel paints the row background
@@ -44,6 +56,9 @@ public:
   // indentation and the handle column (the tree adds those itself). The node
   // stays available for an icon or a marker the renderer measures beside it.
   virtual int get_preferred_width(Tree const &tree, TreeNode const &node, std::string const &text) const;
+  // The height the row needs at `measure.text_width`: the wrapped line count
+  // for a wrapping tree, one line otherwise; never below one line.
+  virtual int get_preferred_height(TreeCellMeasure const &measure) const;
 
   virtual void paint_cell(Graphics &g, TreeCellContext const &context) const;
 };

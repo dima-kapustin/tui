@@ -1,0 +1,1979 @@
+#include <tui++/markdown/Markdown.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace tui::markdown {
+
+namespace {
+
+constexpr std::size_t missing = std::string_view::npos;
+constexpr int max_depth = 64;
+
+// ---- text -----------------------------------------------------------------
+
+bool is_space(char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+bool is_blank(std::string_view text) {
+  for (char c : text) {
+    if (c != ' ' && c != '\t' && c != '\r') {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool is_ascii_alnum(unsigned char c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+bool is_ascii_alpha(unsigned char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+bool is_ascii_punct(char c) {
+  static constexpr std::string_view punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+  return punctuation.find(c) != missing;
+}
+
+std::string_view trim_left(std::string_view text) {
+  while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\r' || text.front() == '\n')) {
+    text.remove_prefix(1);
+  }
+  return text;
+}
+
+std::string_view trim_right(std::string_view text) {
+  while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' || text.back() == '\n')) {
+    text.remove_suffix(1);
+  }
+  return text;
+}
+
+std::string_view trim(std::string_view text) {
+  return trim_right(trim_left(text));
+}
+
+std::size_t leading_spaces(std::string_view text) {
+  auto count = std::size_t(0);
+  while (count < text.size() && text[count] == ' ') {
+    ++count;
+  }
+  return count;
+}
+
+std::string lowercase(std::string_view text) {
+  auto out = std::string { };
+  out.reserve(text.size());
+  for (char c : text) {
+    out += (c >= 'A' && c <= 'Z') ? char(c - 'A' + 'a') : c;
+  }
+  return out;
+}
+
+std::vector<std::string> split_lines(std::string_view text) {
+  auto lines = std::vector<std::string> { };
+  auto start = std::size_t(0);
+  while (start < text.size()) {
+    auto end = text.find('\n', start);
+    auto stop = end == missing ? text.size() : end;
+    auto line = std::string(text.substr(start, stop - start));
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back();
+    }
+    lines.push_back(std::move(line));
+    if (end == missing) {
+      break;
+    }
+    start = end + 1;
+  }
+  return lines;
+}
+
+std::string join_lines(std::vector<std::string> const &lines) {
+  auto joined = std::string { };
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    if (i != 0) {
+      joined += '\n';
+    }
+    joined += lines[i];
+  }
+  return joined;
+}
+
+// ---- entities -------------------------------------------------------------
+
+std::string utf8_encode(std::uint32_t code) {
+  auto out = std::string { };
+  if (code < 0x80) {
+    out += char(code);
+  } else if (code < 0x800) {
+    out += char(0xC0 | (code >> 6));
+    out += char(0x80 | (code & 0x3F));
+  } else if (code < 0x10000) {
+    out += char(0xE0 | (code >> 12));
+    out += char(0x80 | ((code >> 6) & 0x3F));
+    out += char(0x80 | (code & 0x3F));
+  } else {
+    out += char(0xF0 | (code >> 18));
+    out += char(0x80 | ((code >> 12) & 0x3F));
+    out += char(0x80 | ((code >> 6) & 0x3F));
+    out += char(0x80 | (code & 0x3F));
+  }
+  return out;
+}
+
+int decimal_digit(char c) {
+  return c >= '0' && c <= '9' ? c - '0' : -1;
+}
+
+int hex_digit(char c) {
+  if (c >= '0' && c <= '9') {
+    return c - '0';
+  }
+  if (c >= 'a' && c <= 'f') {
+    return c - 'a' + 10;
+  }
+  if (c >= 'A' && c <= 'F') {
+    return c - 'A' + 10;
+  }
+  return -1;
+}
+
+bool decode_entity_at(std::string_view text, std::size_t pos, std::string &decoded, std::size_t &after) {
+  if (pos >= text.size() || text[pos] != '&') {
+    return false;
+  }
+  auto semi = text.find(';', pos + 1);
+  if (semi == missing || semi - pos > 32) {
+    return false;
+  }
+  auto body = text.substr(pos + 1, semi - pos - 1);
+  if (body.empty()) {
+    return false;
+  }
+  if (body.front() == '#') {
+    auto hex = body.size() > 1 && (body[1] == 'x' || body[1] == 'X');
+    auto i = hex ? std::size_t(2) : std::size_t(1);
+    if (i >= body.size()) {
+      return false;
+    }
+    auto code = std::uint64_t(0);
+    for (; i < body.size(); ++i) {
+      auto digit = hex ? hex_digit(body[i]) : decimal_digit(body[i]);
+      if (digit < 0) {
+        return false;
+      }
+      code = code > 0x110000 ? code : code * (hex ? 16 : 10) + std::uint64_t(digit);
+    }
+    if (code == 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
+      code = 0xFFFD;
+    }
+    decoded = utf8_encode(std::uint32_t(code));
+    after = semi + 1;
+    return true;
+  }
+  if (body == "amp") {
+    decoded = "&";
+  } else if (body == "lt") {
+    decoded = "<";
+  } else if (body == "gt") {
+    decoded = ">";
+  } else if (body == "quot") {
+    decoded = "\"";
+  } else if (body == "apos") {
+    decoded = "'";
+  } else if (body == "nbsp") {
+    decoded = "\xC2\xA0";
+  } else {
+    return false;
+  }
+  after = semi + 1;
+  return true;
+}
+
+std::string decode_entities(std::string_view text) {
+  auto out = std::string { };
+  auto i = std::size_t(0);
+  while (i < text.size()) {
+    std::string decoded;
+    std::size_t after = 0;
+    if (text[i] == '&' && decode_entity_at(text, i, decoded, after)) {
+      out += decoded;
+      i = after;
+    } else {
+      out += text[i++];
+    }
+  }
+  return out;
+}
+
+std::string unescape(std::string_view text) {
+  auto out = std::string { };
+  auto i = std::size_t(0);
+  while (i < text.size()) {
+    if (text[i] == '\\' && i + 1 < text.size() && is_ascii_punct(text[i + 1])) {
+      out += text[i + 1];
+      i += 2;
+    } else {
+      out += text[i++];
+    }
+  }
+  return out;
+}
+
+// ---- HTML tags ------------------------------------------------------------
+
+enum class TagKind { NONE, OPEN, CLOSE, COMMENT, OTHER };
+
+struct Tag {
+  TagKind kind = TagKind::NONE;
+  std::string name;
+  std::string attrs;
+  std::size_t end = 0;
+  bool self_closing = false;
+};
+
+bool is_name_char(unsigned char c) {
+  return is_ascii_alnum(c) || c == '-' || c == '_';
+}
+
+bool is_void_tag(std::string_view name) {
+  return name == "br" || name == "hr" || name == "img" || name == "meta" || name == "input" || name == "link" ||
+         name == "source" || name == "wbr";
+}
+
+Tag read_tag(std::string_view text, std::size_t pos) {
+  auto tag = Tag { };
+  auto const size = text.size();
+  if (pos >= size || text[pos] != '<') {
+    return tag;
+  }
+  if (text.compare(pos, 4, "<!--") == 0) {
+    auto close = text.find("-->", pos + 4);
+    tag.kind = TagKind::COMMENT;
+    tag.end = close == missing ? size : close + 3;
+    return tag;
+  }
+  if (pos + 1 < size && (text[pos + 1] == '!' || text[pos + 1] == '?')) {
+    auto close = text.find('>', pos + 2);
+    tag.kind = TagKind::OTHER;
+    tag.end = close == missing ? size : close + 1;
+    return tag;
+  }
+  auto closing = pos + 1 < size && text[pos + 1] == '/';
+  auto i = pos + (closing ? std::size_t(2) : std::size_t(1));
+  if (i >= size || !is_ascii_alpha(static_cast<unsigned char>(text[i]))) {
+    return tag;
+  }
+  auto name_start = i;
+  while (i < size && is_name_char(static_cast<unsigned char>(text[i]))) {
+    ++i;
+  }
+  tag.name = lowercase(text.substr(name_start, i - name_start));
+  auto attrs_start = i;
+  char quote = 0;
+  while (i < size) {
+    auto c = text[i];
+    if (quote != 0) {
+      if (c == quote) {
+        quote = 0;
+      }
+    } else if (c == '"' || c == '\'') {
+      quote = c;
+    } else if (c == '>') {
+      break;
+    }
+    ++i;
+  }
+  if (i >= size) {
+    return { };
+  }
+  tag.kind = closing ? TagKind::CLOSE : TagKind::OPEN;
+  auto attrs = trim_right(text.substr(attrs_start, i - attrs_start));
+  tag.self_closing = !attrs.empty() && attrs.back() == '/';
+  if (tag.self_closing) {
+    attrs.remove_suffix(1);
+  }
+  tag.attrs = std::string(trim(attrs));
+  tag.end = i + 1;
+  return tag;
+}
+
+std::string get_attribute(std::string_view attrs, std::string_view wanted) {
+  auto i = std::size_t(0);
+  while (i < attrs.size()) {
+    while (i < attrs.size() && is_space(attrs[i])) {
+      ++i;
+    }
+    if (i >= attrs.size()) {
+      break;
+    }
+    auto name_start = i;
+    while (i < attrs.size() && !is_space(attrs[i]) && attrs[i] != '=') {
+      ++i;
+    }
+    auto name = attrs.substr(name_start, i - name_start);
+    while (i < attrs.size() && is_space(attrs[i])) {
+      ++i;
+    }
+    auto value = std::string { };
+    if (i < attrs.size() && attrs[i] == '=') {
+      ++i;
+      while (i < attrs.size() && is_space(attrs[i])) {
+        ++i;
+      }
+      if (i < attrs.size() && (attrs[i] == '"' || attrs[i] == '\'')) {
+        auto quote = attrs[i++];
+        auto value_start = i;
+        while (i < attrs.size() && attrs[i] != quote) {
+          ++i;
+        }
+        value.assign(attrs.substr(value_start, i - value_start));
+        if (i < attrs.size()) {
+          ++i;
+        }
+      } else {
+        auto value_start = i;
+        while (i < attrs.size() && !is_space(attrs[i])) {
+          ++i;
+        }
+        value.assign(attrs.substr(value_start, i - value_start));
+      }
+    }
+    auto lowered = lowercase(name);
+    if (std::string_view(lowered) == wanted) {
+      return decode_entities(value);
+    }
+  }
+  return { };
+}
+
+struct CloseMatch {
+  bool found = false;
+  std::size_t content_end = 0;
+  std::size_t after = 0;
+};
+
+CloseMatch find_matching_close(std::string_view text, std::size_t from, std::string_view name) {
+  auto depth = 1;
+  auto i = from;
+  while (i < text.size()) {
+    auto lt = text.find('<', i);
+    if (lt == missing) {
+      break;
+    }
+    auto tag = read_tag(text, lt);
+    if (tag.kind == TagKind::NONE) {
+      i = lt + 1;
+      continue;
+    }
+    if (tag.kind == TagKind::OPEN) {
+      if (tag.name == name && !tag.self_closing && !is_void_tag(tag.name)) {
+        ++depth;
+      }
+    } else if (tag.kind == TagKind::CLOSE && tag.name == name) {
+      --depth;
+      if (depth == 0) {
+        return { true, lt, tag.end };
+      }
+    }
+    i = tag.end;
+  }
+  return { };
+}
+
+std::size_t find_next_open(std::string_view text, std::size_t from, std::string_view name) {
+  auto i = from;
+  while (i < text.size()) {
+    auto lt = text.find('<', i);
+    if (lt == missing) {
+      return missing;
+    }
+    auto tag = read_tag(text, lt);
+    if (tag.kind == TagKind::OPEN && tag.name == name) {
+      return lt;
+    }
+    i = tag.end > lt ? tag.end : lt + 1;
+  }
+  return missing;
+}
+
+bool is_block_tag(std::string_view name) {
+  return name == "p" || name == "div" || name == "blockquote" || name == "pre" || name == "ul" || name == "ol" ||
+         name == "li" || name == "hr" || name == "table" || name == "thead" || name == "tbody" || name == "tr" ||
+         name == "th" || name == "td" ||
+         (name.size() == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6');
+}
+
+// ---- inline spans ---------------------------------------------------------
+
+struct Style {
+  Attributes attributes = Attributes::NONE;
+  std::shared_ptr<Hyperlink const> link;
+  bool code = false;
+};
+
+bool same_link(std::shared_ptr<Hyperlink const> const &left, std::shared_ptr<Hyperlink const> const &right) {
+  if (left == right) {
+    return true;
+  }
+  if (!left || !right) {
+    return false;
+  }
+  return *left == *right;
+}
+
+void add_span(std::vector<Span> &spans, Span span) {
+  if (span.text.empty()) {
+    return;
+  }
+  if (!spans.empty()) {
+    auto &last = spans.back();
+    if (last.text != "\n" && span.text != "\n" && last.attributes == span.attributes && last.code == span.code &&
+        same_link(last.link, span.link)) {
+      last.text += span.text;
+      return;
+    }
+  }
+  spans.push_back(std::move(span));
+}
+
+void add_text(std::vector<Span> &spans, std::string_view text, Style const &style) {
+  add_span(spans, Span { std::string(text), style.attributes, style.code, style.link });
+}
+
+void add_break(std::vector<Span> &spans) {
+  spans.push_back(Span { "\n", Attributes::NONE, false, { } });
+}
+
+void trim_trailing(std::vector<Span> &spans) {
+  while (!spans.empty()) {
+    auto &last = spans.back();
+    if (last.text == "\n") {
+      return;
+    }
+    while (!last.text.empty() && (last.text.back() == ' ' || last.text.back() == '\t')) {
+      last.text.pop_back();
+    }
+    if (!last.text.empty()) {
+      return;
+    }
+    spans.pop_back();
+  }
+}
+
+std::shared_ptr<Hyperlink const> make_link(std::string uri) {
+  auto link = std::make_shared<Hyperlink>(std::move(uri));
+  if (link->is_empty() || is_blank(link->get_uri())) {
+    return { };
+  }
+  return link;
+}
+
+std::string plain_text(std::string_view text) {
+  return decode_entities(unescape(text));
+}
+
+void parse_inline_into(std::string_view text, Style const &style, std::vector<Span> &spans, int depth);
+
+std::vector<Span> parse_inline(std::string_view text, int depth) {
+  auto spans = std::vector<Span> { };
+  parse_inline_into(text, Style { }, spans, depth);
+  return spans;
+}
+
+std::size_t skip_code_span(std::string_view text, std::size_t at) {
+  auto run = std::size_t(1);
+  while (at + run < text.size() && text[at + run] == '`') {
+    ++run;
+  }
+  auto i = at + run;
+  while (i < text.size()) {
+    if (text[i] == '`') {
+      auto other = std::size_t(1);
+      while (i + other < text.size() && text[i + other] == '`') {
+        ++other;
+      }
+      if (other == run) {
+        return i + other;
+      }
+      i += other;
+    } else {
+      ++i;
+    }
+  }
+  return missing;
+}
+
+std::size_t find_bracket_end(std::string_view text, std::size_t open) {
+  auto depth = 0;
+  auto i = open + 1;
+  while (i < text.size()) {
+    auto c = text[i];
+    if (c == '\\' && i + 1 < text.size()) {
+      i += 2;
+      continue;
+    }
+    if (c == '`') {
+      auto after = skip_code_span(text, i);
+      if (after == missing) {
+        auto run = std::size_t(1);
+        while (i + run < text.size() && text[i + run] == '`') {
+          ++run;
+        }
+        i += run;
+      } else {
+        i = after;
+      }
+      continue;
+    }
+    if (c == '[') {
+      ++depth;
+    } else if (c == ']') {
+      if (depth == 0) {
+        return i;
+      }
+      --depth;
+    }
+    ++i;
+  }
+  return missing;
+}
+
+bool parse_destination(std::string_view text, std::size_t open, std::string &destination, std::size_t &after) {
+  auto const size = text.size();
+  auto i = open + 1;
+  while (i < size && is_space(text[i])) {
+    ++i;
+  }
+  auto raw = std::string { };
+  if (i < size && text[i] == '<') {
+    ++i;
+    auto start = i;
+    while (i < size && text[i] != '>') {
+      if (text[i] == '\n' || text[i] == '<') {
+        return false;
+      }
+      ++i;
+    }
+    if (i >= size) {
+      return false;
+    }
+    raw.assign(text.substr(start, i - start));
+    ++i;
+  } else {
+    auto depth = 0;
+    while (i < size) {
+      auto c = text[i];
+      if (c == '\\' && i + 1 < size) {
+        raw += c;
+        raw += text[i + 1];
+        i += 2;
+        continue;
+      }
+      if (c == '(') {
+        ++depth;
+        raw += c;
+        ++i;
+        continue;
+      }
+      if (c == ')') {
+        if (depth == 0) {
+          break;
+        }
+        --depth;
+        raw += c;
+        ++i;
+        continue;
+      }
+      if (is_space(c)) {
+        break;
+      }
+      raw += c;
+      ++i;
+    }
+  }
+  while (i < size && is_space(text[i])) {
+    ++i;
+  }
+  if (i < size && text[i] != ')') {
+    auto opener = text[i];
+    auto closer = opener == '(' ? ')' : opener;
+    if (opener != '"' && opener != '\'' && opener != '(') {
+      return false;
+    }
+    ++i;
+    while (i < size && text[i] != closer) {
+      if (text[i] == '\\' && i + 1 < size) {
+        i += 2;
+      } else {
+        ++i;
+      }
+    }
+    if (i >= size) {
+      return false;
+    }
+    ++i;
+    while (i < size && is_space(text[i])) {
+      ++i;
+    }
+  }
+  if (i >= size || text[i] != ')') {
+    return false;
+  }
+  after = i + 1;
+  destination = decode_entities(unescape(raw));
+  return true;
+}
+
+bool parse_image(std::string_view text, std::size_t start, std::string &alt, std::string &source, std::size_t &after) {
+  auto open = start + 1;
+  auto close = find_bracket_end(text, open);
+  if (close == missing || close + 1 >= text.size() || text[close + 1] != '(') {
+    return false;
+  }
+  if (!parse_destination(text, close + 1, source, after)) {
+    return false;
+  }
+  alt.assign(text.substr(open + 1, close - open - 1));
+  return true;
+}
+
+bool autolink_at(std::string_view text, std::size_t start, std::string &uri, std::size_t &after) {
+  auto close = text.find('>', start + 1);
+  if (close == missing) {
+    return false;
+  }
+  auto body = text.substr(start + 1, close - start - 1);
+  if (body.empty()) {
+    return false;
+  }
+  for (char c : body) {
+    if (is_space(c) || c == '<' || static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) == 0x7F) {
+      return false;
+    }
+  }
+  if (!body.starts_with("http://") && !body.starts_with("https://") && !body.starts_with("mailto:")) {
+    return false;
+  }
+  uri.assign(body);
+  after = close + 1;
+  return true;
+}
+
+std::size_t find_closer(std::string_view text, std::size_t from, char marker, std::size_t length) {
+  auto i = from;
+  while (i < text.size()) {
+    auto c = text[i];
+    if (c == '\\' && i + 1 < text.size()) {
+      i += 2;
+      continue;
+    }
+    if (c == '`') {
+      auto after = skip_code_span(text, i);
+      if (after == missing) {
+        auto run = std::size_t(1);
+        while (i + run < text.size() && text[i + run] == '`') {
+          ++run;
+        }
+        i += run;
+      } else {
+        i = after;
+      }
+      continue;
+    }
+    if (c == '<') {
+      auto tag = read_tag(text, i);
+      if (tag.kind != TagKind::NONE) {
+        i = tag.end;
+        continue;
+      }
+      ++i;
+      continue;
+    }
+    if (c == marker) {
+      auto run = std::size_t(1);
+      while (i + run < text.size() && text[i + run] == marker) {
+        ++run;
+      }
+      if (run == length) {
+        auto before_ok = i > 0 && !is_space(text[i - 1]);
+        auto after_ok = marker != '_' || i + length >= text.size() ||
+                        !is_ascii_alnum(static_cast<unsigned char>(text[i + length]));
+        if (before_ok && after_ok) {
+          return i;
+        }
+      }
+      i += run;
+      continue;
+    }
+    ++i;
+  }
+  return missing;
+}
+
+void inline_image(Tag const &tag, Style const &style, std::vector<Span> &spans, int depth) {
+  auto source = get_attribute(tag.attrs, "src");
+  auto alt = get_attribute(tag.attrs, "alt");
+  auto link = make_link(std::move(source));
+  auto alt_spans = std::vector<Span> { };
+  parse_inline_into(alt, style, alt_spans, depth + 1);
+  for (auto &span : alt_spans) {
+    if (link) {
+      span.link = link;
+    }
+    add_span(spans, std::move(span));
+  }
+}
+
+void parse_inline_into(std::string_view text, Style const &style, std::vector<Span> &spans, int depth) {
+  if (depth > max_depth) {
+    auto literal = std::string(text);
+    for (auto &c : literal) {
+      if (c == '\n') {
+        c = ' ';
+      }
+    }
+    add_text(spans, literal, style);
+    return;
+  }
+  auto i = std::size_t(0);
+  auto const size = text.size();
+  while (i < size) {
+    auto c = text[i];
+    if (c == '\n') {
+      auto spaces = std::size_t(0);
+      while (spaces < i && text[i - 1 - spaces] == ' ') {
+        ++spaces;
+      }
+      if (spaces >= 2) {
+        trim_trailing(spans);
+        add_break(spans);
+      } else {
+        trim_trailing(spans);
+        if (!spans.empty() && spans.back().text != "\n") {
+          add_text(spans, " ", style);
+        }
+      }
+      ++i;
+      while (i < size && (text[i] == ' ' || text[i] == '\t')) {
+        ++i;
+      }
+      continue;
+    }
+    if (c == '\\') {
+      if (i + 1 < size && text[i + 1] == '\n') {
+        add_break(spans);
+        i += 2;
+        while (i < size && (text[i] == ' ' || text[i] == '\t')) {
+          ++i;
+        }
+        continue;
+      }
+      if (i + 1 < size && is_ascii_punct(text[i + 1])) {
+        add_text(spans, text.substr(i + 1, 1), style);
+        i += 2;
+        continue;
+      }
+      add_text(spans, "\\", style);
+      ++i;
+      continue;
+    }
+    if (c == '`') {
+      auto run = std::size_t(1);
+      while (i + run < size && text[i + run] == '`') {
+        ++run;
+      }
+      auto close = missing;
+      auto j = i + run;
+      while (j < size) {
+        if (text[j] == '`') {
+          auto other = std::size_t(1);
+          while (j + other < size && text[j + other] == '`') {
+            ++other;
+          }
+          if (other == run) {
+            close = j;
+            break;
+          }
+          j += other;
+        } else {
+          ++j;
+        }
+      }
+      if (close == missing) {
+        add_text(spans, text.substr(i, run), style);
+        i += run;
+        continue;
+      }
+      auto content = std::string(text.substr(i + run, close - (i + run)));
+      for (auto &ch : content) {
+        if (ch == '\n') {
+          ch = ' ';
+        }
+      }
+      if (content.size() >= 2 && content.front() == ' ' && content.back() == ' ' &&
+          content.find_first_not_of(' ') != missing) {
+        content = content.substr(1, content.size() - 2);
+      }
+      add_text(spans, content, Style { style.attributes, style.link, true });
+      i = close + run;
+      continue;
+    }
+    if (c == '!' && i + 1 < size && text[i + 1] == '[') {
+      auto alt = std::string { };
+      auto source = std::string { };
+      std::size_t after = 0;
+      if (parse_image(text, i, alt, source, after)) {
+        auto link = make_link(std::move(source));
+        auto alt_spans = std::vector<Span> { };
+        parse_inline_into(alt, style, alt_spans, depth + 1);
+        for (auto &span : alt_spans) {
+          if (link) {
+            span.link = link;
+          }
+          add_span(spans, std::move(span));
+        }
+        i = after;
+        continue;
+      }
+    }
+    if (c == '[') {
+      auto close = find_bracket_end(text, i);
+      if (close != missing && close + 1 < size && text[close + 1] == '(') {
+        auto destination = std::string { };
+        std::size_t after = 0;
+        if (parse_destination(text, close + 1, destination, after)) {
+          auto link = make_link(std::move(destination));
+          auto inner = style;
+          if (link) {
+            inner.link = link;
+          }
+          parse_inline_into(text.substr(i + 1, close - i - 1), inner, spans, depth + 1);
+          i = after;
+          continue;
+        }
+      }
+    }
+    if (c == '<') {
+      auto uri = std::string { };
+      std::size_t after = 0;
+      if (autolink_at(text, i, uri, after)) {
+        auto link_style = style;
+        link_style.link = make_link(uri);
+        add_text(spans, uri, link_style);
+        i = after;
+        continue;
+      }
+      auto tag = read_tag(text, i);
+      if (tag.kind == TagKind::NONE) {
+        add_text(spans, "<", style);
+        ++i;
+        continue;
+      }
+      if (tag.kind != TagKind::OPEN) {
+        i = tag.end;
+        continue;
+      }
+      if (tag.name == "br") {
+        add_break(spans);
+        i = tag.end;
+        continue;
+      }
+      if (tag.name == "img") {
+        inline_image(tag, style, spans, depth);
+        i = tag.end;
+        continue;
+      }
+      if (tag.name == "script" || tag.name == "style") {
+        auto close = find_matching_close(text, tag.end, tag.name);
+        i = close.found ? close.after : size;
+        continue;
+      }
+      auto container = tag.name == "b" || tag.name == "strong" || tag.name == "i" || tag.name == "em" ||
+                       tag.name == "code" || tag.name == "del" || tag.name == "s" || tag.name == "strike" ||
+                       tag.name == "sub" || tag.name == "sup" || tag.name == "a";
+      if (container && !tag.self_closing) {
+        auto close = find_matching_close(text, tag.end, tag.name);
+        if (close.found) {
+          auto inner = text.substr(tag.end, close.content_end - tag.end);
+          auto inner_style = style;
+          if (tag.name == "b" || tag.name == "strong") {
+            inner_style.attributes |= Attribute::BOLD;
+          } else if (tag.name == "i" || tag.name == "em") {
+            inner_style.attributes |= Attribute::ITALIC;
+          } else if (tag.name == "del" || tag.name == "s" || tag.name == "strike") {
+            inner_style.attributes |= Attribute::CROSSED_OUT;
+          } else if (tag.name == "a") {
+            auto href = get_attribute(tag.attrs, "href");
+            if (auto link = make_link(std::move(href))) {
+              inner_style.link = link;
+            }
+          }
+          if (tag.name == "code") {
+            auto content = decode_entities(inner);
+            for (auto &ch : content) {
+              if (ch == '\n') {
+                ch = ' ';
+              }
+            }
+            add_text(spans, content, Style { inner_style.attributes, inner_style.link, true });
+          } else {
+            parse_inline_into(inner, inner_style, spans, depth + 1);
+          }
+          i = close.after;
+          continue;
+        }
+        // An unclosed container tag stays literal, with its content as text.
+        add_text(spans, text.substr(i, tag.end - i), style);
+        i = tag.end;
+        continue;
+      }
+      i = tag.end;
+      continue;
+    }
+    if (c == '&') {
+      auto decoded = std::string { };
+      std::size_t after = 0;
+      if (decode_entity_at(text, i, decoded, after)) {
+        add_text(spans, decoded, style);
+        i = after;
+      } else {
+        add_text(spans, "&", style);
+        ++i;
+      }
+      continue;
+    }
+    if (c == '~' && i + 1 < size && text[i + 1] == '~') {
+      if (i + 2 < size && !is_space(text[i + 2])) {
+        auto close = find_closer(text, i + 2, '~', 2);
+        if (close != missing) {
+          auto inner = style;
+          inner.attributes |= Attribute::CROSSED_OUT;
+          parse_inline_into(text.substr(i + 2, close - (i + 2)), inner, spans, depth + 1);
+          i = close + 2;
+          continue;
+        }
+      }
+      add_text(spans, "~~", style);
+      i += 2;
+      continue;
+    }
+    if (c == '*' || c == '_') {
+      auto run = std::size_t(1);
+      while (i + run < size && text[i + run] == c) {
+        ++run;
+      }
+      auto use = run >= 3 ? std::size_t(3) : run;
+      auto can_open = i + use < size && !is_space(text[i + use]);
+      if (c == '_') {
+        can_open = can_open && (i == 0 || !is_ascii_alnum(static_cast<unsigned char>(text[i - 1])));
+      }
+      if (can_open) {
+        auto close = find_closer(text, i + use, c, use);
+        if (close != missing) {
+          auto inner = style;
+          if (use >= 3) {
+            inner.attributes |= (Attribute::BOLD | Attribute::ITALIC);
+          } else if (use == 2) {
+            inner.attributes |= Attribute::BOLD;
+          } else {
+            inner.attributes |= Attribute::ITALIC;
+          }
+          parse_inline_into(text.substr(i + use, close - (i + use)), inner, spans, depth + 1);
+          i = close + use;
+          continue;
+        }
+      }
+      add_text(spans, text.substr(i, run), style);
+      i += run;
+      continue;
+    }
+    if (c == '\t') {
+      add_text(spans, " ", style);
+      ++i;
+      continue;
+    }
+    add_text(spans, text.substr(i, 1), style);
+    ++i;
+  }
+}
+
+// ---- line blocks ----------------------------------------------------------
+
+struct Heading {
+  bool ok = false;
+  int level = 0;
+  std::string_view text;
+};
+
+Heading atx_heading(std::string_view line) {
+  auto text = trim_left(line);
+  auto hashes = std::size_t(0);
+  while (hashes < text.size() && text[hashes] == '#') {
+    ++hashes;
+  }
+  if (hashes == 0 || hashes > 6) {
+    return { };
+  }
+  if (hashes < text.size() && text[hashes] != ' ' && text[hashes] != '\t') {
+    return { };
+  }
+  auto content = trim(text.substr(hashes));
+  if (!content.empty() && content.back() == '#') {
+    auto start = content.size();
+    while (start > 0 && content[start - 1] == '#') {
+      --start;
+    }
+    if (start == 0) {
+      content = { };
+    } else if (content[start - 1] == ' ' || content[start - 1] == '\t') {
+      content = trim_right(content.substr(0, start));
+    }
+  }
+  return { true, int(hashes), content };
+}
+
+bool is_thematic_break(std::string_view line) {
+  auto text = trim_left(line);
+  if (text.empty()) {
+    return false;
+  }
+  auto marker = text.front();
+  if (marker != '-' && marker != '*' && marker != '_') {
+    return false;
+  }
+  auto count = 0;
+  for (char c : text) {
+    if (c == marker) {
+      ++count;
+    } else if (c != ' ' && c != '\t') {
+      return false;
+    }
+  }
+  return count >= 3;
+}
+
+struct Fence {
+  bool ok = false;
+  char marker = 0;
+  std::size_t length = 0;
+  std::string info;
+  std::size_t indent = 0;
+};
+
+Fence fence_open(std::string_view line) {
+  auto indent = leading_spaces(line);
+  if (indent > 3) {
+    return { };
+  }
+  auto text = line.substr(indent);
+  if (text.empty()) {
+    return { };
+  }
+  auto marker = text.front();
+  if (marker != '`' && marker != '~') {
+    return { };
+  }
+  auto run = std::size_t(0);
+  while (run < text.size() && text[run] == marker) {
+    ++run;
+  }
+  if (run < 3) {
+    return { };
+  }
+  auto rest = text.substr(run);
+  if (marker == '`' && rest.find('`') != missing) {
+    return { };
+  }
+  auto fence = Fence { true, marker, run, std::string(trim(rest)), indent };
+  return fence;
+}
+
+bool fence_close(std::string_view line, Fence const &fence) {
+  auto indent = leading_spaces(line);
+  if (indent > 3) {
+    return false;
+  }
+  auto text = line.substr(indent);
+  auto run = std::size_t(0);
+  while (run < text.size() && text[run] == fence.marker) {
+    ++run;
+  }
+  if (run < fence.length) {
+    return false;
+  }
+  for (auto i = run; i < text.size(); ++i) {
+    if (text[i] != ' ' && text[i] != '\t') {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool quote_prefix(std::string_view line, std::string &content) {
+  auto indent = leading_spaces(line);
+  if (indent > 3 || indent >= line.size() || line[indent] != '>') {
+    return false;
+  }
+  auto rest = line.substr(indent + 1);
+  if (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+    rest.remove_prefix(1);
+  }
+  content.assign(rest);
+  return true;
+}
+
+struct ListMarker {
+  bool ok = false;
+  bool ordered = false;
+  int number = 1;
+  char marker = 0;
+  std::string_view content;
+  std::size_t content_indent = 0;
+};
+
+ListMarker list_marker(std::string_view line) {
+  auto indent = leading_spaces(line);
+  if (indent > 3) {
+    return { };
+  }
+  auto text = line.substr(indent);
+  if (text.empty()) {
+    return { };
+  }
+  auto width = std::size_t(0);
+  auto ordered = false;
+  auto number = 1;
+  auto marker = char(0);
+  auto first = text.front();
+  if (first == '-' || first == '*' || first == '+') {
+    width = 1;
+    marker = first;
+  } else if (first >= '0' && first <= '9') {
+    auto i = std::size_t(0);
+    auto value = 0;
+    while (i < text.size() && text[i] >= '0' && text[i] <= '9' && i < 9) {
+      value = value * 10 + (text[i] - '0');
+      ++i;
+    }
+    if (i >= text.size() || (text[i] != '.' && text[i] != ')')) {
+      return { };
+    }
+    marker = text[i];
+    width = i + 1;
+    ordered = true;
+    number = value;
+  } else {
+    return { };
+  }
+  if (width < text.size() && text[width] != ' ' && text[width] != '\t') {
+    return { };
+  }
+  auto after = width;
+  while (after < text.size() && (text[after] == ' ' || text[after] == '\t')) {
+    ++after;
+  }
+  auto spaces = after - width;
+  auto padding = spaces == 0 ? std::size_t(1) : (spaces > 4 ? std::size_t(1) : spaces);
+  auto content_start = width + (spaces == 0 ? std::size_t(0) : padding);
+  if (content_start > text.size()) {
+    content_start = text.size();
+  }
+  return { true, ordered, number, marker, text.substr(content_start), indent + width + padding };
+}
+
+bool split_table_cells(std::string_view line, std::vector<std::string> &cells) {
+  auto text = trim(line);
+  if (text.empty()) {
+    return false;
+  }
+  if (text.find('|') == missing) {
+    cells.emplace_back(text);
+    return true;
+  }
+  if (text.front() == '|') {
+    text.remove_prefix(1);
+  }
+  if (!text.empty() && text.back() == '|' && (text.size() < 2 || text[text.size() - 2] != '\\')) {
+    text.remove_suffix(1);
+  }
+  auto cell = std::string { };
+  for (auto i = std::size_t(0); i < text.size(); ++i) {
+    if (text[i] == '\\' && i + 1 < text.size()) {
+      cell += text[i];
+      cell += text[i + 1];
+      ++i;
+      continue;
+    }
+    if (text[i] == '|') {
+      cells.push_back(std::string(trim(cell)));
+      cell.clear();
+      continue;
+    }
+    cell += text[i];
+  }
+  cells.push_back(std::string(trim(cell)));
+  return true;
+}
+
+bool delimiter_row(std::string_view line, std::vector<Alignment> &alignments) {
+  auto cells = std::vector<std::string> { };
+  if (!split_table_cells(line, cells) || cells.empty()) {
+    return false;
+  }
+  for (auto &raw : cells) {
+    auto cell = trim(raw);
+    if (cell.empty()) {
+      return false;
+    }
+    auto left = cell.front() == ':';
+    auto right = cell.back() == ':';
+    if (left) {
+      cell.remove_prefix(1);
+    }
+    if (right && !cell.empty()) {
+      cell.remove_suffix(1);
+    }
+    if (cell.empty()) {
+      return false;
+    }
+    for (char c : cell) {
+      if (c != '-') {
+        return false;
+      }
+    }
+    alignments.push_back(left && right ? Alignment::CENTER : right ? Alignment::RIGHT : Alignment::LEFT);
+  }
+  return true;
+}
+
+bool is_table_start(std::vector<std::string> const &lines, std::size_t i) {
+  if (i + 1 >= lines.size()) {
+    return false;
+  }
+  if (std::string_view(lines[i]).find('|') == missing && std::string_view(lines[i + 1]).find('|') == missing) {
+    return false;
+  }
+  auto header = std::vector<std::string> { };
+  if (!split_table_cells(lines[i], header) || header.empty()) {
+    return false;
+  }
+  auto alignments = std::vector<Alignment> { };
+  if (!delimiter_row(lines[i + 1], alignments)) {
+    return false;
+  }
+  return alignments.size() == header.size();
+}
+
+bool is_block_html_start(std::string_view line) {
+  auto text = trim_left(line);
+  if (text.empty() || text.front() != '<') {
+    return false;
+  }
+  if (text.starts_with("<!--")) {
+    return true;
+  }
+  auto tag = read_tag(text, 0);
+  return tag.kind == TagKind::OPEN && (is_block_tag(tag.name) || tag.name == "script" || tag.name == "style");
+}
+
+bool starts_block(std::vector<std::string> const &lines, std::size_t i) {
+  auto line = std::string_view(lines[i]);
+  std::string ignored;
+  return is_thematic_break(line) || fence_open(line).ok || atx_heading(line).ok || quote_prefix(line, ignored) ||
+         is_block_html_start(line) || list_marker(line).ok;
+}
+
+Block parse_table(std::vector<std::string> const &lines, std::size_t &i, int depth) {
+  auto block = Block { };
+  block.kind = Block::Kind::TABLE;
+  auto header_cells = std::vector<std::string> { };
+  split_table_cells(lines[i], header_cells);
+  delimiter_row(lines[i + 1], block.table.alignments);
+  auto columns = block.table.alignments.size();
+  block.table.header.resize(columns);
+  for (auto c = std::size_t(0); c < columns && c < header_cells.size(); ++c) {
+    auto cell = trim(std::string_view(header_cells[c]));
+    if (!cell.empty()) {
+      block.table.header[c] = parse_inline(cell, depth + 1);
+    }
+  }
+  i += 2;
+  while (i < lines.size() && !is_blank(lines[i])) {
+    if (starts_block(lines, i)) {
+      break;
+    }
+    auto cells = std::vector<std::string> { };
+    split_table_cells(lines[i], cells);
+    auto row = std::vector<std::vector<Span>>(columns);
+    for (auto c = std::size_t(0); c < columns && c < cells.size(); ++c) {
+      auto cell = trim(std::string_view(cells[c]));
+      if (!cell.empty()) {
+        row[c] = parse_inline(cell, depth + 1);
+      }
+    }
+    block.table.rows.push_back(std::move(row));
+    ++i;
+  }
+  return block;
+}
+
+std::size_t collect_html(std::vector<std::string> const &lines, std::size_t start, std::string &fragment) {
+  auto first = std::string_view(lines[start]);
+  auto text = trim_left(first);
+  auto offset = first.size() - text.size();
+  auto comment = text.starts_with("<!--");
+  auto persistent = comment;
+  auto structural = false;
+  auto name = std::string { };
+  auto open_end = std::size_t(0);
+  if (!comment) {
+    auto tag = read_tag(text, 0);
+    if (tag.kind != TagKind::OPEN) {
+      fragment = std::string(first);
+      return 1;
+    }
+    if (is_void_tag(tag.name) || tag.self_closing) {
+      fragment = std::string(first);
+      return 1;
+    }
+    name = tag.name;
+    open_end = offset + tag.end;
+    persistent = name == "script" || name == "style" || name == "pre";
+    structural = name == "div" || name == "blockquote" || name == "ul" || name == "ol" || name == "li" ||
+                 name == "table" || name == "thead" || name == "tbody" || name == "tr";
+  }
+  if (comment || persistent || structural) {
+    // A container may hold blank lines (a div's paragraphs, a list's items,
+    // a table's rows), so scan for its close before falling back to a blank
+    // line when the tag is unclosed.
+    auto joined = std::string { };
+    auto consumed = std::size_t(0);
+    auto found = false;
+    for (auto last = start; last < lines.size(); ++last) {
+      if (last > start) {
+        joined += '\n';
+      }
+      joined += lines[last];
+      ++consumed;
+      if (comment) {
+        if (joined.find("-->") != missing) {
+          found = true;
+          break;
+        }
+      } else if (find_matching_close(joined, open_end, name).found) {
+        found = true;
+        break;
+      }
+    }
+    if (found || comment || persistent) {
+      fragment = std::move(joined);
+      return consumed == 0 ? 1 : consumed;
+    }
+    joined.clear();
+    consumed = 0;
+    for (auto last = start; last < lines.size(); ++last) {
+      if (last > start) {
+        if (is_blank(lines[last])) {
+          break;
+        }
+        joined += '\n';
+      }
+      joined += lines[last];
+      ++consumed;
+    }
+    fragment = std::move(joined);
+    return consumed == 0 ? 1 : consumed;
+  }
+  auto joined = std::string { };
+  auto consumed = std::size_t(0);
+  for (auto last = start; last < lines.size(); ++last) {
+    if (last > start) {
+      if (is_blank(lines[last])) {
+        break;
+      }
+      joined += '\n';
+    }
+    joined += lines[last];
+    ++consumed;
+  }
+  fragment = std::move(joined);
+  return consumed == 0 ? 1 : consumed;
+}
+
+// ---- block parsing --------------------------------------------------------
+
+std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth);
+
+std::vector<Block> parse_html_blocks(std::string_view html, int depth);
+
+void append_blocks(std::vector<Block> &target, std::vector<Block> &&source) {
+  for (auto &block : source) {
+    target.push_back(std::move(block));
+  }
+}
+
+std::vector<std::string> pre_lines(std::string_view inner) {
+  if (!inner.empty() && inner.front() == '\n') {
+    inner.remove_prefix(1);
+  }
+  if (!inner.empty() && inner.back() == '\n') {
+    inner.remove_suffix(1);
+  }
+  auto text = trim_left(inner);
+  auto offset = inner.size() - text.size();
+  auto tag = read_tag(text, 0);
+  if (tag.kind == TagKind::OPEN && tag.name == "code") {
+    auto close = find_matching_close(inner, offset + tag.end, "code");
+    if (close.found) {
+      inner = inner.substr(offset + tag.end, close.content_end - (offset + tag.end));
+    }
+  }
+  auto decoded = decode_entities(inner);
+  auto lines = std::vector<std::string> { };
+  auto start = std::size_t(0);
+  while (start <= decoded.size()) {
+    auto end = decoded.find('\n', start);
+    if (end == missing) {
+      auto line = std::string(decoded.substr(start));
+      if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+      }
+      lines.push_back(std::move(line));
+      break;
+    }
+    auto line = std::string(decoded.substr(start, end - start));
+    if (!line.empty() && line.back() == '\r') {
+      line.pop_back();
+    }
+    lines.push_back(std::move(line));
+    start = end + 1;
+    if (start == decoded.size()) {
+      break;
+    }
+  }
+  if (lines.size() == 1 && lines.front().empty()) {
+    lines.clear();
+  }
+  return lines;
+}
+
+Block html_item(std::string_view inner, int depth) {
+  auto item = Block { };
+  item.kind = Block::Kind::ITEM;
+  auto blocks = parse_html_blocks(inner, depth + 1);
+  for (auto it = blocks.begin(); it != blocks.end(); ++it) {
+    if (it->kind == Block::Kind::PARAGRAPH) {
+      item.spans = std::move(it->spans);
+      blocks.erase(it);
+      break;
+    }
+  }
+  item.children = std::move(blocks);
+  return item;
+}
+
+bool parse_html_list(std::string_view inner, bool ordered, int depth, Block &out) {
+  auto list = Block { };
+  list.kind = Block::Kind::LIST;
+  list.ordered = ordered;
+  list.start = 1;
+  auto i = std::size_t(0);
+  auto found = false;
+  while (i < inner.size()) {
+    auto lt = inner.find('<', i);
+    if (lt == missing) {
+      break;
+    }
+    auto tag = read_tag(inner, lt);
+    if (tag.kind == TagKind::NONE) {
+      i = lt + 1;
+      continue;
+    }
+    if (tag.kind == TagKind::OPEN && tag.name == "li") {
+      auto close = find_matching_close(inner, tag.end, "li");
+      auto content = std::string_view { };
+      auto after = inner.size();
+      if (close.found) {
+        content = inner.substr(tag.end, close.content_end - tag.end);
+        after = close.after;
+      } else {
+        auto next = find_next_open(inner, tag.end, "li");
+        if (next == missing) {
+          content = inner.substr(tag.end);
+        } else {
+          content = inner.substr(tag.end, next - tag.end);
+          after = next;
+        }
+      }
+      list.children.push_back(html_item(content, depth));
+      found = true;
+      i = after;
+      continue;
+    }
+    i = tag.end;
+  }
+  if (!found) {
+    return false;
+  }
+  out = std::move(list);
+  return true;
+}
+
+struct HtmlCell {
+  bool header = false;
+  std::string text;
+};
+
+std::vector<HtmlCell> parse_html_row(std::string_view row) {
+  auto cells = std::vector<HtmlCell> { };
+  auto i = std::size_t(0);
+  while (i < row.size()) {
+    auto lt = row.find('<', i);
+    if (lt == missing) {
+      break;
+    }
+    auto tag = read_tag(row, lt);
+    if (tag.kind == TagKind::NONE) {
+      i = lt + 1;
+      continue;
+    }
+    if (tag.kind == TagKind::OPEN && (tag.name == "td" || tag.name == "th")) {
+      auto close = find_matching_close(row, tag.end, tag.name);
+      auto content = close.found ? row.substr(tag.end, close.content_end - tag.end) : row.substr(tag.end);
+      cells.push_back({ tag.name == "th", std::string(content) });
+      i = close.found ? close.after : row.size();
+      continue;
+    }
+    i = tag.end;
+  }
+  return cells;
+}
+
+bool parse_html_table(std::string_view inner, Table &table) {
+  auto rows = std::vector<std::vector<HtmlCell>> { };
+  auto i = std::size_t(0);
+  while (i < inner.size()) {
+    auto lt = inner.find('<', i);
+    if (lt == missing) {
+      break;
+    }
+    auto tag = read_tag(inner, lt);
+    if (tag.kind == TagKind::NONE) {
+      i = lt + 1;
+      continue;
+    }
+    if (tag.kind == TagKind::OPEN && tag.name == "tr") {
+      auto close = find_matching_close(inner, tag.end, "tr");
+      auto content = close.found ? inner.substr(tag.end, close.content_end - tag.end) : inner.substr(tag.end);
+      auto row = parse_html_row(content);
+      if (!row.empty()) {
+        rows.push_back(std::move(row));
+      }
+      i = close.found ? close.after : inner.size();
+      continue;
+    }
+    i = tag.end;
+  }
+  if (rows.empty()) {
+    auto row = parse_html_row(inner);
+    if (!row.empty()) {
+      rows.push_back(std::move(row));
+    }
+  }
+  if (rows.empty()) {
+    return false;
+  }
+  auto header_row = missing;
+  for (auto r = std::size_t(0); r < rows.size() && header_row == missing; ++r) {
+    for (auto const &cell : rows[r]) {
+      if (cell.header) {
+        header_row = r;
+        break;
+      }
+    }
+  }
+  if (header_row == missing) {
+    header_row = 0;
+  }
+  auto columns = rows[header_row].size();
+  table.alignments.assign(columns, Alignment::LEFT);
+  table.header.resize(columns);
+  for (auto c = std::size_t(0); c < columns; ++c) {
+    auto cell = trim(std::string_view(rows[header_row][c].text));
+    if (!cell.empty()) {
+      table.header[c] = parse_inline(cell, 0);
+    }
+  }
+  for (auto r = std::size_t(0); r < rows.size(); ++r) {
+    if (r == header_row) {
+      continue;
+    }
+    auto row = std::vector<std::vector<Span>>(columns);
+    for (auto c = std::size_t(0); c < columns && c < rows[r].size(); ++c) {
+      auto cell = trim(std::string_view(rows[r][c].text));
+      if (!cell.empty()) {
+        row[c] = parse_inline(cell, 0);
+      }
+    }
+    table.rows.push_back(std::move(row));
+  }
+  return true;
+}
+
+void handle_html_block(Tag const &tag, std::string_view inner, int depth, std::vector<Block> &blocks) {
+  auto const &name = tag.name;
+  if (name == "p") {
+    auto spans = parse_inline(trim(inner), depth + 1);
+    if (!spans.empty()) {
+      auto block = Block { };
+      block.kind = Block::Kind::PARAGRAPH;
+      block.spans = std::move(spans);
+      blocks.push_back(std::move(block));
+    }
+  } else if (name.size() == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6') {
+    auto block = Block { };
+    block.kind = Block::Kind::HEADING;
+    block.level = name[1] - '0';
+    block.spans = parse_inline(trim(inner), depth + 1);
+    blocks.push_back(std::move(block));
+  } else if (name == "div") {
+    append_blocks(blocks, parse_html_blocks(inner, depth + 1));
+  } else if (name == "blockquote") {
+    auto block = Block { };
+    block.kind = Block::Kind::QUOTE;
+    block.children = parse_html_blocks(inner, depth + 1);
+    blocks.push_back(std::move(block));
+  } else if (name == "pre") {
+    auto block = Block { };
+    block.kind = Block::Kind::CODE;
+    block.code_lines = pre_lines(inner);
+    blocks.push_back(std::move(block));
+  } else if (name == "hr") {
+    auto block = Block { };
+    block.kind = Block::Kind::RULE;
+    blocks.push_back(std::move(block));
+  } else if (name == "ul" || name == "ol") {
+    auto list = Block { };
+    if (parse_html_list(inner, name == "ol", depth, list)) {
+      blocks.push_back(std::move(list));
+    } else {
+      append_blocks(blocks, parse_html_blocks(inner, depth + 1));
+    }
+  } else if (name == "table") {
+    auto table = Table { };
+    if (parse_html_table(inner, table)) {
+      auto block = Block { };
+      block.kind = Block::Kind::TABLE;
+      block.table = std::move(table);
+      blocks.push_back(std::move(block));
+    } else {
+      append_blocks(blocks, parse_html_blocks(inner, depth + 1));
+    }
+  } else if (name == "li") {
+    blocks.push_back(html_item(inner, depth));
+  } else {
+    append_blocks(blocks, parse_html_blocks(inner, depth + 1));
+  }
+}
+
+std::vector<Block> parse_html_blocks(std::string_view html, int depth) {
+  auto blocks = std::vector<Block> { };
+  if (depth > max_depth) {
+    auto text = trim(html);
+    if (!text.empty()) {
+      auto block = Block { };
+      block.kind = Block::Kind::PARAGRAPH;
+      block.spans = parse_inline(text, depth);
+      blocks.push_back(std::move(block));
+    }
+    return blocks;
+  }
+  auto text = std::string { };
+  auto flush = [&] {
+    auto lines = split_lines(text);
+    auto chunk = std::vector<std::string> { };
+    auto emit = [&] {
+      auto joined = join_lines(chunk);
+      chunk.clear();
+      auto content = trim_right(joined);
+      if (content.empty()) {
+        return;
+      }
+      auto spans = parse_inline(content, depth + 1);
+      if (!spans.empty()) {
+        auto block = Block { };
+        block.kind = Block::Kind::PARAGRAPH;
+        block.spans = std::move(spans);
+        blocks.push_back(std::move(block));
+      }
+    };
+    for (auto const &line : lines) {
+      if (is_blank(line)) {
+        emit();
+      } else {
+        chunk.emplace_back(trim_left(line));
+      }
+    }
+    emit();
+    text.clear();
+  };
+  auto i = std::size_t(0);
+  while (i < html.size()) {
+    if (html[i] != '<') {
+      text += html[i++];
+      continue;
+    }
+    auto tag = read_tag(html, i);
+    if (tag.kind == TagKind::NONE) {
+      text += '<';
+      ++i;
+      continue;
+    }
+    if (tag.kind == TagKind::COMMENT) {
+      i = tag.end;
+      continue;
+    }
+    if (tag.kind == TagKind::OPEN) {
+      if (tag.name == "script" || tag.name == "style") {
+        auto close = find_matching_close(html, tag.end, tag.name);
+        i = close.found ? close.after : html.size();
+        continue;
+      }
+      if (is_block_tag(tag.name)) {
+        flush();
+        if (is_void_tag(tag.name)) {
+          handle_html_block(tag, { }, depth, blocks);
+          i = tag.end;
+          continue;
+        }
+        auto close = find_matching_close(html, tag.end, tag.name);
+        auto inner = close.found ? html.substr(tag.end, close.content_end - tag.end) : html.substr(tag.end);
+        handle_html_block(tag, inner, depth, blocks);
+        i = close.found ? close.after : html.size();
+        continue;
+      }
+    }
+    text.append(html.substr(i, tag.end - i));
+    i = tag.end;
+  }
+  flush();
+  return blocks;
+}
+
+Block parse_list(std::vector<std::string> const &lines, std::size_t &i, int depth) {
+  auto list = Block { };
+  list.kind = Block::Kind::LIST;
+  auto first = list_marker(lines[i]);
+  list.ordered = first.ordered;
+  list.start = first.ordered ? first.number : 1;
+  auto const ordered = first.ordered;
+  auto const marker_char = first.marker;
+
+  while (i < lines.size()) {
+    auto marker = list_marker(lines[i]);
+    if (!marker.ok || marker.ordered != ordered || marker.marker != marker_char) {
+      break;
+    }
+    auto item = Block { };
+    item.kind = Block::Kind::ITEM;
+    auto content = marker.content;
+    if (content.size() >= 3 && content[0] == '[' && content[2] == ']' &&
+        (content[1] == ' ' || content[1] == 'x' || content[1] == 'X') &&
+        (content.size() == 3 || content[3] == ' ' || content[3] == '\t')) {
+      item.task = true;
+      item.checked = content[1] != ' ';
+      content.remove_prefix(3);
+      if (!content.empty() && (content.front() == ' ' || content.front() == '\t')) {
+        content.remove_prefix(1);
+      }
+    }
+    auto item_lines = std::vector<std::string> { };
+    item_lines.emplace_back(content);
+    ++i;
+    while (i < lines.size()) {
+      if (is_blank(lines[i])) {
+        item_lines.emplace_back();
+        ++i;
+        continue;
+      }
+      auto indent = leading_spaces(lines[i]);
+      if (indent >= marker.content_indent) {
+        item_lines.emplace_back(std::string_view(lines[i]).substr(marker.content_indent));
+        ++i;
+        continue;
+      }
+      break;
+    }
+    auto blocks = parse_blocks(item_lines, depth + 1);
+    for (auto it = blocks.begin(); it != blocks.end(); ++it) {
+      if (it->kind == Block::Kind::PARAGRAPH) {
+        item.spans = std::move(it->spans);
+        blocks.erase(it);
+        break;
+      }
+    }
+    item.children = std::move(blocks);
+    list.children.push_back(std::move(item));
+  }
+  return list;
+}
+
+bool standalone_image(std::string_view text, std::string &path, std::string &alt) {
+  auto content = trim(text);
+  if (content.empty()) {
+    return false;
+  }
+  if (content.size() >= 2 && content[0] == '!' && content[1] == '[') {
+    auto alt_text = std::string { };
+    auto source = std::string { };
+    auto after = std::size_t(0);
+    if (!parse_image(content, 0, alt_text, source, after) || after != content.size()) {
+      return false;
+    }
+    alt = plain_text(alt_text);
+    path = std::move(source);
+    return true;
+  }
+  if (content.front() == '<') {
+    auto tag = read_tag(content, 0);
+    if (tag.kind == TagKind::OPEN && tag.name == "img" && tag.end == content.size()) {
+      path = get_attribute(tag.attrs, "src");
+      alt = get_attribute(tag.attrs, "alt");
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth) {
+  auto blocks = std::vector<Block> { };
+  auto i = std::size_t(0);
+  while (i < lines.size()) {
+    auto line = std::string_view(lines[i]);
+    if (is_blank(line)) {
+      ++i;
+      continue;
+    }
+    if (depth < max_depth) {
+      if (is_thematic_break(line)) {
+        auto block = Block { };
+        block.kind = Block::Kind::RULE;
+        blocks.push_back(std::move(block));
+        ++i;
+        continue;
+      }
+      if (auto fence = fence_open(line); fence.ok) {
+        auto block = Block { };
+        block.kind = Block::Kind::CODE;
+        block.info = std::move(fence.info);
+        ++i;
+        while (i < lines.size() && !fence_close(lines[i], fence)) {
+          auto code_line = std::string_view(lines[i]);
+          auto drop = std::min(leading_spaces(code_line), fence.indent);
+          block.code_lines.emplace_back(code_line.substr(drop));
+          ++i;
+        }
+        if (i < lines.size()) {
+          ++i;
+        }
+        blocks.push_back(std::move(block));
+        continue;
+      }
+      if (auto heading = atx_heading(line); heading.ok) {
+        auto block = Block { };
+        block.kind = Block::Kind::HEADING;
+        block.level = heading.level;
+        block.spans = parse_inline(heading.text, depth + 1);
+        blocks.push_back(std::move(block));
+        ++i;
+        continue;
+      }
+      std::string quoted;
+      if (quote_prefix(line, quoted)) {
+        auto inner = std::vector<std::string> { };
+        auto j = i;
+        while (j < lines.size()) {
+          std::string content;
+          if (!quote_prefix(lines[j], content)) {
+            break;
+          }
+          inner.push_back(std::move(content));
+          ++j;
+        }
+        auto block = Block { };
+        block.kind = Block::Kind::QUOTE;
+        block.children = parse_blocks(inner, depth + 1);
+        blocks.push_back(std::move(block));
+        i = j;
+        continue;
+      }
+      if (is_block_html_start(line)) {
+        auto fragment = std::string { };
+        auto consumed = collect_html(lines, i, fragment);
+        append_blocks(blocks, parse_html_blocks(fragment, depth + 1));
+        i += consumed;
+        continue;
+      }
+      if (list_marker(line).ok) {
+        blocks.push_back(parse_list(lines, i, depth));
+        continue;
+      }
+      if (is_table_start(lines, i)) {
+        blocks.push_back(parse_table(lines, i, depth));
+        continue;
+      }
+    }
+
+    auto paragraph = std::vector<std::string> { };
+    while (i < lines.size() && !is_blank(lines[i])) {
+      if (!paragraph.empty() && depth < max_depth) {
+        if (starts_block(lines, i) || is_table_start(lines, i)) {
+          break;
+        }
+      }
+      paragraph.emplace_back(trim_left(lines[i]));
+      ++i;
+    }
+    auto joined = join_lines(paragraph);
+    auto path = std::string { };
+    auto alt = std::string { };
+    if (standalone_image(joined, path, alt)) {
+      auto block = Block { };
+      block.kind = Block::Kind::IMAGE;
+      block.image_path = std::move(path);
+      block.image_alt = std::move(alt);
+      block.image_link = make_link(block.image_path);
+      blocks.push_back(std::move(block));
+    } else {
+      auto spans = parse_inline(trim_right(joined), depth + 1);
+      if (!spans.empty()) {
+        auto block = Block { };
+        block.kind = Block::Kind::PARAGRAPH;
+        block.spans = std::move(spans);
+        blocks.push_back(std::move(block));
+      }
+    }
+  }
+  return blocks;
+}
+
+} // namespace
+
+Document parse(std::string_view markdown) {
+  auto lines = split_lines(markdown);
+  auto document = Document { };
+  document.blocks = parse_blocks(lines, 0);
+  return document;
+}
+
+}

@@ -25,12 +25,25 @@ struct TableCellContext {
   Table const &table;
   Rectangle cell_bounds;
   int text_x;
+  // The content width the cell is painted into, in screen units.
+  int text_width;
   size_t row;
   size_t column;
   CellValue const &value;
   std::string const &text;
   bool selected;
   bool has_focus;
+};
+
+// One cell's content for a renderer's size measurement. `text_width` is the
+// content width the cell is painted into, in screen units.
+struct TableCellMeasure {
+  Table const &table;
+  size_t row;
+  size_t column;
+  CellValue const &value;
+  std::string const &text;
+  int text_width;
 };
 
 // Draws one cell's content. The look-and-feel paints the row background, the
@@ -40,6 +53,13 @@ struct TableCellContext {
 class TableCellRenderer {
 public:
   virtual ~TableCellRenderer() = default;
+
+  // The widest line of the text, in screen units. The default expands tabs
+  // and control characters the way the painter does.
+  virtual int get_preferred_width(TableCellMeasure const &measure) const;
+  // The height the cell needs at `measure.text_width`: the wrapped line count
+  // for a wrapping column, one line otherwise; never below one line.
+  virtual int get_preferred_height(TableCellMeasure const &measure) const;
 
   virtual void paint_cell(Graphics &g, TableCellContext const &context) const;
 };

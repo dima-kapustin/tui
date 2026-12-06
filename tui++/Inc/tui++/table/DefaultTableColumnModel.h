@@ -75,6 +75,36 @@ public:
     fire(TableColumnModelEvent::COLUMN_CHANGED, index);
   }
 
+  // The width comes from the title and the cells; `width` is ignored.
+  void set_column_auto_width(size_t index, bool auto_width) {
+    if (index >= this->columns.size() or this->columns[index].auto_width == auto_width) {
+      return;
+    }
+    this->columns[index].auto_width = auto_width;
+    fire(TableColumnModelEvent::COLUMN_CHANGED, index);
+  }
+
+  // Caps an auto-width column's content in character cells; zero is unlimited.
+  void set_column_max_width(size_t index, int max_width) {
+    if (index >= this->columns.size()) {
+      return;
+    }
+    max_width = std::max(0, max_width);
+    if (this->columns[index].max_width == max_width) {
+      return;
+    }
+    this->columns[index].max_width = max_width;
+    fire(TableColumnModelEvent::COLUMN_CHANGED, index);
+  }
+
+  void set_column_wrap(size_t index, bool wrap) {
+    if (index >= this->columns.size() or this->columns[index].wrap == wrap) {
+      return;
+    }
+    this->columns[index].wrap = wrap;
+    fire(TableColumnModelEvent::COLUMN_CHANGED, index);
+  }
+
   // The move is one erase and one insert; both endpoints must be displayed
   // columns. The column's model identity travels with it.
   void move_column(size_t from, size_t to) override {

@@ -1,0 +1,66 @@
+#pragma once
+
+#include <tui++/Attributes.h>
+#include <tui++/Hyperlink.h>
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace tui::markdown {
+
+enum class Alignment { LEFT, CENTER, RIGHT };
+
+// One run of text and the inline styling the view paints over it. A link span
+// carries its target here; the view supplies the link color and underline.
+struct Span {
+  std::string text;
+  Attributes attributes = Attributes::NONE; // BOLD, ITALIC, CROSSED_OUT
+  bool code = false;                        // inline code span
+  std::shared_ptr<Hyperlink const> link;    // non-null for a link target
+};
+
+// A GFM pipe table: one alignment per column, header cells and body rows.
+struct Table {
+  std::vector<Alignment> alignments;                // one per column
+  std::vector<std::vector<Span>> header;            // one cell per column
+  std::vector<std::vector<std::vector<Span>>> rows; // row -> column -> spans
+};
+
+// One document node. Kind selects the populated fields:
+//   - PARAGRAPH and HEADING carry `spans`; HEADING also `level`.
+//   - CODE carries `info` and `code_lines`, one line per entry.
+//   - QUOTE carries `children`; LIST carries `ordered`/`start` and ITEM children.
+//   - ITEM carries `task`/`checked`, its first paragraph in `spans` and its
+//     further blocks in `children`.
+//   - RULE is a thematic break; TABLE carries `table`.
+//   - IMAGE carries the raw source, the alt text and a link to the source.
+struct Block {
+  enum class Kind { PARAGRAPH, HEADING, CODE, QUOTE, LIST, ITEM, RULE, TABLE, IMAGE };
+  Kind kind = Kind::PARAGRAPH;
+  int level = 0;                               // heading 1..6
+  bool ordered = false;                        // LIST
+  int start = 1;                               // LIST ordered start
+  bool task = false;                           // ITEM task-list item
+  bool checked = false;                        // ITEM task checked
+  std::string info;                            // CODE fence info string
+  std::vector<std::string> code_lines;         // CODE, without trailing newlines
+  std::vector<Span> spans;                     // PARAGRAPH, HEADING, ITEM first paragraph
+  std::vector<Block> children;                 // QUOTE contents; LIST items; ITEM nested blocks
+  Table table;                                 // TABLE
+  std::string image_path;                      // IMAGE source
+  std::string image_alt;                       // IMAGE alt text
+  std::shared_ptr<Hyperlink const> image_link; // IMAGE optional link (same as source)
+};
+
+struct Document {
+  std::vector<Block> blocks;
+};
+
+// Parses the supported CommonMark/GFM subset and basic HTML into block nodes.
+// A hard break is a span whose text is exactly "\n"; an inline image is its alt
+// text linked to the source. Never throws; unsupported input stays literal.
+Document parse(std::string_view markdown);
+
+}
