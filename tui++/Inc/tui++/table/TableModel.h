@@ -13,7 +13,7 @@
 
 namespace tui {
 
-// Swing's TableModel: the rows and values a Table shows. Column count, titles
+// The table's model: the rows and values a Table shows. Column count, titles
 // and widths belong to the table's column model, not here.
 class TableModel: public Object, public EventSource<ChangeEvent>, public std::enable_shared_from_this<TableModel> {
 public:

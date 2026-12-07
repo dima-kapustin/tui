@@ -26,8 +26,8 @@ class TableCellEditor;
 class TableKeyForwarder;
 class Viewport;
 
-// Swing's JTable: the cells of a TableModel laid out by a TableColumnModel,
-// with a pinned column header, a single selected cell and an in-place editor.
+// The cells of a TableModel laid out by a TableColumnModel, with a pinned
+// column header, a single selected cell and an in-place editor.
 //
 // The header is painted by the table itself, not by a child component: while
 // the table is inside a Viewport it is drawn at the viewport's visible top,

@@ -31,7 +31,7 @@ void WindowMouseEventDispatcher::retarget_mouse_event(const std::shared_ptr<Comp
   }
 
   if (c) {
-    // Swing retargets the event to `target` in source-local coordinates: the
+    // The event is retargeted to `target` in source-local coordinates: the
     // coordinates above were translated into `target`'s space, so update the
     // event's source to match. Listeners (including this dispatcher, when it
     // observes another window's events via the screen) can then convert to
@@ -229,10 +229,10 @@ void WindowMouseEventDispatcher::event_dispatched(Event &e) {
     return;
   }
 
-  // Swing keeps events in source-local coordinates: retarget_mouse_event has
+  // Events are kept in source-local coordinates: retarget_mouse_event has
   // already translated (x, y) into the hovered component's space and set the
-  // event source to that component. Convert to this window's space here so
-  // the enter/exit hit-test runs against this window's own components.
+  // event source to that component. Convert to this window's space here so the
+  // enter/exit hit-test runs against this window's own components.
   auto source = std::dynamic_pointer_cast<Component>(e.source);
   if (not source) {
     return;

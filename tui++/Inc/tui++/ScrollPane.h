@@ -1,6 +1,6 @@
 #pragma once
 
-// ScrollPane - Swing's JScrollPane: a viewport with optional scroll bars.
+// ScrollPane - a viewport with optional scroll bars.
 //
 //   ScrollPane pane;
 //   pane.set_viewport_view(some_component);
@@ -110,20 +110,18 @@ private:
   void hook_vertical_bar();
   void hook_horizontal_bar();
 
-  // Wheel scrolling (Swing's BasicScrollPaneUI installs the same handler on
-  // the pane): one notch scrolls by Swing's MouseWheelEvent.getUnitsToScroll()
-  // (3) times the view's unit increment. Shift+wheel scrolls horizontally,
-  // and the wheel falls back to the horizontal bar when the vertical one is
-  // not visible.
+  // Wheel scrolling: one notch scrolls by 3 times the view's unit increment.
+  // Shift+wheel scrolls horizontally, and the wheel falls back to the
+  // horizontal bar when the vertical one is not visible.
   void process_wheel(MouseWheelEvent &e);
 
   std::shared_ptr<Viewport> viewport;
   std::shared_ptr<ScrollBar> vertical_bar;
   std::shared_ptr<ScrollBar> horizontal_bar;
 
-  // The viewport is the ChangeEvent source (Swing's JViewport): keep the bar
-  // ranges and values in step. Ranges first: a value applied against a stale
-  // maximum clamps, and the bar's own listener would scroll the viewport back.
+  // The viewport is the ChangeEvent source: keep the bar ranges and values in
+  // step. Ranges first: a value applied against a stale maximum clamps, and the
+  // bar's own listener would scroll the viewport back.
   ChangeListener viewport_listener;
 
   int vertical_policy = VERTICAL_SCROLLBAR_AS_NEEDED;

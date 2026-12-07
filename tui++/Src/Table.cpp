@@ -1239,8 +1239,8 @@ int Table::get_scrollable_block_increment(Rectangle const &visible_rect, Orienta
 }
 
 bool Table::get_scrollable_tracks_viewport_width() const {
-  // Swing's JTable fills the viewport while its columns fit; a wider content
-  // keeps its natural width, so the pane grows a horizontal bar.
+  // The table fills the viewport while its columns fit; a wider content keeps
+  // its natural width, so the pane grows a horizontal bar.
   if (auto viewport = get_viewport()) {
     return get_scrollable_tracks_viewport_width(viewport->get_width());
   }

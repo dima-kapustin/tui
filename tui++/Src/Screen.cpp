@@ -140,9 +140,9 @@ void Screen::show_window(const std::shared_ptr<Window> &window) {
     if (this->windows.size() == 1) {
       focus(window, nullptr);
     } else if (window->is_focusable_window() and not window->is_modal_blocked()) {
-      // A window that opens over another one takes the focus, as a Swing
-      // dialog does when it is shown (a popup is not focusable and leaves
-      // the focus where it is, which is what its invoker wants).
+      // A window that opens over another one takes the focus (a popup is not
+      // focusable and leaves the focus where it is, which is what its invoker
+      // wants).
       focus(window, nullptr);
     }
 
@@ -156,9 +156,8 @@ void Screen::hide_window(const std::shared_ptr<Window> &window) {
   if (pos == this->windows.end()) {
     // Not on the screen: the window was never shown, or it is already down --
     // possibly taken down with the window it was stacked over (see below).
-    // Hiding it is then a no-op, the way setVisible(false) on a hidden window
-    // is in Swing, and Window::hide settles the window's own state either
-    // way.
+    // Hiding it is then a no-op, and Window::hide settles the window's own
+    // state either way.
     return;
   }
 
@@ -187,7 +186,7 @@ void Screen::hide_window(const std::shared_ptr<Window> &window) {
 
   // The window that had the focus may have just gone down (a dismissed modal
   // dialog) or become unreachable behind nothing: the input belongs to the
-  // window on top of what is left, as it does when a dialog closes in Swing.
+  // window on top of what is left.
   auto focused = KeyboardFocusManager::single->get_focused_window();
   if (not focused or not focused->is_showing() or focused->is_modal_blocked()) {
     for (auto i = this->windows.rbegin(); i != this->windows.rend(); ++i) {

@@ -121,7 +121,7 @@ void advance_palette(const std::shared_ptr<DemoState> &state, std::string_view i
 // Closes the popup chain `menu` hangs on: the walk climbs from `menu` (the
 // menu a picked item belongs to, possibly a submenu row) to the top-level
 // menu on the bar and hides its popup, which recursively dismisses every
-// submenu popup below it -- the way a Swing pick closes the whole chain.
+// submenu popup below it -- one pick closes the whole chain.
 // The popup is opened directly (not through the MenuSelectionManager), so a
 // pick has to dismiss it explicitly. With a flat menu `menu` is already the
 // top-level one, and this is the old one-popup close.
@@ -139,8 +139,8 @@ void dismiss_menu_chain(const std::shared_ptr<Menu> &menu) {
 
 // Creates an item of `menu` that closes the item's popup chain before
 // running `action`. The weak reference keeps the item from owning its menu.
-// An optional `accelerator` (Swing's JMenuItem.setAccelerator) is shown
-// right-aligned in the popup's accelerator column.
+// An optional `accelerator` is shown right-aligned in the popup's accelerator
+// column.
 std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::string text, char mnemonic, std::optional<KeyStroke> const &accelerator, std::function<void()> action) {
   auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic }) : make_component<MenuItem>(std::move(text));
   if (accelerator) {
@@ -173,9 +173,9 @@ std::shared_ptr<CheckBoxMenuItem> add_check_item(const std::shared_ptr<Menu> &me
   return item;
 }
 
-// Like add_item, for the radio menu items: `group` (Swing's ButtonGroup)
-// keeps the members mutually exclusive, so picking one checks it and unchecks
-// the current member of the group.
+// Like add_item, for the radio menu items: `group` keeps the members mutually
+// exclusive, so picking one checks it and unchecks the current member of the
+// group.
 std::shared_ptr<RadioButtonMenuItem> add_radio_item(const std::shared_ptr<Menu> &menu, const std::shared_ptr<ButtonGroup> &group, std::string text, char mnemonic, std::function<void()> action) {
   auto item = mnemonic ? make_component<RadioButtonMenuItem>(std::move(text), Char { mnemonic }) : make_component<RadioButtonMenuItem>(std::move(text));
   group->add(item);
@@ -194,13 +194,13 @@ std::shared_ptr<RadioButtonMenuItem> add_radio_item(const std::shared_ptr<Menu> 
 // re-click of a menu whose popup this wiring opened with an earlier click
 // closes it again. The bar's hover behavior complicates the toggle: gliding
 // over another top-level menu while a popup is open switches the open popup
-// to it (as in Swing's menu bar), so by the time the pointer reaches a menu
-// the user is about to click, that menu's popup may already be showing -- and
-// a click must not close what the hover just opened, or clicking a menu the
-// pointer crossed could never display its popup. Only a popup opened by a
-// click counts as "open" for the toggle; the click that follows a hover-open
-// keeps the popup. Any other dismissal (picking an item, clicking the
-// content) clears the flag through the popup's BECOMES_INVISIBLE event.
+// to it, so by the time the pointer reaches a menu the user is about to
+// click, that menu's popup may already be showing -- and a click must not
+// close what the hover just opened, or clicking a menu the pointer crossed
+// could never display its popup. Only a popup opened by a click counts as
+// "open" for the toggle; the click that follows a hover-open keeps the popup.
+// Any other dismissal (picking an item, clicking the content) clears the flag
+// through the popup's BECOMES_INVISIBLE event.
 void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
   auto weak_self = std::weak_ptr<Menu> { menu };
   auto weak_others = std::vector<std::weak_ptr<Menu>> { };
@@ -377,8 +377,8 @@ class HoverTracker: public EventListener<Event> {
   std::shared_ptr<HoverPanel> panel;
 
   // Updates the pointer position from a mouse event given in source-local
-  // coordinates (Swing convention) and shows the window itself when no
-  // interactive component is underneath.
+  // coordinates and shows the window itself when no interactive component is
+  // underneath.
   void track(MouseEvent &m) {
     if (auto c = std::dynamic_pointer_cast<Component>(m.source)) {
       this->info->pointer = convert_point_to_screen(m.x, m.y, c);
@@ -499,9 +499,9 @@ MenuBarDemoApp build_menu_bar_demo(std::string_view backend, std::function<void(
   file_menu->add_separator();
 
   // The scheme choices hang under a submenu of the File popup: a nested Menu
-  // is a row of the popup that opens its own popup (with an arrow at the
-  // row's right edge, Swing's JMenu in a JPopupMenu). The radio items of the
-  // submenu stay exclusive through the ButtonGroup as before.
+  // is a row of the popup that opens its own popup, with an arrow at the row's
+  // right edge. The radio items of the submenu stay exclusive through the
+  // ButtonGroup as before.
   auto scheme_menu = make_component<Menu>("Scheme");
   scheme_menu->set_mnemonic('c');
   state->scheme_group = std::make_shared<ButtonGroup>();

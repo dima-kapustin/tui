@@ -1,10 +1,10 @@
-// Exercises the dialogs: the JDialog surface (packing, sizing, centering,
-// closing), the modality of java.awt.Dialog.ModalityType -- a modal dialog
-// holds the mouse and the keyboard of the windows it stands over, refuses
-// them the focus, and gives them back when it closes -- the exception Java's
-// modality makes for the dialog's own windows (a context menu it carries
-// still opens), and the nested event pump a modal dialog's set_visible(true)
-// runs, so the call returns only after the dialog is dismissed.
+// Exercises the dialogs: the Dialog surface (packing, sizing, centering,
+// closing), the modality of Dialog::ModalityType -- a modal dialog holds the
+// mouse and the keyboard of the windows it stands over, refuses them the
+// focus, and gives them back when it closes -- the exception modality makes
+// for the dialog's own windows (a context menu it carries still opens), and
+// the nested event pump a modal dialog's set_visible(true) runs, so the call
+// returns only after the dialog is dismissed.
 //
 // The whole project (and therefore this test) is usually built with NDEBUG
 // (Release), which would compile the assert()s out and make the test pass
@@ -305,8 +305,8 @@ static void test_application_modal_dialog() {
   CHECK(presses == 0);
   CHECK(frame->is_focused());
 
-  // A modeless dialog that turns modal mid-life (Swing's setModal) blocks from
-  // then on, and stops blocking when it is turned back.
+  // A modeless dialog that turns modal mid-life blocks from then on, and
+  // stops blocking when it is turned back.
   auto toggled = make_component<Dialog>(frame, "Toggled", Dialog::ModalityType::MODELESS);
   auto toggled_content = make_component<Panel>();
   toggled_content->set_preferred_size(Dimension { 12, 3 });
@@ -385,7 +385,7 @@ static void test_document_modality() {
   CHECK(not other_frame->is_modal_blocked());
 
   // A document-modal dialog without an owner has no document to limit itself
-  // to: it holds every window, the way Java resolves the same case.
+  // to: it holds every window.
   auto ownerless = make_component<Dialog>(std::shared_ptr<Window> { }, "Ownerless", Dialog::ModalityType::DOCUMENT_MODAL);
   auto ownerless_content = make_component<Panel>();
   ownerless_content->set_preferred_size(Dimension { 12, 3 });

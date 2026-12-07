@@ -39,14 +39,14 @@ private:
   Alignment align;
 
   /**
-   * The flow layout manager allows a seperation of components with gaps. The horizontal gap will specify the space between components and
-   * between the components and the borders of the <code>Container</code>.
+   * The horizontal gap: the space between components and between the
+   * components and the container's borders.
    */
   int hgap;
 
   /**
-   * The flow layout manager allows a seperation of components with gaps. The vertical gap will specify the space between rows and between
-   * the the rows and the borders of the <code>Container</code>.
+   * The vertical gap: the space between rows and between the rows and the
+   * container's borders.
    */
   int vgap;
 
@@ -55,14 +55,16 @@ private:
 
 public:
   /**
-   * Constructs a new <code>FlowLayout</code> with a centered alignment and a default 5-unit horizontal and vertical gap.
+   * Constructs a flow layout with centered alignment, a 1-unit horizontal gap
+   * and no vertical gap.
    */
   FlowLayout() :
       FlowLayout(CENTER, 1, 0) {
   }
 
   /**
-   * Creates a new flow layout manager with the indicated alignment and the indicated horizontal and vertical gaps.
+   * Constructs a flow layout with the given alignment and horizontal and
+   * vertical gaps.
    */
   FlowLayout(Alignment align, int hgap, int vgap) :
       align(align), hgap(hgap), vgap(vgap) {
@@ -73,8 +75,7 @@ public:
 
   std::optional<Dimension> get_preferred_layout_size(const std::shared_ptr<const Component> &target) override;
 
-  // Like Swing's FlowLayout (which leaves AWT's unbounded maximum alone), a
-  // flow container is free to grow: a FlowLayout panel nested in a BoxLayout
+  // A flow container is free to grow: a FlowLayout panel nested in a BoxLayout
   // column must stretch to the column width, and without this override the
   // base Layout's empty maximum is cached and the box layout collapses the
   // panel to zero width.

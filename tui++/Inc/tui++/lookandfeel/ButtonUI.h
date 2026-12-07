@@ -17,7 +17,7 @@ namespace tui::laf {
 
 class LazyActionMap;
 
-// Swing's BasicButtonUI: installs the button's theme defaults (colors and
+// The button delegate: installs the button's theme defaults (colors and
 // border) and the listeners that give it its mouse and keyboard behavior, and
 // paints its content -- the check/radio indicator of the toggle button family,
 // the optional icon and the label with its mnemonic -- plus the pressed/selected
@@ -29,11 +29,11 @@ class ButtonUI: public ComponentUI {
   AbstractButton *button = nullptr;
 
 protected:
-  // The mouse behavior of Swing's BasicButtonListener: a left press takes the
-  // focus and arms and presses the model (the "down" look), the release drops
-  // the pressed state -- which fires the action while the button is still
-  // armed -- and a pointer that leaves a held button disarms it, so the
-  // release over something else does not fire.
+  // The button's mouse behavior: a left press takes the focus and arms and
+  // presses the model (the "down" look), the release drops the pressed state
+  // -- which fires the action while the button is still armed -- and a
+  // pointer that leaves a held button disarms it, so the release over
+  // something else does not fire.
   MousePressedListener mouse_pressed_listener = std::bind(&ButtonUI::mouse_pressed, this, std::placeholders::_1);
   MousePressedListener mouse_released_listener = std::bind(&ButtonUI::mouse_released, this, std::placeholders::_1);
   MouseOveredListener mouse_overed_listener = std::bind(&ButtonUI::mouse_overed, this, std::placeholders::_1);
@@ -83,10 +83,8 @@ protected:
   virtual void uninstall_listeners();
 
   // The button's keyboard behavior, installed from the theme's shared
-  // "Button.ActionMap"/"Button.FocusInputMap" resources (Swing's
-  // BasicButtonUI.installKeyboardActions and the "Button.actionMap" /
-  // "Button.focusInputMap" UI defaults). Every kind of button takes the same
-  // gestures, so the whole family shares the two maps.
+  // "Button.ActionMap"/"Button.FocusInputMap" resources. Every kind of button
+  // takes the same gestures, so the whole family shares the two maps.
   virtual void install_keyboard_actions();
   virtual void uninstall_keyboard_actions();
 

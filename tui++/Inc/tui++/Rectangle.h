@@ -17,7 +17,7 @@ struct Rectangle: Point, Dimension {
       return false;
     }
 
-    // AWT/Swing semantics: the origin is inside, the far edges are not.
+    // The origin is inside, the far edges are not.
     return x >= this->x and y >= this->y and x - this->x < this->width and y - this->y < this->height;
   }
 

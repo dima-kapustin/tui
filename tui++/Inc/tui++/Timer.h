@@ -1,9 +1,9 @@
 #pragma once
 
 // Timer - a repeating timer that fires its callback on the event-dispatch
-// thread, Swing's javax.swing.Timer analog. The screen's event loops run due
-// timers every iteration (see Screen::run_pending_timers), so a timer keeps
-// firing while the loop idles; callbacks must therefore not block.
+// thread. The screen's event loops run due timers every iteration (see
+// Screen::run_pending_timers), so a timer keeps firing while the loop idles;
+// callbacks must therefore not block.
 //
 // Timers are single-threaded: start/stop must be called from the event
 // dispatch thread (components do this from their event handlers, layout and

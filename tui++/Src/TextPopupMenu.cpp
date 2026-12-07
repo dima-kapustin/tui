@@ -34,9 +34,8 @@ void TextPopupMenu::init() {
   add_row("Select All", [](TextComponent const &) { return true; }, [](TextComponent &t) { t.select_all(); });
 
   // The rows' enablement is a property of the moment the menu is shown, not
-  // of the moment it was built: the selection the Copy row would copy may
-  // have been made after the popup was created (a Swing text popup asks its
-  // actions on every show the same way). BECOMES_VISIBLE fires before the
+  // of the moment it was built: the selection the Copy row would copy may have
+  // been made after the popup was created. BECOMES_VISIBLE fires before the
   // popup window is shown, so the first paint already has the right rows.
   add_listener([this](PopupMenuEvent &e) {
     if (e.id == PopupMenuEvent::BECOMES_VISIBLE) {

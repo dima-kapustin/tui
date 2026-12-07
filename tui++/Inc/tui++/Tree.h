@@ -22,7 +22,7 @@ class Viewport;
 class TreeKeyForwarder;
 class TreeCellEditor;
 
-// Swing's JTree: the visible rows of a TreeModel in preorder. A node's
+// The visible rows of a TreeModel in preorder. A node's
 // children follow it only while the node is expanded; expansion is the
 // view's state, not the model's. The rows are flattened into a vector, so a
 // row lookup is an index rather than a walk, and every mutation that can

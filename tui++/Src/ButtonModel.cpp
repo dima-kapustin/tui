@@ -33,7 +33,9 @@ void ButtonModel::set_pressed(bool value) {
 }
 
 void ButtonModel::set_armed(bool value) {
-  if (is_armed() != value and (is_enabled() or (is_menu_item() and false/*and UIManager.getBoolean("MenuItem.disabledAreNavigable")*/))) {
+  // Only an enabled item can be armed. A menu item gets no exception: a
+  // disabled menu item is never navigable.
+  if (is_armed() != value and (is_enabled() or (is_menu_item() and false))) {
     this->state.is_armed = value;
     fire_event<ChangeEvent>(shared_from_this());
   }

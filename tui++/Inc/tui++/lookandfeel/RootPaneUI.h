@@ -10,7 +10,7 @@ namespace tui::laf {
 
 class LazyActionMap;
 
-// Swing's BasicRootPaneUI. It installs the keyboard behavior that belongs to
+// The root pane's delegate. It installs the keyboard behavior that belongs to
 // the window as a whole rather than to any one component: the default button's
 // Enter.
 class RootPaneUI: public ComponentUI {

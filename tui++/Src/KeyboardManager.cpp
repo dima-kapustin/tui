@@ -11,11 +11,9 @@ namespace tui {
 bool KeyboardManager::fire_keyboard_action(KeyEvent &e, const std::shared_ptr<Component> &top_ancestor) {
   auto key_stroke = KeyStroke { e };
   if (auto key_map_pos = this->component_map.find(key_stroke); key_map_pos != this->component_map.end()) {
-    // There is no well defined order for WHEN_IN_FOCUSED_WINDOW
-    // bindings, but we give precedence to those bindings just
-    // added. This is done so that JMenus WHEN_IN_FOCUSED_WINDOW
-    // bindings are accessed before those of the JRootPane (they
-    // both have a WHEN_IN_FOCUSED_WINDOW binding for enter).
+    // There is no well-defined order for WHEN_IN_FOCUSED_WINDOW bindings, so
+    // the most recently added takes precedence. That puts a menu's bindings
+    // before the root pane's (both bind Enter).
     for (auto i = key_map_pos->second.size(); i-- > 0;) {
       auto c = key_map_pos->second[i].lock();
       if (not c) {

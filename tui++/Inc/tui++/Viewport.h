@@ -1,14 +1,14 @@
 #pragma once
 
-// Viewport - Swing's JViewport: the window through which a (larger) "view"
-// component is seen. The view is a regular child positioned at
-// (-view_position); painting, mouse hit-testing and repaints flow through the
-// normal component machinery, so only the intersection with the viewport is
-// ever drawn. Scrolling repositions the child and repaints.
+// Viewport - the window through which a (larger) "view" component is seen.
+// The view is a regular child positioned at (-view_position); painting, mouse
+// hit-testing and repaints flow through the normal component machinery, so only
+// the intersection with the viewport is ever drawn. Scrolling repositions the
+// child and repaints.
 //
 // A state change -- the view position, the view size, the extent or the view
 // itself -- fires a ChangeEvent. A component that reacts to the viewport
-// installs a ChangeListener, like JViewport.addChangeListener.
+// installs a ChangeListener.
 
 #include <tui++/Component.h>
 #include <tui++/event/ChangeEvent.h>

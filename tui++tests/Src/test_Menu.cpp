@@ -145,7 +145,7 @@ void test_Menu() {
     CHECK(frame->to_string() == frame_tag);
   }
 
-  // Hovering the File menu arms it (the Swing rollover/hover highlight).
+  // Hovering the File menu arms it (the rollover highlight).
   // Arming/hovering a top-level menu must not change the frame's layout: a
   // hover repaint used to destabilize the menu bar's reported size and
   // briefly shrink the frame. Lock the frame (and content pane) size here.
@@ -178,9 +178,9 @@ void test_Menu() {
   // it over the frame underneath.
   auto popup_menu = file_menu->get_popup_menu();
 
-  // The popup menu paints the theme's menu background/foreground (Swing's
-  // "PopupMenu.background/foreground"), so its items are readable on a solid
-  // menu surface instead of floating over the frame beneath it.
+  // The popup menu paints the theme's menu background/foreground, so its
+  // items are readable on a solid menu surface instead of floating over the
+  // frame beneath it.
   CHECK(popup_menu->get_background_color().has_value());
   CHECK(popup_menu->get_foreground_color().has_value());
 
@@ -534,10 +534,10 @@ void test_MenuKeyboard() {
   CHECK(not dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE)->consumed);
 
   // Tab and Shift+Tab end a keyboard session the way focus traversal ends
-  // menus on Windows and in Swing: with a popup open the popup closes first,
-  // from the armed bar the highlight goes off, and the keys belong to the
-  // component underneath again (this frame has no focusable content, so the
-  // focus handover itself is exercised by test_FocusTraversal).
+  // menus on Windows: with a popup open the popup closes first, from the
+  // armed bar the highlight goes off, and the keys belong to the component
+  // underneath again (this frame has no focusable content, so the focus
+  // handover itself is exercised by test_FocusTraversal).
   CHECK(dispatch_char(frame, Char { 'f' }, InputEvent::ALT_DOWN)->consumed);
   CHECK(file_menu->is_popup_menu_visible());
   CHECK(not new_item->is_armed()); // Alt+mnemonic opens the popup without arming an item

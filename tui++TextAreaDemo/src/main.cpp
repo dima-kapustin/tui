@@ -1,7 +1,7 @@
 // TextArea demo for tui++.
 //
-// A standalone executable that exercises the JTextArea-style TextArea of tui++
-// on the text or sixel backend:
+// A standalone executable that exercises the TextArea of tui++ on the text or
+// sixel backend:
 //
 //     TextAreaDemo [text|sixel]                     open an in-memory demo document
 //     TextAreaDemo [text|sixel] <file>              open a (potentially huge) file
@@ -12,18 +12,18 @@
 // lines lazily and copies only edited pages, so files in the 10s-of-GB range
 // can be viewed, edited and searched with bounded memory.
 //
-// A Swing-style menu bar sits on top: File (Exit) and Edit (Undo/Redo,
+// A menu bar sits on top: File (Exit) and Edit (Undo/Redo,
 // Cut/Copy/Paste, Delete, Select All, Column Select Mode, Show Invisibles).
-// The Edit shortcuts live in the item's accelerator column, right-aligned as
-// in Swing's menu layout. Selection:
+// The Edit shortcuts live in the item's accelerator column, right-aligned.
+// Selection:
 // Shift+arrows / Shift+click / mouse drags select arbitrary text; Alt+drag
 // and Alt+Shift+arrows select a column block, and F8 (Edit > Column Select
 // Mode) makes every selection gesture select columns -- Alt+Shift is taken
 // by the Windows input-language switch on some hosts, so the mode brings
 // column selection to them. Chords: Ctrl+X cut, Ctrl+Insert copy, Ctrl+V
 // paste, Ctrl+A select all, Ctrl+Z / Ctrl+Y undo/redo (the console keeps
-// Ctrl+C, so Copy uses Swing's secondary Ctrl+Insert binding). Typing,
-// paste and delete replace the selection, a column selection included.
+// Ctrl+C, so Copy also binds the secondary Ctrl+Insert chord). Typing, paste
+// and delete replace the selection, a column selection included.
 // Caret navigation: arrows move by character/row, Ctrl+Left/Right jump to
 // the start/end of the line, Ctrl+Up/Down page up/down (PageUp/PageDown do
 // the same), Home/End to the line's edges, Ctrl+Home/End to the document's.
@@ -315,8 +315,8 @@ void apply_metric_sizes(DemoState const &state) {
 // Menu helpers, following the MenuBarDemo wiring: an item's pick closes its
 // popup and runs the action; a click on a top-level menu opens its popup and
 // closes every other menu's (see wire_menu_popup_toggle). An optional
-// `accelerator` (Swing's JMenuItem.setAccelerator) gives the item a shortcut
-// shown right-aligned in the popup's accelerator column.
+// `accelerator` gives the item a shortcut shown right-aligned in the popup's
+// accelerator column.
 std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::string text, char mnemonic, std::optional<KeyStroke> const &accelerator, std::function<void()> action) {
   auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic }) : make_component<MenuItem>(std::move(text));
   if (accelerator) {
@@ -337,13 +337,13 @@ std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::strin
 // re-click of a menu whose popup this wiring opened with an earlier click
 // closes it again. The bar's hover behavior complicates the toggle: gliding
 // over another top-level menu while a popup is open switches the open popup
-// to it (as in Swing's menu bar), so by the time the pointer reaches a menu
-// the user is about to click, that menu's popup may already be showing -- and
-// a click must not close what the hover just opened, or clicking a menu the
-// pointer crossed could never display its popup. Only a popup opened by a
-// click counts as "open" for the toggle; the click that follows a hover-open
-// keeps the popup. Any other dismissal (picking an item, clicking the
-// content) clears the flag through the popup's BECOMES_INVISIBLE event.
+// to it, so by the time the pointer reaches a menu the user is about to
+// click, that menu's popup may already be showing -- and a click must not
+// close what the hover just opened, or clicking a menu the pointer crossed
+// could never display its popup. Only a popup opened by a click counts as
+// "open" for the toggle; the click that follows a hover-open keeps the popup.
+// Any other dismissal (picking an item, clicking the content) clears the flag
+// through the popup's BECOMES_INVISIBLE event.
 void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
   auto weak_self = std::weak_ptr<Menu> { menu };
   auto weak_others = std::vector<std::weak_ptr<Menu>> { };
@@ -641,8 +641,8 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
   auto state = std::make_shared<DemoState>();
 
   // The whitespace rendering toggle, shared by the F5 key and the Edit menu's
-  // "Show Invisibles" item (Swing leaves such view options to the
-  // application; TextArea itself binds no key for it).
+  // "Show Invisibles" item; TextArea itself binds no key for it, so the
+  // application owns the shortcut.
   auto toggle_invisibles = [](std::shared_ptr<TextArea> const &area) {
     area->set_show_whitespace(not area->is_show_whitespace());
     area->show_message(std::string("whitespace ") + (area->is_show_whitespace() ? "visible" : "hidden"));
@@ -949,9 +949,8 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
     toggle_column_mode(area);
   }));
   edit_menu->add_separator();
-  // The view toggles (Swing leaves these to the application, so the
-  // shortcuts are the items' accelerators rather than key handlers inside
-  // TextArea).
+  // The view toggles are the application's: the shortcuts are the items'
+  // accelerators rather than key handlers inside TextArea.
   auto occurrences_item = add_item(edit_menu, "Highlight Occurrences", 'H', KeyStroke { KeyEvent::VK_F2, InputEvent::NO_MODIFIERS }, edit_action([toggle_occurrence_highlight](auto const &area) {
     toggle_occurrence_highlight(area);
   }));
@@ -1009,12 +1008,11 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
 
   frame->set_visible(true);
   frame->add_listener(std::make_shared<KeyRefresher>(refresh));
-  // The caret's look is configurable, as a Swing text component's caret is:
-  // F6 cycles the form (block/underline) and F7 the blink mode
-  // (blinking/steady/hidden), reported on the message row. The keys the menu
-  // items already carry as accelerators (F2 for Highlight Occurrences, F5 for
-  // Show Invisibles, F8 for Column Select Mode, F9 for Find All, Ctrl+F for
-  // the Search Pane) are left to them.
+  // The caret's look is configurable: F6 cycles the form (block/underline)
+  // and F7 the blink mode (blinking/steady/hidden), reported on the message
+  // row. The keys the menu items already carry as accelerators (F2 for
+  // Highlight Occurrences, F5 for Show Invisibles, F8 for Column Select Mode,
+  // F9 for Find All, Ctrl+F for the Search Pane) are left to them.
   frame->add_listener([area, refresh](KeyEvent &e) {
     if (e.id != KeyEvent::KEY_PRESSED) {
       return;
@@ -1124,7 +1122,7 @@ int usage(const char *program) {
                "Feel menu switches between them at run time. With no file\n"
                "argument an in-memory demo document is opened. A File/Edit menu\n"
                "bar and the\n"
-               "text area implement Swing-style editing: drags select arbitrary\n"
+               "text area implement a full editing set: drags select arbitrary\n"
                "text, Shift+arrows / Shift+click extend, Alt+drag and\n"
                "Alt+Shift+arrows select a column block (F8 column select mode\n"
                "makes every selection gesture select columns), Ctrl+X cut,\n"

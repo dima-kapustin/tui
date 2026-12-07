@@ -62,9 +62,9 @@ void ButtonBorder::paint_border(Component const &c, Graphics &g, int x, int y, i
   if (auto *abstract_button = dynamic_cast<AbstractButton const *>(&c)) {
     auto &&model = abstract_button->get_model();
     // A selected toggleable button (ToggleButton and its CheckBox/RadioButton
-    // subclasses) keeps the sunken "pressed" look after the click, the way a
-    // Swing toggle shows itself selected. Only the momentary click -- pressed
-    // while still armed -- moves the face into the shadow's room.
+    // subclasses) keeps the sunken "pressed" look after the click. Only the
+    // momentary click -- pressed while still armed -- moves the face into the
+    // shadow's room.
     is_pressed = (model->is_pressed() and model->is_armed()) or (dynamic_cast<ToggleButton const*>(&c) and model->is_selected());
     is_momentary = model->is_enabled() and model->is_pressed() and model->is_armed();
 
@@ -140,8 +140,7 @@ void ButtonBorder::paint_bezel(Component const &c, Graphics &g, int x, int y, in
     paint_frame(g, w, h, get_dark_shadow_color(c), get_light_highlight_color(c));
 
   } else if (is_default) {
-    // A default button carries the strongest pair of its face's tones, the
-    // way Swing gives it a border of its own.
+    // A default button carries the strongest pair of its face's tones.
     paint_frame(g, w, h, get_light_highlight_color(c), get_dark_shadow_color(c));
 
   } else {

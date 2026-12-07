@@ -38,11 +38,10 @@ inline void fill_menu_row(Graphics &g, MenuItem const &item, Color const &select
 }
 
 // Pixel-level menu item UI: sizes and text positions are expressed in pixels.
-// The label is laid out the way Swing's BasicMenuItemUI does it: it is inset
-// by the theme's "MenuItem.margin" (pixels on the graphic screen) and the
-// text is vertically centered in the remaining area. Rows of a popup that
-// holds check/radio items reserve the indicator column in front of the label
-// (see menu_check_column), like their text-screen counterparts.
+// The label is inset by the theme's "MenuItem.margin" (pixels on the graphic
+// screen) and the text is vertically centered in the remaining area. Rows of
+// a popup that holds check/radio items reserve the indicator column in front
+// of the label (see menu_check_column), like their text-screen counterparts.
 class SixelMenuItemUI: public MenuItemUI {
 public:
   virtual std::optional<Dimension> get_preferred_size(std::shared_ptr<const Component> const &c) const override {

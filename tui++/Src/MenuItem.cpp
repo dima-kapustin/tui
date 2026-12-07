@@ -64,13 +64,12 @@ void MenuItem::process_event(MenuDragMouseEvent<MouseOverEvent> &e) {
 }
 
 void MenuItem::menu_selection_changed(bool is_included) {
-  // Swing's BasicMenuItemUI repaints the item whenever its place in the
-  // selection path changes. Dropping an item from the path un-arms it
-  // without a mouse event (opening a popup replaces the whole path, closing
-  // one clears it), so the armed highlight has to be erased here -- a later
-  // MOUSE_EXITED sees is_armed() already false and repaints nothing, leaving
-  // the stale highlight painted until the region is repainted for another
-  // reason.
+  // The item repaints whenever its place in the selection path changes.
+  // Dropping an item from the path un-arms it without a mouse event (opening a
+  // popup replaces the whole path, closing one clears it), so the armed
+  // highlight has to be erased here -- a later MOUSE_EXITED sees is_armed()
+  // already false and repaints nothing, leaving the stale highlight painted
+  // until the region is repainted for another reason.
   if (is_armed() != is_included) {
     set_armed(is_included);
     repaint();
@@ -121,7 +120,9 @@ void MenuItem::process_event(FocusEvent &e) {
 }
 
 void MenuItem::set_enabled(bool value) {
-  if (not value /*and not UIManager.getBoolean("MenuItem.disabledAreNavigable")*/) {
+  // Disabling an item drops its armed state: a disabled menu item is never
+  // navigable.
+  if (not value) {
     set_armed(false);
   }
   base::set_enabled(value);

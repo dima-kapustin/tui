@@ -197,9 +197,9 @@ public:
   }
 
   // Whether the focus the button holds came from an activating mouse event.
-  // The focus underline is a keyboard indicator, the way Swing's platform
-  // look-and-feels show the focus only for keyboard focus (FocusEvent.Cause
-  // distinguishes the two), so a click must not paint it.
+  // The focus underline is a keyboard indicator -- it is shown only for
+  // keyboard focus (FocusEvent.Cause distinguishes the two) -- so a click must
+  // not paint it.
   bool is_focus_from_mouse() const {
     return this->focus_from_mouse;
   }

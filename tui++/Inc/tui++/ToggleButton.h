@@ -12,9 +12,9 @@ class ToggleButton: public AbstractButton {
   using base = AbstractButton;
 
 protected:
-  // Swing's JToggleButton: the default model is a ToggleButtonModel, which
-  // toggles the selected state when the button is clicked (a plain Button's
-  // model only stays selected while it is pressed).
+  // The default model is a ToggleButtonModel, which toggles the selected state
+  // when the button is clicked (a plain Button's model only stays selected
+  // while it is pressed).
   ToggleButton(std::string const &text = "") :
       ToggleButton(text, Char { }) {
   }

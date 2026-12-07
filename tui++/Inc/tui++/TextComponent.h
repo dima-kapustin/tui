@@ -1,12 +1,8 @@
 #pragma once
 
 // TextComponent - the command surface every text view of the toolkit shares,
-// the way Swing's JTextComponent is the common surface of its text family.
-// The commands are the ones Swing's DefaultEditorKit names
-// ("cut-to-clipboard", "copy-to-clipboard", "paste-from-clipboard",
-// "delete-next-char", "select-all", "undo", "redo"), so one implementation --
-// the standard text popup menu (see TextPopupMenu) -- can drive any of them,
-// as BasicTextUI's popup drives every JTextComponent through its EditorKit.
+// so one implementation -- the standard text popup menu (see TextPopupMenu) --
+// can drive any of them.
 //
 // Both of the toolkit's text views, TextField and TextArea, implement it.
 // A program that has to handle "a text component" (a dialog that reads the
@@ -19,8 +15,8 @@ class TextComponent {
 public:
   virtual ~TextComponent() = default;
 
-  // Whether the component accepts edits (Swing's JTextComponent.isEditable).
-  // A read-only view still selects and copies.
+  // Whether the component accepts edits. A read-only view still selects and
+  // copies.
   virtual bool is_editable() const = 0;
 
   // Whether there is a selection to copy or delete.
@@ -35,13 +31,13 @@ public:
   virtual void undo() = 0;
   virtual void redo() = 0;
 
-  // The clipboard and deletion commands (Swing's DefaultEditorKit actions).
+  // The clipboard and deletion commands.
   virtual void cut() = 0;
   virtual void copy() = 0;
   virtual void paste() = 0;
 
   // Deletes the selection, or the character after the caret when there is
-  // none (Swing's delete-next-char, the Delete row of the text popup).
+  // none (the Delete row of the text popup).
   virtual void delete_forward() = 0;
 };
 

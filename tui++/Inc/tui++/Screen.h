@@ -54,11 +54,10 @@ protected:
 
   bool quit = false;
 
-  // Outstanding repaint requests, in screen coordinates (Swing's
-  // RepaintManager keeps the same kind of dirty-region list). Regions are
-  // kept separate when they cover very different parts of the screen and
-  // merged when doing so is cheap, so a repaint pass does not flush one huge
-  // bounding box that mostly contains unchanged content.
+  // Outstanding repaint requests, in screen coordinates. Regions are kept
+  // separate when they cover very different parts of the screen and merged
+  // when doing so is cheap, so a repaint pass does not flush one huge bounding
+  // box that mostly contains unchanged content.
   struct DamagedRegion {
     Rectangle rect;
 
@@ -78,7 +77,7 @@ protected:
   // immediate queue invocation: the repaint runs at the next interval
   // boundary after the first damage, so a burst of input (fast mouse motion)
   // paints once -- the latest state -- instead of once per input batch. The
-  // event loops set this; tests drive repaints directly and keep the
+  // event loops set this; a caller that drives repaints directly keeps the
   // immediate (zero) behavior.
   std::chrono::milliseconds repaint_interval { };
   std::chrono::steady_clock::time_point repaint_due { };
@@ -158,7 +157,7 @@ public:
 
   // Fires the timers whose time has come; the event loops call this on every
   // iteration, so timers keep firing while the loop idles. Callbacks run on
-  // the calling (event dispatch) thread. Public so tests can drive timers
+  // the calling (event dispatch) thread. Public so a caller can drive timers
   // without running a full event loop.
   void run_pending_timers();
 
@@ -166,11 +165,11 @@ public:
    * @return true iff the calling thread is the event dispatching thread
    */
   bool is_event_dispatching_thread() {
-    // Before any run_event_loop has started -- single-threaded startup, and
-    // the regression tests, which drive the dispatch manually -- the calling
-    // thread is the only thread there is, so it counts as the dispatching
-    // thread (revalidate() then schedules its validation pass instead of
-    // silently deferring it to a loop that never runs).
+    // Before any run_event_loop has started -- single-threaded startup, or a
+    // caller driving the dispatch manually -- the calling thread is the only
+    // thread there is, so it counts as the dispatching thread (revalidate()
+    // then schedules its validation pass instead of silently deferring it to a
+    // loop that never runs).
     return event_dispatching_thread_id == std::thread::id {} //
         or std::this_thread::get_id() == event_dispatching_thread_id;
   }
@@ -178,11 +177,9 @@ public:
   virtual void run_event_loop() = 0;
 
   // Pumps events until `modal_window` is no longer showing: the nested loop a
-  // modal dialog's show() runs, the way Swing's Dialog.setVisible(true) keeps
-  // the event dispatch thread pumping while the dialog is up. The concrete
-  // screens implement it with their own input reading, exactly as their
-  // run_event_loop does; a screen that has not been pumped before (a test
-  // driving the screen by hand) reads input the same way.
+  // modal dialog's show() runs while the dialog is up. The concrete screens
+  // implement it with their own input reading, exactly as their run_event_loop
+  // does; a screen that has not been pumped before reads input the same way.
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) = 0;
 
   virtual std::unique_ptr<Graphics> get_graphics() = 0;
@@ -222,10 +219,9 @@ public:
     return get_window_at(p.x, p.y);
   }
 
-  // The showing modal window that blocks `window`, or null (Swing's
-  // Window.getModalBlocker). The topmost blocker is the one reported: it is
-  // the window the user is working with. The caller must not hold the
-  // window list lock.
+  // The showing modal window that blocks `window`, or null. The topmost blocker
+  // is the one reported: it is the window the user is working with. The caller
+  // must not hold the window list lock.
   std::shared_ptr<Window> get_modal_blocker(const std::shared_ptr<Window> &window) const;
 
   // Whether any window is showing. A screen with nothing on it paints
@@ -237,12 +233,12 @@ public:
     return not this->windows.empty();
   }
 
-  // Drops the cached layout of every window's tree (Swing's revalidate), so a
-  // screen-wide change a component's size depends on -- the shadow switch,
-  // whose room a button's border reserves, or a translation, whose texts size
-  // the widgets -- reaches the layouts, not only the next repaint. The
-  // window's own invalidate, not revalidate(): a window has no parent to carry
-  // the invalidation, and the window is the root of the tree to rebuild.
+  // Drops the cached layout of every window's tree, so a screen-wide change a
+  // component's size depends on -- the shadow switch, whose room a button's
+  // border reserves, or a translation, whose texts size the widgets -- reaches
+  // the layouts, not only the next repaint. The window's own invalidate, not
+  // revalidate(): a window has no parent to carry the invalidation, and the
+  // window is the root of the tree to rebuild.
   void revalidate_windows();
 
   // Converts a terminal mouse position (reported in text cells) into this
@@ -264,9 +260,8 @@ public:
   }
 
   // Records a repaint request for `rect` (screen coordinates) and schedules a
-  // single repaint invocation on the event queue (Swing's
-  // RepaintManager.addDirtyRegion + scheduled paint). Repainting then happens
-  // on the dispatch thread, ordered with the mouse/key events that caused the
+  // single repaint invocation on the event queue. Repainting then happens on
+  // the dispatch thread, ordered with the mouse/key events that caused the
   // damage, and all damage that accumulates until the invocation runs is
   // painted together.
   void add_damage(Rectangle const &rect);

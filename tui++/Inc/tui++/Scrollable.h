@@ -1,8 +1,8 @@
 #pragma once
 
-// Swing's Scrollable interface: implemented by components whose scrolling
-// behavior needs to be smarter than "scroll by preferred size" -- e.g. a text
-// component that scrolls by lines and tracks the viewport width.
+// The Scrollable interface: implemented by components whose scrolling behavior
+// needs to be smarter than "scroll by preferred size" -- e.g. a text component
+// that scrolls by lines and tracks the viewport width.
 //
 // Viewport state changes are ChangeEvents fired by Viewport; a component that
 // reacts to them installs a ChangeListener there, not a method here.

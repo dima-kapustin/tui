@@ -1,4 +1,4 @@
-// Widget demo for tui++: the Swing-style toggleable widgets, the switch, the
+// Widget demo for tui++: the toggleable widgets, the switch, the
 // combo box, the context menus, the dialogs and the translations on one frame.
 //
 //     WidgetDemo            text screen  (cell-based escape sequences)
@@ -27,8 +27,8 @@
 //     enables from the field's own state,
 //   - right-click the panel or a heading for the demo's own context menu (a
 //     check box row, plain rows, separators, a submenu of radio rows, and the
-//     rows that open the dialogs). The headings inherit the panel's menu
-//     (Swing's setInheritsPopupMenu); the buttons keep their own gestures,
+//     rows that open the dialogs). The headings inherit the panel's menu;
+//     the buttons keep their own gestures,
 //   - the Dialogs menu: "Modal Dialog..." opens a dialog that holds the
 //     frame's whole input until it is closed -- its set_visible(true) does not
 //     return while it is up, so the status line is updated by the code after
@@ -278,7 +278,7 @@ int main(int argc, char *argv[]) {
   alignment_group->add(align_right);
 
   // A group of check boxes: the group only arbitrates NEW selections, so
-  // clicking the selected member clears it again (Swing semantics).
+  // clicking the selected member clears it again.
   auto toggles_group = std::make_shared<ButtonGroup>();
   auto snap = make_component<CheckBox>("Snap to grid");
   auto guides = make_component<CheckBox>("Show guides");
@@ -342,7 +342,7 @@ int main(int argc, char *argv[]) {
   notify_all(comment);
 
   // The text field's edits (typing, deletion, paste) update the status line
-  // live, through its ChangeEvent (the way a Swing DocumentListener would).
+  // live, through its ChangeEvent.
   comment->add_listener([refresh_status](ChangeEvent &) {
     refresh_status();
   });
@@ -354,13 +354,12 @@ int main(int argc, char *argv[]) {
   // holds the input of the windows it stands over (the mouse and the keyboard
   // alike, the focus included) until it is closed. set_visible(true) on a
   // modal dialog does not return while it is up: the screen pumps the events
-  // in a nested loop, the way Swing's modal dialogs keep the dispatch thread
-  // working, so a dialog can be opened from a listener and the code after the
-  // call runs once it has been dismissed.
+  // in a nested loop, so a dialog can be opened from a listener and the code
+  // after the call runs once it has been dismissed.
 
   // The modal editor of the comment line: OK applies the dialog's field to the
   // frame's, Cancel and Escape leave it as it is. Enter clicks the default
-  // button (the root pane's binding, Swing's dialog submit).
+  // button (the root pane's binding).
   auto edit_dialog = make_component<Dialog>(frame, "Edit comment", Dialog::ModalityType::APPLICATION_MODAL);
   auto edit_content = make_component<Panel>();
   edit_content->set_layout(std::make_shared<BoxLayout>(edit_content.get(), BoxLayout::Y));
@@ -453,8 +452,8 @@ int main(int argc, char *argv[]) {
   view_menu->add_separator();
 
   // The density radio group hangs under a submenu of the View popup: a
-  // nested Menu is a row of the popup that opens its own popup (Swing's
-  // JMenu in a JPopupMenu), the radio items stay exclusive as before.
+  // nested Menu is a row of the popup that opens its own popup, the radio
+  // items stay exclusive as before.
   auto density_menu = make_component<Menu>("Density");
   auto density_group = std::make_shared<ButtonGroup>();
   auto density = std::vector<std::shared_ptr<RadioButtonMenuItem>> { };
@@ -639,11 +638,11 @@ int main(int argc, char *argv[]) {
 
   // ---- the demo's own context menu ----
   //
-  // A component's context menu (Swing's componentPopupMenu) opens on the popup
-  // trigger -- a right-button press, or Shift+F10 for the keyboard (at the
-  // caret of a text component) -- right over the pointer. This one carries the
-  // whole row set: a check box row, plain rows, separators, a submenu of radio
-  // rows and the rows that open the dialogs.
+  // A component's context menu opens on the popup trigger -- a right-button
+  // press, or Shift+F10 for the keyboard (at the caret of a text component) --
+  // right over the pointer. This one carries the whole row set: a check box
+  // row, plain rows, separators, a submenu of radio rows and the rows that
+  // open the dialogs.
   auto context_menu = make_component<PopupMenu>();
   auto context_bold = make_component<CheckBoxMenuItem>("Bold");
   context_bold->add_listener([bold](ActionEvent &) {
@@ -662,9 +661,9 @@ int main(int argc, char *argv[]) {
   });
   context_menu->add_separator();
 
-  // A submenu row (Swing's JMenu inside a JPopupMenu): its radio rows are
-  // exclusive through a group of their own, exactly like the frame's
-  // alignment radio buttons, and each row clicks its counterpart on the frame.
+  // A submenu row: its radio rows are exclusive through a group of their own,
+  // exactly like the frame's alignment radio buttons, and each row clicks its
+  // counterpart on the frame.
   auto context_align = make_component<Menu>("Alignment");
   auto context_align_group = std::make_shared<ButtonGroup>();
   auto context_align_left = make_component<RadioButtonMenuItem>("Align Left");
@@ -697,9 +696,8 @@ int main(int argc, char *argv[]) {
     show_guides();
   });
 
-  // The rows show the state the frame's controls are in when the menu opens
-  // (Swing's popup menus follow their actions the same way), so the check box
-  // row and the radio rows never disagree with the frame.
+  // The rows show the state the frame's controls are in when the menu opens,
+  // so the check box row and the radio rows never disagree with the frame.
   context_menu->add_listener([=](PopupMenuEvent &e) {
     if (e.id == PopupMenuEvent::BECOMES_VISIBLE) {
       context_bold->set_selected(bold->is_selected());
@@ -709,11 +707,10 @@ int main(int argc, char *argv[]) {
     }
   });
 
-  // The panel carries the menu, and the headings inherit it (Swing's
-  // setInheritsPopupMenu), so a right click anywhere on them opens it too. The
-  // text field keeps the standard text menu it carries of its own, and the
-  // buttons and combo boxes keep their own gestures: the popup trigger is not
-  // a press of theirs.
+  // The panel carries the menu, and the headings inherit it, so a right click
+  // anywhere on them opens it too. The text field keeps the standard text menu
+  // it carries of its own, and the buttons and combo boxes keep their own
+  // gestures: the popup trigger is not a press of theirs.
   panel->set_component_popup_menu(context_menu);
   for (auto &&heading : { heading, heading2, heading3, heading4, heading5 }) {
     heading->set_inherits_popup_menu(true);

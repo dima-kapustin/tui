@@ -64,7 +64,7 @@ bool KeyboardFocusManager::request_focus(const std::shared_ptr<Component> &compo
 
   // The cause travels with both events: a component deciding whether to show
   // its focus indicator distinguishes an activating mouse event from a
-  // keyboard traversal through it (Swing's FocusEvent.Cause).
+  // keyboard traversal through it.
   if (current_focus_owner) {
     auto current_focus_owner_event = make_event<FocusEvent>(current_focus_owner, FocusEvent::FOCUS_LOST, cause, temporary, component);
     current_focus_owner_event.is_posted = true;
@@ -103,8 +103,7 @@ bool KeyboardFocusManager::dispatch_event(Event &e) {
     }
 
     // A window a modal dialog stands over cannot take the focus either: the
-    // input belongs to the modal window (Swing's DefaultKeyboardFocusManager
-    // refuses a blocked window the same way).
+    // input belongs to the modal window.
     if (newFocusedWindow->is_modal_blocked()) {
       restore_focus(we);
       break;
@@ -363,8 +362,7 @@ bool KeyboardFocusManager::dispatch_event(Event &e) {
 
     auto oppositeComponent = this->real_opposite_component.load().lock();
     if (oppositeComponent and oppositeComponent != fe.opposite) {
-      // TODO
-//          ((AWTEvent) fe).isPosted = true;
+      // TODO: mark the redispatched event as posted.
       redispatch_event<FocusEvent>(newFocusOwner, FocusEvent::FOCUS_GAINED, fe.cause, fe.temporary, oppositeComponent);
     } else {
       redispatch_event(newFocusOwner, e);

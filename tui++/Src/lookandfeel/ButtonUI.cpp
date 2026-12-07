@@ -34,8 +34,7 @@
 namespace tui::laf {
 
 // The theme keys of the button family's keyboard resources. The four button
-// kinds take the same gestures, so one pair of maps serves them all (Swing's
-// "Button.actionMap" and "Button.focusInputMap" are shared the same way).
+// kinds take the same gestures, so one pair of maps serves them all.
 constexpr std::string_view ACTION_MAP_KEY = "Button.ActionMap";
 constexpr std::string_view FOCUS_INPUT_MAP_KEY = "Button.FocusInputMap";
 
@@ -56,8 +55,7 @@ IndicatorKind indicator_kind(Component const *c) {
 }
 
 // The theme property prefix of the button kind: "Button", "ToggleButton",
-// "CheckBox", "RadioButton" or "Switch" (the way Swing's BasicButtonUI uses
-// the getPropertyPrefix() of the button's UI class).
+// "CheckBox", "RadioButton" or "Switch".
 std::string property_prefix(Component const *c) {
   if (is_a<CheckBox>(c)) {
     return "CheckBox";
@@ -91,8 +89,8 @@ bool momentarily_pressed(AbstractButton const *button) {
 }
 
 // The color the "down" state fills the content area with: the background,
-// darkened like Swing's pressed button face. Falls back to the system
-// control color when the button has no background.
+// darkened for the pressed face. Falls back to the system control color when
+// the button has no background.
 Color pressed_color(AbstractButton const *button) {
   auto background = button->get_background_color().value_or(Color { 0xC0, 0xC0, 0xC0 });
   return background.darker();
@@ -182,12 +180,12 @@ void ButtonUI::install_ui(std::shared_ptr<Component> const &c) {
   this->button = static_cast<AbstractButton*>(c.get());
   auto const &prefix = property_prefix(c.get());
 
-  // The button family is opaque and filled (Swing's opaque default), on the
-  // theme's "<Prefix>.BackgroundColor"/"ForegroundColor" and outlined by the
-  // theme's "<Prefix>.Border" (the chrome that reflects the model's pressed
-  // state). CheckBox/RadioButton turn their borders off in
-  // their constructors and paint only the indicator, so the theme's border
-  // keys of those kinds are intentionally left undefined.
+  // The button family is opaque and filled, on the theme's
+  // "<Prefix>.BackgroundColor"/"ForegroundColor" and outlined by the theme's
+  // "<Prefix>.Border" (the chrome that reflects the model's pressed state).
+  // CheckBox/RadioButton turn their borders off in their constructors and
+  // paint only the indicator, so the theme's border keys of those kinds are
+  // intentionally left undefined.
   LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>(prefix + ".Opaque", true));
   LookAndFeel::install(c.get(), "Margin", LookAndFeel::get<std::optional<Insets>>(prefix + ".margin"));
   LookAndFeel::install_colors(c.get(), prefix + ".BackgroundColor", prefix + ".ForegroundColor");
@@ -247,8 +245,7 @@ void ButtonUI::install_keyboard_actions() {
 void ButtonUI::uninstall_keyboard_actions() {
   // The maps are theme resources parented by the button's own (empty) maps:
   // both go away with the button, and the theme keeps the shared resources
-  // for the next one, the way a Swing UIManager keeps its action and input
-  // maps across components.
+  // for the next one.
 }
 
 void ButtonUI::install_lazy_action_map() {
@@ -261,10 +258,9 @@ void ButtonUI::install_lazy_action_map() {
 }
 
 void ButtonUI::load_action_map(LazyActionMap &map) {
-  // Space clicks the focused button. Swing's BasicButtonUI binds the key's
-  // press and release to the model separately; a terminal reports no key
-  // release, so the one stroke does the whole click -- what a mouse release
-  // over the button does -- and the model fires its action exactly once.
+  // Space clicks the focused button. A terminal reports no key release, so
+  // the one stroke does the whole click -- what a mouse release over the
+  // button does -- and the model fires its action exactly once.
   map.emplace(CLICK, [](ActionEvent &e) {
     std::static_pointer_cast<AbstractButton>(e.source)->do_click(std::chrono::milliseconds::zero());
   });
@@ -386,9 +382,8 @@ void ButtonUI::paint_content(Graphics &g, std::shared_ptr<const Component> const
   // Vertically center the single label line in the content area.
   auto y = area.y + std::max(0, (area.height - metrics->get_line_height()) / 2);
 
-  // Lay the leading visual, the icon and the label out on one line (Swing's
-  // layoutCompoundLabel for the default vertical CENTER / text TRAILING),
-  // measuring the line exactly as the preferred size did.
+  // Lay the leading visual, the icon and the label out on one line, measuring
+  // the line exactly as the preferred size did.
   auto text = displayed_text(*button, button->get_text());
   auto icon_gap = int(button->get_icon_text_gap());
   auto content = content_width(*metrics, *c);
@@ -427,9 +422,9 @@ void ButtonUI::paint_content(Graphics &g, std::shared_ptr<const Component> const
       cursor += icon_gap;
     }
     // The focus underline is a keyboard focus indicator: a button focused by
-    // an activating mouse event must not paint it (Swing's platform
-    // look-and-feels show the focus only for keyboard focus). A selected
-    // toggle already looks "on", so it keeps no underline either.
+    // an activating mouse event must not paint it, because the focus is shown
+    // only for keyboard focus. A selected toggle already looks "on", so it
+    // keeps no underline either.
     auto focus_underline = button->is_focus_owner() and button->is_focus_painted() and not button->is_focus_from_mouse() and not button->get_model()->is_selected();
     paint_clipped_text(g, metrics.get(), text, cursor, y, area.right(), button, focus_underline);
   }

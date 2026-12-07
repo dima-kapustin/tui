@@ -71,9 +71,7 @@ std::optional<std::pair<int, Char>> mnemonic_cell(MenuItem const *item, TextMetr
 
 // The indicator a check/radio menu item paints, or NONE for a plain item.
 // CheckBoxMenuItem and RadioButtonMenuItem expose no separate UI class;
-// their look-and-feel prefix and indicator are keyed off the component type,
-// the way Swing's BasicCheckBoxMenuItemUI and BasicRadioButtonMenuItemUI
-// (both BasicMenuItemUI subclasses) differ only in their icons.
+// their look-and-feel prefix and indicator are keyed off the component type.
 IndicatorKind menu_item_indicator(MenuItem const *item) {
   if (is_a<CheckBoxMenuItem>(item)) {
     return IndicatorKind::CHECKBOX;
@@ -339,14 +337,14 @@ void MenuItemUI::mouse_overed(MouseOverEvent &e) {
       close_sibling_submenus(parent, submenu_row(this->menu_item));
     }
 
-    // Hovering a submenu row opens its popup (Swing's hover-to-open).
+    // Hovering a submenu row opens its popup.
     if (auto submenu = const_cast<Menu*>(submenu_row(this->menu_item))) {
       submenu->set_popup_menu_visible(true);
     }
 
     // Hovering another top-level menu while a popup of the same menu bar is
-    // open switches the open popup to the hovered menu (as in Swing's menu
-    // bar); with no popup open a hover only highlights the menu.
+    // open switches the open popup to the hovered menu; with no popup open a
+    // hover only highlights the menu.
     if (auto menu = dynamic_cast<Menu*>(this->menu_item); menu and menu->is_top_level_menu()) {
       auto other_open = false;
       if (auto parent = menu->get_parent()) {
@@ -384,9 +382,7 @@ void MenuItemUI::menu_drag_mouse_dragged(MenuDragMouseEvent<MouseDragEvent> &e) 
 
 void MenuItemUI::property_changed(PropertyChangeEvent &e) {
   // An accelerator set after the UI was installed (MenuItem::set_accelerator
-  // repaints and revalidates; the binding follows the model, as in Swing's
-  // BasicMenuItemUI where the accelerator is read whenever the item's state
-  // changes) must be reflected in the window input map.
+  // repaints and revalidates) must be reflected in the window input map.
   if (e.property_name == "accelerator") {
     update_accelerator_binding();
   }
@@ -463,8 +459,7 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
 
   // A popup that holds a check/radio item gives every row an indicator
   // column in front of the label, so all labels (and the selected check
-  // marks) line up -- the way Swing's BasicMenuItemUI reserves the check
-  // icon column for every row of such a popup.
+  // marks) line up.
   auto indicator = menu_item_indicator(this->menu_item);
   auto column = menu_check_column(this->menu_item);
   auto label_x = margin.left + (column ? indicator_column_width(*metrics) : 0);

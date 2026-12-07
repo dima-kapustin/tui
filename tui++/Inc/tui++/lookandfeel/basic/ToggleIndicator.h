@@ -36,12 +36,10 @@ IndicatorKind menu_item_indicator(MenuItem const *item);
 // Whether the rows of `item`'s popup reserve the indicator column in front
 // of the label: every row of a popup that contains at least one check/radio
 // item is indented so their labels (and the labels of the plain rows) line
-// up, the way Swing's BasicMenuItemUI gives every row of such a popup a
-// check icon column. Top-level menu bar menus never reserve it.
+// up. Top-level menu bar menus never reserve it.
 bool menu_check_column(MenuItem const *item);
 
-// A column of whitespace between the indicator and the label, mirroring
-// Swing's check icon text gap.
+// A column of whitespace between the indicator and the label.
 constexpr int INDICATOR_GAP_COLUMNS = 1;
 
 // The glyph of the indicator's state: the empty/checked box, the

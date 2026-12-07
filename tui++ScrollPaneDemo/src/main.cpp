@@ -1,7 +1,7 @@
 // ScrollPane demo for tui++.
 //
-// A standalone executable that exercises the JScrollPane / JViewport /
-// JScrollBar machinery of tui++ with either rendering backend:
+// A standalone executable that exercises the ScrollPane / Viewport /
+// ScrollBar machinery of tui++ with either rendering backend:
 //
 //     ScrollPaneDemo             text screen (cell-based escape sequences)
 //     ScrollPaneDemo text        same as the default
@@ -9,13 +9,13 @@
 //     ScrollPaneDemo --log-events  ... with the event/resize/graphics log on
 //
 // The window hosts ONE ScrollPane whose viewport shows a LogView: a large
-// synthetic log (2000 rows x 132 columns) implementing Swing's Scrollable
+// synthetic log (2000 rows x 132 columns) implementing the Scrollable
 // contract. Both scroll bars are therefore visible on a typical terminal and
 // can be driven with the mouse (arrow cells, track clicks, thumb drags, the
 // wheel) and the keyboard (cursor + page keys, F6/F7 cycle the bar policies).
 // The status line under the pane mirrors the scroll bar models.
 //
-// A Swing-style menu bar sits on top: File (Quit) and Look and Feel (Text /
+// A menu bar sits on top: File (Quit) and Look and Feel (Text /
 // Sixel radio items). Picking a different backend stops the event loop,
 // reinstalls the look-and-feel on the running tree and reattaches the frame
 // to the new screen. The tree never branches on the backend: it measures one
@@ -100,7 +100,7 @@ public:
 // than any plausible terminal, so the pane must scroll it both ways. Implements
 // the Scrollable contract (unit = one row/column, block = a viewport page,
 // neither dimension tracks the viewport), paints only the visible rows and
-// columns, and drives the viewport like Swing's scrollRectToVisible when the
+// columns, and drives the viewport through scroll_rect_to_visible when the
 // cursor moves.
 class LogView: public Component, public Scrollable {
   using base = Component;
@@ -648,7 +648,7 @@ int usage(const char *program) {
   std::fprintf(stderr,
                "usage: %s [--log-events] [text | sixel]\n"
                "\n"
-               "ScrollPane demo for tui++. A JScrollPane-style pane scrolls a\n"
+               "ScrollPane demo for tui++. A ScrollPane scrolls a\n"
                "2000x132 synthetic log view on the selected terminal backend:\n"
                "  text          cell-based escape-sequence terminal (the default)\n"
                "  sixel         pixel-based sixel terminal\n"

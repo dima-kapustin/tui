@@ -547,9 +547,9 @@ int Tree::get_scrollable_block_increment(Rectangle const &visible_rect, Orientat
 }
 
 bool Tree::get_scrollable_tracks_viewport_width() const {
-  // A wrapped tree wraps to the viewport, so it always fills it. Otherwise
-  // Swing's JTree fills the viewport while its content fits; a wider content
-  // keeps its natural width, so the pane grows a horizontal bar.
+  // A wrapped tree wraps to the viewport, so it always fills it. Otherwise the
+  // tree fills the viewport while its content fits; a wider content keeps its
+  // natural width, so the pane grows a horizontal bar.
   if (this->line_wrap) {
     return true;
   }

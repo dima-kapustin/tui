@@ -11,7 +11,7 @@
 
 namespace tui {
 
-// Swing's TableColumnModel: the displayed columns in their left-to-right
+// The table's column model: the displayed columns in their left-to-right
 // order. A TableColumn keeps its `model_column` identity across a move, so
 // the header's reorder gesture moves the column's data with its title.
 class TableColumnModel: public Object, public EventSource<TableColumnModelEvent>, public std::enable_shared_from_this<TableColumnModel> {

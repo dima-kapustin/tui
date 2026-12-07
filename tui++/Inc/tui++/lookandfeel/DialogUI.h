@@ -5,9 +5,9 @@
 
 namespace tui::laf {
 
-// The dialog's delegate: the dialog chrome a JDialog gets from its look-and-
-// feel -- an opaque face on the system control colors and the drop shadow the
-// theme defines for dialogs (Window installs "Dialog.Shadow"). The border
+// The dialog's delegate: the dialog chrome the look-and-feel gives it -- an
+// opaque face on the system control colors and the drop shadow the theme
+// defines for dialogs (Window installs "Dialog.Shadow"). The border
 // belongs to the root pane, which owns the window decorations (Dialog::init
 // installs it) and insets the content with it.
 class DialogUI: public ComponentUI {

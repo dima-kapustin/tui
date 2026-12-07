@@ -1,9 +1,8 @@
 #pragma once
 
-// Swing's BoundedRangeModel / DefaultBoundedRangeModel: the numeric model
-// behind a scrollbar. The value stays within [minimum, maximum - extent]; a
-// change fires one ChangeEvent (Swing's addChangeListener), whatever the number
-// of properties it adjusted.
+// The numeric model behind a scrollbar. The value stays within
+// [minimum, maximum - extent]; a change fires one ChangeEvent, whatever the
+// number of properties it adjusted.
 //
 // The model fires a ChangeEvent only while listeners are attached. With none,
 // a stack model is safe; a model with listeners must be owned by a shared_ptr,
@@ -41,7 +40,7 @@ public:
   virtual void set_range_properties(int value, int extent, int minimum, int maximum) = 0;
 };
 
-// The default implementation, enforcing Swing's invariants:
+// The default implementation, enforcing the invariants
 //   minimum <= value <= maximum - extent
 // A property change that violates an invariant adjusts the other properties
 // (e.g. lowering the maximum pulls the value down with it).

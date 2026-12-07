@@ -21,10 +21,9 @@ std::optional<Dimension> PopupMenuSeparatorUI::get_preferred_size(std::shared_pt
 
 void PopupMenuSeparatorUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
   // The rule's color is the midpoint between the popup menu's background and
-  // text (Swing's BasicPopupMenuSeparatorUI draws "Separator.foreground", a
-  // gray between the two, over the menu background). Blending the two colors
-  // keeps the separator visible on light and dark themes alike, and follows a
-  // popup whose colors the application overrode.
+  // text, drawn over the menu background. Blending the two colors keeps the
+  // separator visible on light and dark themes alike, and follows a popup
+  // whose colors the application overrode.
   auto background = Color { 0xC0, 0xC0, 0xC0 };
   auto foreground = Color { 0, 0, 0 };
   if (auto parent = c->get_parent()) {

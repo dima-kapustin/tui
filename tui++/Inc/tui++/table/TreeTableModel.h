@@ -11,7 +11,7 @@ namespace tui {
 
 class TreeNode;
 
-// SwingX's TreeTableModel: the node hierarchy supplies one value per
+// The tree table's model: the node hierarchy supplies one value per
 // displayed column. Column titles, widths and order stay in the table's
 // column model; column 0 is the node's value in DefaultTreeTableModel.
 class TreeTableModel: public TreeModel {

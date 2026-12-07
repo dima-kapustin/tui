@@ -13,9 +13,8 @@
 namespace tui {
 
 bool DefaultFocusTraversalPolicy::accept(const std::shared_ptr<Component> &candidate) const {
-  // Swing's DefaultFocusTraversalPolicy: the new focus owner must be
-  // showing, displayable, enabled and focusable, and (the heavyweight
-  // container rule) every ancestor up to the window must be enabled.
+  // The new focus owner must be showing, displayable, enabled and focusable,
+  // and every ancestor up to the window must be enabled.
   if (not candidate->can_be_focus_owner()) {
     return false;
   }
@@ -26,8 +25,8 @@ bool DefaultFocusTraversalPolicy::accept(const std::shared_ptr<Component> &candi
     return false;
   }
 
-  // Swing's LayoutFocusTraversalPolicy does not accept menu items (a menu
-  // bar is reached with F10/Alt+mnemonic, never with Tab) ...
+  // Menu items and the menu bar are never traversal stops (the bar is
+  // reached with F10/Alt+mnemonic, never with Tab) ...
   if (is_a<MenuItem>(candidate) or is_a<MenuBar>(candidate)) {
     return false;
   }

@@ -1,10 +1,10 @@
-// Exercises the component context menu -- Swing's componentPopupMenu and the
-// popup trigger that opens it -- and the standard text popup the toolkit
-// gives every text component:
+// Exercises the component context menu -- the menu a component carries and the
+// popup trigger that opens it -- and the standard text popup the toolkit gives
+// every text component:
 //
 //   * a right-button press on a component shows the menu it carries (or the
 //     nearest ancestor's when it inherits one) at the mouse,
-//   * the menu a text component carries for free is the Swing editing set
+//   * the menu a text component carries for free is the standard editing set
 //     (Undo, Redo, Cut, Copy, Paste, Delete, Select All) and the rows enable
 //     themselves from the component's state when the menu shows,
 //   * the popup is modal for the keyboard while it is up: the arrows walk its
@@ -93,7 +93,7 @@ static bool armed(std::shared_ptr<PopupMenu> const &popup, std::string const &te
   return item and item->is_armed();
 }
 
-// The standard popup of a text component: the Swing editing set, in the Swing
+// The standard popup of a text component: the editing set in the toolkit's
 // order, with the separators between the groups.
 static void test_standard_text_popup() {
   terminal.set_type("text");
@@ -110,8 +110,8 @@ static void test_standard_text_popup() {
   // and the popup's Paste row follows it.
   Clipboard::set_text("");
 
-  // The field carries the standard popup from birth (BasicTextUI installs one
-  // the same way): nothing has to be wired for a program to get it.
+  // The field carries the standard popup from birth (its constructor installs
+  // one): nothing has to be wired for a program to get it.
   auto popup = field->get_component_popup_menu();
   CHECK(popup != nullptr);
   CHECK(not popup->is_popup_showing());
@@ -268,11 +268,9 @@ static void test_standard_text_area_popup() {
   drain();
 }
 
-// Shift+F10 is the popup trigger on the keyboard (Swing's KeyEvent.VK_F10 is
-// its popup trigger key): it opens the focus owner's menu wherever the caret
-// is. A program can also replace the menu a text component carries with one
-// of its own (JComponent.setComponentPopupMenu); the standard menu serves
-// until it does.
+// Shift+F10 is the keyboard's popup trigger: it opens the focus owner's menu
+// wherever the caret is. A program can also replace the menu a text component
+// carries with one of its own; the standard menu serves until it does.
 static void test_popup_trigger_key_and_custom_menu() {
   terminal.set_type("text");
   drain();
@@ -292,7 +290,7 @@ static void test_popup_trigger_key_and_custom_menu() {
   CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_F10, InputEvent::SHIFT_DOWN)->consumed);
   CHECK(popup->is_popup_showing());
 
-  // A program menu replaces the standard one (JComponent.setComponentPopupMenu).
+  // A program menu replaces the standard one.
   auto custom = make_component<PopupMenu>();
   auto custom_item = custom->add("Zap");
   auto zaps = 0;
@@ -302,8 +300,8 @@ static void test_popup_trigger_key_and_custom_menu() {
   field->set_component_popup_menu(custom);
   CHECK(field->get_component_popup_menu() == custom);
   // The standard menu that is already on the screen stays until it is
-  // dismissed (Swing's setComponentPopupMenu does not touch a menu that is
-  // showing) and the next trigger opens the program's menu instead.
+  // dismissed -- replacing the menu does not touch one that is showing -- and
+  // the next trigger opens the program's menu instead.
   CHECK(popup->is_popup_showing());
   CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE)->consumed);
   CHECK(not popup->is_popup_showing());
@@ -323,7 +321,7 @@ static void test_popup_trigger_key_and_custom_menu() {
 }
 
 // A component without a menu of its own offers its ancestors' when it is told
-// to inherit them (Swing's setInheritsPopupMenu); by default it does not.
+// to inherit them; by default it does not.
 static void test_inherited_popup_menu() {
   terminal.set_type("text");
   drain();
@@ -338,12 +336,11 @@ static void test_inherited_popup_menu() {
   panel->set_component_popup_menu(menu);
 
   auto child = make_component<Panel>();
-  // A component without mouse events never becomes the trigger's target (in
-  // Swing every component listens for the mouse; in the port a component
-  // asks for the events it wants, which turning inheritance on does for
-  // itself as Swing's setInheritsPopupMenu does). The listener keeps the
-  // child on the mouse's path for the not-inheriting case below, and the
-  // preferred size gives the layout a box to place it in.
+  // A component without mouse events never becomes the trigger's target: a
+  // tui++ component asks for the events it wants, and turning inheritance on
+  // asks for the mouse itself. The listener keeps the child on the mouse's
+  // path for the not-inheriting case below, and the preferred size gives the
+  // layout a box to place it in.
   child->add_listener([](MousePressEvent &) {
   });
   child->set_preferred_size(Dimension { 12, 3 });

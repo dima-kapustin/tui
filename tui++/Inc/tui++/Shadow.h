@@ -22,12 +22,11 @@ class Graphics;
  *
  * The shadow is not an opaque slab: the cells (pixels) it covers are shifted
  * towards `color` by `opacity`, so the content underneath stays visible, only
- * dimmed (Swing's AlphaComposite.SRC_OVER over the existing content). The
- * window's own rectangle is left alone: a shadow paints only the rim the
- * window does not cover, which `offset` (the shadow's displacement, e.g. 2
- * columns and 1 row) and `spread` (an extra margin on every side) shape. In
- * cells (the text screen) the offset and the spread count cells; on the pixel
- * (sixel) screen they count pixels.
+ * dimmed. The window's own rectangle is left alone: a shadow paints only the
+ * rim the window does not cover, which `offset` (the shadow's displacement,
+ * e.g. 2 columns and 1 row) and `spread` (an extra margin on every side)
+ * shape. In cells (the text screen) the offset and the spread count cells; on
+ * the pixel (sixel) screen they count pixels.
  *
  * A shadow is a theme value, so it is configured the way everything else is:
  *

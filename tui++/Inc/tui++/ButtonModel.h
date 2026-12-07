@@ -31,9 +31,8 @@ protected:
 
 public:
   ButtonModel() {
-    // As in Swing's DefaultButtonModel, a new model starts enabled; the
-    // bitfield otherwise zero-initializes and a disabled model never fires
-    // the button's ActionEvent on release.
+    // A new model starts enabled; the bitfield otherwise zero-initializes and
+    // a disabled model never fires the button's ActionEvent on release.
     this->state.is_enabled = 1;
   }
 

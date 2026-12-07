@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-# TextAreaDemo - the JTextArea-style editor demo of tui++ (text or sixel
+# TextAreaDemo - the text-editor demo of tui++ (text or sixel
 # backend; the Look and Feel menu switches between them live).
 #
 #     TextAreaDemo [text|sixel]             open an in-memory demo document

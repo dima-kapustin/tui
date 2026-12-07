@@ -48,19 +48,14 @@ class ContainerOrderFocusTraversalPolicy: public FocusTraversalPolicy {
 
 private:
   /*
-   * We suppose to use getFocusTraversalCycle & getComponentIndex methods in order
-   * to divide the policy into two parts:
-   * 1) Making the focus traversal cycle.
-   * 2) Traversing the cycle.
-   * The 1st point assumes producing a list of components representing the focus
-   * traversal cycle. The two methods mentioned above should implement this logic.
-   * The 2nd point assumes implementing the common concepts of operating on the
-   * cycle: traversing back and forth, retrieving the initial/default/first/last
-   * component. These concepts are described in the AWT Focus Spec and they are
-   * applied to the FocusTraversalPolicy in general.
-   * Thus, a descendant of this policy may wish to not reimplement the logic of
-   * the 2nd point but just override the implementation of the 1st one.
-   * A striking example of such a descendant is the javax.swing.SortingFocusTraversalPolicy.
+   * The policy splits in two parts: building the focus traversal cycle,
+   * and traversing it.
+   *   - get_focus_traversal_cycle and enumerate_cycle build the cycle.
+   *   - The public methods traverse it: back and forth,
+   *     initial/default/first/last component. A different order is a
+   *     different cycle, not a different traversal.
+   *   - A wrapping get_first_component/get_last_component reuses the cycle
+   *     through cached_root/cached_cycle instead of building it twice.
    */
   FocusTraversalCycle get_focus_traversal_cycle(const std::shared_ptr<Component> &aContainer) const {
     auto cycle = FocusTraversalCycle { };

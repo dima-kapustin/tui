@@ -18,11 +18,10 @@ namespace tui::laf {
 
 // Pixel-level menu UI. Inherits MenuUI's behaviour but sizes and draws text
 // in pixels, matching SixelMenuItemUI: the label is inset by the theme's
-// "Menu.margin" and vertically centered, as in Swing's BasicLookAndFeel.
-// A popup (sub)menu row indents its label behind the check/radio indicator
-// column when the popup holds check/radio items; a top-level menu bar row
-// never does (menu_check_column). A nested Menu row (a submenu) draws its
-// arrow at the right edge.
+// "Menu.margin" and vertically centered. A popup (sub)menu row indents its
+// label behind the check/radio indicator column when the popup holds
+// check/radio items; a top-level menu bar row never does (menu_check_column).
+// A nested Menu row (a submenu) draws its arrow at the right edge.
 class SixelMenuUI: public MenuUI {
 public:
   virtual std::optional<Dimension> get_preferred_size(std::shared_ptr<const Component> const &c) const override {

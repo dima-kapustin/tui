@@ -4,10 +4,10 @@
 
 namespace tui {
 
-// Swing's JCheckBox: a two-state toggle button rendered with a square check
-// box indicator in front of the label. Like every toggleable button it can
-// take part in a ButtonGroup; unlike a radio button Swing lets a grouped
-// check box be cleared again (the group only arbitrates new selections).
+// A two-state toggle button rendered with a square check box indicator in
+// front of the label. Like every toggleable button it can take part in a
+// ButtonGroup; unlike a radio button, a grouped check box can be cleared again
+// (the group only arbitrates new selections).
 class CheckBox: public ToggleButton {
   using base = ToggleButton;
 
@@ -20,11 +20,10 @@ protected:
       base(text, mnemonic) {
   }
 
-  // The look of Swing's BasicCheckBoxUI: no raised bezel around the label,
-  // and the label trails the indicator (the horizontal alignment only
-  // matters when the box is wider than the label). Applied in init() -- the
-  // component is owned by a shared pointer by then, which the repainting
-  // setters need.
+  // The look: no raised bezel around the label, and the label trails the
+  // indicator (the horizontal alignment only matters when the box is wider than
+  // the label). Applied in init() -- the component is owned by a shared pointer
+  // by then, which the repainting setters need.
   virtual void init() override {
     base::init();
     set_border_painted(false);

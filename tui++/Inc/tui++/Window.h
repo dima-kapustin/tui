@@ -119,7 +119,7 @@ public:
     this->title = title;
   }
 
-  // "tui::Frame(MenuBar demo)": windows identify themselves by their title
+  // "tui::Frame(My App)": windows identify themselves by their title
   // (an explicit name still wins).
   std::string to_string() const override;
 
@@ -159,13 +159,12 @@ public:
     return false;
   }
 
-  // The showing modal window that holds this window's input right now, or
-  // null (Swing's Window.getModalBlocker).
+  // The showing modal window that holds this window's input right now, or null.
   std::shared_ptr<Window> get_modal_blocker() const;
 
-  // Whether some modal window of the screen blocks this window (Swing's
-  // Window.isModalBlocked): its mouse and key events are dropped and it
-  // cannot take the focus until the modal window is dismissed.
+  // Whether some modal window of the screen blocks this window: its mouse and
+  // key events are dropped and it cannot take the focus until the modal window
+  // is dismissed.
   bool is_modal_blocked() const {
     return get_modal_blocker() != nullptr;
   }

@@ -75,7 +75,7 @@ std::shared_ptr<MenuBar> menu_bar_of(const std::shared_ptr<Window> &window) {
   return {};
 }
 
-// The top-level menus of the bar, in bar order (Swing's JMenuBar children).
+// The top-level menus of the bar, in bar order.
 std::vector<std::shared_ptr<Menu>> top_level_menus(MenuBar const &bar) {
   auto menus = std::vector<std::shared_ptr<Menu>> { };
   menus.reserve(bar.get_component_count());
@@ -357,8 +357,8 @@ void move_chain_selection(PopupChain const &chain, int direction) {
 }
 
 // Opens the submenu of `row` (a row of the deepest popup of `chain`) and arms
-// its first item. The row stays highlighted while its popup is open, as in
-// Swing. Returns the extended chain when the submenu has selectable items.
+// its first item. The row stays highlighted while its popup is open. Returns
+// the extended chain when the submenu has selectable items.
 std::optional<PopupChain> descend_submenu(PopupChain const &chain, std::shared_ptr<Menu> const &row) {
   if (not row->is_enabled() or row->is_popup_menu_visible()) {
     return std::nullopt;
@@ -451,12 +451,12 @@ bool MenuKeyboardManager::handle_key_event(const std::shared_ptr<Window> &window
   }
 
   // While the menu system holds the keyboard (an open popup, or the armed
-  // bar of a keyboard session), Tab and Shift+Tab leave it again -- as on
-  // Windows and in Swing, where focus traversal dismisses the menus. The
-  // session ends first (popup closed, highlights off), then the focus moves
-  // to the window's content: the first focusable component on Tab, the last
-  // on Shift+Tab. The menu bar itself is never a Tab stop, so this is also
-  // the way the keyboard reaches the text component after F10/menu use.
+  // bar of a keyboard session), Tab and Shift+Tab leave it again: focus
+  // traversal dismisses the menus. The session ends first (popup closed,
+  // highlights off), then the focus moves to the window's content: the first
+  // focusable component on Tab, the last on Shift+Tab. The menu bar itself is
+  // never a Tab stop, so this is also the way the keyboard reaches the text
+  // component after F10/menu use.
   if (open_popup_menu(*bar) or this->keyboard_mode_bars.contains(bar.get())) {
     auto const code = e.get_key_code();
     if (e.id == KeyEvent::KEY_PRESSED and (code == KeyEvent::VK_TAB or code == KeyEvent::VK_BACK_TAB)) {
@@ -515,7 +515,7 @@ bool MenuKeyboardManager::handle_open_popup_key(const std::shared_ptr<Menu> &ope
       ascend_submenu(chain);
     } else {
       // Escape closes the popup and leaves the keyboard on the bar (a second
-      // Escape leaves the bar again); Windows and Swing behave the same.
+      // Escape leaves the bar again).
       open->set_popup_menu_visible(false);
       arm_top_level_menu(*bar, open.get());
       this->keyboard_mode_bars.insert(bar.get());
@@ -537,8 +537,8 @@ bool MenuKeyboardManager::handle_open_popup_key(const std::shared_ptr<Menu> &ope
         return true;
 
       case KeyEvent::VK_RIGHT: {
-        // Right walks into the submenu of the armed row (Swing's Right in a
-        // JMenu). Nothing else happens on rows that open nothing.
+        // Right walks into the submenu of the armed row. Nothing else happens
+        // on rows that open nothing.
         if (auto row = std::dynamic_pointer_cast<Menu>(armed_popup_item(*active))) {
           descend_submenu(chain, row);
         }
@@ -608,9 +608,8 @@ bool MenuKeyboardManager::handle_open_popup_key(const std::shared_ptr<Menu> &ope
 
       case KeyEvent::VK_LEFT:
       case KeyEvent::VK_RIGHT: {
-        // Right on the armed row of a submenu walks into it (Swing's Right
-        // opens the submenu of the selected row); Left never does -- there is
-        // no parent popup to step back to from a top-level one.
+        // Right on the armed row of a submenu walks into it; Left never does
+        // -- there is no parent popup to step back to from a top-level one.
         if (e.get_key_code() == KeyEvent::VK_RIGHT) {
           if (auto row = std::dynamic_pointer_cast<Menu>(armed_popup_item(*open->get_popup_menu()))) {
             descend_submenu(chain, row);
@@ -652,8 +651,8 @@ bool MenuKeyboardManager::handle_open_popup_key(const std::shared_ptr<Menu> &ope
       case KeyEvent::VK_ENTER: {
         auto armed = armed_popup_item(*open->get_popup_menu());
         if (auto row = std::dynamic_pointer_cast<Menu>(armed)) {
-          // Enter on a submenu row opens it, like Right (Swing's Enter on a
-          // JMenu row); nothing else is activated.
+          // Enter on a submenu row opens it, like Right; nothing else is
+          // activated.
           descend_submenu(chain, row);
         } else {
           this->activate_armed_popup_item(open);
@@ -775,8 +774,8 @@ bool MenuKeyboardManager::handle_component_popup_key(const std::shared_ptr<Popup
       return true;
 
     case KeyEvent::VK_RIGHT:
-      // Right walks into the submenu of the armed row (Swing's Right in a
-      // JMenu); nothing else happens on rows that open nothing.
+      // Right walks into the submenu of the armed row; nothing else happens
+      // on rows that open nothing.
       if (auto row = std::dynamic_pointer_cast<Menu>(armed_popup_item(*active))) {
         descend_submenu(chain, row);
       }
@@ -1053,11 +1052,11 @@ void MenuKeyboardManager::handle_mouse_pressed(const std::shared_ptr<Window> &wi
     }
   }
 
-  // A press outside a component's context menu dismisses it (Swing: any click
-  // outside a JPopupMenu closes it, wherever the click lands). A press inside
-  // the popup's own window is a row pick and leaves the popup to its row; the
-  // event is reported to the window it was posted to, so a press over the
-  // frame is compared against the window the popup actually shows in.
+  // A press outside a component's context menu dismisses it, wherever the
+  // click lands. A press inside the popup's own window is a row pick and
+  // leaves the popup to its row; the event is reported to the window it was
+  // posted to, so a press over the frame is compared against the window the
+  // popup actually shows in.
   if (auto popup = component_popup_menu_on_path()) {
     if (auto popup_window = popup->get_containing_window(); popup_window and popup_window != window) {
       popup->set_visible(false);

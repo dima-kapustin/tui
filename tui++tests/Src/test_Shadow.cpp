@@ -260,8 +260,8 @@ void test_Shadow() {
   CHECK(restored.find(background_code(FRAME_COLOR)) != std::string::npos);
   CHECK(restored.find(background_code(shadowed)) == std::string::npos);
 
-  // A combo box dropdown is a popup menu of its own (Swing's
-  // BasicComboBoxUI popup) and shades like the combo box, not like a menu.
+  // A combo box dropdown is a popup menu of its own and shades like the combo
+  // box, not like a menu.
   auto content = make_component<Panel>();
   frame->add(content);
   auto combo = make_component<ComboBox>(std::vector<std::string> { "Alpha", "Beta", "Gamma" });

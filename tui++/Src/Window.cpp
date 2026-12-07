@@ -38,12 +38,12 @@ void Window::add_notify() {
 }
 
 void Window::dispatch_event(Event &e) {
-  // A modal dialog holds the input of the windows it stands over (Swing's
-  // ModalEventFilter): their mouse and key events are consumed here, before
-  // the window's listeners or its focused component could see them. The
-  // window keeps painting; only the input is held back. The dialog itself and
-  // its own windows are never blocked (see Dialog::blocks), so the input
-  // reaches the modal dialog and whatever it opens.
+  // A modal dialog holds the input of the windows it stands over: their mouse
+  // and key events are consumed here, before the window's listeners or its
+  // focused component could see them. The window keeps painting; only the
+  // input is held back. The dialog itself and its own windows are never
+  // blocked (see Dialog::blocks), so the input reaches the modal dialog and
+  // whatever it opens.
   if ((MOUSE_EVENT_MASK & e.id) or (KEY_EVENT_MASK & e.id)) {
     if (is_modal_blocked()) {
       e.consume();

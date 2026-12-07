@@ -1,8 +1,7 @@
 #pragma once
 
-// Clipboard - the toolkit's clipboard, Swing's system clipboard (the object
-// java.awt.Toolkit.getSystemClipboard() hands out). Text components cut and
-// copy into it and paste from it.
+// Clipboard - the toolkit's system clipboard. Text components cut and copy into
+// it and paste from it.
 //
 // The in-process store is always kept: it is what paste reads, and it is the
 // whole clipboard where the build has no OS backend. On Windows every write is

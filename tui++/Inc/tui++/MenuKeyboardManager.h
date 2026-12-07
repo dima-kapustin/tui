@@ -12,14 +12,14 @@ class Window;
 class KeyEvent;
 class MousePressEvent;
 
-// Keyboard navigation for a window's menu bar, in the spirit of Swing's menu
-// keyboard handling and of the native Windows menus: F10 (or Alt+mnemonic)
+// Keyboard navigation for a window's menu bar, in the spirit of native menu
+// bars: F10 (or Alt+mnemonic)
 // puts the menu bar on the keyboard, the arrow keys move the highlight (across
 // the top-level menus, then through the items of the open popup), Enter/Space
 // activates the armed item, Escape steps back out, and the mnemonic letters
 // select their items. Window::dispatch_event gives this manager the first
 // crack at every key so that an open popup captures the navigation keys
-// before the focused component (the text area of the demos) could use them.
+// before the focused component could use them.
 //
 // The manager drives the same state the mouse uses -- the armed highlight and
 // the popup windows -- so mouse and keyboard navigation never disagree about

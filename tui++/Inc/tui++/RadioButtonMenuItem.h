@@ -4,10 +4,9 @@
 
 namespace tui {
 
-// Swing's JRadioButtonMenuItem: a menu item with a round radio indicator.
-// Radio items are meant to be added to a ButtonGroup, which turns a set of
-// them into a single exclusive choice -- picking one unchecks the current
-// selection of the group.
+// A menu item with a round radio indicator. Radio items are meant to be added
+// to a ButtonGroup, which turns a set of them into a single exclusive choice --
+// picking one unchecks the current selection of the group.
 class RadioButtonMenuItem: public MenuItem {
   using base = MenuItem;
 

@@ -34,16 +34,16 @@ void Dialog::init() {
   // components that listen for them, as everywhere else.
   enable_events(KEY_EVENT_MASK | WINDOW_EVENT_MASK);
 
-  // Swing's JDialog decoration: the root pane knows it belongs to a dialog
-  // (the "plain dialog" style), which a look-and-feel may paint a title bar
-  // for, and the dialog's own face, border and shadow come from the theme.
+  // The dialog's decoration: the root pane knows it belongs to a dialog (the
+  // "plain dialog" style), which a look-and-feel may paint a title bar for,
+  // and the dialog's own face, border and shadow come from the theme.
   this->root_pane->set_window_decoration_style(RootPane::PLAIN_DIALOG);
 
-  // Swing's root pane owns the window decorations, so the dialog's border is
-  // installed there: the root pane's insets are what the root layout keeps
-  // the content panes inside -- the dialog's content lands inside the box --
-  // and the border is painted over the root pane's face. (A frame's delegate
-  // paints its border on the window itself, the older way.)
+  // The root pane owns the window decorations, so the dialog's border is
+  // installed there: the root pane's insets are what the root layout keeps the
+  // content panes inside -- the dialog's content lands inside the box -- and
+  // the border is painted over the root pane's face. (A frame's delegate paints
+  // its border on the window itself, the older way.)
   laf::LookAndFeel::install_border(this->root_pane.get(), "Dialog.Border");
 
   // A dialog is focusable even before it has a focusable component: the
@@ -70,10 +70,9 @@ bool Dialog::blocks(const std::shared_ptr<Window> &window) const {
     return false;
   }
 
-  // The dialog's own windows -- the popups over it, the dialogs it owns -- are
-  // never blocked: a context menu or a combo box dropdown of a modal dialog
-  // works while it is up, the way Java's modality excludes the modal window's
-  // children.
+  // The dialog's own windows -- the popups over it, the dialogs it owns --
+  // are never blocked: a context menu or a combo box dropdown of a modal
+  // dialog works while it is up.
   for (auto owner = window->get_owner(); owner; owner = owner->get_owner()) {
     if (owner.get() == this) {
       return false;
@@ -86,7 +85,7 @@ bool Dialog::blocks(const std::shared_ptr<Window> &window) const {
     // belongs to it. Windows of another frame are not blocked -- that is what
     // separates document modality from application modality. A document-modal
     // dialog without an owner has no document to limit itself to, so it blocks
-    // the whole application (Java resolves the same case the same way).
+    // the whole application.
     auto document_root = [](Window const *window) {
       while (auto owner = window->get_owner()) {
         window = owner.get();
@@ -103,10 +102,10 @@ bool Dialog::blocks(const std::shared_ptr<Window> &window) const {
 }
 
 void Dialog::dispose() {
-  // Swing's dispose takes the window down for good; the port has no native
-  // resources to release, so hiding the dialog is the whole of it. The
-  // dialog keeps the size it was given (or packed to); a program that wants
-  // the next show to size it to its content again clears the size.
+  // dispose takes the window down for good. There are no native resources to
+  // release, so hiding the dialog is the whole of it. The dialog keeps the
+  // size it was given (or packed to); a program that wants the next show to
+  // size it to its content again clears the size.
   set_visible(false);
 }
 
@@ -126,9 +125,9 @@ void Dialog::set_location_relative_to(std::shared_ptr<Component> const &c) {
 
 void Dialog::show() {
   if (get_width() <= 0 or get_height() <= 0) {
-    // Swing's setVisible(true) packs a dialog that has no size of its own:
-    // the dialog takes the size its content asks for. A dialog the program
-    // sized (or packed) keeps the size it has.
+    // A dialog that has no size of its own packs: the dialog takes the size
+    // its content asks for. A dialog the program sized (or packed) keeps the
+    // size it has.
     pack();
   }
 
@@ -136,11 +135,10 @@ void Dialog::show() {
 
   if (is_modal() and is_showing()) {
     // The dialog is up and holds the input of the windows it stands over;
-    // show() does not return until it is hidden (Swing's modal dialogs block
-    // their caller the same way, with a nested event pump on the dispatch
-    // thread). Events that arrived between the show and the pump -- the
-    // activation of the dialog, a button's paint -- are dispatched by the
-    // pump, in order, as the running event loop would.
+    // show() does not return until it is hidden: a nested event pump on the
+    // dispatch thread blocks the caller. Events that arrived between the show
+    // and the pump -- the activation of the dialog, a button's paint -- are
+    // dispatched by the pump, in order, as the running event loop would.
     screen.run_modal_event_loop(std::dynamic_pointer_cast<Window>(shared_from_this()));
   }
 }

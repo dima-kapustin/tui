@@ -1,4 +1,4 @@
-// Exercises keyboard focus traversal on the text screen the way a Swing
+// Exercises keyboard focus traversal on the text screen the way an
 // application uses it: Tab/Shift+Tab move the focus through the focusable
 // components of the window in container order, the menu bar is not a Tab stop
 // (it is reached with F10 / Alt+mnemonic, as on Windows), and while the menu
@@ -77,9 +77,9 @@ void test_FocusTraversal() {
   auto frame = make_component<Frame>();
   frame->set_size({ 100, 30 });
 
-  // The menu bar must never become a Tab stop (Swing reaches it with F10 and
-  // mnemonics, not with focus traversal), so it cannot stand between the
-  // text area and the buttons in the traversal cycle.
+  // The menu bar must never become a Tab stop (F10 and mnemonics reach it,
+  // not focus traversal), so it cannot stand between the text area and the
+  // buttons in the traversal cycle.
   auto menu_bar = make_component<MenuBar>();
   auto file_menu = make_component<Menu>("File");
   file_menu->set_mnemonic('F');

@@ -59,7 +59,7 @@ public:
   static std::string const& get_locale();
 
   // The locale a lookup falls back to when the current one has no entry
-  // (Swing's default locale). "" by default, so the chain without any
+  // (the default locale). "" by default, so the chain without any
   // configuration is: the current locale, its language, the base bundle.
   static void set_default_locale(std::string_view locale);
   static std::string const& get_default_locale();

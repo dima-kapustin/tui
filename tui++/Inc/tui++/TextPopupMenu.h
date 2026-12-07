@@ -1,11 +1,9 @@
 #pragma once
 
 // TextPopupMenu - the "standard" context menu of the toolkit's text views:
-// the menu a text component shows on the popup trigger (Swing's
-// JTextComponent popup, which BasicTextUI builds from the DefaultEditorKit
-// actions).
+// the menu a text component shows on the popup trigger.
 //
-// The rows are the Swing set, in the Swing order:
+// The rows, in order:
 //
 //     Undo
 //     Redo
@@ -20,8 +18,7 @@
 // Every row is bound to an action that asks the text component whether it can
 // run right now -- Undo is dead with an empty history, Cut with no selection
 // or on a read-only view, Paste with an empty Clipboard -- and the answers are
-// refreshed whenever the menu is about to show, the way Swing's TextActions
-// consult the target's EditorKit on each popup.
+// refreshed whenever the menu is about to show.
 //
 // TextField and TextArea install one for themselves when they are created
 // (see their init), so a program gets the standard menu for free and replaces
@@ -41,9 +38,8 @@ class TextComponent;
 
 namespace detail {
 
-// One row's action. The command is a pair of functors over the text component
-// (Swing's TextAction and its EditorKit split the same way), and the
-// enablement is re-asked whenever the menu is about to show.
+// One row's action. The command is a pair of functors over the text component,
+// and the enablement is re-asked whenever the menu is about to show.
 class TextPopupAction: public AbstractAction {
   std::weak_ptr<TextComponent> const target;
   std::function<bool(TextComponent const&)> const can_do;

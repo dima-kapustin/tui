@@ -8,9 +8,8 @@ class SwitchUI;
 }
 
 // The horizontal two-state switch: a track with two rounded ends and a round
-// thumb that slides from one end to the other -- the character-cell stand-in
-// for the platform switch (Swing has no switch widget of its own; this is a
-// toggle button's model and behaviour drawn as one).
+// thumb that slides from one end to the other -- a toggle button's model and
+// behaviour drawn as a character-cell switch.
 //
 // Like CheckBox and RadioButton it is a toggleable button: a click or Space
 // flips it, a ButtonGroup can make a set of switches exclusive, an Action can
@@ -30,9 +29,9 @@ protected:
       base(text, mnemonic) {
   }
 
-  // The switch's own look, the way Swing's BasicCheckBoxUI gives its kind one:
-  // no raised bezel around the track, and the label trails it (the horizontal
-  // alignment only matters when the switch is wider than its content).
+  // The switch's own look: no raised bezel around the track, and the label
+  // trails it (the horizontal alignment only matters when the switch is wider
+  // than its content).
   virtual void init() override {
     base::init();
     set_border_painted(false);

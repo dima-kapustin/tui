@@ -45,17 +45,16 @@ void RootPaneUI::install_keyboard_actions() {
     input_map->emplace(KeyStroke(KeyEvent::VK_ENTER, InputEvent::NO_MODIFIERS), CLICK);
     LookAndFeel::put(ANCESTOR_INPUT_MAP_KEY, input_map);
   }
-  // Swing binds this stroke with the root pane's WHEN_IN_FOCUSED_WINDOW map.
-  // The window-wide registry that serves that condition is not populated in
-  // this port, so the ancestor map carries it instead: the same set of
-  // components answers to it (everything below this root pane that does not
-  // claim Enter itself) and the stroke still cannot reach another window.
+  // Enter is bound on the root pane's WHEN_ANCESTOR_OF_FOCUSED_COMPONENT map
+  // rather than a window-wide one: the same set of components answers to it
+  // (everything below this root pane that does not claim Enter itself) and
+  // the stroke still cannot reach another window.
   LookAndFeel::replace_input_map(this->root_pane, Component::WHEN_ANCESTOR_OF_FOCUSED_COMPONENT, input_map);
 }
 
 void RootPaneUI::load_action_map(LazyActionMap &map) {
-  // Swing's JRootPane.DefaultAction: Enter clicks the window's default button
-  // when it has one and it is enabled.
+  // Enter clicks the window's default button when it has one and it is
+  // enabled.
   map.emplace(CLICK, [](ActionEvent &e) {
     auto root_pane = std::static_pointer_cast<RootPane>(e.source);
     if (auto button = root_pane->get_default_button(); button and button->is_enabled()) {

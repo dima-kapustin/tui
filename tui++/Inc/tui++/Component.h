@@ -83,9 +83,9 @@ protected:
 
   mutable Property<std::optional<Dimension>> minimum_size { this, "MinimumSize" };
   mutable Property<std::optional<Dimension>> maximum_size { this, "MaximumSize" };
-  // The explicitly requested size (Swing's setPreferredSize); when set it
-  // wins over every computed size. The layout-computed size is cached in
-  // preferred_cache instead (see get_preferred_size).
+  // The explicitly requested size; when set it wins over every computed size.
+  // The layout-computed size is cached in preferred_cache instead (see
+  // get_preferred_size).
   mutable Property<std::optional<Dimension>> preferred_size { this, "PreferredSize" };
 
   // The size this component's layout (or minimum size) computed for it the
@@ -125,7 +125,7 @@ protected:
   Property<bool> focus_cycle_root { this, "FocusCycleRoot", false };
   Property<bool> opaque { this, "Opaque" };
 
-  // Swing enables focus traversal keys (Tab/Shift+Tab) on every component by
+  // Focus traversal keys (Tab/Shift+Tab) are enabled on every component by
   // default; components that use the keys for themselves -- the text area
   // inserts a tab character -- switch them off.
   Property<bool> focus_traversal_keys_enabled { this, "FocusTraversalKeysEnabled", true };
@@ -326,8 +326,8 @@ protected:
   }
 
   /**
-   * Causes this container to lay out its components. Most programs should not call this method directly, but should invoke the
-   * <code>validate</code> method instead.
+   * Lays out this container's components through its layout. Most programs
+   * should not call this directly; they invoke validate() instead.
    */
   virtual void do_layout() {
     if (this->layout) {
@@ -621,15 +621,8 @@ public:
   }
 
   /**
-   * Determines whether this component is displayable. A component is displayable when it is connected to a native screen resource.
-   * <p>
-   * A component is made displayable either when it is added to a displayable containment hierarchy or when its containment hierarchy is
-   * made displayable. A containment hierarchy is made displayable when its ancestor window is either packed or made visible.
-   * <p>
-   * A component is made undisplayable either when it is removed from a displayable containment hierarchy or when its containment
-   * hierarchy is made undisplayable. A containment hierarchy is made undisplayable when its ancestor window is disposed.
-   *
-   * @return <code>true</code> if the component is displayable, <code>false</code> otherwise
+   * Whether this component is attached to a window: true for a window itself,
+   * and for every component that descends from one.
    */
   virtual bool is_displayable() const {
     // Every component that has been added to a Container has a parent.
@@ -699,23 +692,13 @@ public:
   }
 
   /**
-   * Repaints the specified rectangle of this component within <code>tm</code> milliseconds.
-   * <p>
-   * If this component is a lightweight component, this method causes a call to this component's <code>paint</code> method. Otherwise,
-   * this method causes a call to this component's <code>update</code> method.
-   * <p>
-   * <b>Note</b>: For more information on the paint mechanisms utilitized by AWT and Swing, including information on how to write the most
-   * efficient painting code, see <a href="http://www.oracle.com/technetwork/java/painting-140037.html">Painting in AWT and Swing</a>.
-
-   * @param x
-   *            the <i>x</i> coordinate
-   * @param y
-   *            the <i>y</i> coordinate
-   * @param width
-   *            the width
-   * @param height
-   *            the height
-   * @see #update(Graphics)
+   * Repaints the specified rectangle of this component, recording it as screen
+   * damage so the event loop paints it after the current event.
+   *
+   * @param x the x coordinate
+   * @param y the y coordinate
+   * @param width the width
+   * @param height the height
    */
   void repaint(int x, int y, int width, int height);
 
@@ -771,8 +754,7 @@ public:
 
     // A caching layout (BoxLayout, OverlayLayout) also stores the children's
     // requirements: a child whose preferred size changed -- a button given a
-    // shadow, a field given columns -- must drop that cache too (Swing's
-    // Container.invalidate calls LayoutManager.invalidateLayout). The weak
+    // shadow, a field given columns -- must drop that cache too. The weak
     // lookup keeps the invalidate inside a constructor (set_layout) from
     // resolving a shared_ptr that does not exist yet.
     if (this->layout) {
@@ -943,33 +925,19 @@ public:
   void transfer_focus_down_cycle();
 
   /**
-   * Returns true if this component is completely opaque.
-   * <p>
-   * An opaque component paints every pixel within its
-   * rectangular bounds. A non-opaque component paints only a subset of
-   * its pixels or none at all, allowing the pixels underneath it to
-   * "show through".  Therefore, a component that does not fully paint
-   * its pixels provides a degree of transparency.
-   * <p>
-   * Subclasses that guarantee to always completely paint their contents
-   * should override this method and return true.
-   *
-   * @return true if this component is completely opaque
-   * @see #setOpaque
+   * Whether this component paints every pixel within its bounds. A non-opaque
+   * component paints only some of its pixels or none at all, letting the
+   * pixels underneath show through; a component that guarantees it always
+   * paints its whole area overrides this and returns true.
    */
   virtual bool is_opaque() const {
     return this->opaque;
   }
 
   /**
-   * If true the component paints every pixel within its bounds.
-   * Otherwise, the component may not paint some or all of its
-   * pixels, allowing the underlying pixels to show through.
-   * <p>
-   * The default value of this property is false for <code>JComponent</code>.
-   * However, the default value for this property on most standard
-   * <code>JComponent</code> subclasses (such as <code>JButton</code> and
-   * <code>JTree</code>) is look-and-feel dependent.
+   * Sets whether the component paints every pixel within its bounds. The
+   * property is false by default; a component or its look-and-feel may change
+   * it.
    */
   void set_opaque(bool value) {
     this->opaque = value;
@@ -1087,12 +1055,11 @@ public:
     this->component_popup_menu = popup_menu;
   }
 
-  // Swing's setInheritsPopupMenu: a component without a menu of its own
-  // offers its ancestors' menus on the popup trigger. Off by default, so a
-  // button inside a panel that has a context menu keeps the panel's menu out
-  // of itself unless the program asks for it. As in Swing, turning it on
-  // makes the component a mouse event target, or the trigger would never
-  // reach it.
+  // A component without a menu of its own offers its ancestors' menus on the
+  // popup trigger. Off by default, so a button inside a panel that has a
+  // context menu keeps the panel's menu out of itself unless the program asks
+  // for it. Turning it on makes the component a mouse event target, or the
+  // trigger would never reach it.
   void set_inherits_popup_menu(bool value) {
     if (value) {
       enable_events(MOUSE_EVENT_MASK);
@@ -1114,9 +1081,9 @@ public:
     show_component_popup_menu(p.x, p.y);
   }
 
-  // Where the keyboard's popup trigger opens the component's context menu.
-  // Swing shows a text component's menu at its caret; everything else opens
-  // at its top-left corner.
+  // Where the keyboard's popup trigger opens the component's context menu: a
+  // text component shows its menu at the caret cell, everything else at its
+  // top-left corner.
   virtual Point get_popup_menu_location() const {
     return { 0, 0 };
   }

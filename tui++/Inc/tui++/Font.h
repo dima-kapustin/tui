@@ -8,7 +8,7 @@
 namespace tui {
 
 /**
- * A font: family, size and style, mirroring Swing's Font granularity.
+ * A font: family, size and style.
  *
  * On the graphic (sixel) screen the size is the glyph width in pixels: the
  * embedded outline face is rasterized to `size` x `2*size` pixels, so a

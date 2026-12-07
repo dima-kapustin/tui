@@ -187,11 +187,10 @@ void Component::repaint_from(int x, int y, int width, int height, const std::sha
     int py = this->location.y + y;
     parent->repaint_from(px, py, pwidth, pheight, source);
   } else if (is_visible() and width > 0 and height > 0) {
-    // A top-level window: it has no parent whose "peer" repaints for it,
-    // so the screen takes that role. Swing posts a PaintEvent for the
-    // heavyweight; here the request is recorded as a damaged screen region
-    // (in screen coordinates), and the event loop repaints the union of the
-    // requests after the current event, as RepaintManager does.
+    // A top-level window: it has no parent to repaint it, so the screen takes
+    // that role. The request is recorded as a damaged screen region (in screen
+    // coordinates), and the event loop repaints the union of the requests
+    // after the current event.
     auto pwidth = (width > this->size.width) ? this->size.width : width;
     auto pheight = (height > this->size.height) ? this->size.height : height;
     if (pwidth <= 0 or pheight <= 0) {
@@ -687,11 +686,10 @@ void Component::dispatch_event(Event &e) {
   if (auto key_event = dynamic_cast<KeyEvent*>(&e)) {
     if (not key_event->consumed) {
       // Focus traversal keys are decided by the component that holds the
-      // focus, as in Swing's DefaultKeyboardFocusManager -- not by the
-      // window the event was posted to. The owner's focus traversal keys
-      // decide whether Tab moves the focus or belongs to the component
-      // itself (the text area disables them, so Tab inserts a tab char in
-      // the document instead of leaving the editor).
+      // focus, not by the window the event was posted to. The owner's focus
+      // traversal keys decide whether Tab moves the focus or belongs to the
+      // component itself (the text area disables them, so Tab inserts a tab
+      // char in the document instead of leaving the editor).
       auto anchor = shared_from_this();
       if (auto owner = KeyboardFocusManager::single->get_focus_owner(); owner and owner->get_containing_window() == get_containing_window()) {
         anchor = owner;
@@ -710,32 +708,31 @@ void Component::dispatch_event(Event &e) {
   }
 
   if (auto press = dynamic_cast<MousePressEvent*>(&e); press and press->is_popup_trigger) {
-    // Swing's popup trigger: the component's context menu -- its own, or an
-    // ancestor's when it inherits one -- opens at the mouse. Listeners saw
-    // the event first, but the trigger is a gesture of its own: the caret a
-    // text component places on the press (which consumes the event) must not
-    // keep the menu away, or the standard text popup would never open. A
-    // program that wants no menu clears the component's popup menu; a menu
-    // another component opened is dismissed by the press on the way in (see
+    // The popup trigger: the component's context menu -- its own, or an
+    // ancestor's when it inherits one -- opens at the mouse. Listeners saw the
+    // event first, but the trigger is a gesture of its own: the caret a text
+    // component places on the press (which consumes the event) must not keep
+    // the menu away, or the standard text popup would never open. A program
+    // that wants no menu clears the component's popup menu; a menu another
+    // component opened is dismissed by the press on the way in (see
     // MenuKeyboardManager::handle_mouse_pressed).
     show_component_popup_menu(press->x, press->y);
     press->consume();
   }
 
-  // The focus owner's input maps come last: its WHEN_FOCUSED bindings and
-  // the WHEN_ANCESTOR_OF_FOCUSED_COMPONENT bindings of the components above
-  // it (Swing's JComponent.processKeyBindings, which the window runs on the
-  // owner's behalf -- the framework posts key events to windows, not to the
-  // focus owner). Consulting them after the window's listeners keeps a key
-  // that a component handles directly with that component (the text family
-  // registers itself on its window while it is displayable); the input maps
-  // only ever claim strokes nobody else has taken.
+  // The focus owner's input maps come last: its WHEN_FOCUSED bindings and the
+  // WHEN_ANCESTOR_OF_FOCUSED_COMPONENT bindings of the components above it --
+  // the window runs them on the owner's behalf, because the framework posts
+  // key events to windows, not to the focus owner. Consulting them after the
+  // window's listeners keeps a key that a component handles directly with that
+  // component (the text family registers itself on its window while it is
+  // displayable); the input maps only ever claim strokes nobody else has taken.
   if (auto key_event = dynamic_cast<KeyEvent*>(&e); key_event and not key_event->consumed and is_window(shared_from_this())) {
     if (auto owner = KeyboardFocusManager::single->get_focus_owner(); owner and owner.get() != this and owner->get_containing_window() == get_containing_window()) {
-      // The keyboard's popup trigger opens the context menu of the component
-      // that has the focus, at its caret where it has one (Swing's
-      // Shift+F10). It is offered before the input maps, so a component's
-      // own binding can still claim the stroke by consuming it in a listener.
+      // The keyboard's popup trigger (Shift+F10) opens the context menu of the
+      // component that has the focus, at its caret where it has one. It is
+      // offered before the input maps, so a component's own binding can still
+      // claim the stroke by consuming it in a listener.
       if (is_popup_menu_key(*key_event) and owner->get_component_popup_menu()) {
         owner->show_component_popup_menu(owner->get_popup_menu_location());
         key_event->consume();
@@ -744,8 +741,8 @@ void Component::dispatch_event(Event &e) {
       key_event->consumed = owner->process_key_bindings(*key_event);
     } else {
       // Nothing in this window holds the focus: the window-wide bindings are
-      // offered to it all the same (in Swing the root pane answers them as
-      // the fallback focus owner).
+      // offered to it all the same (the root pane answers them as the fallback
+      // focus owner).
       key_event->consumed = process_key_bindings_for_all_components(*key_event, shared_from_this());
     }
   }
@@ -780,8 +777,7 @@ bool Component::dispatch_mouse_wheel_to_ancestor(MouseWheelEvent &e) {
 
 std::shared_ptr<const std::unordered_set<KeyStroke>> Component::get_focus_traversal_keys(KeyboardFocusManager::FocusTraversalKeys id) const {
   // A component with no explicit traversal keys inherits the keys of its
-  // ancestors and ultimately the KeyboardFocusManager's defaults, as in
-  // Swing (AWT's Component.getFocusTraversalKeys).
+  // ancestors and ultimately the KeyboardFocusManager's defaults.
   std::shared_ptr<const std::unordered_set<KeyStroke>> keyStrokes;
   if (size_t(id) < this->focus_traversal_keys.size()) {
     keyStrokes = this->focus_traversal_keys[size_t(id)];
@@ -1186,26 +1182,23 @@ std::shared_ptr<Component> Component::find_traversal_root() const {
 
 void Component::revalidate() {
   if (this->parent.expired()) {
-    // Swing's JComponent.revalidate(): without a parent there is no tree to
-    // keep valid, so nothing to defer. The component validates when it is
-    // added to a displayed hierarchy.
+    // Without a parent there is no tree to keep valid, so nothing to defer.
+    // The component validates when it is added to a displayed hierarchy.
     return;
   }
   if (screen.is_event_dispatching_thread()) {
     invalidate();
-    // Swing hands the invalid component to the RepaintManager, which runs a
-    // validation pass after the pending events. Here the window re-validates
-    // its tree at its next paint, so make sure a validation pass is actually
-    // scheduled (it is a cheap no-op when the layout does not change
-    // anything; layout changes repaint by themselves).
+    // The window re-validates its tree at its next paint, so make sure a
+    // validation pass is actually scheduled (it is a cheap no-op when the
+    // layout does not change anything; layout changes repaint by themselves).
     if (auto window = get_containing_window()) {
       screen.post([window] {
         window->validate();
       });
     }
   } else {
-    // Not on the event dispatch thread: the caller must marshal to it (as
-    // Swing does); validation only ever runs on the dispatch thread.
+    // Not on the event dispatch thread: the caller must marshal to it;
+    // validation only ever runs on the dispatch thread.
   }
 }
 
@@ -1496,8 +1489,8 @@ std::unique_ptr<Graphics> Component::get_graphics() const {
 
 Dimension Component::get_preferred_size() const {
   if (this->preferred_size.has_value()) {
-    // An explicitly requested size (Swing's setPreferredSize) is stable: it
-    // survives validation and is never recomputed from the layout.
+    // An explicitly requested size is stable: it survives validation and is
+    // never recomputed from the layout.
     return this->preferred_size.value();
   } else if (this->ui) {
     if (auto size = this->ui->get_preferred_size(shared_from_this())) {

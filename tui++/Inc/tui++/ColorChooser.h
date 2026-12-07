@@ -17,9 +17,9 @@ class TextField;
 class ColorSwatch;
 class ColorTextLine;
 
-// Swing's JColorChooser adapted to the terminal: a preset swatch grid, three
-// RGB entry fields, a preview and a hex label. The widget is a Panel, so a
-// program can embed it or use show_dialog for the usual modal picker.
+// A terminal color chooser: a preset swatch grid, three RGB entry fields, a
+// preview and a hex label. The widget is a Panel, so a program can embed it or
+// use show_dialog for the usual modal picker.
 class ColorChooser: public ComponentExtension<Panel, ChangeEvent> {
   using base = ComponentExtension<Panel, ChangeEvent>;
 

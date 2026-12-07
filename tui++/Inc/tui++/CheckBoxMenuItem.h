@@ -4,11 +4,10 @@
 
 namespace tui {
 
-// Swing's JCheckBoxMenuItem: a menu item with a two-state check box
-// indicator. Its model is a ToggleButtonModel, so picking the item toggles
-// its selected state (the way a regular JMenuItem fires once, this item
-// fires on every pick -- toggled on, toggled off). The popup menu stays
-// closed after a pick unless the theme property
+// A menu item with a two-state check box indicator. Its model is a
+// ToggleButtonModel, so picking the item toggles its selected state (a regular
+// menu item fires once, this item fires on every pick -- toggled on, toggled
+// off). The popup menu stays closed after a pick unless the theme property
 // "CheckBoxMenuItem.DoNotCloseOnMouseClick" is set.
 class CheckBoxMenuItem: public MenuItem {
   using base = MenuItem;

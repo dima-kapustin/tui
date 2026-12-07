@@ -7,12 +7,12 @@
 
 namespace tui {
 
-// Swing's DefaultComboBoxModel: a mutable, string-backed ComboBoxModel. The
-// mutation operations (add/insert/remove/replace) fire a ChangeEvent on
-// every structural change; the selection helpers fire one whenever the
-// selection moves. The selection survives removals that leave it valid:
-// removing an item before the selected one shifts the selection index down,
-// removing the selected item itself clears the selection.
+// A mutable, string-backed ComboBoxModel. The mutation operations
+// (add/insert/remove/replace) fire a ChangeEvent on every structural change;
+// the selection helpers fire one whenever the selection moves. The selection
+// survives removals that leave it valid: removing an item before the selected
+// one shifts the selection index down, removing the selected item itself
+// clears the selection.
 class DefaultComboBoxModel: public ComboBoxModel {
   std::vector<std::string> items;
   std::optional<size_t> selected_index;
@@ -52,7 +52,7 @@ public:
     }
   }
 
-  // ---- MutableComboBoxModel (Swing's MutableComboBoxModel, folded in) ----
+  // ---- mutations ----
 
   void add_item(std::string const &item) override {
     this->items.push_back(item);
