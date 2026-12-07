@@ -28,11 +28,11 @@
 // chunks, throttled to --rate bytes per second (default 128 KiB/s, chunk size
 // 4 KiB). The view paints every complete line as it arrives and follows the
 // end, so the document grows and the scroll bar extends while the file is still
-// being read; the status line reports the byte count. Pressing the scroll bar
-// stops the follow (the content stays where the user scrolls it); scrolling
-// back to the end resumes it. This is the slow-media/large-file use case: only
-// the visible band is measured, and appended lines are rendered without
-// re-parsing the document.
+// being read; the status line reports the byte count. Scrolling with the bar
+// or the wheel stops the follow (the content stays where the user scrolls it);
+// scrolling back to the end resumes it. This is the slow-media/large-file use
+// case: only the visible band is measured, and appended lines are rendered
+// without re-parsing the document.
 //
 // Keys: arrows, Page Up/Down, Home and End scroll the document; the mouse wheel
 // does too. A press on a link activates it and focuses the view; hovering it

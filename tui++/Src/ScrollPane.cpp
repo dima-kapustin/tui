@@ -53,25 +53,17 @@ void ScrollPane::init() {
   // The viewport and the scroll bars share the scroll position: a bar moves
   // the viewport, a moved viewport (caret scrolls, wheel, drag) moves the
   // bars. Each direction is guarded by an equality check, so a change that
-  // did not actually move anything cannot ping-pong.
-  this->viewport->on_view_position_changed = [this] {
+  // did not actually move anything cannot ping-pong. The ranges are updated
+  // before the values: a value applied against a stale maximum would clamp
+  // and the bar's own listener would scroll the viewport back.
+  this->viewport_listener = [this](ChangeEvent &) {
+    update_bar_ranges();
     sync_scroll_bar_values();
   };
+  this->viewport->add_listener(this->viewport_listener);
 
   hook_vertical_bar();
   hook_horizontal_bar();
-
-  // A press on either bar starts a user scroll gesture: a view that follows a
-  // growing source stops following until it reaches the end again.
-  auto user_scrolled = [this] {
-    if (auto view = this->viewport->get_view()) {
-      if (auto scrollable = std::dynamic_pointer_cast<Scrollable>(view)) {
-        scrollable->scrollable_user_scrolled();
-      }
-    }
-  };
-  this->vertical_bar->on_user_scroll = user_scrolled;
-  this->horizontal_bar->on_user_scroll = user_scrolled;
 
   // Swing's BasicScrollPaneUI installs its wheel handler on the pane itself,
   // so the wheel scrolls wherever it lands on the pane -- the viewport
@@ -82,14 +74,6 @@ void ScrollPane::init() {
     this->process_wheel(e);
     e.consume();
   });
-
-  // When the content size changes outside a layout pass (the view reports a
-  // new preferred size after its lazy line index grew), the bar ranges must
-  // follow immediately -- waiting for the next validate would let the user
-  // scroll with a stale maximum.
-  this->viewport->on_view_size_changed = [this] {
-    update_bar_ranges();
-  };
 }
 
 void ScrollPane::hook_vertical_bar() {

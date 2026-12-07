@@ -109,10 +109,18 @@ void Table::add_notify() {
     this->key_forwarder = std::make_shared<TableKeyForwarder>(std::static_pointer_cast<Table>(shared_from_this()));
     window->add_listener(this->key_forwarder);
   }
+  if (auto viewport = get_viewport()) {
+    this->scroll_viewport = viewport;
+    viewport->add_listener(this->viewport_listener);
+  }
   base::add_notify();
 }
 
 void Table::remove_notify() {
+  if (auto viewport = this->scroll_viewport.lock()) {
+    viewport->remove_listener(this->viewport_listener);
+  }
+  this->scroll_viewport.reset();
   if (auto window = get_containing_window(); window and this->key_forwarder) {
     window->remove_listener(this->key_forwarder);
   }
@@ -1309,7 +1317,7 @@ void Table::select_column_change_model_row(size_t model_row, size_t column) {
 
 // ---- viewport ---------------------------------------------------------------
 
-void Table::scrollable_view_position_changed() {
+void Table::viewport_changed(ChangeEvent &) {
   if (this->adjusting_view or not is_editing()) {
     return;
   }

@@ -5,6 +5,7 @@
 #include <tui++/Hyperlink.h>
 #include <tui++/Rectangle.h>
 #include <tui++/Scrollable.h>
+#include <tui++/event/ChangeEvent.h>
 #include <tui++/markdown/Markdown.h>
 
 #include <functional>
@@ -17,7 +18,10 @@
 
 namespace tui {
 
-class Graphics;
+namespace laf {
+class MarkdownViewUI;
+}
+
 class Image;
 class KeyEvent;
 class MarkdownViewKeyForwarder;
@@ -41,10 +45,14 @@ struct MarkdownViewLayout;
 //     with it the scroll range, grows as more blocks are measured.
 //   - append_markdown feeds a streamed source (a file read in chunks): complete
 //     lines are parsed and painted at once, a partial line waits for the next
-//     chunk or finish_markdown. With begin_markdown the view follows the end of
-//     the stream; a press on the scroll bar stops the follow, and scrolling
-//     back to the end resumes it. Call it on the event-dispatch thread; a reader
-//     thread hands chunks to a Timer.
+//     chunk or finish_markdown. Following the end is explicit: begin_markdown
+//     and set_auto_scroll(true) pin the view to the end; scrolling away stops
+//     the follow, and scrolling back to the end resumes it. A static document
+//     stays where it is. Call it on the event-dispatch thread; a reader thread
+//     hands chunks to a Timer.
+//   - Painting and the autoscroll policy live in the look-and-feel's
+//     MarkdownViewUI: the view fires a ChangeEvent when the viewport or the
+//     document changes, and the delegate installs a listener for it.
 //   - When the view is the viewport's direct view, only the visible band plus
 //     two viewport pages before and after is materialized into lines, link
 //     hits and images; tables outside that window are removed as children and
@@ -62,8 +70,8 @@ struct MarkdownViewLayout;
 //     a missing image keeps the placeholder box on both backends.
 //
 // The Markdown text is program data: no label is looked up in Messages.
-class MarkdownView: public Component, public Scrollable {
-  using base = Component;
+class MarkdownView: public ComponentExtension<Component, ChangeEvent>, public Scrollable {
+  using base = ComponentExtension<Component, ChangeEvent>;
 
 public:
   MarkdownView();
@@ -71,10 +79,9 @@ public:
   // Replaces the document with `markdown`, parsed in full.
   void set_markdown(std::string markdown);
 
-  // Starts a streamed document: the current content is cleared and the view
-  // follows the end as lines arrive. Later append_markdown calls add to it.
-  // A user scroll bar gesture stops the following; scrolling back to the end
-  // resumes it.
+  // Starts a streamed document: the current content is cleared and autoscroll
+  // is enabled. Later append_markdown calls add to it. Scrolling away stops
+  // the follow; scrolling back to the end resumes it.
   void begin_markdown();
 
   // Appends bytes to the document. Complete lines are parsed and scheduled for
@@ -84,6 +91,16 @@ public:
 
   // Parses the trailing unterminated line and ends the stream.
   void finish_markdown();
+
+  // Enables autoscroll: the view is pinned to the end now and stays there as
+  // the document grows, until the user scrolls away; scrolling back to the
+  // end resumes it. Disabling leaves the view where it is. A document set
+  // with set_markdown opens at the top unless this is called. The policy runs
+  // in the look-and-feel's MarkdownViewUI.
+  void set_auto_scroll(bool auto_scroll);
+  bool is_auto_scroll() const {
+    return this->auto_scroll;
+  }
 
   std::string const &get_markdown() const {
     return this->stream.get_source();
@@ -111,16 +128,9 @@ protected:
   void init() override;
   void update_ui() override;
   void do_layout() override;
-  void paint_component(Graphics &g) override;
   void add_notify() override;
   void remove_notify() override;
-
-public:
-  // ---- Scrollable's viewport notifications ----------------------------
-
-  void scrollable_view_position_changed() override;
-  void scrollable_view_extent_changed() override;
-  void scrollable_user_scrolled() override;
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   // One run of a painted line, at an absolute x in the view's coordinates.
@@ -225,9 +235,12 @@ private:
   void ensure_measured_below(int top, int page);
   int measure_target() const;
   void refresh_view_size();
-  // Pins the viewport to the end of the measured document while the user has
-  // not taken over the scroll bar.
-  void follow_stream_end();
+  // Pins the viewport to the end of the measured document while autoscroll is
+  // active.
+  void pin_to_end();
+  // The viewport's ChangeEvent: measure the band about to be shown, keep the
+  // render window in step and forward the state to this view's listeners.
+  void viewport_changed();
   // Invalidates the rendered window after a stream change and measures the new
   // blocks at the end so the content size grows with the stream.
   void stream_changed(bool measure_tail);
@@ -270,11 +283,17 @@ private:
   bool measure_restore = false;
   int document_height = 0;
 
-  // True while the viewport follows the end of a streaming document; a user
-  // scroll bar gesture clears it and reaching the end sets it again.
-  bool follow_stream = false;
+  // The program opted in to autoscroll; set_markdown clears it and
+  // begin_markdown/set_auto_scroll set it. The active flag is driven by the
+  // look-and-feel's MarkdownViewUI.
+  bool auto_scroll = false;
+  bool auto_scroll_active = false;
   bool following = false;
-  int last_position = 0;
+
+  // The viewport whose ChangeEvent the view listens to, while it is the
+  // viewport's direct view.
+  ChangeListener viewport_listener;
+  std::weak_ptr<Viewport> scroll_viewport;
 
   // The materialized line range and whether it covers the viewport.
   int window_top = 0;
@@ -287,6 +306,7 @@ private:
 
   friend class MarkdownViewKeyForwarder;
   friend struct MarkdownViewLayout;
+  friend class laf::MarkdownViewUI;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )

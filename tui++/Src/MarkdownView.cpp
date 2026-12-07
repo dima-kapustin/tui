@@ -12,6 +12,7 @@
 #include <tui++/Window.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/MarkdownViewUI.h>
 
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/TableCellRenderer.h>
@@ -643,7 +644,11 @@ private:
 
 }
 
-MarkdownView::MarkdownView() = default;
+MarkdownView::MarkdownView() {
+  this->viewport_listener = [this](ChangeEvent &) {
+    viewport_changed();
+  };
+}
 
 void MarkdownView::init() {
   base::init();
@@ -664,8 +669,6 @@ void MarkdownView::init() {
 
 void MarkdownView::update_ui() {
   base::update_ui();
-  set_opaque(true);
-  laf::LookAndFeel::install_colors(this, "MarkdownView.BackgroundColor", "MarkdownView.ForegroundColor");
   for (auto const &entry : this->window_tables) {
     entry.second->set_background_color(get_background_color());
   }
@@ -676,8 +679,13 @@ void MarkdownView::update_ui() {
   repaint();
 }
 
+std::shared_ptr<laf::ComponentUI> MarkdownView::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
 void MarkdownView::set_markdown(std::string markdown) {
-  this->follow_stream = false;
+  this->auto_scroll = false;
+  this->auto_scroll_active = false;
   set_hovered_link({ });
   clear_window_tables();
   // The records point into the stream's blocks: drop them before the old
@@ -699,11 +707,20 @@ void MarkdownView::set_markdown(std::string markdown) {
   this->window_valid = false;
   revalidate();
   repaint();
+  fire_event<ChangeEvent>(shared_from_this());
 }
 
 void MarkdownView::begin_markdown() {
   set_markdown({ });
-  this->follow_stream = true;
+  set_auto_scroll(true);
+}
+
+void MarkdownView::set_auto_scroll(bool auto_scroll) {
+  this->auto_scroll = auto_scroll;
+  // The request is explicit: setting it true pins now even when the policy
+  // had stopped the follow on an earlier scroll.
+  this->auto_scroll_active = auto_scroll;
+  fire_event<ChangeEvent>(shared_from_this());
 }
 
 void MarkdownView::append_markdown(std::string_view bytes) {
@@ -716,7 +733,7 @@ void MarkdownView::append_markdown(std::string_view bytes) {
   if (this->stream.get_revision() == this->measured_revision) {
     return; // no complete line yet
   }
-  stream_changed(this->follow_stream or measured_before == blocks_before);
+  stream_changed(this->auto_scroll_active or measured_before == blocks_before);
 }
 
 void MarkdownView::finish_markdown() {
@@ -727,7 +744,7 @@ void MarkdownView::finish_markdown() {
   if (this->stream.get_revision() == revision) {
     return;
   }
-  stream_changed(this->follow_stream or measured_before == blocks_before);
+  stream_changed(this->auto_scroll_active or measured_before == blocks_before);
 }
 
 void MarkdownView::set_base_path(std::string base_path) {
@@ -916,11 +933,11 @@ void MarkdownView::stream_changed(bool measure_tail) {
     this->refresh_view_size();
     this->measured_revision = this->stream.get_revision();
   }
-  this->follow_stream_end();
+  fire_event<ChangeEvent>(shared_from_this());
 }
 
-void MarkdownView::follow_stream_end() {
-  if (not this->follow_stream or this->following) {
+void MarkdownView::pin_to_end() {
+  if (not this->auto_scroll_active or this->following) {
     return;
   }
   auto viewport = get_viewport();
@@ -1208,109 +1225,11 @@ void MarkdownView::do_layout() {
     this->measured_revision = this->stream.get_revision();
   }
 
-  this->measure_more(this->follow_stream ? std::numeric_limits<int>::max() : this->measure_target());
+  this->measure_more(this->auto_scroll_active ? std::numeric_limits<int>::max() : this->measure_target());
   this->refresh_view_size();
-  this->follow_stream_end();
+  fire_event<ChangeEvent>(shared_from_this());
   if (not this->window_valid) {
     this->render_window();
-  }
-}
-
-void MarkdownView::paint_component(Graphics &g) {
-  auto background = get_background_color().value_or(Color { 0, 0, 0 });
-  auto foreground = get_foreground_color().value_or(Color { WHITE_COLOR });
-  auto heading_color = laf::LookAndFeel::get<Color>(this, "MarkdownView.HeadingForegroundColor", foreground);
-  auto link_color = laf::LookAndFeel::get<Color>(this, "MarkdownView.LinkForegroundColor", Color { 0, 0, 255 });
-  auto code_background = laf::LookAndFeel::get<Color>(this, "MarkdownView.CodeBackgroundColor", Color { 64, 64, 64 });
-  auto code_foreground = laf::LookAndFeel::get<Color>(this, "MarkdownView.CodeForegroundColor", Color { WHITE_COLOR });
-  auto quote_color = laf::LookAndFeel::get<Color>(this, "MarkdownView.QuoteBarColor", Color { GRAY_COLOR });
-  auto marker_color = laf::LookAndFeel::get<Color>(this, "MarkdownView.MarkerForegroundColor", Color { GRAY_COLOR });
-  auto rule_color = laf::LookAndFeel::get<Color>(this, "MarkdownView.RuleColor", Color { GRAY_COLOR });
-  auto image_border = laf::LookAndFeel::get<Color>(this, "MarkdownView.ImageBorderColor", Color { GRAY_COLOR });
-  auto step = std::max(1, line_height());
-
-  g.set_foreground_color(foreground);
-  g.set_background_color(background);
-  g.fill_rect(0, 0, get_width(), get_height());
-
-  for (auto const &bar : this->quote_bars) {
-    if (not g.hit_clip_rect(bar)) {
-      continue;
-    }
-    g.set_background_color(quote_color);
-    g.fill_rect(bar);
-  }
-
-  for (auto const &line : this->lines) {
-    if (not g.hit_clip_rect(line.left, line.y, std::max(1, line.width), step)) {
-      continue;
-    }
-    if (line.rule) {
-      g.set_foreground_color(rule_color);
-      g.set_background_color(background);
-      g.draw_hline(line.left, line.y, std::max(1, line.width));
-      continue;
-    }
-    if (line.code) {
-      g.set_background_color(code_background);
-      g.fill_rect(line.left, line.y, std::max(1, line.width), step);
-    }
-    if (not line.marker.empty()) {
-      g.set_foreground_color(line.heading > 0 ? marker_color : foreground);
-      g.set_background_color(background);
-      g.draw_string(line.marker, line.left, line.y, line.heading > 0 ? Attributes { Attribute::BOLD } : Attributes::NONE);
-    }
-    for (auto const &span : line.spans) {
-      if (not g.hit_clip_rect(span.x, line.y, std::max(1, span.width), step)) {
-        continue;
-      }
-      auto span_foreground = foreground;
-      if (line.heading > 0) {
-        span_foreground = heading_color;
-      }
-      if (span.code) {
-        span_foreground = code_foreground;
-      }
-      if (span.link) {
-        span_foreground = link_color;
-      }
-      g.set_background_color(span.code ? code_background : background);
-      g.set_foreground_color(span_foreground);
-
-      auto attributes = span.attributes;
-      if (span.link) {
-        attributes |= Attribute::UNDERLINE;
-      }
-      if (span.link and span.link->get_uri() == this->hovered_link) {
-        attributes |= Attribute::INVERSE;
-      }
-      if (line.heading > 0) {
-        attributes |= Attribute::BOLD;
-        if (line.heading <= 2) {
-          attributes |= Attribute::UNDERLINE;
-        }
-      }
-      g.set_hyperlink(span.link);
-      g.draw_string(span.text, span.x, line.y, attributes);
-      g.set_hyperlink(std::shared_ptr<Hyperlink const> { });
-    }
-  }
-
-  for (auto const &image : this->images) {
-    if (not g.hit_clip_rect(image.bounds)) {
-      continue;
-    }
-    auto image_graphics = g.create(image.bounds);
-    image_graphics->set_background_color(background);
-    image_graphics->set_foreground_color(image_border);
-    image_graphics->draw_rect(0, 0, image.bounds.width, image.bounds.height);
-    if (not image.alt.empty() and image.bounds.width > 1) {
-      image_graphics->set_foreground_color(foreground);
-      image_graphics->draw_string(image.alt, 1, image.bounds.height > 2 ? 1 : 0);
-    }
-    if (image.image) {
-      image_graphics->draw_image(*image.image, 0, 0, image.bounds.width, image.bounds.height);
-    }
   }
 }
 
@@ -1418,7 +1337,6 @@ void MarkdownView::on_key_pressed(KeyEvent &e) {
 
   switch (e.get_key_code()) {
     case KeyEvent::VK_UP:
-      this->follow_stream = false;
       viewport->set_view_position(position.x, position.y - step);
       break;
     case KeyEvent::VK_DOWN:
@@ -1426,7 +1344,6 @@ void MarkdownView::on_key_pressed(KeyEvent &e) {
       viewport->set_view_position(position.x, position.y + step);
       break;
     case KeyEvent::VK_PAGE_UP:
-      this->follow_stream = false;
       viewport->set_view_position(position.x, position.y - page);
       break;
     case KeyEvent::VK_PAGE_DOWN:
@@ -1434,15 +1351,14 @@ void MarkdownView::on_key_pressed(KeyEvent &e) {
       viewport->set_view_position(position.x, position.y + page);
       break;
     case KeyEvent::VK_HOME:
-      this->follow_stream = false;
       viewport->set_view_position(position.x, 0);
       break;
     case KeyEvent::VK_END:
       // The end is only known after measuring every block; like Ctrl+End in
-      // a text area, the explicit jump pays for the full scan.
+      // a text area, the explicit jump pays for the full scan. The jump alone
+      // does not opt in to following the tail.
       this->measure_all();
       this->refresh_view_size();
-      this->follow_stream = true;
       viewport->set_view_position(position.x, viewport->get_view_size().height);
       break;
     default:
@@ -1485,7 +1401,7 @@ int MarkdownView::cell_width() const {
   return 1;
 }
 
-void MarkdownView::scrollable_view_position_changed() {
+void MarkdownView::viewport_changed() {
   auto viewport = get_viewport();
   if (not viewport) {
     return;
@@ -1495,42 +1411,15 @@ void MarkdownView::scrollable_view_position_changed() {
   // Measure the band the view is about to show (and its window margin) before
   // deciding whether the materialized window still covers it.
   this->ensure_measured_below(position, page);
-  // Reaching the end of the measured content resumes following the stream;
-  // any upward move (the user or the program scrolling away) stops it. The
-  // end test comes first so a clamp after a shrink keeps following.
-  auto const maximum = std::max(0, this->document_height - page);
-  if (position >= maximum) {
-    this->follow_stream = true;
-  } else if (position < this->last_position) {
-    this->follow_stream = false;
-  }
-  this->last_position = position;
-  this->follow_stream_end();
   if (not window_covers(position, page)) {
     this->window_valid = false;
     revalidate();
   }
-}
-
-void MarkdownView::scrollable_view_extent_changed() {
-  scrollable_view_position_changed();
-}
-
-void MarkdownView::scrollable_user_scrolled() {
-  // The user took over: keep the position while lines arrive, until the user
-  // reaches the end again (handled by the position notification above).
-  this->follow_stream = false;
+  fire_event<ChangeEvent>(shared_from_this());
 }
 
 void MarkdownView::scrollable_prepare_wheel_scroll(Rectangle const &visible_rect, Orientation orientation, int amount) {
-  if (orientation != Orientation::VERTICAL) {
-    return;
-  }
-  if (amount < 0) {
-    this->follow_stream = false;
-    return;
-  }
-  if (amount == 0) {
+  if (orientation != Orientation::VERTICAL or amount <= 0) {
     return;
   }
   this->ensure_measured_below(std::max(0, visible_rect.y) + amount, visible_rect.height);
@@ -1545,11 +1434,19 @@ void MarkdownView::add_notify() {
     this->key_forwarder = std::make_shared<MarkdownViewKeyForwarder>(std::static_pointer_cast<MarkdownView>(shared_from_this()));
     window->add_listener(this->key_forwarder);
   }
+  if (auto viewport = get_viewport()) {
+    this->scroll_viewport = viewport;
+    viewport->add_listener(this->viewport_listener);
+  }
   base::add_notify();
 }
 
 void MarkdownView::remove_notify() {
   set_hovered_link({ });
+  if (auto viewport = this->scroll_viewport.lock()) {
+    viewport->remove_listener(this->viewport_listener);
+  }
+  this->scroll_viewport.reset();
   if (auto window = get_containing_window(); window and this->key_forwarder) {
     window->remove_listener(this->key_forwarder);
   }

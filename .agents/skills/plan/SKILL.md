@@ -45,7 +45,10 @@ radius computed from a guessed symbol is wrong.
   backend behind `Screen`/`Graphics`, the widget layer against the terminal I/O in
   `tui++/Src/terminal/`, or the toolkit's drawn text against `Messages` translation bundles.
 - **Forks.** Where a decision has more than one real answer, name the alternatives, choose one and say why.
-  A list of options without a recommendation is not a plan.
+  A list of options without a recommendation is not a plan. When the fork is about where painting,
+  behaviour or state lives, name the Swing counterpart the tree follows - `Component`/`ComponentUI`, a
+  `*Model` firing `ChangeEvent`, `Viewport` as `JViewport`, `ScrollPane`/`ScrollBar`, `LookAndFeel`/
+  `Theme` - and recommend extending that mechanism over a new one (`authoring-concise-code` rule 16).
 - **Steps.** Numbered, each with the files and functions it changes (`file.cpp:42`), in the order that is
   safe to apply.
 - **Verification.** What proves the result, by the rules in `building-and-testing`: the super-build

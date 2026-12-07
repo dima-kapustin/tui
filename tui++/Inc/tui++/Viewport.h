@@ -5,16 +5,18 @@
 // (-view_position); painting, mouse hit-testing and repaints flow through the
 // normal component machinery, so only the intersection with the viewport is
 // ever drawn. Scrolling repositions the child and repaints.
+//
+// A state change -- the view position, the view size, the extent or the view
+// itself -- fires a ChangeEvent. A component that reacts to the viewport
+// installs a ChangeListener, like JViewport.addChangeListener.
 
 #include <tui++/Component.h>
-#include <tui++/Scrollable.h>
-
-#include <functional>
+#include <tui++/event/ChangeEvent.h>
 
 namespace tui {
 
-class Viewport: public Component {
-  using base = Component;
+class Viewport: public ComponentExtension<Component, ChangeEvent> {
+  using base = ComponentExtension<Component, ChangeEvent>;
 
 public:
   Viewport();
@@ -51,24 +53,14 @@ public:
     return { get_width(), get_height() };
   }
 
-  // Resizes the viewport and notifies the view of the new extent. A layout
-  // must use this instead of set_bounds/set_size: those bypass the
-  // notification, so a lazily measured or windowed view would keep a stale
-  // window.
+  // Resizes the viewport and fires ChangeEvent. A layout must use this instead
+  // of set_bounds/set_size: those bypass the notification, so a lazily
+  // measured or windowed view would keep a stale window.
   void set_extent(int width, int height);
 
   // Scrolls so that `rect` (view coordinates) is visible, keeping it as close
   // to the current position as possible.
   void scroll_rect_to_visible(Rectangle const &rect);
-
-  // Notifies the view that the viewport's visible extent changed.
-  void notify_view_extent_changed();
-
-  // Fired after the view position changed.
-  std::function<void()> on_view_position_changed;
-
-  // Fired after the view content size changed (a re-layout is then needed).
-  std::function<void()> on_view_size_changed;
 
   std::string to_string() const override {
     return describe("viewport");
@@ -84,12 +76,7 @@ protected:
 private:
   void clamp_view_position();
   void place_view();
-  void notify_view_position_changed();
-  void notify_position_changed() {
-    if (this->on_view_position_changed) {
-      this->on_view_position_changed();
-    }
-  }
+  void fire_state_changed();
 
   std::shared_ptr<Component> view;
   Point view_position { };

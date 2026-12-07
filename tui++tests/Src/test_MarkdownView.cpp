@@ -11,6 +11,7 @@
 #include <tui++/TextMetrics.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/MarkdownViewUI.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
@@ -48,6 +49,19 @@ static void settle(std::shared_ptr<Frame> const &frame) {
   // A view that grew its content size revalidates the pane once more.
   frame->validate();
 }
+
+// A look-and-feel delegate that keeps the view pinned on every state change,
+// ignoring the upward move the default policy reads as the user taking over.
+class AlwaysFollowMarkdownViewUI: public laf::MarkdownViewUI {
+protected:
+  void state_changed(ChangeEvent &e) override {
+    if (this->view and this->view->is_auto_scroll()) {
+      this->follow_tail();
+    } else {
+      MarkdownViewUI::state_changed(e);
+    }
+  }
+};
 
 void test_MarkdownView() {
   std::fprintf(stderr, "test_MarkdownView: layout, tables, links, images\n");
@@ -314,12 +328,20 @@ void test_MarkdownView() {
   };
   CHECK(follow_viewport->get_view_position().y == follow_bottom());
 
-  // A press on the scroll bar stops the follow; later appends keep the position.
-  pane->get_vertical_scroll_bar()->on_user_scroll();
+  // A wheel-up moves the viewport; the autoscroll policy sees the move and
+  // stops. Later appends keep the position.
+  follow_viewport->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 0, 0, -1);
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y < follow_bottom());
+  view->append_markdown("while the user reads the top\n\n");
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y < follow_bottom());
+
+  // A programmatic move up stops the follow the same way.
   follow_viewport->set_view_position(0, 0);
   settle(frame);
   CHECK(follow_viewport->get_view_position().y == 0);
-  view->append_markdown("while the user reads the top\n\n");
+  view->append_markdown("and keeps reading\n\n");
   settle(frame);
   CHECK(follow_viewport->get_view_position().y == 0);
 
@@ -331,10 +353,47 @@ void test_MarkdownView() {
   settle(frame);
   CHECK(follow_viewport->get_view_position().y == follow_bottom());
 
-  // Leave the next section at the top: the user presses the bar, then scrolls.
-  pane->get_vertical_scroll_bar()->on_user_scroll();
+  // The look-and-feel delegate owns the policy: one that pins on every state
+  // change keeps following through the same upward move.
+  view->set_ui(std::make_shared<AlwaysFollowMarkdownViewUI>());
+  settle(frame);
   follow_viewport->set_view_position(0, 0);
   settle(frame);
+  CHECK(follow_viewport->get_view_position().y == follow_bottom());
+  view->append_markdown("pinned by the delegate\n\n");
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == follow_bottom());
+
+  // The default delegate stops on the same move.
+  static_cast<Component &>(*view).update_ui();
+  settle(frame);
+  follow_viewport->set_view_position(0, 0);
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == 0);
+
+  // Leave the next section at the top: the user scrolls away.
+  follow_viewport->set_view_position(0, 0);
+  settle(frame);
+
+  // ---- following the end is an explicit opt-in ----
+  auto static_text = std::string { };
+  for (auto i = 0; i != 40; ++i) {
+    static_text += "static " + std::to_string(i) + "\n\n";
+  }
+  view->set_markdown(static_text);
+  settle(frame);
+  CHECK(not view->is_auto_scroll());
+  CHECK(follow_viewport->get_view_position().y == 0);
+  view->set_auto_scroll(true);
+  settle(frame);
+  CHECK(view->is_auto_scroll());
+  CHECK(follow_viewport->get_view_position().y == follow_bottom());
+  view->set_auto_scroll(false);
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == follow_bottom()); // no jump back
+  follow_viewport->set_view_position(0, 0);
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == 0);
 
   // ---- a large document materializes only the render window ----
   auto large = std::string { };
@@ -348,6 +407,8 @@ void test_MarkdownView() {
   settle(frame);
   view->set_markdown(large);
   settle(frame);
+  CHECK(not view->is_auto_scroll());
+  CHECK(pane->get_viewport()->get_view_position().y == 0);
   CHECK(view->get_component_count() == 1);
   auto top_weak = std::weak_ptr<Component>(view->get_component(0));
   auto top_window = paint();
@@ -370,6 +431,7 @@ void test_MarkdownView() {
   auto end_key = KeyEvent { frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_END, InputEvent::NO_MODIFIERS };
   frame->dispatch_event(end_key);
   settle(frame);
+  CHECK(not view->is_auto_scroll()); // a jump does not opt in to following
   CHECK(view->get_preferred_size().height > content_height);
   CHECK(view->get_component_count() == 1);
   CHECK(top_weak.expired()); // the top table was removed, not just hidden

@@ -68,21 +68,6 @@ public:
   }
 };
 
-// Records the viewport notifications a view receives.
-class NotifyingView: public BigFixedView {
-public:
-  int position_changes = 0;
-  int extent_changes = 0;
-
-  void scrollable_view_position_changed() override {
-    ++this->position_changes;
-  }
-
-  void scrollable_view_extent_changed() override {
-    ++this->extent_changes;
-  }
-};
-
 void layout_pane(std::shared_ptr<ScrollPane> const &pane, int width, int height) {
   pane->set_bounds(0, 0, width, height);
   pane->validate();
@@ -228,64 +213,55 @@ void test_view_size_growth() {
 }
 
 void test_viewport_extent_changes() {
-  auto view = std::make_shared<NotifyingView>();
+  auto view = std::make_shared<BigFixedView>();
   auto viewport = make_component<Viewport>();
   viewport->set_bounds(0, 0, 40, 10);
   viewport->set_view(view);
 
-  auto callbacks = 0;
-  viewport->on_view_position_changed = [&] {
-    ++callbacks;
+  auto events = 0;
+  auto source_matches = true;
+  ChangeListener listener = [&](ChangeEvent &e) {
+    ++events;
+    source_matches = source_matches and e.source.get() == viewport.get();
   };
+  viewport->add_listener(listener);
 
-  // An extent change that leaves the position untouched still reaches the
-  // view; a view-size change is not an extent change.
-  auto positions = view->position_changes;
-  auto extents = view->extent_changes;
+  // An extent change that leaves the position untouched still fires; a
+  // view-size change is a separate state change and fires too.
   viewport->set_extent(40, 100);
   assert(viewport->get_view_position().y == 0);
-  assert(view->position_changes == positions);
-  assert(view->extent_changes > extents);
-  assert(callbacks == 0);
+  assert(events == 1);
 
-  positions = view->position_changes;
-  extents = view->extent_changes;
   viewport->set_view_size(100, 300);
   assert(viewport->get_view_position().y == 0);
-  assert(view->position_changes == positions);
-  assert(view->extent_changes == extents);
-  assert(callbacks == 0);
+  assert(events == 2);
 
-  // A clamp moves the position: the position callback and both view
-  // notifications fire, also when the extent change itself caused the clamp.
+  // A clamp moves the position and fires once for the change.
   viewport->set_view_position(0, 200); // maximum is 300 - 100
-  callbacks = 0;
-  positions = view->position_changes;
-  extents = view->extent_changes;
+  assert(events == 3);
   viewport->set_extent(40, 250); // maximum is now 300 - 250
   assert(viewport->get_view_position().y == 50);
-  assert(callbacks == 1);
-  assert(view->position_changes > positions);
-  assert(view->extent_changes > extents);
+  assert(events == 4);
 
-  callbacks = 0;
-  positions = view->position_changes;
-  extents = view->extent_changes;
   viewport->set_view_size(100, 60); // maximum becomes 0: the position clamps
   assert(viewport->get_view_position().y == 0);
-  assert(callbacks == 1);
-  assert(view->position_changes > positions);
-  assert(view->extent_changes == extents);
+  assert(events == 5);
 
-  // Replacing the view clamps the position and reports it as well.
-  viewport->set_view_size(100, 500); // maximum is 500 - 250
+  // Replacing the view clamps the position and fires as well.
+  viewport->set_view_size(100, 500);
   viewport->set_view_position(0, 200);
-  callbacks = 0;
-  auto shorter = std::make_shared<NotifyingView>();
+  events = 0;
+  auto shorter = std::make_shared<BigFixedView>();
   shorter->set_preferred_size(Dimension { 100, 100 });
   viewport->set_view(shorter);
   assert(viewport->get_view_position().y == 0);
-  assert(callbacks == 1);
+  assert(events == 1);
+  assert(source_matches);
+
+  // Removing the listener stops delivery.
+  viewport->remove_listener(listener);
+  viewport->set_extent(40, 120);
+  assert(events == 1);
 }
 
 void test_model_invariants() {

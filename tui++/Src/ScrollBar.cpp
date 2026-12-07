@@ -243,9 +243,6 @@ ScrollBar::DragMode ScrollBar::hit_test(int x, int y, int &grab_offset) const {
 }
 
 void ScrollBar::on_press(int x, int y) {
-  if (this->on_user_scroll) {
-    this->on_user_scroll();
-  }
   this->drag_mode = hit_test(x, y, this->grab_offset);
   if (this->drag_mode == DragMode::THUMB) {
     // While the thumb is held, follow the pointer through screen-level drag

@@ -229,7 +229,6 @@ public:
   bool get_scrollable_tracks_viewport_width() const override;
   bool get_scrollable_tracks_viewport_width(int available_width) const override;
   bool get_scrollable_tracks_viewport_height() const override;
-  void scrollable_view_position_changed() override;
 
   std::string to_string() const override;
 
@@ -288,12 +287,16 @@ private:
   bool row_selection = false;
   int visible_row_count = 10;
 
-  // Set while the table scrolls a cell into view itself: the viewport hook
-  // must not read an intermediate position as the user scrolling the edit
-  // under the pinned header.
+  // Set while the table scrolls a cell into view itself: the viewport
+  // listener must not read an intermediate position as the user scrolling the
+  // edit under the pinned header.
   bool adjusting_view = false;
 
   ChangeListener model_listener = std::bind(&Table::model_changed, this, std::placeholders::_1);
+  // The viewport whose ChangeEvent the table listens to while it is the
+  // viewport's direct view; a nested table's position is the parent's concern.
+  ChangeListener viewport_listener = std::bind(&Table::viewport_changed, this, std::placeholders::_1);
+  std::weak_ptr<Viewport> scroll_viewport;
   std::function<void(TableColumnModelEvent &)> column_model_listener = std::bind(&Table::column_model_changed, this, std::placeholders::_1);
   std::function<void(TableSelectionEvent &)> selection_listener = std::bind(&Table::selection_changed, this, std::placeholders::_1);
 
@@ -316,6 +319,7 @@ private:
   void set_selected_model_row(size_t model_row, size_t column);
   void column_model_changed(TableColumnModelEvent &e);
   void selection_changed(TableSelectionEvent &e);
+  void viewport_changed(ChangeEvent &e);
   void notify_scroll_pane();
   std::shared_ptr<Viewport> get_viewport() const;
   bool is_header_at(int y) const;

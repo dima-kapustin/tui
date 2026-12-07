@@ -15,6 +15,7 @@
 #include <tui++/Layout.h>
 #include <tui++/ScrollBar.h>
 #include <tui++/Viewport.h>
+#include <tui++/event/ChangeEvent.h>
 
 namespace tui {
 
@@ -119,6 +120,11 @@ private:
   std::shared_ptr<Viewport> viewport;
   std::shared_ptr<ScrollBar> vertical_bar;
   std::shared_ptr<ScrollBar> horizontal_bar;
+
+  // The viewport is the ChangeEvent source (Swing's JViewport): keep the bar
+  // ranges and values in step. Ranges first: a value applied against a stale
+  // maximum clamps, and the bar's own listener would scroll the viewport back.
+  ChangeListener viewport_listener;
 
   int vertical_policy = VERTICAL_SCROLLBAR_AS_NEEDED;
   int horizontal_policy = HORIZONTAL_SCROLLBAR_AS_NEEDED;

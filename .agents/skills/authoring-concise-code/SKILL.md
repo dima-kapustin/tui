@@ -1,6 +1,6 @@
 ---
 name: authoring-concise-code
-description: Write and refactor C++ in the tui tree concisely - one type instead of two, one function instead of an overload pair, one representation per fact, no converter, proxy or adapter. Load before a change adds a conversion helper, a second overload or near-duplicate function, a proxy class, a casting re-slice or a mirrored field; when the user asks for concise, reduced or simplified code; for any comment-only change, including translation or reflow, because the Comments checklist is part of the gate; when a change invalidates a statement in a README or doc; and before reporting any change finished, because the checklist is the gate.
+description: Write and refactor C++ in the tui tree concisely - one type instead of two, one function instead of an overload pair, one representation per fact, no converter, proxy or adapter. Load before a change adds a conversion helper, a second overload or near-duplicate function, a proxy class, a casting re-slice or a mirrored field; when the user asks for concise, reduced or simplified code; for any comment-only change, including translation or reflow, because the Comments checklist is part of the gate; when a change invalidates a statement in a README or doc; before adding a callback, listener, observer or notification hook; when deciding where a behaviour, painting or state belongs; and before reporting any change finished, because the checklist is the gate.
 ---
 
 # Concise code in tui
@@ -10,7 +10,9 @@ description: Write and refactor C++ in the tui tree concisely - one type instead
 | Change touches | Apply |
 | --- | --- |
 | any C++ change in this tree, before it is reported finished | the checklist at the end - every change, refactor or not |
-| the shape of a type, function, branch, field or virtual | rules 1-10 |
+| the shape of a type, function, branch, field or virtual | rules 1-10, 15 and 16 |
+| a new callback, listener, observer or notification | rule 15 |
+| a design decision about where painting, behaviour or state lives | rule 16 |
 | a check or a test | rule 9 and `building-and-testing` |
 | a comment written or deleted | rules 11-13 |
 | a text and sixel variation | rule 14 |
@@ -96,6 +98,23 @@ behind that says what enforces the invariant now.
     screen class (`lookandfeel/text/`, `lookandfeel/sixel/`, `terminal/text/`, `terminal/sixel/`) and keep
     the calling code one path.
 
+15. **A new callback, listener, observer or notification needs explicit confirmation.** GUI behaviour
+    is driven by the events components already dispatch (`ChangeEvent`, `ActionEvent`, `ItemEvent`,
+    `KeyEvent`, ...) and by the look-and-feel's `ComponentUI` delegate. Before adding a `std::function`
+    slot, a bespoke observer interface or a new notification, show what the existing events and the
+    L&F hook carry. Introduce a new concept only when no existing event carries the fact, and say why;
+    put it where the fact lives (the component's event source, or its UI delegate), not on an unrelated
+    container such as `Scrollable`.
+
+16. **Design in Swing's shape, adapted to tui++.** A component's look belongs to its
+    `laf::ComponentUI` delegate: `install_ui` applies the theme defaults and attaches its listeners,
+    `uninstall_ui` detaches them, and `paint` draws. Behaviour is attached through the component's
+    event listeners (`add_listener`/`remove_listener`, `ChangeListener`), not a new virtual on an
+    unrelated interface; a model (`*Model`) owns shared state and fires `ChangeEvent`; `Viewport` is
+    the viewport-change source (Swing's `JViewport`); `ScrollPane`/`ScrollBar` keep their Swing
+    responsibilities. Theme values go through `LookAndFeel`/`Theme` and per-component client
+    properties, and listeners are installed and removed in `add_notify`/`remove_notify`.
+
 ## Log lines
 
 The `log_*_ln` macros are diagnostic, not the program's output: an `event_log`, `focus_log` or
@@ -134,6 +153,10 @@ Shape:
 - Is any field, flag or container a second copy of a fact that lives elsewhere (rule 6)?
 - Is any check unreachable now that the type cannot express the bad state (rule 5)?
 - Does every callback and lambda own what it reads (rule 8)?
+- Does the change add a callback, listener, observer or notification where an existing component event
+  or the L&F delegate carries the fact (rule 15)?
+- Does the design follow the Swing shape the tree adopts - `ComponentUI` for look, attached listeners
+  for behaviour, a model firing `ChangeEvent`, `Viewport`/`ScrollPane` responsibilities (rule 16)?
 - Did each deletion leave a comment or `static_assert` where the code used to enforce it (rule 11)?
 - Did I state the cost where it matters - public header change, layout pass, extra repaint, terminal bytes?
 
