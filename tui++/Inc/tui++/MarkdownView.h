@@ -33,7 +33,12 @@ struct MarkdownViewLayout;
 // quotes, code, rules, images and GFM tables.
 //
 //   - The view tracks the viewport width, so paragraphs, list items and table
-//     cells wrap to it; the height follows the laid-out document.
+//     cells wrap to it; the height follows the measured document.
+//   - When the view is the viewport's direct view, only the visible band plus
+//     two viewport pages before and after is materialized into lines, link
+//     hits and images; tables outside that window are removed as children and
+//     recreated when they re-enter it. A nested or standalone view materializes
+//     the whole document.
 //   - A TABLE block becomes a real read-only Table child, so its header and
 //     cells are painted and selected by the Table's own UI.
 //   - A link span opens OSC 8 while it is painted and is also a hit rectangle:
@@ -52,8 +57,8 @@ class MarkdownView: public Component, public Scrollable {
 public:
   MarkdownView();
 
-  // Parses `markdown`, replaces the document and rebuilds the table children.
-  // The parser never throws; unsupported input stays literal.
+  // Parses `markdown`, replaces the document and clears the current window's
+  // table children. The parser never throws; unsupported input stays literal.
   void set_markdown(std::string markdown);
 
   std::string const& get_markdown() const {
@@ -85,6 +90,12 @@ protected:
   void add_notify() override;
   void remove_notify() override;
 
+public:
+  // ---- Scrollable's viewport notifications ----------------------------
+
+  void scrollable_view_position_changed() override;
+  void scrollable_view_extent_changed() override;
+
 private:
   // One run of a painted line, at an absolute x in the view's coordinates.
   struct VisualSpan {
@@ -107,6 +118,24 @@ private:
     bool code = false;
     std::string marker;
     std::vector<VisualSpan> spans;
+  };
+
+  // One content block placed by the measure pass. The source pointer stays
+  // valid until the document is replaced; only the records intersecting the
+  // render window are materialized into lines, hits, images and table children.
+  struct BlockLayout {
+    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE };
+
+    markdown::Block const *source = nullptr;
+    Kind kind = Kind::TEXT;
+    int y = 0;
+    int height = 0;
+    int left = 0;
+    int text_left = 0;
+    int width = 0;
+    int placed_width = 0;
+    int heading = 0;
+    std::string marker;
   };
 
   struct LinkHit {
@@ -142,10 +171,20 @@ private:
   // Repaints the document link rectangles of `uri` (the hover highlight).
   void repaint_link(std::string_view uri);
 
-  void rebuild_tables();
-  void collect_tables(std::vector<markdown::Block> const &blocks);
+  // Builds the Table for one TABLE block. It is not added to the view; the
+  // caller measures it or adds it to the render window.
+  std::shared_ptr<Table> make_table(markdown::Block const &block);
   std::string resolve_image_path(std::string const &source) const;
   std::shared_ptr<Image> load_image(std::string const &source);
+
+  // The measure pass: records every content block's absolute placement and
+  // the document height at `width`.
+  void measure_document(int width);
+  // Materializes the visible band plus its margin from the records. Table
+  // children outside the window are removed.
+  void render_window();
+  void clear_window_tables();
+  bool window_covers(int position, int page) const;
 
   std::shared_ptr<Viewport> get_viewport() const;
   void notify_window();
@@ -156,18 +195,26 @@ private:
   std::string base_path;
   markdown::Document document;
 
+  std::vector<BlockLayout> block_layouts;
+  std::vector<Rectangle> quote_bar_layouts;
   std::vector<VisualLine> lines;
   std::vector<Rectangle> quote_bars;
   std::vector<LinkHit> link_hits;
   std::vector<ImagePlacement> images;
-  std::vector<std::shared_ptr<Table>> table_children;
+  std::unordered_map<markdown::Block const *, std::shared_ptr<Table>> window_tables;
   std::unordered_map<std::string, std::shared_ptr<Image>> image_cache;
 
   std::shared_ptr<MarkdownViewKeyForwarder> key_forwarder;
 
-  // The width the current visual lines were laid out at; -1 forces a layout.
+  // The width the current block records were measured at; -1 forces a layout.
   int layout_width = -1;
   bool layout_valid = false;
+  int document_height = 0;
+
+  // The materialized line range and whether it covers the viewport.
+  int window_top = 0;
+  int window_bottom = 0;
+  bool window_valid = false;
 
   // The link the pointer is over and the link a press already activated.
   std::string hovered_link;

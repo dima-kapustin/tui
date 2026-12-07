@@ -267,7 +267,88 @@ void test_MarkdownView() {
   CHECK(not cell_table->is_editing());
   view->on_link_activated = { };
 
+  // ---- a large document materializes only the render window ----
+  auto large = std::string { };
+  large += "| Top |\n| --- |\n| top cell |\n\n";
+  for (auto i = 0; i != 200; ++i) {
+    large += "paragraph " + std::to_string(i) + "\n\n";
+  }
+  large += "| Bottom |\n| --- |\n| bottom cell |\n";
+
+  frame->set_size(Dimension { 40, 10 });
+  settle(frame);
+  view->set_markdown(large);
+  settle(frame);
+  CHECK(view->get_component_count() == 1);
+  auto top_weak = std::weak_ptr<Component>(view->get_component(0));
+  auto top_window = paint();
+  CHECK(top_window.find("top cell") != std::string::npos);
+  CHECK(top_window.find("paragraph 0") != std::string::npos);
+  CHECK(top_window.find("paragraph 199") == std::string::npos);
+  CHECK(top_window.find("bottom cell") == std::string::npos);
+
+  // A scroll inside the materialized window reuses the same table child.
+  auto viewport = pane->get_viewport();
+  viewport->set_view_position(0, 5);
+  settle(frame);
+  CHECK(view->get_component_count() == 1);
+  CHECK(view->get_component(0) == top_weak.lock());
+
+  auto content_height = view->get_preferred_size().height;
+  viewport->set_view_position(0, content_height);
+  settle(frame);
+  CHECK(view->get_preferred_size().height == content_height);
+  CHECK(view->get_component_count() == 1);
+  CHECK(top_weak.expired()); // the top table was removed, not just hidden
+  auto bottom_weak = std::weak_ptr<Component>(view->get_component(0));
+  auto bottom_window = paint();
+  CHECK(bottom_window.find("bottom cell") != std::string::npos);
+  CHECK(bottom_window.find("paragraph 199") != std::string::npos);
+  CHECK(bottom_window.find("top cell") == std::string::npos);
+  CHECK(bottom_window.find("paragraph 0") == std::string::npos);
+
+  viewport->set_view_position(0, 0);
+  settle(frame);
+  CHECK(view->get_component_count() == 1);
+  CHECK(bottom_weak.expired()); // and so was the bottom table on the way back
+  auto back_window = paint();
+  CHECK(back_window.find("top cell") != std::string::npos);
+  CHECK(back_window.find("bottom cell") == std::string::npos);
+
+  // ---- leaving the viewport materializes the whole document ----
+  auto current_top_weak = std::weak_ptr<Component>(view->get_component(0));
+  frame->add(view); // reparents out of the Viewport
+  settle(frame);
+  CHECK(view->get_component_count() == 2); // the bottom table came back too
+
+  pane->set_viewport_view(view);
+  frame->add(pane); // the frame's layout slot went with the reparented view
+  settle(frame);
+  CHECK(view->get_component_count() == 1); // windowed at the top again
+  CHECK(current_top_weak.lock() == view->get_component(0));
+
+  // ---- growing the viewport height alone re-renders the window ----
+  // The table below the small window is not materialized until the taller
+  // viewport brings it into the window; the width, and so the measure, does
+  // not change.
+  auto tall = std::string { };
+  for (auto i = 0; i != 40; ++i) {
+    tall += "paragraph " + std::to_string(i) + "\n\n";
+  }
+  tall += "| Tall |\n| --- |\n| tall cell |\n";
+  view->set_markdown(tall);
+  settle(frame);
+  CHECK(view->get_component_count() == 0);
+  auto measured = view->get_preferred_size();
+
+  frame->set_size(Dimension { 40, 40 });
+  settle(frame);
+  CHECK(view->get_preferred_size() == measured);
+  CHECK(view->get_component_count() == 1);
+
   // ---- a live look-and-feel re-measure keeps the document ----
+  frame->set_size(screen.get_size());
+  settle(frame);
   view->set_markdown("# Live\n\ntext");
   settle(frame);
   auto before_switch = view->get_preferred_size();

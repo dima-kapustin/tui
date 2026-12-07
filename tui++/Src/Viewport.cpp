@@ -8,6 +8,36 @@ Viewport::Viewport() {
   set_background_color(Color { 12, 12, 16 });
 }
 
+void Viewport::notify_view_position_changed() {
+  if (auto scrollable = std::dynamic_pointer_cast<Scrollable>(this->view)) {
+    scrollable->scrollable_view_position_changed();
+  }
+}
+
+void Viewport::notify_view_extent_changed() {
+  if (auto scrollable = std::dynamic_pointer_cast<Scrollable>(this->view)) {
+    scrollable->scrollable_view_extent_changed();
+  }
+}
+
+void Viewport::set_extent(int width, int height) {
+  width = std::max(0, width);
+  height = std::max(0, height);
+  if (width == get_width() and height == get_height()) {
+    return;
+  }
+  auto old_position = this->view_position;
+  set_bounds(get_x(), get_y(), width, height);
+  clamp_view_position();
+  place_view();
+  repaint();
+  if (old_position.x != this->view_position.x or old_position.y != this->view_position.y) {
+    notify_position_changed();
+    notify_view_position_changed();
+  }
+  notify_view_extent_changed();
+}
+
 void Viewport::paint(Graphics &g) {
   // Fill the viewport background first (the view may not cover it, e.g. when
   // the content is shorter than the viewport); the view child itself is
@@ -21,6 +51,7 @@ void Viewport::paint(Graphics &g) {
 }
 
 void Viewport::set_view(const std::shared_ptr<Component> &view) {
+  auto old_position = this->view_position;
   if (this->view) {
     remove(this->view);
   }
@@ -37,6 +68,11 @@ void Viewport::set_view(const std::shared_ptr<Component> &view) {
   }
   clamp_view_position();
   place_view();
+  if (old_position.x != this->view_position.x or old_position.y != this->view_position.y) {
+    notify_position_changed();
+  }
+  notify_view_position_changed();
+  notify_view_extent_changed();
 }
 
 void Viewport::place_view() {
@@ -63,6 +99,7 @@ void Viewport::set_view_position(int x, int y) {
   place_view();
   repaint();
   notify_position_changed();
+  notify_view_position_changed();
 }
 
 void Viewport::set_view_size(int width, int height) {
@@ -71,10 +108,15 @@ void Viewport::set_view_size(int width, int height) {
   if (width == this->view_size.width and height == this->view_size.height) {
     return;
   }
+  auto old_position = this->view_position;
   this->view_size = { width, height };
   clamp_view_position();
   place_view();
   repaint();
+  if (old_position.x != this->view_position.x or old_position.y != this->view_position.y) {
+    notify_position_changed();
+    notify_view_position_changed();
+  }
   if (this->on_view_size_changed) {
     this->on_view_size_changed();
   }

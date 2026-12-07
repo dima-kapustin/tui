@@ -68,6 +68,21 @@ public:
   }
 };
 
+// Records the viewport notifications a view receives.
+class NotifyingView: public BigFixedView {
+public:
+  int position_changes = 0;
+  int extent_changes = 0;
+
+  void scrollable_view_position_changed() override {
+    ++this->position_changes;
+  }
+
+  void scrollable_view_extent_changed() override {
+    ++this->extent_changes;
+  }
+};
+
 void layout_pane(std::shared_ptr<ScrollPane> const &pane, int width, int height) {
   pane->set_bounds(0, 0, width, height);
   pane->validate();
@@ -210,6 +225,67 @@ void test_view_size_growth() {
   pane->get_viewport()->set_view_size(100, 700);
   assert(vertical->get_model()->get_maximum() == 700);
   assert(vertical->get_model()->get_maximum_value() == 700 - 9);
+}
+
+void test_viewport_extent_changes() {
+  auto view = std::make_shared<NotifyingView>();
+  auto viewport = make_component<Viewport>();
+  viewport->set_bounds(0, 0, 40, 10);
+  viewport->set_view(view);
+
+  auto callbacks = 0;
+  viewport->on_view_position_changed = [&] {
+    ++callbacks;
+  };
+
+  // An extent change that leaves the position untouched still reaches the
+  // view; a view-size change is not an extent change.
+  auto positions = view->position_changes;
+  auto extents = view->extent_changes;
+  viewport->set_extent(40, 100);
+  assert(viewport->get_view_position().y == 0);
+  assert(view->position_changes == positions);
+  assert(view->extent_changes > extents);
+  assert(callbacks == 0);
+
+  positions = view->position_changes;
+  extents = view->extent_changes;
+  viewport->set_view_size(100, 300);
+  assert(viewport->get_view_position().y == 0);
+  assert(view->position_changes == positions);
+  assert(view->extent_changes == extents);
+  assert(callbacks == 0);
+
+  // A clamp moves the position: the position callback and both view
+  // notifications fire, also when the extent change itself caused the clamp.
+  viewport->set_view_position(0, 200); // maximum is 300 - 100
+  callbacks = 0;
+  positions = view->position_changes;
+  extents = view->extent_changes;
+  viewport->set_extent(40, 250); // maximum is now 300 - 250
+  assert(viewport->get_view_position().y == 50);
+  assert(callbacks == 1);
+  assert(view->position_changes > positions);
+  assert(view->extent_changes > extents);
+
+  callbacks = 0;
+  positions = view->position_changes;
+  extents = view->extent_changes;
+  viewport->set_view_size(100, 60); // maximum becomes 0: the position clamps
+  assert(viewport->get_view_position().y == 0);
+  assert(callbacks == 1);
+  assert(view->position_changes > positions);
+  assert(view->extent_changes == extents);
+
+  // Replacing the view clamps the position and reports it as well.
+  viewport->set_view_size(100, 500); // maximum is 500 - 250
+  viewport->set_view_position(0, 200);
+  callbacks = 0;
+  auto shorter = std::make_shared<NotifyingView>();
+  shorter->set_preferred_size(Dimension { 100, 100 });
+  viewport->set_view(shorter);
+  assert(viewport->get_view_position().y == 0);
+  assert(callbacks == 1);
 }
 
 void test_model_invariants() {
@@ -399,6 +475,7 @@ void test_ScrollPane() {
   test_policy_always();
   test_scroll_sync();
   test_view_size_growth();
+  test_viewport_extent_changes();
   test_model_invariants();
   test_scrollbar_mouse_drag();
   test_text_area_horizontal_scroll();

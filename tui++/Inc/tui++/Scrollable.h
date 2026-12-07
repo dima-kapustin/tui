@@ -58,6 +58,13 @@ public:
   // the default does nothing.
   virtual void scrollable_view_position_changed() {
   }
+
+  // Called after the viewport's extent changed (a resize or a scroll bar
+  // appeared). A view that materializes only a window of its content uses
+  // this to grow the window to the new visible band; the default does
+  // nothing.
+  virtual void scrollable_view_extent_changed() {
+  }
 };
 
 }

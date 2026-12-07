@@ -56,13 +56,6 @@ void ScrollPane::init() {
   // did not actually move anything cannot ping-pong.
   this->viewport->on_view_position_changed = [this] {
     sync_scroll_bar_values();
-    // A view with a fixed overlay (the table header, the in-place editor's
-    // clip) sees the new position too; this is not a scroll request.
-    if (auto view = this->viewport->get_view()) {
-      if (auto scrollable = std::dynamic_pointer_cast<Scrollable>(view)) {
-        scrollable->scrollable_view_position_changed();
-      }
-    }
   };
 
   hook_vertical_bar();
@@ -248,7 +241,8 @@ void ScrollPane::layout_pane() {
   // bar on the east edge and the horizontal bar on the south edge. The
   // vertical bar spans the pane's full height, so the corner cell belongs to
   // its column (it is painted after the horizontal bar).
-  this->viewport->set_bounds(insets.left, insets.top, std::max(0, vp_width), std::max(0, vp_height));
+  this->viewport->set_location(insets.left, insets.top);
+  this->viewport->set_extent(std::max(0, vp_width), std::max(0, vp_height));
   this->vertical_bar->set_visible(this->vertical_visible);
   this->horizontal_bar->set_visible(this->horizontal_visible);
   if (this->vertical_visible) {

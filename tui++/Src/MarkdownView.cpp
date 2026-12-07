@@ -32,6 +32,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -102,33 +103,34 @@ struct MarkdownCell {
 
 }
 
-// The layout pass: wraps the document at one width into the view's visual
-// lines, link rectangles, quote bars, images and table placements.
+// The measure pass: places every content block at one width and records its
+// absolute rectangle for the window renderer.
 //
 //   - A paragraph, heading and list item are wrapped by `wrap`; a heading
 //     starts after its `#`-count marker.
-//   - A quote draws a gutter bar and lays its children out to its right; a
+//   - A quote records a gutter bar and lays its children out to its right; a
 //     list hangs its items' continuation lines under the marker.
 //   - A code block keeps its lines verbatim; a rule is one painted row.
-//   - A table consumes the next child Table in document order and advances
-//     past its preferred size.
+//   - A table is measured through a detached Table and advances past its
+//     preferred size.
 struct MarkdownViewLayout {
   MarkdownView &view;
   TextMetrics const &metrics;
   int line_height;
   int char_width;
+  std::vector<MarkdownView::BlockLayout> &records;
+  std::vector<Rectangle> &quote_bars;
   int y = 0;
-  size_t next_table = 0;
 
   static std::vector<MarkdownView::VisualLine> wrap(std::vector<markdown::Span> const &spans, int max_width, TextMetrics const &metrics, bool enabled);
 
   void blocks(std::vector<markdown::Block> const &blocks, int left, int width, bool spaced);
   void block(markdown::Block const &block, int left, int width);
-  void text(std::vector<markdown::Span> const &spans, int marker_left, int text_left, int width, int heading_level, std::string marker);
+  void text(markdown::Block const &block, int marker_left, int text_left, int width, int heading_level, std::string marker);
   void list(markdown::Block const &block, int left, int width);
   void quote(markdown::Block const &block, int left, int width);
   void code(markdown::Block const &block, int left, int width);
-  void table_block(int left, int width);
+  void table_block(markdown::Block const &block, int left, int width);
   void image_block(markdown::Block const &block, int left, int width);
 };
 
@@ -144,13 +146,13 @@ void MarkdownViewLayout::blocks(std::vector<markdown::Block> const &blocks, int 
 void MarkdownViewLayout::block(markdown::Block const &block, int left, int width) {
   switch (block.kind) {
     case markdown::Block::Kind::PARAGRAPH:
-      text(block.spans, left, left, width, 0, { });
+      text(block, left, left, width, 0, { });
       return;
     case markdown::Block::Kind::HEADING: {
       auto level = std::clamp(block.level, 1, 6);
       auto marker = std::string(size_t(level), '#') + " ";
       auto marker_width = this->metrics.get_width(marker);
-      text(block.spans, left, left + marker_width, std::max(1, width - marker_width), level, std::move(marker));
+      text(block, left, left + marker_width, std::max(1, width - marker_width), level, std::move(marker));
       return;
     }
     case markdown::Block::Kind::CODE:
@@ -163,21 +165,17 @@ void MarkdownViewLayout::block(markdown::Block const &block, int left, int width
       list(block, left, width);
       return;
     case markdown::Block::Kind::ITEM:
-      text(block.spans, left, left, width, 0, { });
+      text(block, left, left, width, 0, { });
       blocks(block.children, left, width, false);
       return;
-    case markdown::Block::Kind::RULE: {
-      auto line = MarkdownView::VisualLine { };
-      line.y = this->y;
-      line.left = left;
-      line.width = std::max(1, width);
-      line.rule = true;
-      this->view.lines.push_back(std::move(line));
+    case markdown::Block::Kind::RULE:
+      this->records.push_back(MarkdownView::BlockLayout {
+          &block, MarkdownView::BlockLayout::Kind::RULE, this->y, this->line_height,
+          left, left, std::max(1, width), 0, 0, { } });
       this->y += this->line_height;
       return;
-    }
     case markdown::Block::Kind::TABLE:
-      table_block(left, width);
+      table_block(block, left, width);
       return;
     case markdown::Block::Kind::IMAGE:
       image_block(block, left, width);
@@ -185,31 +183,13 @@ void MarkdownViewLayout::block(markdown::Block const &block, int left, int width
   }
 }
 
-void MarkdownViewLayout::text(std::vector<markdown::Span> const &spans, int marker_left, int text_left, int width, int heading_level, std::string marker) {
-  auto wrapped = wrap(spans, width, this->metrics, true);
-  auto marker_width = text_left - marker_left;
-
-  for (auto index = size_t { 0 }; index < wrapped.size(); ++index) {
-    auto &wrapped_line = wrapped[index];
-    auto line = MarkdownView::VisualLine { };
-    line.y = this->y;
-    line.left = marker_left;
-    line.width = marker_width + wrapped_line.width;
-    line.heading = heading_level;
-    if (index == 0) {
-      line.marker = marker;
-    }
-
-    for (auto &span : wrapped_line.spans) {
-      span.x += text_left;
-      if (span.link) {
-        this->view.link_hits.push_back(MarkdownView::LinkHit { { span.x, this->y, std::max(1, span.width), this->line_height }, span.link });
-      }
-    }
-    line.spans = std::move(wrapped_line.spans);
-    this->view.lines.push_back(std::move(line));
-    this->y += this->line_height;
-  }
+void MarkdownViewLayout::text(markdown::Block const &block, int marker_left, int text_left, int width, int heading_level, std::string marker) {
+  auto wrapped = wrap(block.spans, width, this->metrics, true);
+  auto height = int(wrapped.size()) * this->line_height;
+  this->records.push_back(MarkdownView::BlockLayout {
+      &block, MarkdownView::BlockLayout::Kind::TEXT, this->y, height,
+      marker_left, text_left, width, 0, heading_level, std::move(marker) });
+  this->y += height;
 }
 
 void MarkdownViewLayout::list(markdown::Block const &block, int left, int width) {
@@ -233,7 +213,7 @@ void MarkdownViewLayout::list(markdown::Block const &block, int left, int width)
     auto marker_width = this->metrics.get_width(marker);
     auto text_left = left + marker_width;
     auto text_width = std::max(1, width - marker_width);
-    text(item.spans, left, text_left, text_width, 0, std::move(marker));
+    text(item, left, text_left, text_width, 0, std::move(marker));
     if (not item.children.empty()) {
       blocks(item.children, text_left, text_width, false);
     }
@@ -247,36 +227,27 @@ void MarkdownViewLayout::quote(markdown::Block const &block, int left, int width
   auto content_width = std::max(1, width - bar - this->char_width);
   auto start = this->y;
   blocks(block.children, content_left, content_width, true);
-  this->view.quote_bars.push_back(Rectangle { left, start, bar, std::max(0, this->y - start) });
+  this->quote_bars.push_back(Rectangle { left, start, bar, std::max(0, this->y - start) });
 }
 
 void MarkdownViewLayout::code(markdown::Block const &block, int left, int width) {
   auto count = std::max<size_t>(1, block.code_lines.size());
-  for (auto index = size_t { 0 }; index < count; ++index) {
-    auto line = MarkdownView::VisualLine { };
-    line.y = this->y;
-    line.left = left;
-    line.width = std::max(1, width);
-    line.code = true;
-    if (index < block.code_lines.size()) {
-      auto const &source = block.code_lines[index];
-      line.spans.push_back(MarkdownView::VisualSpan { left, this->metrics.get_width(source), source, Attributes::NONE, true, { } });
-    }
-    this->view.lines.push_back(std::move(line));
-    this->y += this->line_height;
-  }
+  auto height = int(count) * this->line_height;
+  this->records.push_back(MarkdownView::BlockLayout {
+      &block, MarkdownView::BlockLayout::Kind::CODE, this->y, height,
+      left, left, std::max(1, width), 0, 0, { } });
+  this->y += height;
 }
 
-void MarkdownViewLayout::table_block(int left, int width) {
-  if (this->next_table >= this->view.table_children.size()) {
-    return;
-  }
-  auto table = this->view.table_children[this->next_table++];
+void MarkdownViewLayout::table_block(markdown::Block const &block, int left, int width) {
+  auto table = this->view.make_table(block);
   table->fit_to_width(std::max(1, width));
   auto preferred = table->get_preferred_size();
   auto placed_width = std::max(1, preferred.width);
   auto placed_height = std::max(1, preferred.height);
-  table->set_bounds(left, this->y, placed_width, placed_height);
+  this->records.push_back(MarkdownView::BlockLayout {
+      &block, MarkdownView::BlockLayout::Kind::TABLE, this->y, placed_height,
+      left, left, std::max(1, width), placed_width, 0, { } });
   this->y += placed_height;
 }
 
@@ -292,7 +263,9 @@ void MarkdownViewLayout::image_block(markdown::Block const &block, int left, int
   }
   size.width = std::clamp(size.width, 1, std::max(1, width));
   size.height = std::max(1, size.height);
-  this->view.images.push_back(MarkdownView::ImagePlacement { std::move(image), { left, this->y, size.width, size.height }, block.image_alt });
+  this->records.push_back(MarkdownView::BlockLayout {
+      &block, MarkdownView::BlockLayout::Kind::IMAGE, this->y, size.height,
+      left, left, std::max(1, width), size.width, 0, { } });
   this->y += size.height;
 }
 
@@ -671,22 +644,32 @@ void MarkdownView::update_ui() {
   base::update_ui();
   set_opaque(true);
   laf::LookAndFeel::install_colors(this, "MarkdownView.BackgroundColor", "MarkdownView.ForegroundColor");
-  for (auto const &table : this->table_children) {
-    table->set_background_color(get_background_color());
+  for (auto const &entry : this->window_tables) {
+    entry.second->set_background_color(get_background_color());
   }
   this->layout_valid = false;
   this->layout_width = -1;
+  this->window_valid = false;
   revalidate();
   repaint();
 }
 
 void MarkdownView::set_markdown(std::string markdown) {
   set_hovered_link({ });
+  clear_window_tables();
+  // The records point into `document`: drop them before the old document dies.
+  this->block_layouts.clear();
+  this->quote_bar_layouts.clear();
   this->source = std::move(markdown);
   this->document = markdown::parse(this->source);
-  rebuild_tables();
+  this->lines.clear();
+  this->quote_bars.clear();
+  this->link_hits.clear();
+  this->images.clear();
+  this->document_height = 0;
   this->layout_valid = false;
   this->layout_width = -1;
+  this->window_valid = false;
   revalidate();
   repaint();
 }
@@ -694,6 +677,8 @@ void MarkdownView::set_markdown(std::string markdown) {
 void MarkdownView::set_base_path(std::string base_path) {
   this->base_path = std::move(base_path);
   this->layout_valid = false;
+  this->layout_width = -1;
+  this->window_valid = false;
   revalidate();
   repaint();
 }
@@ -702,90 +687,76 @@ std::string MarkdownView::to_string() const {
   return describe("markdown view");
 }
 
-void MarkdownView::rebuild_tables() {
-  for (auto const &table : this->table_children) {
-    remove(table);
+std::shared_ptr<Table> MarkdownView::make_table(markdown::Block const &block) {
+  auto const &data = block.table;
+  auto columns = std::max(data.header.size(), data.alignments.size());
+  for (auto const &row : data.rows) {
+    columns = std::max(columns, row.size());
   }
-  this->table_children.clear();
-  collect_tables(this->document.blocks);
-}
 
-void MarkdownView::collect_tables(std::vector<markdown::Block> const &blocks) {
-  for (auto const &block : blocks) {
-    if (block.kind == markdown::Block::Kind::TABLE) {
-      auto const &data = block.table;
-      auto columns = std::max(data.header.size(), data.alignments.size());
-      for (auto const &row : data.rows) {
-        columns = std::max(columns, row.size());
-      }
-
-      auto column_model = std::make_shared<DefaultTableColumnModel>();
-      for (auto column = size_t { 0 }; column < columns; ++column) {
-        auto definition = TableColumn { };
-        if (column < data.header.size()) {
-          definition.title = flattened(data.header[column]);
-        }
-        definition.auto_width = true;
-        definition.wrap = true;
-        column_model->add_column(std::move(definition));
-      }
-
-      auto table = make_component<MarkdownTable>();
-      // The table is an element of the document: its face is the document's
-      // face, not the theme's generic table background (which can differ from
-      // the view color and show through wrapped cells' blank space).
-      table->set_background_color(get_background_color());
-      table->set_model(std::make_shared<MarkdownTableModel>(data, columns));
-      table->set_column_model(column_model);
-      auto renderer = std::make_shared<MarkdownCellRenderer>();
-      renderer->hovered_link = &table->hovered_link;
-      table->set_cell_renderer(std::move(renderer));
-      table->on_link = [this](std::string const &uri) {
-        if (this->on_link_activated and not is_javascript(uri)) {
-          this->on_link_activated(uri);
-        }
-      };
-      // The table is the pointer's target inside its bounds, so it forwards
-      // the hover state to the view for the pointer shape.
-      auto *table_ptr = table.get();
-      table->add_listener([this, table_ptr](MouseMoveEvent &e) {
-        auto link = table_ptr->link_at(e.x, e.y);
-        if (link != table_ptr->hovered_link) {
-          table_ptr->hovered_link = link;
-          table_ptr->repaint();
-        }
-        set_hovered_link(table_ptr->hovered_link);
-      });
-      table->add_listener([this, table_ptr](MouseOverEvent &e) {
-        if (e.type() == MouseOverEvent::MOUSE_EXITED) {
-          if (not table_ptr->hovered_link.empty()) {
-            table_ptr->hovered_link.clear();
-            table_ptr->repaint();
-          }
-          set_hovered_link({ });
-        }
-      });
-      table->get_selection_model()->add_listener([this, table = table.get()](TableSelectionEvent &e) {
-        if (not e.new_cell) {
-          return;
-        }
-        auto viewport = get_viewport();
-        if (not viewport) {
-          return;
-        }
-        auto bounds = table->get_cell_bounds(e.new_cell->row, e.new_cell->column);
-        if (bounds.empty()) {
-          return;
-        }
-        bounds.x += table->get_x();
-        bounds.y += table->get_y();
-        viewport->scroll_rect_to_visible(bounds);
-      });
-      add(table);
-      this->table_children.push_back(std::move(table));
+  auto column_model = std::make_shared<DefaultTableColumnModel>();
+  for (auto column = size_t { 0 }; column < columns; ++column) {
+    auto definition = TableColumn { };
+    if (column < data.header.size()) {
+      definition.title = flattened(data.header[column]);
     }
-    collect_tables(block.children);
+    definition.auto_width = true;
+    definition.wrap = true;
+    column_model->add_column(std::move(definition));
   }
+
+  auto table = make_component<MarkdownTable>();
+  // The table is an element of the document: its face is the document's
+  // face, not the theme's generic table background (which can differ from
+  // the view color and show through wrapped cells' blank space).
+  table->set_background_color(get_background_color());
+  table->set_model(std::make_shared<MarkdownTableModel>(data, columns));
+  table->set_column_model(column_model);
+  auto renderer = std::make_shared<MarkdownCellRenderer>();
+  renderer->hovered_link = &table->hovered_link;
+  table->set_cell_renderer(std::move(renderer));
+  table->on_link = [this](std::string const &uri) {
+    if (this->on_link_activated and not is_javascript(uri)) {
+      this->on_link_activated(uri);
+    }
+  };
+  // The table is the pointer's target inside its bounds, so it forwards the
+  // hover state to the view for the pointer shape.
+  auto *table_ptr = table.get();
+  table->add_listener([this, table_ptr](MouseMoveEvent &e) {
+    auto link = table_ptr->link_at(e.x, e.y);
+    if (link != table_ptr->hovered_link) {
+      table_ptr->hovered_link = link;
+      table_ptr->repaint();
+    }
+    set_hovered_link(table_ptr->hovered_link);
+  });
+  table->add_listener([this, table_ptr](MouseOverEvent &e) {
+    if (e.type() == MouseOverEvent::MOUSE_EXITED) {
+      if (not table_ptr->hovered_link.empty()) {
+        table_ptr->hovered_link.clear();
+        table_ptr->repaint();
+      }
+      set_hovered_link({ });
+    }
+  });
+  table->get_selection_model()->add_listener([this, table = table.get()](TableSelectionEvent &e) {
+    if (not e.new_cell) {
+      return;
+    }
+    auto viewport = get_viewport();
+    if (not viewport) {
+      return;
+    }
+    auto bounds = table->get_cell_bounds(e.new_cell->row, e.new_cell->column);
+    if (bounds.empty()) {
+      return;
+    }
+    bounds.x += table->get_x();
+    bounds.y += table->get_y();
+    viewport->scroll_rect_to_visible(bounds);
+  });
+  return table;
 }
 
 std::string MarkdownView::resolve_image_path(std::string const &source) const {
@@ -819,36 +790,231 @@ std::shared_ptr<Image> MarkdownView::load_image(std::string const &source) {
   return image;
 }
 
-void MarkdownView::do_layout() {
-  base::do_layout();
-
-  auto width = std::max(1, get_width());
-  if (this->layout_valid and this->layout_width == width) {
-    return;
+bool MarkdownView::window_covers(int position, int page) const {
+  if (not this->window_valid) {
+    return false;
   }
+  auto bottom = std::min(this->document_height, position + std::max(1, page));
+  return position >= this->window_top and bottom <= this->window_bottom;
+}
 
+void MarkdownView::measure_document(int width) {
   auto metrics_owner = screen.get_text_metrics();
   auto fallback = CellTextMetrics { Font { } };
   auto const &metrics = metrics_owner ? *metrics_owner : fallback;
 
+  this->block_layouts.clear();
+  this->quote_bar_layouts.clear();
+  auto layout = MarkdownViewLayout { *this, metrics, std::max(1, metrics.get_line_height()), std::max(1, metrics.get_char_width('M')), this->block_layouts, this->quote_bar_layouts };
+  layout.blocks(this->document.blocks, 0, width, true);
+  this->document_height = std::max(1, layout.y);
+}
+
+void MarkdownView::clear_window_tables() {
+  for (auto &entry : this->window_tables) {
+    auto &table = entry.second;
+    if (table->is_focus_owner()) {
+      request_focus(FocusEvent::Cause::ACTIVATION);
+    }
+    remove(table);
+  }
+  this->window_tables.clear();
+}
+
+void MarkdownView::render_window() {
+  auto viewport = get_viewport();
+  auto top = 0;
+  auto bottom = this->document_height;
+  if (viewport) {
+    auto page = std::max(1, viewport->get_height());
+    auto position = std::max(0, viewport->get_view_position().y);
+    auto margin = 2 * page;
+    top = std::max(0, position - margin);
+    bottom = std::min(this->document_height, position + page + margin);
+    if (bottom <= top) {
+      // Defensive: a stale position past the document still materializes the
+      // last page instead of an empty window.
+      top = std::clamp(top, 0, std::max(0, this->document_height - page));
+      bottom = std::min(this->document_height, top + page);
+    }
+  }
+  // A nested or standalone view has no scroll position of its own: it keeps
+  // the whole document materialized. The window applies when the view is the
+  // viewport's direct view.
+
+  auto old_hovered = this->hovered_link;
   this->lines.clear();
   this->quote_bars.clear();
   this->link_hits.clear();
   this->images.clear();
 
-  auto layout = MarkdownViewLayout { *this, metrics, std::max(1, metrics.get_line_height()), std::max(1, metrics.get_char_width('M')) };
-  layout.blocks(this->document.blocks, 0, width, true);
+  auto metrics_owner = screen.get_text_metrics();
+  auto fallback = CellTextMetrics { Font { } };
+  auto const &metrics = metrics_owner ? *metrics_owner : fallback;
+  auto step = std::max(1, metrics.get_line_height());
+  auto needed_tables = std::unordered_set<markdown::Block const *> { };
 
-  this->layout_valid = true;
-  this->layout_width = width;
-
-  auto preferred = Dimension { width, std::max(1, layout.y) };
-  if (preferred != get_preferred_size()) {
-    set_preferred_size(preferred);
-    if (auto viewport = get_viewport()) {
-      viewport->set_view_size(width, preferred.height);
+  for (auto const &record : this->block_layouts) {
+    if (record.y >= bottom or record.y + record.height <= top) {
+      continue;
     }
-    notify_window();
+    switch (record.kind) {
+      case BlockLayout::Kind::TEXT: {
+        auto wrapped = MarkdownViewLayout::wrap(record.source->spans, record.width, metrics, true);
+        auto marker_width = record.text_left - record.left;
+        for (auto index = size_t { 0 }; index < wrapped.size(); ++index) {
+          auto line_y = record.y + int(index) * step;
+          if (line_y >= bottom or line_y + step <= top) {
+            continue;
+          }
+          auto &wrapped_line = wrapped[index];
+          auto line = VisualLine { };
+          line.y = line_y;
+          line.left = record.left;
+          line.width = marker_width + wrapped_line.width;
+          line.heading = record.heading;
+          if (index == 0) {
+            line.marker = record.marker;
+          }
+          for (auto &span : wrapped_line.spans) {
+            span.x += record.text_left;
+            if (span.link) {
+              this->link_hits.push_back(LinkHit { { span.x, line_y, std::max(1, span.width), step }, span.link });
+            }
+          }
+          line.spans = std::move(wrapped_line.spans);
+          this->lines.push_back(std::move(line));
+        }
+        break;
+      }
+      case BlockLayout::Kind::CODE: {
+        auto count = std::max<size_t>(1, record.source->code_lines.size());
+        auto first = top > record.y ? size_t((top - record.y) / step) : 0;
+        auto last = bottom > record.y ? size_t((bottom - record.y + step - 1) / step) : 0;
+        last = std::min(last, count);
+        for (auto index = first; index < last; ++index) {
+          auto line_y = record.y + int(index) * step;
+          if (line_y >= bottom or line_y + step <= top) {
+            continue;
+          }
+          auto line = VisualLine { };
+          line.y = line_y;
+          line.left = record.left;
+          line.width = record.width;
+          line.code = true;
+          if (index < record.source->code_lines.size()) {
+            auto const &source = record.source->code_lines[index];
+            line.spans.push_back(VisualSpan { record.left, metrics.get_width(source), source, Attributes::NONE, true, { } });
+          }
+          this->lines.push_back(std::move(line));
+        }
+        break;
+      }
+      case BlockLayout::Kind::RULE: {
+        auto line = VisualLine { };
+        line.y = record.y;
+        line.left = record.left;
+        line.width = record.width;
+        line.rule = true;
+        this->lines.push_back(std::move(line));
+        break;
+      }
+      case BlockLayout::Kind::TABLE:
+        needed_tables.insert(record.source);
+        break;
+      case BlockLayout::Kind::IMAGE:
+        this->images.push_back(ImagePlacement {
+            load_image(record.source->image_path), { record.left, record.y, record.placed_width, record.height }, record.source->image_alt });
+        break;
+    }
+  }
+
+  for (auto const &bar : this->quote_bar_layouts) {
+    if (bar.y < bottom and bar.y + bar.height > top) {
+      this->quote_bars.push_back(bar);
+    }
+  }
+
+  for (auto const &record : this->block_layouts) {
+    if (record.kind != BlockLayout::Kind::TABLE or not needed_tables.contains(record.source)) {
+      continue;
+    }
+    auto found = this->window_tables.find(record.source);
+    if (found == this->window_tables.end()) {
+      auto table = make_table(*record.source);
+      table->fit_to_width(std::max(1, record.width));
+      table->set_bounds(record.left, record.y, record.placed_width, record.height);
+      add(table);
+      this->window_tables.emplace(record.source, std::move(table));
+    } else {
+      auto &table = found->second;
+      table->fit_to_width(std::max(1, record.width));
+      table->set_bounds(record.left, record.y, record.placed_width, record.height);
+    }
+  }
+
+  for (auto it = this->window_tables.begin(); it != this->window_tables.end();) {
+    if (needed_tables.contains(it->first)) {
+      ++it;
+      continue;
+    }
+    if (it->second->is_focus_owner()) {
+      request_focus(FocusEvent::Cause::ACTIVATION);
+    }
+    remove(it->second);
+    it = this->window_tables.erase(it);
+  }
+
+  auto link_visible = [&](std::string_view uri) {
+    if (std::any_of(this->link_hits.begin(), this->link_hits.end(), [&](LinkHit const &hit) {
+          return hit.link and hit.link->get_uri() == uri;
+        })) {
+      return true;
+    }
+    return std::any_of(this->window_tables.begin(), this->window_tables.end(), [&](auto const &entry) {
+      auto table = std::dynamic_pointer_cast<MarkdownTable>(entry.second);
+      return table and std::string_view { table->hovered_link } == uri;
+    });
+  };
+  if (not this->pressed_link.empty() and not link_visible(this->pressed_link)) {
+    this->pressed_link.clear();
+  }
+  if (not old_hovered.empty() and not link_visible(old_hovered)) {
+    this->hovered_link.clear();
+    terminal.set_pointer_shape({ });
+  }
+
+  this->window_top = top;
+  this->window_bottom = bottom;
+  this->window_valid = true;
+}
+
+void MarkdownView::do_layout() {
+  base::do_layout();
+
+  auto width = std::max(1, get_width());
+  if (this->layout_valid and this->layout_width == width and this->window_valid) {
+    return;
+  }
+
+  if (not this->layout_valid or this->layout_width != width) {
+    measure_document(width);
+    this->layout_valid = true;
+    this->layout_width = width;
+    this->window_valid = false;
+
+    auto preferred = Dimension { width, std::max(1, this->document_height) };
+    if (preferred != get_preferred_size()) {
+      set_preferred_size(preferred);
+      if (auto viewport = get_viewport()) {
+        viewport->set_view_size(width, preferred.height);
+      }
+      notify_window();
+    }
+  }
+
+  if (not this->window_valid) {
+    render_window();
   }
 }
 
@@ -1105,7 +1271,28 @@ int MarkdownView::cell_width() const {
   return 1;
 }
 
+void MarkdownView::scrollable_view_position_changed() {
+  auto viewport = get_viewport();
+  if (not viewport) {
+    return;
+  }
+  auto page = std::max(1, viewport->get_height());
+  auto position = std::max(0, viewport->get_view_position().y);
+  if (not window_covers(position, page)) {
+    this->window_valid = false;
+    revalidate();
+  }
+}
+
+void MarkdownView::scrollable_view_extent_changed() {
+  scrollable_view_position_changed();
+}
+
 void MarkdownView::add_notify() {
+  // Reparenting changes whether a viewport owns this view (or which one), so
+  // the current window may be the wrong one: re-render for the new parent.
+  this->window_valid = false;
+  revalidate();
   if (auto window = get_containing_window()) {
     this->key_forwarder = std::make_shared<MarkdownViewKeyForwarder>(std::static_pointer_cast<MarkdownView>(shared_from_this()));
     window->add_listener(this->key_forwarder);

@@ -51,9 +51,16 @@ public:
     return { get_width(), get_height() };
   }
 
+  // Resizes the viewport and notifies the view of the new extent. A layout
+  // uses this instead of set_bounds so a windowed view can grow its window.
+  void set_extent(int width, int height);
+
   // Scrolls so that `rect` (view coordinates) is visible, keeping it as close
   // to the current position as possible.
   void scroll_rect_to_visible(Rectangle const &rect);
+
+  // Notifies the view that the viewport's visible extent changed.
+  void notify_view_extent_changed();
 
   // Fired after the view position changed.
   std::function<void()> on_view_position_changed;
@@ -65,12 +72,17 @@ public:
     return describe("viewport");
   }
 
+  template<typename T, typename ... Args>
+  requires (is_component_v<T> )
+  friend auto make_component(Args&&...);
+
 protected:
   virtual void paint(Graphics &g) override;
 
 private:
   void clamp_view_position();
   void place_view();
+  void notify_view_position_changed();
   void notify_position_changed() {
     if (this->on_view_position_changed) {
       this->on_view_position_changed();
