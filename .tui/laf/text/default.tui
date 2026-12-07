@@ -1,0 +1,186 @@
+// tui++ text theme: default
+//
+// A theme file overrides the look-and-feel's built-in values. A block names a
+// component; a nested block scopes its keys to the components inside it
+// (ComboBox { ComboPopup { ... } } styles only a combo box's dropdown).
+//
+// Values: #RRGGBB colors, integers, four-integer insets (top left bottom
+// right), booleans, "family" size PLAIN|BOLD|ITALIC|BOLD_ITALIC fonts,
+// #RRGGBB opacity dx dy [spread] shadows, and `line
+// LIGHT|HEAVY|DOUBLE|DASHED|BOLD [#RRGGBB]` borders. `#` or `//` starts a
+// comment; an unparsed value is skipped. Composite built-in borders (a
+// button's bracket, a bevel) stay unless a file replaces them.
+
+DefaultFont = "Monospaced" 16 PLAIN
+
+Shadow {
+    Enabled = true
+}
+
+MenuBar {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+}
+
+MenuItem {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    SelectionBackground = #000080
+    SelectionForeground = #ffffff
+    margin = 0 1 0 1
+}
+
+PopupMenu {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    Border = line LIGHT #000000
+    Shadow = #000000 0.5 2 1
+}
+
+ComboPopup {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    Border = line LIGHT #000000
+}
+
+List {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    SelectionBackground = #000080
+    SelectionForeground = #ffffff
+    margin = 0 1 0 1
+}
+
+Button {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+    FocusBackgroundColor = #000080
+    FocusForegroundColor = #ffffff
+    margin = 0 1 0 1
+}
+
+ToggleButton {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+    FocusBackgroundColor = #000080
+    FocusForegroundColor = #ffffff
+    margin = 0 1 0 1
+}
+
+CheckBox {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+}
+
+RadioButton {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+}
+
+DropDownButton {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+}
+
+ComboBox {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+    margin = 0 1 0 1
+    Shadow = #000000 0.5 2 1
+
+    // A combo box's dropdown, from the combo box's own scope: the popup
+    // chrome and the list inside it.
+    ComboPopup {
+        BackgroundColor = #c0c0c0
+        ForegroundColor = #000000
+        Border = line LIGHT #000000
+        List {
+            BackgroundColor = #c0c0c0
+            ForegroundColor = #000000
+            SelectionBackground = #000080
+            SelectionForeground = #ffffff
+            margin = 0 1 0 1
+        }
+    }
+}
+
+Switch {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    DisabledForegroundColor = #808080
+    TrackColor = #a0a0a0
+    TrackSelectedColor = #000080
+    ThumbColor = #ffffff
+    TrackWidth = 3
+    margin = 0 1 0 1
+}
+
+TextField {
+    BackgroundColor = #ffffff
+    ForegroundColor = #000000
+    SelectionBackground = #000080
+    SelectionForeground = #ffffff
+    margin = 0 1 0 1
+}
+
+TextArea {
+    BackgroundColor = #0c0c10
+    ForegroundColor = #bec4cd
+    SelectionBackground = #2c3e66
+    MatchBackground = #603e14
+    OccurrenceBackground = #46381a
+    MessageForeground = #f0c85a
+}
+
+Tree {
+    BackgroundColor = #ffffff
+    ForegroundColor = #000000
+    SelectionBackground = #000080
+    SelectionForeground = #ffffff
+    HashColor = #808080
+}
+
+Table {
+    BackgroundColor = #ffffff
+    ForegroundColor = #000000
+    SelectionBackground = #000080
+    SelectionForeground = #ffffff
+    HeaderBackgroundColor = #c0c0c0
+    HeaderForegroundColor = #000000
+    HeaderFocusBackgroundColor = #000080
+    HeaderFocusForegroundColor = #ffffff
+    GridColor = #808080
+    ShowVerticalLines = true
+}
+
+MarkdownView {
+    BackgroundColor = #ffffff
+    ForegroundColor = #000000
+    HeadingForegroundColor = #000000
+    LinkForegroundColor = #000080
+    CodeBackgroundColor = #c0c0c0
+    CodeForegroundColor = #000000
+    QuoteBarColor = #808080
+    MarkerForegroundColor = #808080
+    RuleColor = #808080
+    ImageBorderColor = #808080
+    MaxImageHeight = 20
+}
+
+Dialog {
+    BackgroundColor = #c0c0c0
+    ForegroundColor = #000000
+    Border = line DOUBLE #000000
+    Shadow = #000000 0.5 2 1
+}
+
+ScrollBar {
+    BackgroundColor = #2a2c34
+    ForegroundColor = #96969e
+}

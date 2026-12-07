@@ -1,0 +1,177 @@
+// tui++ text theme: dark
+//
+// A second theme for the Theme menu: the same components on dark faces. The
+// combo box's dropdown is restyled through the nested ComboPopup block; a
+// standalone popup still uses PopupMenu.
+
+DefaultFont = "Monospaced" 16 PLAIN
+
+Shadow {
+    Enabled = true
+}
+
+MenuBar {
+    BackgroundColor = #202020
+    ForegroundColor = #e0e0e0
+}
+
+MenuItem {
+    BackgroundColor = #202020
+    ForegroundColor = #e0e0e0
+    SelectionBackground = #3a5a8a
+    SelectionForeground = #ffffff
+    margin = 0 1 0 1
+}
+
+PopupMenu {
+    BackgroundColor = #202020
+    ForegroundColor = #e0e0e0
+    Border = line LIGHT #606060
+    Shadow = #000000 0.6 2 1
+}
+
+ComboPopup {
+    BackgroundColor = #202020
+    ForegroundColor = #e0e0e0
+    Border = line LIGHT #606060
+}
+
+List {
+    BackgroundColor = #202020
+    ForegroundColor = #e0e0e0
+    SelectionBackground = #3a5a8a
+    SelectionForeground = #ffffff
+    margin = 0 1 0 1
+}
+
+Button {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+    FocusBackgroundColor = #3a5a8a
+    FocusForegroundColor = #ffffff
+    margin = 0 1 0 1
+}
+
+ToggleButton {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+    FocusBackgroundColor = #3a5a8a
+    FocusForegroundColor = #ffffff
+    margin = 0 1 0 1
+}
+
+CheckBox {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+}
+
+RadioButton {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+}
+
+DropDownButton {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+}
+
+ComboBox {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+    margin = 0 1 0 1
+    Shadow = #000000 0.6 2 1
+
+    ComboPopup {
+        BackgroundColor = #202020
+        ForegroundColor = #e0e0e0
+        Border = line LIGHT #606060
+        List {
+            BackgroundColor = #202020
+            ForegroundColor = #e0e0e0
+            SelectionBackground = #3a5a8a
+            SelectionForeground = #ffffff
+            margin = 0 1 0 1
+        }
+    }
+}
+
+Switch {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    DisabledForegroundColor = #808080
+    TrackColor = #606060
+    TrackSelectedColor = #3a5a8a
+    ThumbColor = #e0e0e0
+    TrackWidth = 3
+    margin = 0 1 0 1
+}
+
+TextField {
+    BackgroundColor = #181818
+    ForegroundColor = #e0e0e0
+    SelectionBackground = #3a5a8a
+    SelectionForeground = #ffffff
+    margin = 0 1 0 1
+}
+
+TextArea {
+    BackgroundColor = #0c0c10
+    ForegroundColor = #c8c8d0
+    SelectionBackground = #3a5a8a
+    MatchBackground = #704010
+    OccurrenceBackground = #503c18
+    MessageForeground = #f0c85a
+}
+
+Tree {
+    BackgroundColor = #181818
+    ForegroundColor = #e0e0e0
+    SelectionBackground = #3a5a8a
+    SelectionForeground = #ffffff
+    HashColor = #606060
+}
+
+Table {
+    BackgroundColor = #181818
+    ForegroundColor = #e0e0e0
+    SelectionBackground = #3a5a8a
+    SelectionForeground = #ffffff
+    HeaderBackgroundColor = #303030
+    HeaderForegroundColor = #e0e0e0
+    HeaderFocusBackgroundColor = #3a5a8a
+    HeaderFocusForegroundColor = #ffffff
+    GridColor = #606060
+    ShowVerticalLines = true
+}
+
+MarkdownView {
+    BackgroundColor = #181818
+    ForegroundColor = #e0e0e0
+    HeadingForegroundColor = #ffffff
+    LinkForegroundColor = #8ab4f8
+    CodeBackgroundColor = #303030
+    CodeForegroundColor = #e0e0e0
+    QuoteBarColor = #606060
+    MarkerForegroundColor = #808080
+    RuleColor = #606060
+    ImageBorderColor = #606060
+    MaxImageHeight = 20
+}
+
+Dialog {
+    BackgroundColor = #303030
+    ForegroundColor = #e0e0e0
+    Border = line DOUBLE #606060
+    Shadow = #000000 0.6 2 1
+}
+
+ScrollBar {
+    BackgroundColor = #181818
+    ForegroundColor = #a0a0a0
+}

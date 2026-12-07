@@ -26,6 +26,10 @@ void ComboPopup::update_ui() {
 }
 
 void ComboPopup::init() {
+  // A theme file nests the dropdown under the combo (ComboBox { ComboPopup {
+  // ... } }); the list inside inherits the scope through its ancestry.
+  set_client_property(laf::LookAndFeel::SCOPE_PROPERTY, std::string("ComboBox.ComboPopup"));
+
   // The dropdown is a scrolling list, not a column of menu items: a fill
   // layout gives the scroll pane the popup's whole inner area (PopupMenuUI
   // leaves an existing layout alone).

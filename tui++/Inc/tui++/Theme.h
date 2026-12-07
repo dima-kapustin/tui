@@ -90,6 +90,25 @@ public:
     }
   }
 
+  // Whether the theme holds a value under `key` (a scoped key included).
+  bool contains(std::string_view const &key) const {
+    return this->properties.contains(key);
+  }
+
+  // Applies the overrides of a theme file: `Component { Key = Value }` blocks,
+  // nested for a component inside another (`ComboBox { ComboPopup { ... } }`).
+  // Values are colors (`#RRGGBB`), booleans, integers, insets
+  // (`top left bottom right`), fonts (`"family" size PLAIN|BOLD|ITALIC`),
+  // shadows (`#RRGGBB opacity dx dy [spread]`) and line borders
+  // (`line LIGHT|HEAVY|DOUBLE|DASHED|BOLD [#RRGGBB]`). A line starting with
+  // `#` or `//` is a comment; an unparsed value is skipped.
+  //
+  // Returns false when the file cannot be read.
+  bool load_file(std::string_view path);
+
+  // The parser behind load_file, for a theme held in memory.
+  void load_text(std::string_view text);
+
   template<typename T, typename ... Args>
   std::enable_if_t<std::is_base_of_v<Themable, T>, std::shared_ptr<T>> make_shared_resource(Args &&... args) {
     auto resource = std::make_shared<T>(std::forward<Args>(args)...);
@@ -131,6 +150,9 @@ public:
 
 protected:
   Theme() = default;
+
+  // Parses one file value into the typed theme value it represents.
+  void set_from_text(std::string key, std::string_view value);
 
   template<typename T>
   std::shared_ptr<T> get_lazy(std::string_view const &key) const {

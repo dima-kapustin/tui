@@ -4,6 +4,11 @@
 //     WidgetDemo            text screen  (cell-based escape sequences)
 //     WidgetDemo text       same as the default
 //     WidgetDemo sixel      sixel screen (pixel-based graphics)
+//     WidgetDemo --theme dark   text screen with .tui/laf/text/dark.tui
+//
+// A theme file `.tui/laf/<backend>/<name>.tui` (searched upward from the
+// working directory) overrides the look-and-feel's built-in values; the Theme
+// menu lists the files found for the current backend, plus "Built-in".
 //
 // What to try:
 //   - click the check boxes, radio buttons and the toggle button; radio
@@ -74,12 +79,19 @@
 
 #include <tui++/border/EmptyBorder.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <tui++/terminal/Terminal.h>
 
 #include <memory>
 #include <string>
 #include <string_view>
+
+#include <algorithm>
+#include <filesystem>
+#include <optional>
+#include <system_error>
+#include <vector>
 
 using namespace tui;
 
@@ -139,13 +151,69 @@ std::string widget_selected_text(std::shared_ptr<AbstractButton> const &button) 
   return button->is_selected() ? std::string(Messages::get(button->get_text())) : std::string { };
 }
 
+// The theme directory for a backend: the nearest `.tui/laf/<backend>` above
+// the working directory (the demos run from a build subdirectory).
+std::filesystem::path find_theme_dir(std::string const &backend) {
+  auto dir = std::filesystem::current_path();
+  for (;;) {
+    auto candidate = dir / ".tui" / "laf" / backend;
+    if (std::filesystem::is_directory(candidate)) {
+      return candidate;
+    }
+    if (not dir.has_parent_path() or dir == dir.parent_path()) {
+      break;
+    }
+    dir = dir.parent_path();
+  }
+  return { };
+}
+
+std::vector<std::string> list_themes(std::filesystem::path const &dir) {
+  auto names = std::vector<std::string> { };
+  if (dir.empty()) {
+    return names;
+  }
+  auto error = std::error_code { };
+  for (auto const &entry : std::filesystem::directory_iterator(dir, error)) {
+    if (entry.is_regular_file() and entry.path().extension() == ".tui") {
+      names.emplace_back(entry.path().stem().string());
+    }
+  }
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
+std::string theme_path(std::string const &name, std::string const &backend) {
+  auto dir = find_theme_dir(backend);
+  if (dir.empty()) {
+    return { };
+  }
+  auto path = dir / (name + ".tui");
+  return std::filesystem::is_regular_file(path) ? path.string() : std::string { };
+}
+
 }
 
 using namespace tui;
 
 int main(int argc, char *argv[]) {
-  auto type = argc > 1 ? std::string(argv[1]) : std::string { "text" };
+  auto type = std::string { "text" };
+  auto theme_name = std::string { };
+  for (auto i = 1; i < argc; ++i) {
+    auto arg = std::string_view { argv[i] };
+    if (arg == "text" or arg == "sixel") {
+      type = arg;
+    } else if (arg == "--theme" and i + 1 < argc) {
+      theme_name = argv[++i];
+    } else {
+      std::fprintf(stderr, "usage: %s [text|sixel] [--theme <name>]\n", argv[0]);
+      return 1;
+    }
+  }
   terminal.set_type(type);
+  if (not theme_name.empty()) {
+    screen.get_look_and_feel()->load_theme(theme_path(theme_name, type));
+  }
 
   // ---- the translation bundles ----
   //
@@ -527,18 +595,42 @@ int main(int argc, char *argv[]) {
     terminal.shutdown();
   });
 
+  // The theme files: `.tui/laf/<backend>/<name>.tui` above the working
+  // directory; "Built-in" is the look-and-feel's own defaults. A pick stops
+  // the loop; the switch below replaces the theme and reinstalls the tree.
+  auto requested_theme = std::optional<std::string> { };
+  auto theme_group = std::make_shared<ButtonGroup>();
+  auto theme_menu = make_component<Menu>("Theme");
+  theme_menu->set_mnemonic('T');
+  auto add_theme = [&](std::string name) {
+    auto item = make_component<RadioButtonMenuItem>(name.empty() ? "Built-in" : name);
+    item->set_client_property(Messages::TRANSLATABLE_PROPERTY, false);
+    theme_group->add(item);
+    item->set_selected(theme_name == name);
+    item->add_listener([&requested_theme, name](ActionEvent &) {
+      requested_theme = name;
+      terminal.shutdown();
+    });
+    theme_menu->add(item);
+  };
+  add_theme({ });
+  for (auto &&name : list_themes(find_theme_dir(type))) {
+    add_theme(name);
+  }
+
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
   menu_bar->add(view_menu);
   menu_bar->add(dialogs_menu);
   menu_bar->add(language_menu);
   menu_bar->add(laf_choice.menu);
+  menu_bar->add(theme_menu);
   frame->set_menu_bar(menu_bar);
 
   // Demo-style popup wiring (see the MenuBar demo): a click on a top-level
   // menu opens its popup and closes the others; a click on the content area
   // dismisses an open popup.
-  auto menus = std::vector<std::shared_ptr<Menu>> { file_menu, view_menu, dialogs_menu, language_menu, laf_choice.menu };
+  auto menus = std::vector<std::shared_ptr<Menu>> { file_menu, view_menu, dialogs_menu, language_menu, laf_choice.menu, theme_menu };
   for (auto &&menu : menus) {
     auto weak_self = std::weak_ptr<Menu> { menu };
     auto weak_others = std::vector<std::weak_ptr<Menu>> { };
@@ -737,12 +829,25 @@ int main(int argc, char *argv[]) {
   for (;;) {
     terminal.set_title("tui++ widget demo - " + type);
     terminal.run_event_loop();
+    if (requested_theme) {
+      theme_name = std::move(*requested_theme);
+      requested_theme.reset();
+      auto path = theme_name.empty() ? std::string { } : theme_path(theme_name, type);
+      screen.get_look_and_feel()->load_theme(path);
+      laf::update_ui_tree(*frame);
+      laf::update_ui_tree(*guides_dialog);
+      laf::update_ui_tree(*edit_dialog);
+      laf::reattach_frame(frame);
+      continue;
+    }
     if (requested.empty()) {
       break;
     }
     type = requested;
     requested.clear();
     terminal.set_type(type);
+    auto path = theme_name.empty() ? std::string { } : theme_path(theme_name, type);
+    screen.get_look_and_feel()->load_theme(path);
     laf::update_ui_tree(*frame);
     // The dialogs are separate windows, not children of the frame, so the
     // walk must visit them on their own.

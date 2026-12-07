@@ -35,18 +35,17 @@ namespace tui::laf {
 // The default look-and-feel for the "text" (character-cell) terminal. Its UI
 // delegates express sizes and positions in terminal cells.
 class TextLookAndFeel: public LookAndFeel {
+public:
+  TextLookAndFeel() {
+    init_theme(std::make_shared<TextTheme>());
+  }
+
 protected:
-  std::shared_ptr<Theme> theme;
+  virtual std::shared_ptr<Theme> create_theme() const override {
+    return std::make_shared<TextTheme>();
+  }
 
 public:
-  TextLookAndFeel() :
-      theme(std::make_shared<TextTheme>()) {
-    init_theme(this->theme);
-  }
-
-  virtual std::shared_ptr<Theme> get_theme() const override {
-    return this->theme;
-  }
 
   virtual std::shared_ptr<FrameUI> create_frame_ui(Frame *c) override {
     return std::make_shared<FrameUI>();

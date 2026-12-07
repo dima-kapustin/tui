@@ -68,9 +68,20 @@ class TextFieldUI;
 // retrieved through) the screen, which is global and always instantiated.
 class LookAndFeel {
 public:
+  // The client property naming a component's theme scope: a theme file nests
+  // the keys of the components inside it, and a UI delegate may set the
+  // property to name the block its component opens.
+  constexpr static const char *SCOPE_PROPERTY = "Theme.Scope";
+
   virtual ~LookAndFeel() = default;
 
-  virtual std::shared_ptr<Theme> get_theme() const = 0;
+  std::shared_ptr<Theme> get_theme() const {
+    return this->theme;
+  }
+
+  // Replaces the theme with a fresh one of this look-and-feel's kind and
+  // applies the overrides of `path`; false when the file cannot be read.
+  bool load_theme(std::string_view path);
 
   virtual std::shared_ptr<FrameUI> create_frame_ui(Frame *c) = 0;
   virtual std::shared_ptr<PanelUI> create_panel_ui(Panel *c) = 0;
@@ -98,7 +109,14 @@ public:
   virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) = 0;
 
 protected:
+  std::shared_ptr<Theme> theme;
+
+  // A fresh, uninitialized theme of this look-and-feel's kind (the text or
+  // sixel defaults), used by init_theme and load_theme.
+  virtual std::shared_ptr<Theme> create_theme() const = 0;
+
   void init_theme(std::shared_ptr<Theme> const &theme) {
+    this->theme = theme;
     theme->init();
   }
 
@@ -118,13 +136,23 @@ public:
     return get_current_theme()->get<T>(key, default_value);
   }
 
+  // The scoped key that overrides `key` for `c` in the current theme, or an
+  // empty string when the theme has no scoped value.
+  //   - a component's own Theme.Scope nests the components inside it, so the
+  //     key's component prefix is replaced by the scope path;
+  //   - the nearest ancestor's Theme.Scope nests its whole subtree, so the
+  //     key keeps its component prefix under the scope.
+  static std::string find_scoped_key(Component const *c, std::string_view key);
+
   template<typename T>
   static T get(Component const *c, std::string_view const &key, T const &default_value = { }) {
     if (auto *value = c->get_client_property<T>(key)) {
       return *value;
-    } else {
-      return get<T>(key, default_value);
     }
+    if (auto scoped = find_scoped_key(c, key); not scoped.empty()) {
+      return get_current_theme()->get<T>(scoped, default_value);
+    }
+    return get<T>(key, default_value);
   }
 
   static std::shared_ptr<Icon> get_icon(std::string_view const &key) {
@@ -133,6 +161,11 @@ public:
 
   static std::shared_ptr<Border> get_border(std::string_view const &key) {
     return get_current_theme()->get_border(key);
+  }
+
+  static std::shared_ptr<Border> get_border(Component const *c, std::string_view const &key) {
+    auto scoped = find_scoped_key(c, key);
+    return get_current_theme()->get_border(scoped.empty() ? key : scoped);
   }
 
   template<typename T>
@@ -161,7 +194,7 @@ public:
 
   static void install_border(Component *c, std::string_view const &key) {
     if (auto &&border = c->get_border(); not border or is_theme_resource(border)) {
-      c->set_border(get_border(key));
+      c->set_border(get_border(c, key));
     }
   }
 
