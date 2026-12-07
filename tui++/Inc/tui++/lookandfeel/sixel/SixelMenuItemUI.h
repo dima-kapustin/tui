@@ -38,7 +38,7 @@ inline void fill_menu_row(Graphics &g, MenuItem const &item, Color const &select
 }
 
 // Pixel-level menu item UI: sizes and text positions are expressed in pixels.
-// The label is inset by the theme's "MenuItem.margin" (pixels on the graphic
+// The label is inset by the theme's "MenuItem.Margin" (pixels on the graphic
 // screen) and the text is vertically centered in the remaining area. Rows of
 // a popup that holds check/radio items reserve the indicator column in front
 // of the label (see menu_check_column), like their text-screen counterparts.
@@ -49,7 +49,7 @@ public:
     auto text = displayed_text(*menu_item, menu_item->get_text());
     auto metrics = screen.get_text_metrics();
     auto width = text.empty() ? 0 : metrics->get_width(text);
-    auto margin = LookAndFeel::get<Insets>("MenuItem.margin", Insets { 2, 2, 2, 2 });
+    auto margin = LookAndFeel::get<Insets>("MenuItem.Margin", Insets { 2, 2, 2, 2 });
     if (menu_check_column(menu_item.get())) {
       width += indicator_column_width(*metrics);
     }
@@ -59,7 +59,7 @@ public:
 protected:
   virtual void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
     auto menu_item = std::static_pointer_cast<const MenuItem>(c);
-    auto margin = LookAndFeel::get<Insets>("MenuItem.margin", Insets { 2, 2, 2, 2 });
+    auto margin = LookAndFeel::get<Insets>("MenuItem.Margin", Insets { 2, 2, 2, 2 });
 
     // The hovered/selected item is painted on the selection colors; the fill
     // spans the whole row so the highlight reads as a solid band.

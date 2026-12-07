@@ -515,7 +515,7 @@ void test_Tree() {
   CHECK(edit_field->get_width() > 0);
   // The field's own theme margin would shift the edited text off the row's
   // text origin; the editor zeroes it.
-  auto edit_margin = edit_field->get_client_property<Insets>("TextField.margin");
+  auto edit_margin = edit_field->get_client_property<Insets>("TextField.Margin");
   CHECK((edit_margin and *edit_margin == Insets { 0, 0, 0, 0 }));
 
   edit_field->set_text("renamed");

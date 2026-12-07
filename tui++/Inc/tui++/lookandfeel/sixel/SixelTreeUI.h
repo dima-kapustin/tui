@@ -25,7 +25,7 @@ protected:
     auto indent = tree.get_indent();
     auto cell = tree.get_cell_width();
     auto foreground = selected
-        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForeground", Color { WHITE_COLOR })
+        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForegroundColor", Color { WHITE_COLOR })
         : tree.get_foreground_color().value_or(Color { WHITE_COLOR });
 
     g.set_foreground_color(LookAndFeel::get<Color>(&tree, "Tree.HashColor", Color { 128, 128, 128 }));

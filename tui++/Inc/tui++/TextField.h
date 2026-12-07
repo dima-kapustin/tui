@@ -273,7 +273,7 @@ private:
   // ---- content geometry (cells; the field scrolls horizontally) ----
 
   // The text origin and available width, after the border insets and the
-  // "TextField.margin" theme insets (the content area).
+  // "TextField.Margin" theme insets (the content area).
   int content_left() const;
   int content_width() const;
 

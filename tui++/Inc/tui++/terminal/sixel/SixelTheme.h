@@ -33,16 +33,16 @@ protected:
     TextTheme::init();
 
     // The default font fills one cell; its size is the cell width in pixels.
-    put("DefaultFont", Font { "Monospaced", this->cell_size.width, Font::PLAIN });
+    put("Font", Font { "Monospaced", this->cell_size.width, Font::PLAIN });
 
     // Menu labels keep the text layout's one-cell gap instead of the text
     // theme's cell count: at the sixel cell size a flat pixel margin leaves
     // neighbouring menu-bar labels almost touching.
     auto const menu_margin = make_resource<Insets>(2, this->cell_size.width, 2, this->cell_size.width);
-    put("MenuItem.margin", menu_margin);
-    put("Menu.margin", menu_margin);
-    put("ComboBox.margin", make_resource<Insets>(2, 2, 2, 2));
-    put("PopupMenuSeparator.margin", make_resource<Insets>(2, 2, 2, 2));
+    put("MenuItem.Margin", menu_margin);
+    put("Menu.Margin", menu_margin);
+    put("ComboBox.Margin", make_resource<Insets>(2, 2, 2, 2));
+    put("PopupMenuSeparator.Margin", make_resource<Insets>(2, 2, 2, 2));
 
     // Antialiasing shades per glyph: every shade is a blend color the sixel
     // encoder must put in a band's palette. 0 draws hard-edged text.

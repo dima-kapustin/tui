@@ -1,0 +1,295 @@
+// tui++ sixel theme: default
+//
+// The sixel look-and-feel starts from the text theme and lays components out
+// in pixels: the font fills one cell, the insets and the shadows are pixel
+// values, and the antialiasing shade count drives the encoder's palette. This
+// file keeps the text palette and overrides the pixel-level metrics.
+//
+// A structured value is a block of its own fields: Font { Family, Size, Style
+// }, Margin { Top, Left, Bottom, Right }, Shadow { Color, Opacity, Offset
+// { X, Y }, Spread } and Border { Stroke, Color }. Other values are the same
+// as the text theme (see .tui/laf/text/default.tui).
+
+Font {
+    Family: "Monospaced"
+    Size: 16
+    Style: PLAIN
+}
+
+// Antialiasing shades per glyph; 0 draws hard-edged text. The stem darkening
+// (0..100 percent) gives the outline face the weight of the terminal's hinted
+// cell font.
+TextAntialiasing: 8
+TextStemDarkening: 50
+
+// The color of a pixel no window paints, when the terminal does not report
+// its own background.
+Screen.BackgroundColor: #c0c0c0
+
+Shadow {
+    Enabled: true
+}
+
+MenuBar {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+}
+
+MenuItem {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 2
+        Left: 16
+        Bottom: 2
+        Right: 16
+    }
+}
+
+Menu {
+    Margin {
+        Top: 2
+        Left: 16
+        Bottom: 2
+        Right: 16
+    }
+}
+
+PopupMenu {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    Border {
+        Stroke: LIGHT
+        Color: #000000
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
+    }
+}
+
+Popup {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    Border {
+        Stroke: LIGHT
+        Color: #000000
+    }
+}
+
+PopupMenuSeparator {
+    Margin {
+        Top: 2
+        Left: 2
+        Bottom: 2
+        Right: 2
+    }
+}
+
+List {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+Button {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    FocusBackgroundColor: none
+    FocusForegroundColor: none
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 4
+            Y: 4
+        }
+        Spread: 0
+    }
+}
+
+ToggleButton {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    FocusBackgroundColor: none
+    FocusForegroundColor: none
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 4
+            Y: 4
+        }
+        Spread: 0
+    }
+}
+
+CheckBox {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+}
+
+RadioButton {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+}
+
+DropDownButton {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+}
+
+ComboBox {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    Margin {
+        Top: 2
+        Left: 2
+        Bottom: 2
+        Right: 2
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
+    }
+
+    DropDownButton {
+        BackgroundColor: #c0c0c0
+        ForegroundColor: #000000
+        DisabledForegroundColor: #808080
+    }
+
+    // A combo box's dropdown, from the combo box's own scope. The popup is
+    // the whole dropdown: its rows use the List block above.
+    Popup {
+        BackgroundColor: #c0c0c0
+        ForegroundColor: #000000
+        Border {
+            Stroke: LIGHT
+            Color: #000000
+        }
+    }
+}
+
+Switch {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    TrackColor: #a0a0a0
+    TrackSelectedColor: #000080
+    ThumbColor: #ffffff
+    TrackWidth: 3
+}
+
+TextField {
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+}
+
+TextArea {
+    BackgroundColor: #0c0c10
+    ForegroundColor: #bec4cd
+    SelectionBackgroundColor: #2c3e66
+    MatchBackgroundColor: #603e14
+    OccurrenceBackgroundColor: #46381a
+    MessageForegroundColor: #f0c85a
+}
+
+Tree {
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    HashColor: #808080
+}
+
+Table {
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    HeaderBackgroundColor: #c0c0c0
+    HeaderForegroundColor: #000000
+    HeaderFocusBackgroundColor: #000080
+    HeaderFocusForegroundColor: #ffffff
+    GridColor: #808080
+    ShowVerticalLines: true
+}
+
+MarkdownView {
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    HeadingForegroundColor: #000000
+    LinkForegroundColor: #000080
+    CodeBackgroundColor: #c0c0c0
+    CodeForegroundColor: #000000
+    QuoteBarColor: #808080
+    MarkerForegroundColor: #808080
+    RuleColor: #808080
+    ImageBorderColor: #808080
+    MaxImageHeight: 20
+
+    // The tables a markdown document embeds, from the view's own scope.
+    Table {
+        BackgroundColor: #ffffff
+        ForegroundColor: #000000
+        SelectionBackgroundColor: #000080
+        SelectionForegroundColor: #ffffff
+        HeaderBackgroundColor: #e8e8e8
+        HeaderForegroundColor: #000000
+        HeaderFocusBackgroundColor: #000080
+        HeaderFocusForegroundColor: #ffffff
+        GridColor: #c0c0c0
+        ShowVerticalLines: true
+    }
+}
+
+Dialog {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    Border {
+        Stroke: DOUBLE
+        Color: #000000
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
+    }
+}
+
+ScrollBar {
+    BackgroundColor: #2a2c34
+    ForegroundColor: #96969e
+}

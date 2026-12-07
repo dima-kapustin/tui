@@ -1,186 +1,297 @@
 // tui++ text theme: default
 //
 // A theme file overrides the look-and-feel's built-in values. A block names a
-// component; a nested block scopes its keys to the components inside it
-// (ComboBox { ComboPopup { ... } } styles only a combo box's dropdown).
+// component and nests its properties; one property is one key on one line.
+// A component's own block holds its face, colors and values. A nested block
+// scopes the keys to the components inside it (ComboBox { Popup { ... } }
+// styles only a combo box's dropdown).
 //
-// Values: #RRGGBB colors, integers, four-integer insets (top left bottom
-// right), booleans, "family" size PLAIN|BOLD|ITALIC|BOLD_ITALIC fonts,
-// #RRGGBB opacity dx dy [spread] shadows, and `line
-// LIGHT|HEAVY|DOUBLE|DASHED|BOLD [#RRGGBB]` borders. `#` or `//` starts a
-// comment; an unparsed value is skipped. Composite built-in borders (a
+// A structured value is a block of its own fields:
+//   - Font { Family, Size, Style },
+//   - Margin { Top, Left, Bottom, Right },
+//   - Shadow { Color, Opacity, Offset { X, Y }, Spread },
+//   - Border { Stroke, Color }.
+// Other values: #RRGGBB colors, integers, decimals, booleans and strings.
+// `Border.Stroke` is LIGHT, HEAVY, DOUBLE, DASHED or BOLD. `#` or `//` starts
+// a comment; an unparsed value is skipped. Composite built-in borders (a
 // button's bracket, a bevel) stay unless a file replaces them.
 
-DefaultFont = "Monospaced" 16 PLAIN
+Font {
+    Family: "Monospaced"
+    Size: 16
+    Style: PLAIN
+}
 
 Shadow {
-    Enabled = true
+    Enabled: true
 }
 
 MenuBar {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
 }
 
 MenuItem {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    SelectionBackground = #000080
-    SelectionForeground = #ffffff
-    margin = 0 1 0 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
 }
 
 PopupMenu {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    Border = line LIGHT #000000
-    Shadow = #000000 0.5 2 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    Border {
+        Stroke: LIGHT
+        Color: #000000
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
 }
 
-ComboPopup {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    Border = line LIGHT #000000
+Popup {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    Border {
+        Stroke: LIGHT
+        Color: #000000
+    }
 }
 
 List {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    SelectionBackground = #000080
-    SelectionForeground = #ffffff
-    margin = 0 1 0 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
 }
 
 Button {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
-    FocusBackgroundColor = #000080
-    FocusForegroundColor = #ffffff
-    margin = 0 1 0 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    FocusBackgroundColor: #000080
+    FocusForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 1
+            Y: 1
+        }
+        Spread: 0
+    }
 }
 
 ToggleButton {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
-    FocusBackgroundColor = #000080
-    FocusForegroundColor = #ffffff
-    margin = 0 1 0 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    FocusBackgroundColor: #000080
+    FocusForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 1
+            Y: 1
+        }
+        Spread: 0
+    }
 }
 
 CheckBox {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
 }
 
 RadioButton {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
 }
 
 DropDownButton {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
 }
 
 ComboBox {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
-    margin = 0 1 0 1
-    Shadow = #000000 0.5 2 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
 
-    // A combo box's dropdown, from the combo box's own scope: the popup
-    // chrome and the list inside it.
-    ComboPopup {
-        BackgroundColor = #c0c0c0
-        ForegroundColor = #000000
-        Border = line LIGHT #000000
-        List {
-            BackgroundColor = #c0c0c0
-            ForegroundColor = #000000
-            SelectionBackground = #000080
-            SelectionForeground = #ffffff
-            margin = 0 1 0 1
+    DropDownButton {
+        BackgroundColor: #c0c0c0
+        ForegroundColor: #000000
+        DisabledForegroundColor: #808080
+    }
+
+    // A combo box's dropdown, from the combo box's own scope. The popup is
+    // the whole dropdown: its rows use the List block above.
+    Popup {
+        BackgroundColor: #c0c0c0
+        ForegroundColor: #000000
+        Border {
+            Stroke: LIGHT
+            Color: #000000
         }
     }
 }
 
 Switch {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    DisabledForegroundColor = #808080
-    TrackColor = #a0a0a0
-    TrackSelectedColor = #000080
-    ThumbColor = #ffffff
-    TrackWidth = 3
-    margin = 0 1 0 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    DisabledForegroundColor: #808080
+    TrackColor: #a0a0a0
+    TrackSelectedColor: #000080
+    ThumbColor: #ffffff
+    TrackWidth: 3
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
 }
 
 TextField {
-    BackgroundColor = #ffffff
-    ForegroundColor = #000000
-    SelectionBackground = #000080
-    SelectionForeground = #ffffff
-    margin = 0 1 0 1
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
 }
 
 TextArea {
-    BackgroundColor = #0c0c10
-    ForegroundColor = #bec4cd
-    SelectionBackground = #2c3e66
-    MatchBackground = #603e14
-    OccurrenceBackground = #46381a
-    MessageForeground = #f0c85a
+    BackgroundColor: #0c0c10
+    ForegroundColor: #bec4cd
+    SelectionBackgroundColor: #2c3e66
+    MatchBackgroundColor: #603e14
+    OccurrenceBackgroundColor: #46381a
+    MessageForegroundColor: #f0c85a
 }
 
 Tree {
-    BackgroundColor = #ffffff
-    ForegroundColor = #000000
-    SelectionBackground = #000080
-    SelectionForeground = #ffffff
-    HashColor = #808080
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    HashColor: #808080
 }
 
 Table {
-    BackgroundColor = #ffffff
-    ForegroundColor = #000000
-    SelectionBackground = #000080
-    SelectionForeground = #ffffff
-    HeaderBackgroundColor = #c0c0c0
-    HeaderForegroundColor = #000000
-    HeaderFocusBackgroundColor = #000080
-    HeaderFocusForegroundColor = #ffffff
-    GridColor = #808080
-    ShowVerticalLines = true
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    HeaderBackgroundColor: #c0c0c0
+    HeaderForegroundColor: #000000
+    HeaderFocusBackgroundColor: #000080
+    HeaderFocusForegroundColor: #ffffff
+    GridColor: #808080
+    ShowVerticalLines: true
 }
 
 MarkdownView {
-    BackgroundColor = #ffffff
-    ForegroundColor = #000000
-    HeadingForegroundColor = #000000
-    LinkForegroundColor = #000080
-    CodeBackgroundColor = #c0c0c0
-    CodeForegroundColor = #000000
-    QuoteBarColor = #808080
-    MarkerForegroundColor = #808080
-    RuleColor = #808080
-    ImageBorderColor = #808080
-    MaxImageHeight = 20
+    BackgroundColor: #ffffff
+    ForegroundColor: #000000
+    HeadingForegroundColor: #000000
+    LinkForegroundColor: #000080
+    CodeBackgroundColor: #c0c0c0
+    CodeForegroundColor: #000000
+    QuoteBarColor: #808080
+    MarkerForegroundColor: #808080
+    RuleColor: #808080
+    ImageBorderColor: #808080
+    MaxImageHeight: 20
+
+    // The tables a markdown document embeds, from the view's own scope.
+    Table {
+        BackgroundColor: #ffffff
+        ForegroundColor: #000000
+        SelectionBackgroundColor: #000080
+        SelectionForegroundColor: #ffffff
+        HeaderBackgroundColor: #e8e8e8
+        HeaderForegroundColor: #000000
+        HeaderFocusBackgroundColor: #000080
+        HeaderFocusForegroundColor: #ffffff
+        GridColor: #c0c0c0
+        ShowVerticalLines: true
+    }
 }
 
 Dialog {
-    BackgroundColor = #c0c0c0
-    ForegroundColor = #000000
-    Border = line DOUBLE #000000
-    Shadow = #000000 0.5 2 1
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    Border {
+        Stroke: DOUBLE
+        Color: #000000
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
 }
 
 ScrollBar {
-    BackgroundColor = #2a2c34
-    ForegroundColor = #96969e
+    BackgroundColor: #2a2c34
+    ForegroundColor: #96969e
 }

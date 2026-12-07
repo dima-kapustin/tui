@@ -314,7 +314,7 @@ void test_TreeTable() {
   tree_table->select_cell(edit_row, 0);
   tree_table->start_editing();
   CHECK(tree_table->is_editing());
-  auto edit_margin = field->get_client_property<Insets>("TextField.margin");
+  auto edit_margin = field->get_client_property<Insets>("TextField.Margin");
   CHECK((edit_margin and edit_margin->left == tree_table->get_text_x(2)));
   CHECK(field->get_x() == cell_bounds.x);
   CHECK(field->get_width() == cell_bounds.width - tree_table->get_cell_width());

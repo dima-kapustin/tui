@@ -39,8 +39,8 @@ protected:
 
     auto table_background = table.get_background_color().value_or(Color { 0, 0, 0 });
     auto table_foreground = table.get_foreground_color().value_or(Color { WHITE_COLOR });
-    auto selection_background = LookAndFeel::get<Color>(&table, "Table.SelectionBackground", Color { 0, 0, 128 });
-    auto selection_foreground = LookAndFeel::get<Color>(&table, "Table.SelectionForeground", Color { WHITE_COLOR });
+    auto selection_background = LookAndFeel::get<Color>(&table, "Table.SelectionBackgroundColor", Color { 0, 0, 128 });
+    auto selection_foreground = LookAndFeel::get<Color>(&table, "Table.SelectionForegroundColor", Color { WHITE_COLOR });
     // The focused cell inside a selected row takes a brighter shade of the
     // selection (unless the theme or program overrides the keys), so the row
     // keeps one band while the lead cell stands out. A selection already at

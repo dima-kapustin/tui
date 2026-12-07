@@ -57,7 +57,7 @@ protected:
       // text backend stores it with each glyph, so a row painted after the
       // selection would otherwise keep the selection band's color.
       if (selected) {
-        g.set_background_color(LookAndFeel::get<Color>(&tree, "Tree.SelectionBackground", Color { 0, 0, 128 }));
+        g.set_background_color(LookAndFeel::get<Color>(&tree, "Tree.SelectionBackgroundColor", Color { 0, 0, 128 }));
         g.fill_rect(bounds);
       } else {
         g.set_background_color(tree.get_background_color());
@@ -75,7 +75,7 @@ protected:
     auto indent = tree.get_indent();
     auto cell = tree.get_cell_width();
     auto foreground = selected
-        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForeground", Color { WHITE_COLOR })
+        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForegroundColor", Color { WHITE_COLOR })
         : tree.get_foreground_color().value_or(Color { WHITE_COLOR });
 
     g.set_foreground_color(LookAndFeel::get<Color>(&tree, "Tree.HashColor", Color { 128, 128, 128 }));

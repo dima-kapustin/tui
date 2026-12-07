@@ -18,7 +18,6 @@
 namespace tui {
 
 class ComboBoxModel;
-class ComboPopup;
 class DropDownButton;
 class TextField;
 class TextMetrics;
@@ -64,10 +63,17 @@ class ComboBoxUI;
 //
 // The structure: the look is a ComboBoxUI delegate, the arrow is a
 // DropDownButton child that toggles the dropdown, and the dropdown is a
-// ComboPopup shown under the field. The combo keeps the behavior -- model,
+// Popup shown under the field. The combo keeps the behavior -- model,
 // editor, selection, lookup and keyboard -- in the component itself.
 class ComboBox: public ComponentExtension<Component, ActionEvent> {
   using base = ComponentExtension<Component, ActionEvent>;
+
+public:
+  // The dropdown component (see ComboBoxPopup.h): a popup container with a
+  // scrolling List inside.
+  class Popup;
+
+private:
 
   Property<std::shared_ptr<ComboBoxModel>> model { this, "Model" };
   Property<bool> editable { this, "Editable", false };
@@ -77,7 +83,7 @@ class ComboBox: public ComponentExtension<Component, ActionEvent> {
 
   // The dropdown, created on first use: a popup container with a scrolling
   // List inside. The list's selection is the highlighted row.
-  std::shared_ptr<ComboPopup> popup;
+  std::shared_ptr<Popup> popup;
   bool popup_visible = false;
   std::optional<size_t> lookup_index;
 

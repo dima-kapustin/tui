@@ -183,7 +183,7 @@ void List::refresh_view_size() {
     return;
   }
   auto height = row_height();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "List.margin", Insets { 0, 1, 0, 1 });
+  auto margin = laf::LookAndFeel::get<Insets>(this, "List.Margin", Insets { 0, 1, 0, 1 });
   auto count = get_item_count();
   auto width = 0;
   for (auto i = size_t { 0 }; i != count; ++i) {

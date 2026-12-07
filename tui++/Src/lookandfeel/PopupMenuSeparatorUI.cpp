@@ -49,8 +49,8 @@ void PopupMenuSeparatorUI::paint(Graphics &g, std::shared_ptr<const Component> c
   g.set_foreground_color(line_color);
 
   // Inset the rule by the row's margins (aligned with the item text column:
-  // "MenuItem.margin" is one cell left and right on the text screen).
-  auto margin = LookAndFeel::get<Insets>("PopupMenuSeparator.margin", Insets { 0, 1, 0, 1 });
+  // "MenuItem.Margin" is one cell left and right on the text screen).
+  auto margin = LookAndFeel::get<Insets>("PopupMenuSeparator.Margin", Insets { 0, 1, 0, 1 });
   if (c->get_width() <= margin.left + margin.right or c->get_height() <= 0) {
     return;
   }

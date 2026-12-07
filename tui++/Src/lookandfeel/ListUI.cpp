@@ -28,11 +28,11 @@ void ListUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const
     return;
   }
   auto row_height = std::max(1, metrics->get_line_height());
-  auto margin = LookAndFeel::get<Insets>(c.get(), "List.margin", Insets { 0, 1, 0, 1 });
+  auto margin = LookAndFeel::get<Insets>(c.get(), "List.Margin", Insets { 0, 1, 0, 1 });
   auto background = c->get_background_color().value_or(Color { 0xC0, 0xC0, 0xC0 });
   auto foreground = c->get_foreground_color().value_or(Color { 0, 0, 0 });
-  auto selection_background = LookAndFeel::get<Color>(c.get(), "List.SelectionBackground", Color { 0, 0, 0x80 });
-  auto selection_foreground = LookAndFeel::get<Color>(c.get(), "List.SelectionForeground", Color { 0xFF, 0xFF, 0xFF });
+  auto selection_background = LookAndFeel::get<Color>(c.get(), "List.SelectionBackgroundColor", Color { 0, 0, 0x80 });
+  auto selection_foreground = LookAndFeel::get<Color>(c.get(), "List.SelectionForegroundColor", Color { 0xFF, 0xFF, 0xFF });
 
   g.set_background_color(background);
   g.fill_rect(0, 0, c->get_width(), c->get_height());

@@ -50,7 +50,7 @@ SixelScreen::SixelScreen() {
   // Attributes and gets the default.
   this->max_graphic_size = terminal.query_graphics_geometry();
 
-  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("DefaultFont", Font { }));
+  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }));
   // The shade count is the encoder's palette budget: text is drawn with at
   // most this many blend colors per foreground/background pair. The stem
   // darkening restores the weight the outline face loses to antialiasing at

@@ -305,9 +305,9 @@ void test_Menu() {
   // the text theme keeps its own cell-based margin, so neither backend's
   // geometry leaks into the other.
   auto sixel = laf::SixelLookAndFeel(Dimension { 16, 32 });
-  auto sixel_margin = sixel.get_theme()->get<Insets>("Menu.margin");
+  auto sixel_margin = sixel.get_theme()->get<Insets>("Menu.Margin");
   CHECK(sixel_margin.left == 16 and sixel_margin.right == 16);
-  auto text_margin = laf::LookAndFeel::get_current_theme()->get<Insets>("Menu.margin");
+  auto text_margin = laf::LookAndFeel::get_current_theme()->get<Insets>("Menu.Margin");
   CHECK(text_margin.left == 1 and text_margin.right == 1);
 }
 

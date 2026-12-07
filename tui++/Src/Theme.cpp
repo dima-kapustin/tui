@@ -77,6 +77,14 @@ bool parse_ints(std::string_view text, std::vector<int> &values) {
   return in.eof() and not values.empty();
 }
 
+bool parse_double(std::string_view text, double &value) {
+  auto in = std::istringstream { std::string(text) };
+  if (not (in >> value)) {
+    return false;
+  }
+  return in.eof();
+}
+
 bool parse_stroke(std::string_view text, Stroke &stroke) {
   if (text == "LIGHT") {
     stroke = Stroke::LIGHT;
@@ -147,7 +155,7 @@ void Theme::load_text(std::string_view text) {
       continue;
     }
 
-    auto separator = line.find('=');
+    auto separator = line.find(':');
     if (separator == std::string_view::npos) {
       continue;
     }
@@ -168,6 +176,20 @@ void Theme::load_text(std::string_view text) {
     qualified.append(key);
     set_from_text(std::move(qualified), value);
   }
+}
+
+std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
+  // A border block spells its line out: Border { Stroke: LIGHT Color:
+  // #000000 }.
+  if (has_fields(key)) {
+    auto stroke = Stroke::LIGHT;
+    auto stroke_name = get<std::string>(field(key, "Stroke"), "");
+    if (not stroke_name.empty() and not parse_stroke(stroke_name, stroke)) {
+      return { };
+    }
+    return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")));
+  }
+  return get_lazy<Border>(key);
 }
 
 void Theme::set_from_text(std::string key, std::string_view value) {
@@ -265,10 +287,20 @@ void Theme::set_from_text(std::string key, std::string_view value) {
       put(key, numbers[0]);
       return;
     }
+    if (numbers.size() == 2) {
+      put(key, Point { numbers[0], numbers[1] });
+      return;
+    }
     if (numbers.size() == 4) {
       put(key, make_resource<Insets>(numbers[0], numbers[1], numbers[2], numbers[3]));
       return;
     }
+  }
+
+  auto number = 0.0;
+  if (parse_double(value, number)) {
+    put(key, number);
+    return;
   }
 
   put(key, std::string(value));

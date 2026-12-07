@@ -29,12 +29,12 @@ void TextTheme::init() {
   // The default font used by the graphic (sixel) screen: the size is the
   // glyph width in pixels, the style selects bold/italic. The text screen
   // measures in cells and ignores it.
-  put("DefaultFont", Font { });
+  put("Font", Font { });
 
-  // Menu label margins, in cells: "MenuItem.margin" and "Menu.margin". The
+  // Menu label margins, in cells: "MenuItem.Margin" and "Menu.Margin". The
   // graphic theme overrides them in pixels.
-  put("MenuItem.margin", make_resource<Insets>(0, 1, 0, 1));
-  put("Menu.margin", make_resource<Insets>(0, 1, 0, 1));
+  put("MenuItem.Margin", make_resource<Insets>(0, 1, 0, 1));
+  put("Menu.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   init_system_color_defaults();
   init_component_defaults();
@@ -82,13 +82,13 @@ void TextTheme::init_component_defaults() {
 
   // Hovered/selected menu text (both top-level menus and popup menu items)
   // is painted on these colors; the graphic theme inherits them.
-  put("MenuItem.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
-  put("MenuItem.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
+  put("MenuItem.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("MenuItem.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
 
   // The menu chrome: the menu bar and popup menu are painted on the system
   // menu background and their items on the system menu text color
   // ("MenuBar.BackgroundColor", "PopupMenu.BackgroundColor" and
-  // "MenuItem.BackgroundColor", each with its ForegroundColor pair). Without
+  // "MenuItem.BackgroundColor", each with its Foreground pair). Without
   // them an opaque menu bar or popup paints no background, so its items float
   // over the frame beneath it and black text would be unreadable on a dark
   // frame. Every key is a theme property, so a program can override any of
@@ -98,10 +98,10 @@ void TextTheme::init_component_defaults() {
   put("PopupMenu.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("PopupMenu.ForegroundColor", menuText.value_or(BLACK_COLOR));
   // The combo box's dropdown has its own keys so a theme can style it apart
-  // from a standalone popup menu (see ComboPopupUI); the defaults match the
-  // popup menu's.
-  put("ComboPopup.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
-  put("ComboPopup.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  // from a standalone popup menu (see ComboBoxPopupUI); the defaults match
+  // the popup menu's.
+  put("Popup.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("Popup.ForegroundColor", menuText.value_or(BLACK_COLOR));
   put("MenuItem.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("MenuItem.ForegroundColor", menuText.value_or(BLACK_COLOR));
 
@@ -109,9 +109,15 @@ void TextTheme::init_component_defaults() {
   // a row with the text-highlight pair and keeps one cell beside its text.
   put("List.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("List.ForegroundColor", menuText.value_or(BLACK_COLOR));
-  put("List.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
-  put("List.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
-  put("List.margin", make_resource<Insets>(0, 1, 0, 1));
+  put("List.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("List.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+  put("List.Margin", make_resource<Insets>(0, 1, 0, 1));
+
+  // A panel's foreground is what its custom-painted children inherit; the
+  // background stays unset unless a theme or the program gives the panel a
+  // face of its own (a demo's control panel does).
+  put("Panel.BackgroundColor", std::optional<Color> { });
+  put("Panel.ForegroundColor", std::optional<Color> { BLACK_COLOR });
 
   auto zero_insets = make_resource<Insets>(0, 0, 0, 0);
   auto two_insets = make_resource<Insets>(2, 2, 2, 2);
@@ -146,7 +152,7 @@ void TextTheme::init_component_defaults() {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, windowBorder);
   } };
   put("PopupMenu.Border", popup_menu_border);
-  put("ComboPopup.Border", popup_menu_border);
+  put("Popup.Border", popup_menu_border);
 
   auto focusCellHighlightBorder = BorderFactory { [this] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, YELLOW_COLOR);
@@ -178,13 +184,13 @@ void TextTheme::init_component_defaults() {
 
   put("Button.Border", button_border);
 
-  // The button family's padding inside its bezel: the "Button.margin" theme
+  // The button family's padding inside its bezel: the "Button.Margin" theme
   // property (one cell around the label is the character-cell equivalent of a
   // wide pixel margin). The check box and radio button kinds have no bezel --
   // their label follows the indicator's own gap column -- so they take no
   // margin.
-  put("Button.margin", make_resource<Insets>(0, 1, 0, 1));
-  put("ToggleButton.margin", make_resource<Insets>(0, 1, 0, 1));
+  put("Button.Margin", make_resource<Insets>(0, 1, 0, 1));
+  put("ToggleButton.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   // The button family defaults. Every button kind installs its
   // background/foreground from its own prefix, so a program can restyle one
@@ -208,7 +214,7 @@ void TextTheme::init_component_defaults() {
 
   // The combo box reserves one cell around its field; the check box and radio
   // button labels sit directly next to their indicator.
-  put("ComboBox.margin", make_resource<Insets>(0, 1, 0, 1));
+  put("ComboBox.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   // The switch (see Switch): the track the thumb slides along. The track is a
   // mid gray while the switch is off and takes the text selection color when
@@ -218,7 +224,7 @@ void TextTheme::init_component_defaults() {
   put("Switch.TrackSelectedColor", textHighlight.value_or(Color { 0, 0, 0x80 }));
   put("Switch.ThumbColor", controlLtHighlight.value_or(WHITE_COLOR));
   put("Switch.TrackWidth", 3);
-  put("Switch.margin", make_resource<Insets>(0, 1, 0, 1));
+  put("Switch.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   // The dialogs: an opaque face on the system control colors and a double-line
   // box, so a dialog reads as a window of its own over the frame it shades
@@ -243,13 +249,13 @@ void TextTheme::init_component_defaults() {
 
   // The text field's defaults: a field paints the system window colors and its
   // selection the system text-highlight pair; the margin is the one cell
-  // "TextField.margin" reserves around the text (the editable combo's editor
+  // "TextField.Margin" reserves around the text (the editable combo's editor
   // shares it through the key's default).
   put("TextField.BackgroundColor", window);
   put("TextField.ForegroundColor", textText);
-  put("TextField.SelectionBackground", textHighlight);
-  put("TextField.SelectionForeground", textHighlightText);
-  put("TextField.margin", make_resource<Insets>(0, 1, 0, 1));
+  put("TextField.SelectionBackgroundColor", textHighlight);
+  put("TextField.SelectionForegroundColor", textHighlightText);
+  put("TextField.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   // The text area's defaults: the near-black the viewport shows, so the cells
   // beside a short row and the area's own cells read as one surface (a
@@ -259,18 +265,18 @@ void TextTheme::init_component_defaults() {
   // orange so the current hit stands out among the occurrences.
   put("TextArea.BackgroundColor", std::optional<Color> { Color { 12, 12, 16 } });
   put("TextArea.ForegroundColor", std::optional<Color> { Color { 190, 196, 205 } });
-  put("TextArea.SelectionBackground", Color { 44, 62, 102 });
-  put("TextArea.MatchBackground", Color { 96, 62, 20 });
-  put("TextArea.OccurrenceBackground", Color { 70, 56, 26 });
-  put("TextArea.MessageForeground", Color { 240, 200, 90 });
+  put("TextArea.SelectionBackgroundColor", Color { 44, 62, 102 });
+  put("TextArea.MatchBackgroundColor", Color { 96, 62, 20 });
+  put("TextArea.OccurrenceBackgroundColor", Color { 70, 56, 26 });
+  put("TextArea.MessageForegroundColor", Color { 240, 200, 90 });
 
   // The tree's rows sit on the window colors and its selection on the text
   // highlight pair; the guide lines use the dim control shadow so they stay
   // visible without competing with the labels.
   put("Tree.BackgroundColor", window);            // already an std::optional<Color>
   put("Tree.ForegroundColor", textText);          // already an std::optional<Color>
-  put("Tree.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
-  put("Tree.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
+  put("Tree.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("Tree.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
   put("Tree.HashColor", controlDkShadow.value_or(GRAY_COLOR));
 
   // The table's rows sit on the window colors and its selection on the text
@@ -279,8 +285,8 @@ void TextTheme::init_component_defaults() {
   // direction use the same highlight pair as the selection.
   put("Table.BackgroundColor", window);
   put("Table.ForegroundColor", textText);
-  put("Table.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
-  put("Table.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
+  put("Table.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("Table.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
   put("Table.HeaderBackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("Table.HeaderForegroundColor", controlText.value_or(BLACK_COLOR));
   put("Table.HeaderFocusBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));

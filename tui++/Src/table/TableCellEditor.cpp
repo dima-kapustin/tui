@@ -318,8 +318,8 @@ void TableCellEditor::update_bounds() {
   if (auto field = get_text_field()) {
     auto left = std::clamp(table->get_cell_text_x(this->cell->row, this->cell->column), 0, bounds.width - 1);
     auto margin = Insets { 0, left, 0, 0 };
-    if (auto current = field->get_client_property<Insets>("TextField.margin"); not current or *current != margin) {
-      field->set_client_property("TextField.margin", margin);
+    if (auto current = field->get_client_property<Insets>("TextField.Margin"); not current or *current != margin) {
+      field->set_client_property("TextField.Margin", margin);
     }
   }
 }

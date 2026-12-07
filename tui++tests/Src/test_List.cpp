@@ -131,10 +131,10 @@ void test_list_component() {
   assert(list->get_background_color().has_value());
   assert(list->get_foreground_color().has_value());
   assert(laf::LookAndFeel::get<std::optional<Color>>("List.BackgroundColor").has_value());
-  assert(laf::LookAndFeel::get<std::optional<Color>>("List.SelectionBackground").has_value());
+  assert(laf::LookAndFeel::get<std::optional<Color>>("List.SelectionBackgroundColor").has_value());
 
   auto metrics = screen.get_text_metrics();
-  auto margin = laf::LookAndFeel::get<Insets>("List.margin");
+  auto margin = laf::LookAndFeel::get<Insets>("List.Margin");
   assert(list->get_preferred_size().height == 3 * metrics->get_line_height());
   assert(list->get_preferred_size().width == metrics->get_width("one") + margin.left + margin.right);
 

@@ -417,7 +417,7 @@ std::optional<Dimension> MenuItemUI::get_preferred_size(std::shared_ptr<const Co
   auto text = displayed_text(*this->menu_item, this->menu_item->get_text());
   auto metrics = screen.get_text_metrics();
   auto width = text.empty() ? 0 : metrics->get_width(text);
-  auto margin = LookAndFeel::get<Insets>("MenuItem.margin", Insets { 0, 1, 0, 1 });
+  auto margin = LookAndFeel::get<Insets>("MenuItem.Margin", Insets { 0, 1, 0, 1 });
   // The accelerator of an item of a popup shares the row: its width widens
   // the item's preferred size, so the popup (whose width is the widest
   // row's) leaves room for the right-aligned column.
@@ -453,7 +453,7 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     g.fill_rect(0, 0, this->menu_item->get_width(), this->menu_item->get_height());
   }
 
-  auto margin = LookAndFeel::get<Insets>("MenuItem.margin", Insets { 0, 1, 0, 1 });
+  auto margin = LookAndFeel::get<Insets>("MenuItem.Margin", Insets { 0, 1, 0, 1 });
   auto metrics = screen.get_text_metrics();
   auto label = displayed_text(*this->menu_item, this->menu_item->get_text());
 
@@ -509,11 +509,11 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
 }
 
 Color MenuItemUI::get_selection_background(MenuItem const *item) {
-  return LookAndFeel::get<Color>(item, "MenuItem.SelectionBackground", Color { 0, 0, 128 });
+  return LookAndFeel::get<Color>(item, "MenuItem.SelectionBackgroundColor", Color { 0, 0, 128 });
 }
 
 Color MenuItemUI::get_selection_foreground(MenuItem const *item) {
-  return LookAndFeel::get<Color>(item, "MenuItem.SelectionForeground", Color { WHITE_COLOR });
+  return LookAndFeel::get<Color>(item, "MenuItem.SelectionForegroundColor", Color { WHITE_COLOR });
 }
 
 }

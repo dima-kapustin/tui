@@ -9,7 +9,7 @@
 #include <tui++/CheckBox.h>
 #include <tui++/CheckBoxMenuItem.h>
 #include <tui++/ComboBox.h>
-#include <tui++/ComboPopup.h>
+#include <tui++/ComboBoxPopup.h>
 #include <tui++/DropDownButton.h>
 #include <tui++/List.h>
 #include <tui++/DefaultComboBoxModel.h>
@@ -488,7 +488,7 @@ static void test_combo_box() {
 
   // The dropdown and the arrow have their own theme keys, alongside the
   // combo's own colors (see TextTheme).
-  CHECK(laf::LookAndFeel::get<std::optional<Color>>("ComboPopup.BackgroundColor").has_value());
+  CHECK(laf::LookAndFeel::get<std::optional<Color>>("Popup.BackgroundColor").has_value());
   CHECK(laf::LookAndFeel::get<std::optional<Color>>("DropDownButton.BackgroundColor").has_value());
 
   auto frame = make_component<Frame>();
@@ -688,7 +688,7 @@ static void test_combo_box() {
     auto popup_window = popup_at();
     CHECK(popup_window);
     CHECK(popup_window.get() != frame.get());
-    auto popup = std::dynamic_pointer_cast<ComboPopup>(popup_window->get_content_pane()->get_component(0));
+    auto popup = std::dynamic_pointer_cast<ComboBox::Popup>(popup_window->get_content_pane()->get_component(0));
     CHECK(popup);
     CHECK(popup->get_ui());
 
@@ -773,7 +773,7 @@ static void test_combo_dropdown() {
     if (not window or window->get_content_pane()->get_component_count() == 0) {
       return -1;
     }
-    auto popup = std::dynamic_pointer_cast<ComboPopup>(window->get_content_pane()->get_component(0));
+    auto popup = std::dynamic_pointer_cast<ComboBox::Popup>(window->get_content_pane()->get_component(0));
     if (not popup or not popup->get_list()) {
       return -1;
     }

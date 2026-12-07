@@ -18,7 +18,7 @@ namespace tui::laf {
 
 // Pixel-level menu UI. Inherits MenuUI's behaviour but sizes and draws text
 // in pixels, matching SixelMenuItemUI: the label is inset by the theme's
-// "Menu.margin" and vertically centered. A popup (sub)menu row indents its
+// "Menu.Margin" and vertically centered. A popup (sub)menu row indents its
 // label behind the check/radio indicator column when the popup holds
 // check/radio items; a top-level menu bar row never does (menu_check_column).
 // A nested Menu row (a submenu) draws its arrow at the right edge.
@@ -29,7 +29,7 @@ public:
     auto text = displayed_text(*menu_item, menu_item->get_text());
     auto metrics = screen.get_text_metrics();
     auto width = text.empty() ? 0 : metrics->get_width(text);
-    auto margin = LookAndFeel::get<Insets>("Menu.margin", Insets { 2, 2, 2, 2 });
+    auto margin = LookAndFeel::get<Insets>("Menu.Margin", Insets { 2, 2, 2, 2 });
     if (menu_check_column(menu_item.get())) {
       width += indicator_column_width(*metrics);
     }
@@ -43,7 +43,7 @@ public:
 protected:
   virtual void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
     auto menu_item = std::static_pointer_cast<const MenuItem>(c);
-    auto margin = LookAndFeel::get<Insets>("Menu.margin", Insets { 2, 2, 2, 2 });
+    auto margin = LookAndFeel::get<Insets>("Menu.Margin", Insets { 2, 2, 2, 2 });
 
     // The hovered top-level menu is painted on the selection colors.
     fill_menu_row(g, *menu_item, get_selection_background(menu_item.get()), get_selection_foreground(menu_item.get()));

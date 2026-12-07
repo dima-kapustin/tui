@@ -2,6 +2,8 @@
 
 #include <tui++/lookandfeel/ComponentUI.h>
 
+#include <tui++/ComboBox.h>
+
 #include <tui++/Component.h>
 #include <tui++/Theme.h>
 #include <tui++/Screen.h>
@@ -14,7 +16,6 @@ class Panel;
 class Border;
 class Button;
 class ComboBox;
-class ComboPopup;
 class Dialog;
 class DropDownButton;
 class Menu;
@@ -43,7 +44,7 @@ class FrameUI;
 class PanelUI;
 class ButtonUI;
 class ComboBoxUI;
-class ComboPopupUI;
+class ComboBoxPopupUI;
 class DropDownButtonUI;
 class MenuUI;
 class MenuBarUI;
@@ -91,7 +92,7 @@ public:
   virtual std::shared_ptr<MenuBarUI> create_menu_bar_ui(MenuBar *c) = 0;
   virtual std::shared_ptr<RootPaneUI> create_root_pane_ui(RootPane *c) = 0;
   virtual std::shared_ptr<PopupMenuUI> create_popup_menu_ui(PopupMenu *c) = 0;
-  virtual std::shared_ptr<ComboPopupUI> create_combo_popup_ui(ComboPopup *c) = 0;
+  virtual std::shared_ptr<ComboBoxPopupUI> create_combo_box_popup_ui(ComboBox::Popup *c) = 0;
   virtual std::shared_ptr<DropDownButtonUI> create_drop_down_button_ui(DropDownButton *c) = 0;
   virtual std::shared_ptr<PopupMenuSeparatorUI> create_popup_menu_separator_ui(PopupMenuSeparator *c) = 0;
   virtual std::shared_ptr<SeparatorUI> create_separator_ui(Separator *c) = 0;
@@ -238,8 +239,8 @@ public:
   static std::shared_ptr<PopupMenuUI> create_ui(PopupMenu *c) {
     return get_current()->create_popup_menu_ui(c);
   }
-  static std::shared_ptr<ComboPopupUI> create_ui(ComboPopup *c) {
-    return get_current()->create_combo_popup_ui(c);
+  static std::shared_ptr<ComboBoxPopupUI> create_ui(ComboBox::Popup *c) {
+    return get_current()->create_combo_box_popup_ui(c);
   }
   static std::shared_ptr<DropDownButtonUI> create_ui(DropDownButton *c) {
     return get_current()->create_drop_down_button_ui(c);

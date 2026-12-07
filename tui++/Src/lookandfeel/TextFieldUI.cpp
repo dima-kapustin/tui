@@ -23,12 +23,12 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
   auto const &field = static_cast<TextField const &>(*c);
   auto metrics = screen.get_text_metrics();
   auto insets = c->get_insets();
-  auto margin = LookAndFeel::get<Insets>(c.get(), "TextField.margin", Insets { 0, 1, 0, 1 });
+  auto margin = LookAndFeel::get<Insets>(c.get(), "TextField.Margin", Insets { 0, 1, 0, 1 });
 
   auto background = c->get_background_color().value_or(Color { 0xFF, 0xFF, 0xFF });
   auto foreground = c->get_foreground_color().value_or(Color { 0, 0, 0 });
-  auto selection_background = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.SelectionBackground", std::nullopt).value_or(Color { 0, 0, 0x80 });
-  auto selection_foreground = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.SelectionForeground", std::nullopt).value_or(Color { 0xFF, 0xFF, 0xFF });
+  auto selection_background = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.SelectionBackgroundColor", std::nullopt).value_or(Color { 0, 0, 0x80 });
+  auto selection_foreground = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.SelectionForegroundColor", std::nullopt).value_or(Color { 0xFF, 0xFF, 0xFF });
 
   g.set_background_color(background);
   g.set_foreground_color(foreground);

@@ -13,6 +13,10 @@ namespace tui::laf {
 
 void MarkdownViewUI::install_ui(std::shared_ptr<Component> const &c) {
   this->view = static_cast<MarkdownView *>(c.get());
+  // A theme nests the tables the view paints under MarkdownView { Table {
+  // ... } }; the view's own keys keep their names through the stripped
+  // scope lookup.
+  c->set_client_property(LookAndFeel::SCOPE_PROPERTY, std::string("MarkdownView"));
   this->change_listener = std::bind(&MarkdownViewUI::state_changed, this, std::placeholders::_1);
   this->view->add_listener(this->change_listener);
   if (auto viewport = this->view->get_viewport()) {

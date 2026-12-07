@@ -9,7 +9,7 @@
 #include <tui++/lookandfeel/DialogUI.h>
 #include <tui++/lookandfeel/ButtonUI.h>
 #include <tui++/lookandfeel/ComboBoxUI.h>
-#include <tui++/lookandfeel/ComboPopupUI.h>
+#include <tui++/lookandfeel/ComboBoxPopupUI.h>
 #include <tui++/lookandfeel/DropDownButtonUI.h>
 #include <tui++/lookandfeel/ListUI.h>
 #include <tui++/lookandfeel/RootPaneUI.h>
@@ -119,8 +119,8 @@ public:
     return std::make_shared<ComboBoxUI>();
   }
 
-  virtual std::shared_ptr<ComboPopupUI> create_combo_popup_ui(ComboPopup *c) override {
-    return std::make_shared<ComboPopupUI>();
+  virtual std::shared_ptr<ComboBoxPopupUI> create_combo_box_popup_ui(ComboBox::Popup *c) override {
+    return std::make_shared<ComboBoxPopupUI>();
   }
 
   virtual std::shared_ptr<DropDownButtonUI> create_drop_down_button_ui(DropDownButton *c) override {

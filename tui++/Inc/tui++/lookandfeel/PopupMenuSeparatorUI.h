@@ -5,7 +5,7 @@
 namespace tui::laf {
 
 // The UI of the separator rows between groups of a popup menu. It paints a
-// thin horizontal rule, inset by the theme's "PopupMenuSeparator.margin" (one
+// thin horizontal rule, inset by the theme's "PopupMenuSeparator.Margin" (one
 // cell on the text screen, the pixel margin of SixelTheme on the graphic
 // screen), and sizes itself to a popup item row so the menu's groups stay
 // visibly separated.

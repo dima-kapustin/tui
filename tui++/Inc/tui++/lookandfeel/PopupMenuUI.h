@@ -32,7 +32,7 @@ public:
 
 protected:
   // The theme key prefix of the popup: "PopupMenu" for a standalone menu,
-  // "ComboPopup" for a combo box's dropdown (see ComboPopupUI).
+  // "Popup" for a combo box's dropdown (see ComboBoxPopupUI).
   virtual std::string_view get_property_prefix() const {
     return "PopupMenu";
   }

@@ -14,7 +14,7 @@ namespace tui::laf {
 void ComboBoxUI::install_ui(std::shared_ptr<Component> const &c) {
   this->combo = static_cast<ComboBox*>(c.get());
   // The combo's own face; the editor and the drop-down button install their
-  // own "<prefix>.BackgroundColor"/"ForegroundColor" values.
+  // own "<prefix>.BackgroundColor"/"<prefix>.ForegroundColor" values.
   LookAndFeel::install_colors(c.get(), "ComboBox.BackgroundColor", "ComboBox.ForegroundColor");
 }
 
@@ -26,7 +26,7 @@ void ComboBoxUI::uninstall_ui(std::shared_ptr<Component> const &c) {
 void ComboBoxUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
   auto const &combo = static_cast<ComboBox const &>(*c);
   auto metrics = screen.get_text_metrics();
-  auto margin = LookAndFeel::get<Insets>(c.get(), "ComboBox.margin", Insets { 0, 1, 0, 1 });
+  auto margin = LookAndFeel::get<Insets>(c.get(), "ComboBox.Margin", Insets { 0, 1, 0, 1 });
   auto insets = c->get_insets();
 
   auto background = c->get_background_color().value_or(Color { 0xC0, 0xC0, 0xC0 });

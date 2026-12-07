@@ -1,34 +1,34 @@
-#include <tui++/ComboPopup.h>
+#include <tui++/ComboBoxPopup.h>
 
 #include <tui++/BorderLayout.h>
 #include <tui++/List.h>
 #include <tui++/ListSelectionModel.h>
 #include <tui++/ScrollPane.h>
-#include <tui++/lookandfeel/ComboPopupUI.h>
+#include <tui++/lookandfeel/ComboBoxPopupUI.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 
 namespace tui {
 
-std::shared_ptr<laf::ComboPopupUI> ComboPopup::get_ui() const {
-  return std::static_pointer_cast<laf::ComboPopupUI>(this->ui.value());
+std::shared_ptr<laf::ComboBoxPopupUI> ComboBox::Popup::get_ui() const {
+  return std::static_pointer_cast<laf::ComboBoxPopupUI>(this->ui.value());
 }
 
-std::shared_ptr<laf::ComponentUI> ComboPopup::create_ui() {
+std::shared_ptr<laf::ComponentUI> ComboBox::Popup::create_ui() {
   return laf::LookAndFeel::create_ui(this);
 }
 
-void ComboPopup::update_ui() {
+void ComboBox::Popup::update_ui() {
   base::update_ui();
   if (this->scroll_pane) {
     laf::update_ui_tree(*this->scroll_pane);
   }
 }
 
-void ComboPopup::init() {
-  // A theme file nests the dropdown under the combo (ComboBox { ComboPopup {
-  // ... } }); the list inside inherits the scope through its ancestry.
-  set_client_property(laf::LookAndFeel::SCOPE_PROPERTY, std::string("ComboBox.ComboPopup"));
+void ComboBox::Popup::init() {
+  // A theme file nests the dropdown under the combo (ComboBox { Popup { ...
+  // } }); the list inside inherits the scope through its ancestry.
+  set_client_property(laf::LookAndFeel::SCOPE_PROPERTY, std::string("ComboBox.Popup"));
 
   // The dropdown is a scrolling list, not a column of menu items: a fill
   // layout gives the scroll pane the popup's whole inner area (PopupMenuUI

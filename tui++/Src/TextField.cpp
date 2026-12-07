@@ -670,13 +670,13 @@ void TextField::select_word_at(std::size_t index) {
 
 int TextField::content_left() const {
   auto insets = get_insets();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.margin", Insets { 0, 1, 0, 1 });
+  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.Margin", Insets { 0, 1, 0, 1 });
   return insets.left + margin.left;
 }
 
 int TextField::content_width() const {
   auto insets = get_insets();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.margin", Insets { 0, 1, 0, 1 });
+  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.Margin", Insets { 0, 1, 0, 1 });
   return get_width() - insets.left - margin.left - margin.right - insets.right;
 }
 
@@ -755,7 +755,7 @@ void TextField::notify_change() {
 void TextField::update_preferred_size() {
   auto metrics = screen.get_text_metrics();
   auto insets = get_insets();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.margin", Insets { 0, 1, 0, 1 });
+  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.Margin", Insets { 0, 1, 0, 1 });
   auto cell = metrics->get_char_width(char32_t('M'));
 
   // The columns set the preferred width; without them the field sizes to its

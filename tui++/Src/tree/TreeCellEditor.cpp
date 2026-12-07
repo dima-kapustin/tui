@@ -75,7 +75,7 @@ void TreeCellEditor::start_editing(Tree &tree, std::shared_ptr<TreeNode> const &
     this->field = make_component<TextField>();
     // The row text starts at the field's origin; the default TextField margin
     // would shift the edit by a cell and narrow the visible content.
-    this->field->set_client_property("TextField.margin", Insets { 0, 0, 0, 0 });
+    this->field->set_client_property("TextField.Margin", Insets { 0, 0, 0, 0 });
     auto weak_editor = weak_from_this();
     // Enter commits through the field's ActionEvent. The focus-loss commit
     // covers the gestures that move the focus straight to another window (a

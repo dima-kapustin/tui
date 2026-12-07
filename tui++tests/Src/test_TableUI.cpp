@@ -59,7 +59,7 @@ void test_TableUI() {
     auto red = uint8_t(color.red() ^ 0xFF);
     return Color { red, color.green(), color.blue() };
   };
-  for (auto key : { "Table.SelectionBackground", "Table.SelectionForeground", "Table.HeaderBackgroundColor", "Table.HeaderForegroundColor", "Table.HeaderFocusBackgroundColor", "Table.HeaderFocusForegroundColor", "Table.GridColor" }) {
+  for (auto key : { "Table.SelectionBackgroundColor", "Table.SelectionForegroundColor", "Table.HeaderBackgroundColor", "Table.HeaderForegroundColor", "Table.HeaderFocusBackgroundColor", "Table.HeaderFocusForegroundColor", "Table.GridColor" }) {
     auto stored = theme->get<std::optional<Color>>(key);
     CHECK(stored.has_value());
     CHECK(theme->get<Color>(key, no_color(*stored)) == *stored);
@@ -118,7 +118,7 @@ void test_TableUI() {
   auto table_background = Color { 250, 250, 250 };
   auto selection_background = Color { 1, 2, 3 };
   paint_table->set_background_color(table_background);
-  paint_table->set_client_property("Table.SelectionBackground", selection_background);
+  paint_table->set_client_property("Table.SelectionBackgroundColor", selection_background);
   paint_table->select_cell(1, 1); // the middle cell of the last painted row
   pane->set_viewport_view(paint_table);
 

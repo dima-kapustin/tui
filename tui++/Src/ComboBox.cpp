@@ -1,7 +1,7 @@
 #include <tui++/ComboBox.h>
 
 #include <tui++/ComboBoxModel.h>
-#include <tui++/ComboPopup.h>
+#include <tui++/ComboBoxPopup.h>
 #include <tui++/DefaultComboBoxModel.h>
 #include <tui++/Char.h>
 #include <tui++/CharIterator.h>
@@ -143,10 +143,13 @@ ComboBox::ComboBox(std::shared_ptr<ComboBoxModel> const &model) {
 ComboBox::~ComboBox() = default;
 
 void ComboBox::init() {
+  // A theme nests the combo's children (the arrow, the editor and the
+  // dropdown) under ComboBox { ... }.
+  set_client_property(laf::LookAndFeel::SCOPE_PROPERTY, std::string("ComboBox"));
   base::init();
 
   this->model->add_listener(this->model_change_listener);
-  this->popup = make_component<ComboPopup>();
+  this->popup = make_component<ComboBox::Popup>();
 
   // The editor field of an editable combo: a TextField child laid out over the
   // field area. It stays hidden until set_editable(true). The combo keeps the
@@ -865,7 +868,7 @@ void ComboBox::do_layout() {
 
 void ComboBox::layout_children() {
   auto metrics = screen.get_text_metrics();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.margin", Insets { 0, 1, 0, 1 });
+  auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.Margin", Insets { 0, 1, 0, 1 });
   auto insets = get_insets();
   auto cell = metrics->get_char_width(char32_t('M'));
   auto arrow_area = (ARROW_GAP_COLUMNS + ARROW_GLYPH_COLUMNS) * cell;
@@ -874,7 +877,7 @@ void ComboBox::layout_children() {
   auto y1 = get_height() - insets.bottom - margin.bottom;
 
   // The editor covers the field area up to the arrow strip. Its own
-  // "TextField.margin" insets give the text the same one-cell inset the combo's
+  // "TextField.Margin" insets give the text the same one-cell inset the combo's
   // margin does; a press anywhere in it belongs to the editor (caret placement
   // and selection).
   if (this->editor) {
@@ -898,7 +901,7 @@ void ComboBox::update_preferred_size() {
   // The preferred width shows the widest item plus the arrow; the height is
   // one line.
   auto metrics = screen.get_text_metrics();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.margin", Insets { 0, 1, 0, 1 });
+  auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.Margin", Insets { 0, 1, 0, 1 });
   auto insets = get_insets();
   auto cell = metrics->get_char_width(char32_t('M'));
 

@@ -52,14 +52,14 @@ void test_TreeUI() {
     auto red = uint8_t(color.red() ^ 0xFF);
     return Color { red, color.green(), color.blue() };
   };
-  auto selection_background = theme->get<std::optional<Color>>("Tree.SelectionBackground");
-  auto selection_foreground = theme->get<std::optional<Color>>("Tree.SelectionForeground");
+  auto selection_background = theme->get<std::optional<Color>>("Tree.SelectionBackgroundColor");
+  auto selection_foreground = theme->get<std::optional<Color>>("Tree.SelectionForegroundColor");
   auto hash = theme->get<std::optional<Color>>("Tree.HashColor");
   CHECK(selection_background.has_value());
   CHECK(selection_foreground.has_value());
   CHECK(hash.has_value());
-  CHECK(theme->get<Color>("Tree.SelectionBackground", no_color(*selection_background)) == *selection_background);
-  CHECK(theme->get<Color>("Tree.SelectionForeground", no_color(*selection_foreground)) == *selection_foreground);
+  CHECK(theme->get<Color>("Tree.SelectionBackgroundColor", no_color(*selection_background)) == *selection_background);
+  CHECK(theme->get<Color>("Tree.SelectionForegroundColor", no_color(*selection_foreground)) == *selection_foreground);
   CHECK(theme->get<Color>("Tree.HashColor", no_color(*hash)) == *hash);
 
   // Each backend builds its own renderer: the text look-and-feel the

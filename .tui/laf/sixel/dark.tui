@@ -1,0 +1,286 @@
+// tui++ sixel theme: dark
+//
+// The sixel look-and-feel starts from the text theme and lays components out
+// in pixels: the font fills one cell, the insets and the shadows are pixel
+// values, and the antialiasing shade count drives the encoder's palette. This
+// file keeps the text palette's dark faces and overrides the pixel metrics.
+//
+// A structured value is a block of its own fields: Font { Family, Size, Style
+// }, Margin { Top, Left, Bottom, Right }, Shadow { Color, Opacity, Offset
+// { X, Y }, Spread } and Border { Stroke, Color }.
+
+Font {
+    Family: "Monospaced"
+    Size: 16
+    Style: PLAIN
+}
+
+TextAntialiasing: 8
+TextStemDarkening: 50
+
+Screen.BackgroundColor: #202020
+
+Shadow {
+    Enabled: true
+}
+
+MenuBar {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+}
+
+MenuItem {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+    SelectionBackgroundColor: #3a5a8a
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 2
+        Left: 16
+        Bottom: 2
+        Right: 16
+    }
+}
+
+Menu {
+    Margin {
+        Top: 2
+        Left: 16
+        Bottom: 2
+        Right: 16
+    }
+}
+
+PopupMenu {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
+    }
+}
+
+Popup {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
+}
+
+PopupMenuSeparator {
+    Margin {
+        Top: 2
+        Left: 2
+        Bottom: 2
+        Right: 2
+    }
+}
+
+List {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+    SelectionBackgroundColor: #3a5a8a
+    SelectionForegroundColor: #ffffff
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+Button {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+    FocusBackgroundColor: none
+    FocusForegroundColor: none
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 4
+            Y: 4
+        }
+        Spread: 0
+    }
+}
+
+ToggleButton {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+    FocusBackgroundColor: none
+    FocusForegroundColor: none
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 4
+            Y: 4
+        }
+        Spread: 0
+    }
+}
+
+CheckBox {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+}
+
+RadioButton {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+}
+
+DropDownButton {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+}
+
+ComboBox {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+    Margin {
+        Top: 2
+        Left: 2
+        Bottom: 2
+        Right: 2
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
+    }
+
+    DropDownButton {
+        BackgroundColor: #303030
+        ForegroundColor: #e0e0e0
+        DisabledForegroundColor: #808080
+    }
+
+    Popup {
+        BackgroundColor: #202020
+        ForegroundColor: #e0e0e0
+        Border {
+            Stroke: LIGHT
+            Color: #606060
+        }
+    }
+}
+
+Switch {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
+    TrackColor: #606060
+    TrackSelectedColor: #3a5a8a
+    ThumbColor: #e0e0e0
+    TrackWidth: 3
+}
+
+TextField {
+    BackgroundColor: #181818
+    ForegroundColor: #e0e0e0
+    SelectionBackgroundColor: #3a5a8a
+    SelectionForegroundColor: #ffffff
+}
+
+TextArea {
+    BackgroundColor: #0c0c10
+    ForegroundColor: #c8c8d0
+    SelectionBackgroundColor: #3a5a8a
+    MatchBackgroundColor: #704010
+    OccurrenceBackgroundColor: #503c18
+    MessageForegroundColor: #f0c85a
+}
+
+Tree {
+    BackgroundColor: #181818
+    ForegroundColor: #e0e0e0
+    SelectionBackgroundColor: #3a5a8a
+    SelectionForegroundColor: #ffffff
+    HashColor: #606060
+}
+
+Table {
+    BackgroundColor: #181818
+    ForegroundColor: #e0e0e0
+    SelectionBackgroundColor: #3a5a8a
+    SelectionForegroundColor: #ffffff
+    HeaderBackgroundColor: #303030
+    HeaderForegroundColor: #e0e0e0
+    HeaderFocusBackgroundColor: #3a5a8a
+    HeaderFocusForegroundColor: #ffffff
+    GridColor: #606060
+    ShowVerticalLines: true
+}
+
+MarkdownView {
+    BackgroundColor: #181818
+    ForegroundColor: #e0e0e0
+    HeadingForegroundColor: #ffffff
+    LinkForegroundColor: #8ab4f8
+    CodeBackgroundColor: #303030
+    CodeForegroundColor: #e0e0e0
+    QuoteBarColor: #606060
+    MarkerForegroundColor: #808080
+    RuleColor: #606060
+    ImageBorderColor: #606060
+    MaxImageHeight: 20
+
+    Table {
+        BackgroundColor: #181818
+        ForegroundColor: #e0e0e0
+        SelectionBackgroundColor: #3a5a8a
+        SelectionForegroundColor: #ffffff
+        HeaderBackgroundColor: #303030
+        HeaderForegroundColor: #e0e0e0
+        HeaderFocusBackgroundColor: #3a5a8a
+        HeaderFocusForegroundColor: #ffffff
+        GridColor: #404040
+        ShowVerticalLines: true
+    }
+}
+
+Dialog {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    Border {
+        Stroke: DOUBLE
+        Color: #606060
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
+    }
+}
+
+ScrollBar {
+    BackgroundColor: #181818
+    ForegroundColor: #a0a0a0
+}

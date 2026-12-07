@@ -56,10 +56,10 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   }
   g.set_foreground_color(fg);
 
-  auto selection_background = LookAndFeel::get<Color>(c.get(), "TextArea.SelectionBackground", Color { 44, 62, 102 });
-  auto match_background = LookAndFeel::get<Color>(c.get(), "TextArea.MatchBackground", Color { 96, 62, 20 });
-  auto occurrence_background = LookAndFeel::get<Color>(c.get(), "TextArea.OccurrenceBackground", Color { 70, 56, 26 });
-  auto message_foreground = LookAndFeel::get<Color>(c.get(), "TextArea.MessageForeground", Color { 240, 200, 90 });
+  auto selection_background = LookAndFeel::get<Color>(c.get(), "TextArea.SelectionBackgroundColor", Color { 44, 62, 102 });
+  auto match_background = LookAndFeel::get<Color>(c.get(), "TextArea.MatchBackgroundColor", Color { 96, 62, 20 });
+  auto occurrence_background = LookAndFeel::get<Color>(c.get(), "TextArea.OccurrenceBackgroundColor", Color { 70, 56, 26 });
+  auto message_foreground = LookAndFeel::get<Color>(c.get(), "TextArea.MessageForegroundColor", Color { 240, 200, 90 });
 
   // The area's coordinates are text cells; the graphics draws in the screen's
   // units. One conversion serves every draw below.
