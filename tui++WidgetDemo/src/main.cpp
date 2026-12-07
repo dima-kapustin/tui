@@ -380,6 +380,13 @@ int main(int argc, char *argv[]) {
   // commands, Enter firing an ActionEvent.
   auto comment = make_component<TextField>("type here", 34);
 
+  // Hover hints: a tooltip is program data (it is not translated with the
+  // widget's label), and a '\n' starts a new line.
+  bold->set_tool_tip_text("Toggle bold text");
+  guides->set_tool_tip_text("Show alignment guides");
+  city->set_tool_tip_text("Type a city or pick one");
+  comment->set_tool_tip_text("The comment the dialogs edit.\nEnter commits the field.");
+
   auto status = make_component<WidgetDemoTextLine>();
   auto refresh_status = [=] {
     auto text = std::string { "bold=" + widget_on_off(bold->is_selected()) + " italic=" + widget_on_off(italic->is_selected()) + " underline=" + widget_on_off(underline->is_selected()) };

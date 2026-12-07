@@ -2,18 +2,36 @@
 // component subtree resolves through its Theme.Scope.
 
 #include <tui++/ComboBoxPopup.h>
+#include <tui++/BorderLayout.h>
+#include <tui++/BoxLayout.h>
+#include <tui++/Button.h>
+#include <tui++/CheckBox.h>
+#include <tui++/ComboBox.h>
+#include <tui++/Dialog.h>
 #include <tui++/Font.h>
+#include <tui++/Frame.h>
 #include <tui++/Insets.h>
 #include <tui++/List.h>
+#include <tui++/Menu.h>
+#include <tui++/MenuBar.h>
+#include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
+#include <tui++/RadioButtonMenuItem.h>
 #include <tui++/Screen.h>
 #include <tui++/Shadow.h>
+#include <tui++/Switch.h>
 #include <tui++/Table.h>
 #include <tui++/TextField.h>
 #include <tui++/Theme.h>
+#include <tui++/ToggleButton.h>
+#include <tui++/ToolTipManager.h>
 #include <tui++/border/LineBorder.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
+
+#include <tui++/MenuSelectionManager.h>
+#include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/sixel/SixelTheme.h>
 #include <tui++/terminal/text/TextTheme.h>
@@ -345,6 +363,9 @@ void test_example_theme_file() {
   assert((theme->get<Insets>("DropDownButton.Margin") == Insets { 0, 1, 0, 1 }));
   assert(theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
   assert(theme->get_border("PopupMenu.Border"));
+  assert(theme->get_border("ToolTip.Border"));
+  assert((theme->get<Insets>("ToolTip.Margin") == Insets { 0, 1, 0, 1 }));
+  assert((theme->get<std::optional<Color>>("ToolTip.BackgroundColor") == Color { 0xE0, 0xE0, 0x00 }));
   auto popup_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Popup.Border"));
   assert(popup_border and popup_border->get_stroke() == Stroke::LIGHT);
   assert(theme->get<Font>("Font").get_family() == "Monospaced");
@@ -385,6 +406,8 @@ void test_example_sixel_theme_file() {
     auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
     assert(quote_bar and quote_bar->get_stroke() == Stroke::LIGHT);
     assert(theme->get<std::optional<Shadow>>("ComboBox.Popup.Shadow"));
+    assert(theme->get_border("ToolTip.Border"));
+    assert((theme->get<Insets>("ToolTip.Margin") == Insets { 2, 4, 2, 4 }));
     assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
     // `none` clears a color the text theme set.
     assert(not theme->get<std::optional<Color>>("Button.FocusBackgroundColor").has_value());
@@ -413,6 +436,73 @@ void test_theme_switch() {
   assert(field->get_background_color() == light_background);
 }
 
+void test_theme_switch_on_a_frame() {
+  // The same switch on a whole frame, with a menu popup open: the demo stops
+  // its event loop from the menu item and then walks the frame and the open
+  // popups, so the walk must survive a themed tree and a showing popup.
+  auto laf = screen.get_look_and_feel();
+  assert(laf->load_theme({ }));
+
+  auto frame = make_component<Frame>();
+  frame->set_size(screen.get_size());
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BoxLayout>(content.get(), BoxLayout::Y));
+
+  auto bold = make_component<ToggleButton>("Bold");
+  bold->set_tool_tip_text("Toggle bold text");
+  content->add(bold);
+  auto italic = make_component<CheckBox>("Italic");
+  italic->set_tool_tip_text("Toggle italic text");
+  content->add(italic);
+  auto guides = make_component<Switch>("Show guides");
+  content->add(guides);
+  auto city = make_component<ComboBox>(std::vector<std::string> { "Paris", "London", "Rome" });
+  city->set_editable(true);
+  city->set_tool_tip_text("Type a city or pick one");
+  content->add(city);
+  auto field = make_component<TextField>("text", 12);
+  field->set_tool_tip_text("The comment the dialogs edit.\nEnter commits the field.");
+  content->add(field);
+
+  auto bar = make_component<MenuBar>();
+  auto theme_menu = make_component<Menu>("Theme");
+  auto dark_item = make_component<RadioButtonMenuItem>("dark");
+  dark_item->set_selected(true);
+  theme_menu->add(dark_item);
+  bar->add(theme_menu);
+  frame->set_menu_bar(bar);
+
+  auto dialog = make_component<Dialog>(frame);
+  auto dialog_content = make_component<Panel>();
+  dialog_content->set_layout(std::make_shared<BoxLayout>(dialog_content.get(), BoxLayout::Y));
+  dialog_content->add(make_component<TextField>("dialog text", 12));
+  dialog->add(dialog_content);
+
+  frame->set_visible(true);
+  theme_menu->set_popup_menu_visible(true);
+
+  // A tip showing while the theme is replaced must survive (or come down
+  // cleanly) the tree walk and the reattach.
+  ToolTipManager::set_initial_delay(std::chrono::milliseconds { 0 });
+  bold->dispatch_event<MouseOverEvent>(MouseOverEvent::MOUSE_ENTERED, InputEvent::NO_MODIFIERS, 0, 0);
+  screen.run_pending_timers();
+
+  // The click on the row closes the popup before the action stops the loop.
+  MenuSelectionManager::single->clear_selected_path();
+
+  auto dark = find_theme_file("dark");
+  assert(not dark.empty());
+  assert(laf->load_theme(dark));
+  laf::update_ui_tree(*frame);
+  laf::update_ui_tree(*dialog);
+  laf::reattach_frame(frame);
+
+  bold->dispatch_event<MouseOverEvent>(MouseOverEvent::MOUSE_EXITED, InputEvent::NO_MODIFIERS, 0, 0);
+  frame->set_visible(false);
+  ToolTipManager::set_initial_delay(std::chrono::milliseconds { 750 });
+  assert(laf->load_theme({ }));
+}
+
 }
 
 void test_Theme() {
@@ -427,5 +517,6 @@ void test_Theme() {
   test_example_theme_file();
   test_example_sixel_theme_file();
   test_theme_switch();
+  test_theme_switch_on_a_frame();
   std::fprintf(stderr, "test_Theme: ok\n");
 }

@@ -29,6 +29,7 @@
 #include <tui++/lookandfeel/PopupMenuUI.h>
 #include <tui++/lookandfeel/SeparatorUI.h>
 #include <tui++/lookandfeel/PopupMenuSeparatorUI.h>
+#include <tui++/lookandfeel/ToolTipUI.h>
 
 namespace tui::laf {
 
@@ -141,6 +142,10 @@ public:
 
   virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) override {
     return std::make_shared<TextAreaUI>();
+  }
+
+  virtual std::shared_ptr<ToolTipUI> create_tool_tip_ui(ToolTip *c) override {
+    return std::make_shared<ToolTipUI>();
   }
 };
 

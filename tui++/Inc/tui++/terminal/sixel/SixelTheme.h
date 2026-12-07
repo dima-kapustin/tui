@@ -57,6 +57,7 @@ protected:
     put("Menu.Margin", menu_margin);
     put("ComboBox.Margin", make_resource<Insets>(2, 2, 2, 2));
     put("PopupMenuSeparator.Margin", make_resource<Insets>(2, 2, 2, 2));
+    put("ToolTip.Margin", make_resource<Insets>(2, 4, 2, 4));
 
     // Antialiasing shades per glyph: every shade is a blend color the sixel
     // encoder must put in a band's palette. 0 draws hard-edged text.

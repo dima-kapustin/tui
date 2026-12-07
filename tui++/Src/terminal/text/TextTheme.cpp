@@ -79,6 +79,8 @@ void TextTheme::init_component_defaults() {
   auto windowBorder = get_color(SystemColorKeys::WINDOW_BORDER);
   auto textText = get_color(SystemColorKeys::TEXT_TEXT);
   auto window = get_color(SystemColorKeys::WINDOW);
+  auto info = get_color(SystemColorKeys::INFO);
+  auto infoText = get_color(SystemColorKeys::INFO_TEXT);
 
   // Hovered/selected menu text (both top-level menus and popup menu items)
   // is painted on these colors; the graphic theme inherits them.
@@ -153,6 +155,14 @@ void TextTheme::init_component_defaults() {
   } };
   put("PopupMenu.Border", popup_menu_border);
   put("Popup.Border", popup_menu_border);
+
+  // The tooltip: the system info face and text, a box like the popup menus,
+  // and one cell beside the text. The pixel theme keeps the box and widens
+  // the margin (see SixelTheme).
+  put("ToolTip.BackgroundColor", info.value_or(Color { 0xE0, 0xE0, 0x00 }));
+  put("ToolTip.ForegroundColor", infoText.value_or(BLACK_COLOR));
+  put("ToolTip.Border", popup_menu_border);
+  put("ToolTip.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   auto focusCellHighlightBorder = BorderFactory { [this] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, YELLOW_COLOR);

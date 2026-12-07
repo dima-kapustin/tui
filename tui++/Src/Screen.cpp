@@ -112,6 +112,11 @@ std::shared_ptr<Window> Screen::get_window_at(int x, int y) const {
   // contains() takes window-local coordinates, so offset by the window's
   // screen position.
   for (auto i = this->windows.rbegin(); i != this->windows.rend(); ++i) {
+    // A mouse-transparent window (a tooltip) is not part of the hit test: the
+    // press that dismisses it belongs to the window beneath.
+    if ((*i)->is_mouse_transparent()) {
+      continue;
+    }
     if ((*i)->contains(x - (*i)->get_x(), y - (*i)->get_y())) {
       return *i;
     }

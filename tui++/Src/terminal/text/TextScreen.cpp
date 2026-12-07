@@ -264,6 +264,10 @@ void TextScreen::move_cursor_by(int lines, int columns) {
 void TextScreen::run_event_loop() {
   event_dispatching_thread_id = std::this_thread::get_id();
 
+  // A shutdown stops this loop; a caller that stopped it to reload a theme
+  // runs it again, so the new invocation starts with a clean stop flag.
+  this->quit = false;
+
   // Ask the terminal for its own colors before the first frame: the shadows
   // blend the cells a program never painted against them (see blend_rect),
   // and the round-trip would otherwise swallow a keystroke when the first

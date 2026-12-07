@@ -34,6 +34,7 @@ class Tree;
 class Table;
 class TreeTable;
 class MarkdownView;
+class ToolTip;
 
 class InputMap;
 }
@@ -64,6 +65,7 @@ class ListUI;
 class ScrollBarUI;
 class TextAreaUI;
 class TextFieldUI;
+class ToolTipUI;
 
 // Interface for a look-and-feel. The concrete instance is created by (and
 // retrieved through) the screen, which is global and always instantiated.
@@ -108,6 +110,7 @@ public:
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
   virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) = 0;
   virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) = 0;
+  virtual std::shared_ptr<ToolTipUI> create_tool_tip_ui(ToolTip *c) = 0;
 
 protected:
   std::shared_ptr<Theme> theme;
@@ -286,6 +289,9 @@ public:
   }
   static std::shared_ptr<TextAreaUI> create_ui(TextArea *c) {
     return get_current()->create_text_area_ui(c);
+  }
+  static std::shared_ptr<ToolTipUI> create_ui(ToolTip *c) {
+    return get_current()->create_tool_tip_ui(c);
   }
 };
 

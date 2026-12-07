@@ -500,6 +500,10 @@ void SixelScreen::add_pass_rect(Rectangle const &rect) {
 void SixelScreen::run_event_loop() {
   event_dispatching_thread_id = std::this_thread::get_id();
 
+  // A shutdown stops this loop; a caller that stopped it to reload a theme
+  // runs it again, so the new invocation starts with a clean stop flag.
+  this->quit = false;
+
   // Coalesce repaint requests onto a frame clock (see TextScreen::run_event_loop).
   this->repaint_interval = std::chrono::milliseconds { 16 };
 

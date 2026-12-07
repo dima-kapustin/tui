@@ -67,6 +67,21 @@ Popup {
     }
 }
 
+ToolTip {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
 List {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0

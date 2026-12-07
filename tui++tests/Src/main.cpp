@@ -72,6 +72,7 @@ void test_Hyperlink();
 void test_Image();
 void test_Markdown();
 void test_MarkdownView();
+void test_ToolTip();
 
 int main(int argc, char *argv[]) {
   // stderr/stdout are file-buffered when redirected; abort() would lose the
@@ -140,6 +141,7 @@ int main(int argc, char *argv[]) {
   test_Image();
   test_Markdown();
   test_MarkdownView();
+  test_ToolTip();
 
   if (argc > 1) {
     // The modes that used to run here point at their new homes instead of

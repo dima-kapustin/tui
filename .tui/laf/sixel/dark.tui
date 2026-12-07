@@ -79,6 +79,21 @@ Popup {
     }
 }
 
+ToolTip {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
+    Margin {
+        Top: 2
+        Left: 4
+        Bottom: 2
+        Right: 4
+    }
+}
+
 PopupMenuSeparator {
     Margin {
         Top: 2

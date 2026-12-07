@@ -162,6 +162,10 @@ void Window::set_always_on_top(bool value) {
   this->always_on_top = value;
 }
 
+void Window::set_mouse_transparent(bool value) {
+  this->mouse_transparent = value;
+}
+
 void Window::to_front() {
   screen.to_front(std::dynamic_pointer_cast<Window>(shared_from_this()));
 }

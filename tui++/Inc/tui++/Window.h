@@ -33,6 +33,12 @@ class Window: public ComponentExtension<Component, WindowEvent>, public RootPane
   Property<bool> focusable_window_state { this, "FocusableWindowState", true };
   Property<bool> always_on_top { this, "AlwaysOnTop", false };
 
+  // Whether the pointer sees through the window: a transparent window paints
+  // and stacks like any other, but Screen::get_window_at skips it, so input
+  // reaches the window beneath. A tooltip uses this to stay out of the way of
+  // the click that dismisses it.
+  Property<bool> mouse_transparent { this, "MouseTransparent", false };
+
   // The window's drop shadow, installed from the theme by its kind (see
   // get_shadow_key) and overridable per window (set_shadow).
   Property<std::optional<Shadow>> shadow { this, "Shadow" };
@@ -191,6 +197,11 @@ public:
   void set_always_on_top(bool value);
   bool is_always_on_top() const {
     return this->always_on_top;
+  }
+
+  void set_mouse_transparent(bool value);
+  bool is_mouse_transparent() const {
+    return this->mouse_transparent;
   }
 
   std::shared_ptr<RootPane> get_root_pane() const override final;
