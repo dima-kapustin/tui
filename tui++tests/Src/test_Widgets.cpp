@@ -1189,6 +1189,64 @@ static void test_button_shadow() {
   std::printf("PASS button shadows (layout room, bands and the global switch)\n");
 }
 
+// A shadowed button keeps its focus face while the click holds it down: the
+// face moves into the shadow's room, so the focus face follows it and shows at
+// both the up and the down position.
+static void test_button_focus_with_shadow() {
+  terminal.set_type("text");
+  drain();
+
+  auto surface = Color { 200, 210, 220 };
+  auto frame = make_component<Frame>();
+  frame->set_size({ 40, 6 });
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+  content->set_background_color(surface);
+
+  auto shadow = Shadow { BLACK_COLOR, 0.5, Point { 2, 1 } };
+  auto button = make_component<Button>("OK");
+  button->set_shadow(shadow);
+  content->add(button, BorderLayout::NORTH);
+  frame->set_visible(true);
+  drain();
+
+  auto focus_bg = laf::LookAndFeel::get<std::optional<Color>>("Button.FocusBackgroundColor");
+  CHECK(focus_bg.has_value());
+
+  button->request_focus(FocusEvent::Cause::TRAVERSAL_FORWARD);
+  drain();
+  CHECK(button->is_focus_owner());
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  auto at = button->get_location_on_screen();
+
+  // Up: the face (the left bracket column included) carries the focus face.
+  CHECK(probe_cell(capture, at.x + 1, at.y).find(background_code(*focus_bg)) != std::string::npos);
+
+  // Down: the face moves into the shadow's room and keeps the focus face.
+  auto &&model = button->get_model();
+  model->set_armed(true);
+  model->set_pressed(true);
+  button->repaint();
+  drain();
+  auto down = probe_cell(capture, at.x + 1 + shadow.offset.x, at.y + shadow.offset.y);
+  CHECK(down.find(background_code(*focus_bg)) != std::string::npos);
+
+  // Release: the focus face is back at the up position.
+  model->set_pressed(false);
+  model->set_armed(false);
+  button->repaint();
+  drain();
+  CHECK(probe_cell(capture, at.x + 1, at.y).find(background_code(*focus_bg)) != std::string::npos);
+
+  std::cout.rdbuf(old_cout);
+  frame->set_visible(false);
+  drain();
+
+  std::printf("PASS button focus with a shadow (up and down positions)\n");
+}
+
 // The text outline: brackets around a regular button, braces around the
 // default one, and the theme's focus colors across the focused button's face.
 static void test_button_brackets() {
@@ -1557,6 +1615,7 @@ void test_Widgets() {
   test_button_keyboard();
   test_switch();
   test_button_shadow();
+  test_button_focus_with_shadow();
   test_button_brackets();
   test_button_disabled_color();
   test_menu_items();

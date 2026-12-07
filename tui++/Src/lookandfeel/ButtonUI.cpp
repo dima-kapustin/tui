@@ -114,11 +114,16 @@ Color text_color(AbstractButton const *button) {
 // The foreground and background of a focused button's face and label, or
 // nothing when the kind defines none in the theme (the sixel theme clears
 // them), the button does not paint its focus, or the pressed/selected face is
-// the state to show. A button whose colors the program set keeps them: its
-// focus face is the same pair swapped, so the custom foreground and background
-// both stay visible while it holds the focus.
+// the state to show. A shadowed button keeps the focus face while the click
+// holds it down: the face moves into the shadow's room, so the focus has to
+// show at both the up and the down position. A button whose colors the program
+// set keeps them: its focus face is the same pair swapped, so the custom
+// foreground and background both stay visible while it holds the focus.
 std::optional<std::pair<Color, Color>> focus_colors(AbstractButton const *button) {
-  if (not button->is_enabled() or not button->is_focus_owner() or not button->is_focus_painted() or paints_pressed(button)) {
+  if (not button->is_enabled() or not button->is_focus_owner() or not button->is_focus_painted()) {
+    return {};
+  }
+  if (paints_pressed(button) and not (button->get_shadow() and momentarily_pressed(button))) {
     return {};
   }
 
@@ -350,6 +355,13 @@ void ButtonUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) con
 
     auto insets = c->get_insets();
     auto face = Rectangle { insets.left, insets.top, c->get_width() - insets.width(), c->get_height() - insets.height() };
+    // The face of a shadowed button moves into the shadow's room while the
+    // click holds it down; the focus face goes with it, so the button looks
+    // focused at both positions.
+    if (auto shadow = button->get_shadow(); shadow and momentarily_pressed(button)) {
+      face.x += shadow->offset.x;
+      face.y += shadow->offset.y;
+    }
     if (not face.empty()) {
       g.fill_rect(face);
     }

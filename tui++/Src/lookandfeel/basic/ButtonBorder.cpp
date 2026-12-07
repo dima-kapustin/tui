@@ -109,10 +109,10 @@ void ButtonBorder::paint_brackets(Component const &c, Graphics &g, int w, int h,
 
   // Leave the face's own colors: the UI leaves the focus highlight on the
   // graphics while the button holds the focus. A pressed outline darkens with
-  // the pressed face.
+  // the pressed face; the cells behind it keep the background the UI painted
+  // (the focus face's, while a focused button is held down).
   if (is_pressed) {
     g.set_foreground_color(get_dark_shadow_color(c));
-    g.set_background_color(c.get_background_color());
   }
 
   auto row = (h - 1) / 2;
