@@ -1,4 +1,4 @@
-// Exercises the Swing-style toggleable widgets: ToggleButton, CheckBox and
+// Exercises the toggleable widgets: ToggleButton, CheckBox and
 // RadioButton (with ButtonGroup exclusivity), CheckBoxMenuItem and
 // RadioButtonMenuItem (also groupable), and the ComboBox (model, dropdown
 // selection and lookup editing).
@@ -9,6 +9,9 @@
 #include <tui++/CheckBox.h>
 #include <tui++/CheckBoxMenuItem.h>
 #include <tui++/ComboBox.h>
+#include <tui++/ComboPopup.h>
+#include <tui++/DropDownButton.h>
+#include <tui++/List.h>
 #include <tui++/DefaultComboBoxModel.h>
 #include <tui++/Frame.h>
 #include <tui++/KeyboardFocusManager.h>
@@ -29,6 +32,7 @@
 #include <tui++/Window.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/ComboBoxUI.h>
 
 #include <tui++/ActionMap.h>
 #include <tui++/InputMap.h>
@@ -221,11 +225,11 @@ static void test_toggle_button_focus() {
   drain();
 }
 
-// The toggle widgets answer the mouse the way Swing's buttons do (Swing's
-// BasicButtonListener): a left press arms and presses the model -- the
-// "down" look -- and takes the focus, and the release over the button drops
-// the pressed state, which fires the action. A click on the label or on the
-// indicator picks the button; the grouped radio buttons stay exclusive.
+// The toggle widgets answer the mouse like any button: a left press arms and
+// presses the model -- the "down" look -- and takes the focus, and the
+// release over the button drops the pressed state, which fires the action. A
+// click on the label or on the indicator picks the button; the grouped radio
+// buttons stay exclusive.
 static void test_toggle_button_mouse_clicks() {
   terminal.set_type("text");
 
@@ -307,9 +311,8 @@ static void test_toggle_button_mouse_clicks() {
   drain();
 }
 
-// The buttons' keyboard behavior, installed by their UI delegate the way
-// Swing installs it: Space clicks the focused button (BasicButtonUI), and
-// Enter clicks the window's default button (JRootPane.DefaultAction).
+// The buttons' keyboard behavior, installed by the UI delegates: Space clicks
+// the focused button, and Enter clicks the window's default button.
 static void test_button_keyboard() {
   terminal.set_type("text");
 
@@ -483,6 +486,11 @@ static void test_combo_model() {
 static void test_combo_box() {
   terminal.set_type("text");
 
+  // The dropdown and the arrow have their own theme keys, alongside the
+  // combo's own colors (see TextTheme).
+  CHECK(laf::LookAndFeel::get<std::optional<Color>>("ComboPopup.BackgroundColor").has_value());
+  CHECK(laf::LookAndFeel::get<std::optional<Color>>("DropDownButton.BackgroundColor").has_value());
+
   auto frame = make_component<Frame>();
   frame->set_size({ 80, 24 });
 
@@ -501,6 +509,18 @@ static void test_combo_box() {
   combo->request_focus(FocusEvent::Cause::ACTIVATION);
   CHECK(combo->is_focus_owner());
 
+  // The component/delegate split: the combo's look is a ComboBoxUI and its
+  // arrow is a non-focusable DropDownButton child.
+  CHECK(combo->get_ui());
+  auto arrow = std::shared_ptr<DropDownButton> { };
+  for (auto &&child : combo->get_components()) {
+    if (auto button = std::dynamic_pointer_cast<DropDownButton>(child)) {
+      arrow = button;
+    }
+  }
+  CHECK(arrow);
+  CHECK(not arrow->is_focusable());
+
   // ---- programmatic selection fires no ActionEvent ----
   combo->set_selected_index(1);
   CHECK(combo->get_selected_item() == "Beta");
@@ -508,6 +528,11 @@ static void test_combo_box() {
 
   // ---- lookup editing: type "Be", Enter commits the matching item ----
   combo->set_editable(true);
+  // The editor ends where the arrow button begins.
+  auto editor = combo->get_editor();
+  CHECK(editor);
+  CHECK(editor->get_bounds().x + editor->get_bounds().width == arrow->get_bounds().x);
+  CHECK(arrow->get_bounds().x + arrow->get_bounds().width <= combo->get_width());
   dispatch_typed(frame, Char('B'));
   dispatch_typed(frame, Char('e'));
   CHECK(combo->get_field_text() == "Be"); // draft, nothing committed yet
@@ -663,12 +688,15 @@ static void test_combo_box() {
     auto popup_window = popup_at();
     CHECK(popup_window);
     CHECK(popup_window.get() != frame.get());
+    auto popup = std::dynamic_pointer_cast<ComboPopup>(popup_window->get_content_pane()->get_component(0));
+    CHECK(popup);
+    CHECK(popup->get_ui());
 
     // One notch scrolls the window three rows toward the earlier items, so
-    // the first visible row is Item 24 (rows 24-26). The popup's single-line
-    // border insets the rows by one cell, so the click lands inside the first
-    // row rather than on the top border.
-    dispatch_wheel(popup_window, 2, 0, -1);
+    // the first visible row is Item 24 (rows 24-26). The wheel turns over the
+    // list itself (the popup's border band belongs to the popup, not the
+    // list), and the click lands inside the first row below the border.
+    dispatch_wheel(popup_window, 2, 2, -1);
     click_window(popup_window, 2, 1);
     CHECK(not many->is_popup_visible());
     CHECK(many->get_selected_item() == "Item 24");
@@ -681,7 +709,7 @@ static void test_combo_box() {
     auto reopened = popup_at();
     CHECK(reopened);
     CHECK(reopened.get() != popup_window.get()); // every open has its own window
-    dispatch_wheel(reopened, 2, 0, +1);
+    dispatch_wheel(reopened, 2, 2, +1);
     click_window(reopened, 2, 1);
     CHECK(not many->is_popup_visible());
     CHECK(many->get_selected_item() == "Item 25");
@@ -745,20 +773,17 @@ static void test_combo_dropdown() {
     if (not window or window->get_content_pane()->get_component_count() == 0) {
       return -1;
     }
-    auto menu = std::dynamic_pointer_cast<Component>(window->get_content_pane()->get_component(0));
-    auto index = 0;
-    for (auto &&component : menu->get_components()) {
-      if (auto item = std::dynamic_pointer_cast<MenuItem>(component); item and item->is_armed()) {
-        return index;
-      }
-      ++index;
+    auto popup = std::dynamic_pointer_cast<ComboPopup>(window->get_content_pane()->get_component(0));
+    if (not popup or not popup->get_list()) {
+      return -1;
     }
-    return -1;
+    auto index = popup->get_list()->get_selected_index();
+    return index ? int(*index) : -1;
   };
-  // Clicks the arrow strip of `c` (its rightmost cell) through the frame.
+  // Clicks the drop-down button's glyph cell of `c` through the frame.
   auto arrow_click = [&](std::shared_ptr<ComboBox> const &c) {
     auto at = c->get_location_on_screen();
-    auto local = convert_point_from_screen(Point { at.x + c->get_width() - 1, at.y + c->get_height() / 2 }, frame);
+    auto local = convert_point_from_screen(Point { at.x + c->get_width() - 2, at.y + c->get_height() / 2 }, frame);
     click_window(frame, local.x, local.y);
   };
 
@@ -1434,8 +1459,7 @@ static void test_widget_translation() {
 
 // An open popup menu hangs off its row and is sized to its items: a locale
 // switch while it is open moves it with the row (the translated labels around
-// it change the row's place) and packs it to the translated items, the way
-// Swing re-places an open popup whose invoker moved.
+// it change the row's place) and packs it to the translated items.
 static void test_popup_translation() {
   terminal.set_type("text");
   drain();

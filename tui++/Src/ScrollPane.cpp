@@ -26,8 +26,7 @@ Dimension bar_thickness() {
 
 // How many layout passes the bar-visibility decision may iterate. Each pass
 // resolves the view content size for the current bar set and updates the
-// flags; two or three passes settle any real change (Swing's
-// ScrollPaneLayout::layoutContainer iterates the same way).
+// flags; two or three passes settle any real change.
 constexpr int MAX_LAYOUT_PASSES = 4;
 
 }
@@ -65,11 +64,11 @@ void ScrollPane::init() {
   hook_vertical_bar();
   hook_horizontal_bar();
 
-  // Swing's BasicScrollPaneUI installs its wheel handler on the pane itself,
-  // so the wheel scrolls wherever it lands on the pane -- the viewport
-  // background (the view may not cover it) included -- and, thanks to the
-  // ancestor-first wheel dispatch, even over the scroll bars: the bars' own
-  // wheel handlers then apply only to standalone bars, exactly as in Swing.
+  // The pane installs the wheel handler on itself, so the wheel scrolls
+  // wherever it lands on the pane -- the viewport background (the view may not
+  // cover it) included -- and, thanks to the ancestor-first wheel dispatch,
+  // even over the scroll bars: a bar's own wheel handler then applies only
+  // when the bar is standalone.
   add_listener([this](MouseWheelEvent &e) {
     this->process_wheel(e);
     e.consume();
@@ -104,16 +103,23 @@ void ScrollPane::process_wheel(MouseWheelEvent &e) {
     return;
   }
 
-  // Shift+wheel scrolls horizontally (Swing); without a shift the wheel
-  // scrolls vertically, falling back to horizontal when the vertical bar is
-  // not visible.
+  // Shift+wheel scrolls horizontally; without a shift the wheel scrolls
+  // vertically, falling back to horizontal when the vertical bar is not
+  // visible.
+  // Visibility is the policy's business: a hidden bar still carries the range
+  // (see update_bar_ranges), so a view can scroll while its bar stays off
+  // screen -- the combo box's dropdown scrolls its list that way.
+  auto can_scroll = [](std::shared_ptr<ScrollBar> const &bar) {
+    auto model = bar->get_model();
+    return model->get_maximum_value() > model->get_minimum();
+  };
   auto orientation = Orientation::VERTICAL;
   auto bar = this->vertical_bar;
-  if (bool(e.modifiers & InputEvent::SHIFT_DOWN) or not bar->is_visible()) {
+  if (bool(e.modifiers & InputEvent::SHIFT_DOWN) or not can_scroll(bar)) {
     orientation = Orientation::HORIZONTAL;
     bar = this->horizontal_bar;
   }
-  if (not bar->is_visible()) {
+  if (not can_scroll(bar)) {
     return; // nothing to scroll in that direction
   }
 
@@ -132,13 +138,12 @@ void ScrollPane::process_wheel(MouseWheelEvent &e) {
     }
   }
 
-  // Swing's MouseWheelEvent.getUnitsToScroll() is 3 on the usual platforms:
-  // one notch scrolls three units.
+  // One notch of the wheel scrolls three units.
   constexpr auto UNITS_PER_NOTCH = 3;
   auto amount = unit;
   if (rotation == 1 or rotation == -1) {
-    // Swing's limitScroll: a single notch never scrolls past the visible
-    // extent (the bar's block increment).
+    // A single notch never scrolls past the visible extent (the bar's block
+    // increment).
     amount = std::min(amount, std::max(1, bar->get_block_increment()));
   }
   auto delta = UNITS_PER_NOTCH * amount * (rotation < 0 ? -1 : 1);
@@ -233,10 +238,10 @@ void ScrollPane::layout_pane() {
   auto vp_height = height - (this->horizontal_visible ? bar.height : 0);
   auto content = resolve_view_size(std::max(1, vp_width), std::max(1, vp_height));
 
-  // Swing's ScrollPaneLayout places the viewport in the center, the vertical
-  // bar on the east edge and the horizontal bar on the south edge. The
-  // vertical bar spans the pane's full height, so the corner cell belongs to
-  // its column (it is painted after the horizontal bar).
+  // The viewport sits in the center, the vertical bar on the east edge and
+  // the horizontal bar on the south edge. The vertical bar spans the pane's
+  // full height, so the corner cell belongs to its column (it is painted
+  // after the horizontal bar).
   this->viewport->set_location(insets.left, insets.top);
   this->viewport->set_extent(std::max(0, vp_width), std::max(0, vp_height));
   this->vertical_bar->set_visible(this->vertical_visible);
@@ -257,8 +262,8 @@ void ScrollPane::layout_pane() {
   this->viewport->set_view_size(content.width, content.height);
   update_bar_ranges();
 
-  // Swing sizes the page step of a scroll bar to the visible extent less one
-  // unit (one cell in the screen's units, not one pixel).
+  // The page step of a scroll bar is the visible extent less one unit (one
+  // cell in the screen's units, not one pixel).
   this->vertical_bar->set_block_increment(std::max(1, vp_height - this->vertical_bar->get_unit_increment()));
   this->horizontal_bar->set_block_increment(std::max(1, vp_width - this->horizontal_bar->get_unit_increment()));
 }
@@ -276,8 +281,7 @@ void ScrollPaneLayout::add_layout_component(const std::shared_ptr<Component> &co
 
 void ScrollPaneLayout::remove_layout_component(const std::shared_ptr<Component> &component) {
   // The pane owns its children; removing one from outside would break the
-  // pane, so the layout simply forgets nothing. Swing forbids removing the
-  // viewport/scrollbars of a JScrollPane for the same reason.
+  // pane, so the layout ignores the request.
   (void)component;
 }
 

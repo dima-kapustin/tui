@@ -1,14 +1,12 @@
 #pragma once
 
-// TextField - Swing's JTextField: a single-line text component with a caret, a
-// selection and the classic navigation, editing and clipboard commands.
+// TextField - a single-line text component with a caret, a selection and the
+// classic navigation, editing and clipboard commands.
 //
-// The component follows the Swing text design: the content, the caret and the
-// selection live in the component, and the caret has an independent mark (the
-// two ends of the selection, Swing's Caret dot and mark), so every navigation
-// command has a selection-extending Shift variant and every edit replaces the
-// selection. The command set is the DefaultEditorKit one (the same action
-// names, dispatched by the key handler of the same shape):
+// The content, the caret and the selection live in the component, and the
+// caret has an independent mark (the two ends of the selection, dot and mark),
+// so every navigation command has a selection-extending Shift variant and
+// every edit replaces the selection. The commands:
 //   * navigation: Left/Right, Ctrl+Left/Right (words), Home/End; Shift extends
 //   * editing: typing, Backspace/Delete, Ctrl+Backspace/Delete (words)
 //   * selection: Shift+arrows / Shift+Home/End / Shift+Ctrl+arrows, Ctrl+A,
@@ -17,13 +15,13 @@
 //     Shift+Delete, Ctrl+Insert and Shift+Insert (the console claims Ctrl+C,
 //     so the alternatives matter)
 //   * undo/redo: Ctrl+Z, Ctrl+Y
-//   * Enter fires an ActionEvent (Swing's postActionEvent)
+//   * Enter fires an ActionEvent
 //
 // The field listens on its owning window for keys and takes them while it is
 // the focus owner (the framework dispatches keys to windows, not to the focus
 // owner). A host widget that keeps the focus while the field edits on its
-// behalf -- an editable combo box, as Swing's BasicComboBoxEditor -- drives
-// set_editing_focus() and forwards its keys to the key handlers instead.
+// behalf -- an editable combo box -- drives set_editing_focus() and forwards
+// its keys to the key handlers instead.
 //
 // The content is stored as UTF-8, the application's interchange form; the
 // caret and the selection are byte offsets. The commands step by whole
@@ -51,6 +49,10 @@ namespace tui {
 
 class ComboBox;
 
+namespace laf {
+class TextFieldUI;
+}
+
 // The field receives keys through this forwarder (see TextField.cpp): it is
 // registered on the field's owning window and forwards to the field while the
 // field is the keyboard focus owner.
@@ -65,8 +67,7 @@ class TextField: public ComponentExtension<Component, ActionEvent, ChangeEvent>,
   using base = ComponentExtension<Component, ActionEvent, ChangeEvent>;
 
 public:
-  // Swing's JTextField.HORIZONTAL_ALIGNMENT_* constants: where the text sits
-  // while it is narrower than the field.
+  // Where the text sits while it is narrower than the field.
   enum HorizontalAlignment {
     LEADING = 0,
     CENTER = 1,
@@ -85,13 +86,13 @@ public:
 private:
   std::string text;
 
-  // The caret (Swing's Caret dot) and the selection's other end (the mark).
-  // The selection is the range between them; they are equal when there is
-  // none. Both are byte offsets on character boundaries.
+  // The caret (dot) and the selection's other end (mark). The selection is the
+  // range between them; they are equal when there is none. Both are byte
+  // offsets on character boundaries.
   std::size_t dot = 0;
   std::size_t mark = 0;
 
-  // Swing's columns: the preferred width in cells (0 sizes to the content).
+  // The preferred width in cells (0 sizes to the content).
   int columns = 0;
 
   bool editable = true;
@@ -120,13 +121,15 @@ private:
 
   friend class TextFieldKeyForwarder;
   friend class TextFieldDragObserver;
+  friend class laf::TextFieldUI;
 
-  // The combo box (Swing's BasicComboBoxEditor) forwards its keys here while
-  // it owns the focus.
+  // The combo box forwards its keys here while it owns the focus.
   friend class ComboBox;
 
 public:
-  // ---- content (Swing's getText / setText) ----
+  std::shared_ptr<laf::TextFieldUI> get_ui() const;
+
+  // ---- content ----
 
   // The content as UTF-8. The reference aliases the field's content and is
   // updated by later edits; callers that need a snapshot must copy.
@@ -134,11 +137,10 @@ public:
 
   // Replaces the content; the caret lands after the new text, with no
   // selection (a host that wants the type-to-replace gesture selects it
-  // explicitly). The undo history is cleared, as Swing's setText is not an
-  // undoable edit.
+  // explicitly). The undo history is cleared: set_text is not an undoable edit.
   void set_text(std::string_view text);
 
-  // ---- sizing and look (Swing's setColumns / setEditable / alignment) ----
+  // ---- sizing and look ----
 
   int get_columns() const {
     return this->columns;
@@ -151,8 +153,8 @@ public:
     return this->editable;
   }
 
-  // Whether the field accepts typing and edits (Swing's setEditable). A
-  // read-only field still shows its content, its caret and its selection.
+  // Whether the field accepts typing and edits. A read-only field still shows
+  // its content, its caret and its selection.
   void set_editable(bool value);
 
   HorizontalAlignment get_horizontal_alignment() const {
@@ -161,17 +163,17 @@ public:
 
   void set_horizontal_alignment(HorizontalAlignment alignment);
 
-  // ---- caret and selection (Swing's Caret: dot and mark) ----
+  // ---- caret and selection ----
 
   std::size_t get_caret_position() const {
     return this->dot;
   }
 
-  // Moves the caret and clears the selection (Swing's setCaretPosition).
+  // Moves the caret and clears the selection.
   void set_caret_position(std::size_t position);
 
-  // Moves the caret, leaving the selection's other end where it was (Swing's
-  // moveCaretPosition: the Shift+arrow commands).
+  // Moves the caret, leaving the selection's other end where it was (the
+  // Shift+arrow commands).
   void move_caret_position(std::size_t position);
 
   std::size_t get_selection_start() const;
@@ -180,10 +182,10 @@ public:
   void select(std::size_t start, std::size_t end);
 
   // Replaces the selection (or inserts at the caret when there is none) with
-  // `text`; Swing's replaceSelection. The inserted text is one undoable step.
+  // `text`. The inserted text is one undoable step.
   void replace_selection(std::string const &text);
 
-  // ---- caret visibility (Swing's Caret visibility and blink rate) ----
+  // ---- caret visibility and blink rate ----
 
   bool is_caret_visible() const {
     return this->caret_visible;
@@ -198,15 +200,14 @@ public:
   // Zero stops the blinking and keeps the caret solid while focused.
   void set_caret_blink_rate(std::chrono::milliseconds rate);
 
-  // ---- editing commands (the DefaultEditorKit actions) ----
+  // ---- editing commands ----
 
   void copy() override;
   void cut() override;
   void paste() override;
 
   // Deletes the selection, or the character after the caret when there is
-  // none (Swing's delete-next-char). The word-wise variant belongs to the
-  // editing keys only.
+  // none. The word-wise variant belongs to the editing keys only.
   void delete_forward() override;
 
   bool has_selection() const override {
@@ -226,12 +227,11 @@ public:
 
   void select_all() override;
 
-  // The keyboard's popup trigger opens the standard menu at the caret, as
-  // Swing shows a text component's popup at its caret cell.
+  // The keyboard's popup trigger opens the standard menu at the caret cell.
   virtual Point get_popup_menu_location() const override;
 
-  // Fires the field's ActionEvent (Swing's JTextField.postActionEvent: the
-  // Enter key, and the programmatic equivalent).
+  // Fires the field's ActionEvent: the Enter key, and the programmatic
+  // equivalent.
   void post_action_event();
 
   void request_input_focus();
@@ -240,8 +240,7 @@ public:
 
   // An editable combo box keeps the keyboard focus and forwards its keys to
   // this field; the field then shows and blinks its caret while the host is
-  // focused, exactly as if it owned the focus (Swing's editor works the same
-  // way).
+  // focused, exactly as if it owned the focus.
   void set_editing_focus(bool value);
 
   bool is_editing_focus() const {
@@ -268,7 +267,7 @@ protected:
   // line height), so a look-and-feel switch must recompute it.
   virtual void update_ui() override;
 
-  virtual void paint(Graphics &g) override;
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   // ---- content geometry (cells; the field scrolls horizontally) ----
@@ -283,8 +282,7 @@ private:
   int cells_before(std::size_t index) const;
 
   // The first content cell shown: the caret is kept visible by scrolling the
-  // content under the field (Swing's DefaultCaret view position), as long as
-  // the text does not fit.
+  // content under the field, as long as the text does not fit.
   int view_offset() const;
 
   // The extra x of a text narrower than the field (horizontal alignment).
@@ -295,6 +293,11 @@ private:
   std::size_t index_at(int x) const;
 
   // ---- word boundaries (the word-wise commands and double-click) ----
+
+  // Decodes the character at `index` and returns its byte length. A zero code
+  // point (NUL or a decoder failure) renders as a placeholder.
+  static char32_t code_at(std::string_view text, std::size_t index, std::size_t &length);
+  static char32_t code_at(std::string_view text, std::size_t index);
 
   static bool is_word_char(char32_t code);
   std::size_t previous_word_boundary(std::size_t from) const;

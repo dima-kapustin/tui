@@ -1,4 +1,4 @@
-// Unit tests for the JScrollPane-style machinery: bar visibility policies,
+// Unit tests for the ScrollPane machinery: bar visibility policies,
 // layout geometry, and the scroll bar model <-> viewport position sync.
 
 #include <tui++/BoundedRangeModel.h>
@@ -265,7 +265,7 @@ void test_viewport_extent_changes() {
 }
 
 void test_model_invariants() {
-  // Swing's DefaultBoundedRangeModel invariants: value in
+  // DefaultBoundedRangeModel invariants: value in
   // [minimum, maximum - extent]; adjusting one property adjusts the others.
   auto model = std::make_shared<DefaultBoundedRangeModel>();
   model->set_range_properties(50, 20, 0, 100);
@@ -327,6 +327,7 @@ void test_scrollbar_mouse_drag() {
   auto vertical = pane->get_vertical_scroll_bar();
   auto viewport = pane->get_viewport();
   assert(vertical->is_visible());
+  assert(vertical->get_ui());
 
   // The thumb in frame-local coordinates.
   auto bar_loc = vertical->get_location_on_screen();
@@ -358,7 +359,7 @@ void test_scrollbar_mouse_drag() {
   drain();
 }
 
-// A TextArea with line_wrap off (the Swing default) has a natural width: the
+// A TextArea with line_wrap off (the default) has a natural width: the
 // longest line. When that exceeds the viewport, the pane shows a horizontal
 // scroll bar; turning line wrapping on forces the width back to the viewport.
 void test_text_area_horizontal_scroll() {
@@ -390,14 +391,13 @@ void test_text_area_horizontal_scroll() {
 
 } // namespace
 
-// The wheel scrolls wherever it lands on the pane (Swing's BasicScrollPaneUI
-// installs its wheel handler on the pane): over the view's own background
-// (when the content does not fill the viewport), over the view (the event
-// bubbles from the view to the pane), and even over the scroll bars (the
-// pane's handler shadows the bars' own, as in Swing). One notch scrolls by
-// three units (Swing's MouseWheelEvent.getUnitsToScroll()), Shift+wheel
-// scrolls horizontally, and the wheel falls back to the horizontal bar when
-// the vertical one is hidden.
+// The wheel scrolls wherever it lands on the pane (the pane installs its own
+// wheel handler): over the view's own background (when the content does not
+// fill the viewport), over the view (the event bubbles from the view to the
+// pane), and even over the scroll bars (the pane's handler shadows the bars'
+// own). One notch scrolls by three units, Shift+wheel scrolls horizontally,
+// and the wheel falls back to the horizontal bar when the vertical one is
+// hidden.
 void test_pane_wheel_scroll() {
   terminal.set_type("text");
 

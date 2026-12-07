@@ -2,8 +2,7 @@
 
 #include <tui++/Object.h>
 
-#include <tui++/event/ChangeEvent.h>
-#include <tui++/event/EventSource.h>
+#include <tui++/ListModel.h>
 
 #include <memory>
 #include <optional>
@@ -11,17 +10,16 @@
 
 namespace tui {
 
-// Swing's ComboBoxModel: the items and the selection behind a ComboBox. The
-// model is the single source of truth for both; a ChangeEvent announces any
-// contents or selection change, and the ComboBox listens to its model so a
-// replacement model (set_model) drives the component the same way the
-// default one does.
+// The items and the selection behind a ComboBox. The model is the single
+// source of truth for both; a ChangeEvent announces any contents or selection
+// change, and the ComboBox listens to its model so a replacement model
+// (set_model) drives the component the same way the default one does. The
+// items are a ListModel, so the same model can back a List.
 //
-// The selection is index based (Swing's ComboBoxModel keeps the selected
-// *item*; the index is equivalent as long as items are identified by their
-// text, which the TUI has to render anyway). No selection -- an editable
+// The selection is index based; the index is equivalent to identifying an item
+// by its text, which the TUI has to render anyway. No selection -- an editable
 // combo whose field holds text that matches no item -- is `std::nullopt`.
-class ComboBoxModel: public Object, public EventSource<ChangeEvent>, public std::enable_shared_from_this<ComboBoxModel> {
+class ComboBoxModel: public ListModel {
 public:
   virtual ~ComboBoxModel() = default;
 

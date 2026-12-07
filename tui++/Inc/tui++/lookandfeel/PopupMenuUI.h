@@ -4,6 +4,9 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/MenuLayout.h>
 
+#include <string>
+#include <string_view>
+
 namespace tui {
 class Popup;
 }
@@ -11,7 +14,7 @@ class Popup;
 namespace tui::laf {
 
 class PopupMenuUI: public ComponentUI {
-  PopupMenu *popup_menu;
+  PopupMenu *popup_menu = nullptr;
 
 public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override {
@@ -28,17 +31,24 @@ public:
   std::shared_ptr<Popup> get_popup(std::shared_ptr<PopupMenu> const& menu, int x, int y);
 
 protected:
+  // The theme key prefix of the popup: "PopupMenu" for a standalone menu,
+  // "ComboPopup" for a combo box's dropdown (see ComboPopupUI).
+  virtual std::string_view get_property_prefix() const {
+    return "PopupMenu";
+  }
+
   void install_defaults() {
-    // As in Swing's BasicPopupMenuUI: a vertical menu layout so the items
-    // drop down in a column (without it the popup sizes itself 1x1 and the
-    // pack in PopupWindow::show leaves it invisible), an opaque background,
-    // and the theme's popup colors/border where the theme defines them.
+    // A vertical menu layout so the items drop down in a column (without it
+    // the popup sizes itself 1x1 and the pack in PopupWindow::show leaves it
+    // invisible), an opaque background, and the theme's popup colors/border
+    // where the theme defines them.
     if (not this->popup_menu->get_layout()) {
       this->popup_menu->set_layout(std::make_shared<MenuLayout>(this->popup_menu, MenuLayout::Y));
     }
     this->popup_menu->set_opaque(true);
-    LookAndFeel::install_colors(this->popup_menu, "PopupMenu.BackgroundColor", "PopupMenu.ForegroundColor");
-    LookAndFeel::install_border(this->popup_menu, "PopupMenu.Border");
+    auto const prefix = std::string(get_property_prefix());
+    LookAndFeel::install_colors(this->popup_menu, prefix + ".BackgroundColor", prefix + ".ForegroundColor");
+    LookAndFeel::install_border(this->popup_menu, prefix + ".Border");
   }
 };
 

@@ -31,8 +31,8 @@ void TextTheme::init() {
   // measures in cells and ignores it.
   put("DefaultFont", Font { });
 
-  // Menu label margins, in cells, like Swing's "MenuItem.margin" /
-  // "Menu.margin" (the graphic theme overrides them in pixels).
+  // Menu label margins, in cells: "MenuItem.margin" and "Menu.margin". The
+  // graphic theme overrides them in pixels.
   put("MenuItem.margin", make_resource<Insets>(0, 1, 0, 1));
   put("Menu.margin", make_resource<Insets>(0, 1, 0, 1));
 
@@ -51,8 +51,8 @@ void TextTheme::init_system_color_defaults() {
 
 void TextTheme::init_component_defaults() {
   // The text area's caret: its form and its blink period in milliseconds
-  // (0 keeps it steady). Swing's DefaultCaret owns these; here they are theme
-  // defaults that set_caret_form / set_caret_blink_rate override.
+  // (0 keeps it steady). They are theme defaults that set_caret_form /
+  // set_caret_blink_rate override.
   put("TextArea.CaretForm", TextArea::CaretForm::BLOCK);
   put("TextArea.CaretBlinkRate", 530);
 
@@ -85,21 +85,33 @@ void TextTheme::init_component_defaults() {
   put("MenuItem.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
   put("MenuItem.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
 
-  // Swing's menu chrome: the menu bar and popup menu are painted on the
-  // system menu background and their items on the system menu text color
-  // (BasicMenuBarUI / BasicPopupMenuUI / BasicMenuItemUI install these as
-  // "MenuBar.background/foreground", "PopupMenu.background/foreground" and
-  // "MenuItem.background/foreground"). Without them an opaque menu bar or
-  // popup paints no background, so its items float over the frame beneath it
-  // and black text would be unreadable on a dark frame. Every key is a theme
-  // property, so a program can override any of them (the UIManager.put
-  // equivalent) or call set_background_color / set_foreground_color directly.
+  // The menu chrome: the menu bar and popup menu are painted on the system
+  // menu background and their items on the system menu text color
+  // ("MenuBar.BackgroundColor", "PopupMenu.BackgroundColor" and
+  // "MenuItem.BackgroundColor", each with its ForegroundColor pair). Without
+  // them an opaque menu bar or popup paints no background, so its items float
+  // over the frame beneath it and black text would be unreadable on a dark
+  // frame. Every key is a theme property, so a program can override any of
+  // them or call set_background_color / set_foreground_color directly.
   put("MenuBar.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("MenuBar.ForegroundColor", menuText.value_or(BLACK_COLOR));
   put("PopupMenu.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("PopupMenu.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  // The combo box's dropdown has its own keys so a theme can style it apart
+  // from a standalone popup menu (see ComboPopupUI); the defaults match the
+  // popup menu's.
+  put("ComboPopup.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("ComboPopup.ForegroundColor", menuText.value_or(BLACK_COLOR));
   put("MenuItem.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("MenuItem.ForegroundColor", menuText.value_or(BLACK_COLOR));
+
+  // A list (the combo box's dropdown included) sits on the menu face, selects
+  // a row with the text-highlight pair and keeps one cell beside its text.
+  put("List.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("List.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  put("List.SelectionBackground", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("List.SelectionForeground", textHighlightText.value_or(WHITE_COLOR));
+  put("List.margin", make_resource<Insets>(0, 1, 0, 1));
 
   auto zero_insets = make_resource<Insets>(0, 0, 0, 0);
   auto two_insets = make_resource<Insets>(2, 2, 2, 2);
@@ -134,6 +146,7 @@ void TextTheme::init_component_defaults() {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, windowBorder);
   } };
   put("PopupMenu.Border", popup_menu_border);
+  put("ComboPopup.Border", popup_menu_border);
 
   auto focusCellHighlightBorder = BorderFactory { [this] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, YELLOW_COLOR);
@@ -165,20 +178,20 @@ void TextTheme::init_component_defaults() {
 
   put("Button.Border", button_border);
 
-  // The button family's padding inside its bezel: Swing's "Button.margin"
-  // (the Metal default is a wide {2, 14, 2, 14}; one cell around the label is
-  // the character-cell equivalent). The check box and radio button kinds have
-  // no bezel -- their label follows the indicator's own gap column -- so they
-  // take no margin.
+  // The button family's padding inside its bezel: the "Button.margin" theme
+  // property (one cell around the label is the character-cell equivalent of a
+  // wide pixel margin). The check box and radio button kinds have no bezel --
+  // their label follows the indicator's own gap column -- so they take no
+  // margin.
   put("Button.margin", make_resource<Insets>(0, 1, 0, 1));
   put("ToggleButton.margin", make_resource<Insets>(0, 1, 0, 1));
 
-  // The button family (Swing's BasicButtonUI default properties). Every
-  // button kind installs its background/foreground from its own prefix, so a
-  // program can restyle one kind ("CheckBox.BackgroundColor") without
-  // touching the others; the defaults all share the system control colors.
+  // The button family defaults. Every button kind installs its
+  // background/foreground from its own prefix, so a program can restyle one
+  // kind ("CheckBox.BackgroundColor") without touching the others; the
+  // defaults all share the system control colors.
   put("ToggleButton.Border", button_border);
-  for (auto &&prefix : { "Button", "ToggleButton", "CheckBox", "RadioButton", "ComboBox", "Switch" }) {
+  for (auto &&prefix : { "Button", "ToggleButton", "CheckBox", "RadioButton", "ComboBox", "Switch", "DropDownButton" }) {
     put(std::string(prefix) + ".BackgroundColor", control);
     put(std::string(prefix) + ".ForegroundColor", controlText);
     put(std::string(prefix) + ".DisabledForegroundColor", textInactiveText.value_or(GRAY_COLOR));
@@ -207,12 +220,11 @@ void TextTheme::init_component_defaults() {
   put("Switch.TrackWidth", 3);
   put("Switch.margin", make_resource<Insets>(0, 1, 0, 1));
 
-  // The dialogs (Swing's JDialog chrome): an opaque face on the system
-  // control colors and a double-line box, so a dialog reads as a window of
-  // its own over the frame it shades (the theme defines "Dialog.Shadow"
-  // below). The layout keeps the content inside the border: the dialog's
-  // insets are the border's (see Window::get_insets), which the root pane
-  // empties its panes into.
+  // The dialogs: an opaque face on the system control colors and a double-line
+  // box, so a dialog reads as a window of its own over the frame it shades
+  // (the theme defines "Dialog.Shadow" below). The layout keeps the content
+  // inside the border: the dialog's insets are the border's (see
+  // Window::get_insets), which the root pane empties its panes into.
   put("Dialog.BackgroundColor", control);
   put("Dialog.ForegroundColor", controlText);
   put("Dialog.Border", dialog_border);
@@ -229,15 +241,28 @@ void TextTheme::init_component_defaults() {
   put("ComboBox.Shadow", popup_shadow);
   put("Dialog.Shadow", popup_shadow);
 
-  // Swing's text components (BasicTextUI defaults): a field paints the system
-  // window colors and its selection the system text-highlight pair; the
-  // margin is the one cell Swing's TextField.margin reserves around the text
-  // (the editable combo's editor shares it through the key's default).
+  // The text field's defaults: a field paints the system window colors and its
+  // selection the system text-highlight pair; the margin is the one cell
+  // "TextField.margin" reserves around the text (the editable combo's editor
+  // shares it through the key's default).
   put("TextField.BackgroundColor", window);
   put("TextField.ForegroundColor", textText);
   put("TextField.SelectionBackground", textHighlight);
   put("TextField.SelectionForeground", textHighlightText);
   put("TextField.margin", make_resource<Insets>(0, 1, 0, 1));
+
+  // The text area's defaults: the near-black the viewport shows, so the cells
+  // beside a short row and the area's own cells read as one surface (a
+  // one-unit difference made every width growth repaint the exposed column).
+  // The selection, the search match and the occurrence highlight are bands of
+  // their own; the occurrence band is deliberately quieter than the match's
+  // orange so the current hit stands out among the occurrences.
+  put("TextArea.BackgroundColor", std::optional<Color> { Color { 12, 12, 16 } });
+  put("TextArea.ForegroundColor", std::optional<Color> { Color { 190, 196, 205 } });
+  put("TextArea.SelectionBackground", Color { 44, 62, 102 });
+  put("TextArea.MatchBackground", Color { 96, 62, 20 });
+  put("TextArea.OccurrenceBackground", Color { 70, 56, 26 });
+  put("TextArea.MessageForeground", Color { 240, 200, 90 });
 
   // The tree's rows sit on the window colors and its selection on the text
   // highlight pair; the guide lines use the dim control shadow so they stay
@@ -279,6 +304,11 @@ void TextTheme::init_component_defaults() {
   put("MarkdownView.RuleColor", controlDkShadow.value_or(GRAY_COLOR));
   put("MarkdownView.ImageBorderColor", controlDkShadow.value_or(GRAY_COLOR));
   put("MarkdownView.MaxImageHeight", 20);
+
+  // The scroll bar's track and arrow cells sit on the background; the thumb
+  // is painted in the foreground.
+  put("ScrollBar.BackgroundColor", Color { 42, 44, 52 });
+  put("ScrollBar.ForegroundColor", Color { 150, 150, 158 });
 
 //  put( { { "MenuItem.border", margin_border } });
 //

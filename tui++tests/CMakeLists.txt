@@ -14,7 +14,7 @@ endif()
 # directly in Src; the font visual test is a separate project
 # (tui++SixelFontDemo) like the other standalone programs (e.g.
 # tui++MenuBarDemo) and is built from the top-level CMakeLists.txt instead.
-file(GLOB SOURCES
+file(GLOB SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/Src/*.cpp"
 )
 

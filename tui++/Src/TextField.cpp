@@ -6,6 +6,7 @@
 #include <tui++/TextPopupMenu.h>
 #include <tui++/Window.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/TextFieldUI.h>
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
@@ -15,7 +16,7 @@ namespace tui {
 
 namespace {
 
-// The DefaultCaret's default blink rate (Swing: 500 ms; TextArea uses 530).
+// The caret's default blink rate: 530 ms, the same as TextArea's.
 constexpr auto DEFAULT_BLINK_RATE = std::chrono::milliseconds { 530 };
 
 // The most undoable steps a field keeps; each one is a whole-line snapshot.
@@ -31,11 +32,11 @@ bool is_printable(KeyEvent const &e) {
   return code >= 0x20 and code != 0x7f;
 }
 
-// The paste of a multi-line text into a single-line field: Swing, SWT and the
-// native edits all flatten the line breaks; a space keeps the run's words
-// apart, the way a "paste as text" of a wrapped paragraph reads. A CRLF pair
-// collapses into its single space. CR and LF are ASCII, so the multi-byte
-// sequences pass through unchanged.
+// The paste of a multi-line text into a single-line field: the line breaks
+// are flattened to spaces; a space keeps the run's words apart, the way a
+// "paste as text" of a wrapped paragraph reads. A CRLF pair collapses into its
+// single space. CR and LF are ASCII, so the multi-byte sequences pass through
+// unchanged.
 std::string single_line(std::string_view text) {
   auto result = std::string { };
   result.reserve(text.size());
@@ -122,20 +123,20 @@ std::string valid_utf8(std::string_view text) {
   return result;
 }
 
+} // namespace
+
 // Decodes the character at `index` and returns its byte length. A zero code
 // point (NUL or a decoder failure) renders as a placeholder.
-char32_t code_at(std::string_view text, std::size_t index, std::size_t &length) {
+char32_t TextField::code_at(std::string_view text, std::size_t index, std::size_t &length) {
   auto code = char32_t { };
   length = std::size_t(util::utf8_char_decode(text.data() + index, text.size() - index, &code));
   return code == 0 ? '?' : code;
 }
 
-char32_t code_at(std::string_view text, std::size_t index) {
+char32_t TextField::code_at(std::string_view text, std::size_t index) {
   auto length = std::size_t { };
   return code_at(text, index, length);
 }
-
-} // namespace
 
 // The framework dispatches key events to windows, not to the focus owner, so
 // the field registers a forwarder on its owning window while it is
@@ -208,8 +209,7 @@ TextField::TextField() {
 TextField::TextField(std::string_view text) {
   set_name("text field");
   this->text = valid_utf8(text);
-  // The caret starts at the document's beginning, as it does for a Swing
-  // field constructed with text (setText's contract).
+  // The caret starts at the document's beginning, as set_text leaves it.
 }
 
 TextField::TextField(int columns) :
@@ -232,15 +232,16 @@ void TextField::update_ui() {
   update_preferred_size();
 }
 
+std::shared_ptr<laf::TextFieldUI> TextField::get_ui() const {
+  return std::static_pointer_cast<laf::TextFieldUI>(this->ui.value());
+}
+
+std::shared_ptr<laf::ComponentUI> TextField::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
 void TextField::init() {
   base::init();
-
-  // As in Swing's BasicTextFieldUI, the field paints the theme's text-field
-  // colors ("TextField.BackgroundColor"/"ForegroundColor", installed from the
-  // system window colors); a program can override either with
-  // set_background_color / set_foreground_color.
-  set_opaque(true);
-  laf::LookAndFeel::install_colors(this, "TextField.BackgroundColor", "TextField.ForegroundColor");
 
   add_listener([this](FocusEvent &e) {
     focus_changed(e.id == FocusEvent::FOCUS_GAINED);
@@ -252,10 +253,9 @@ void TextField::init() {
     on_mouse_click(e);
   });
 
-  // The standard text popup, as BasicTextUI gives every Swing text component
-  // one: the editing and clipboard commands over a menu the popup trigger
-  // opens (see TextPopupMenu). A program replaces it by setting its own
-  // component popup menu.
+  // The standard text popup of a text component: the editing and clipboard
+  // commands over a menu the popup trigger opens (see TextPopupMenu). A program
+  // replaces it by setting its own component popup menu.
   set_component_popup_menu(create_text_popup_menu(std::dynamic_pointer_cast<TextComponent>(shared_from_this())));
 
   update_preferred_size();
@@ -292,10 +292,10 @@ void TextField::set_text(std::string_view text) {
   // valid_utf8 builds a new string before the assignment, so a view into this
   // field's own content through get_text() is safe.
   this->text = valid_utf8(text);
-  // Swing's setText replaces the document and leaves the caret at its start
-  // (the view shows the text from the beginning); a program that wants to
-  // continue from elsewhere sets the caret explicitly. The undo history is
-  // cleared, as Swing's setText is not an undoable edit.
+  // set_text replaces the document and leaves the caret at its start (the view
+  // shows the text from the beginning); a program that wants to continue from
+  // elsewhere sets the caret explicitly. The undo history is cleared: replacing
+  // the text is not an undoable edit.
   this->dot = this->mark = 0;
   this->undo_stack.clear();
   this->redo_stack.clear();
@@ -313,9 +313,9 @@ void TextField::set_columns(int columns) {
 void TextField::set_editable(bool value) {
   if (this->editable != value) {
     this->editable = value;
-    // A read-only field keeps its caret and its selection (Swing allows
-    // selecting and copying from a non-editable text component); only the
-    // editing commands refuse to change the content.
+    // A read-only field keeps its caret and its selection (a non-editable text
+    // component still selects and copies); only the editing commands refuse to
+    // change the content.
     repaint();
   }
 }
@@ -516,8 +516,8 @@ void TextField::delete_forward() {
 
 Point TextField::get_popup_menu_location() const {
   // The caret's cell in the field's own coordinates (the content is scrolled
-  // under the field, so the view offset comes off), which is where a Swing
-  // text component anchors its popup for the keyboard trigger.
+  // under the field, so the view offset comes off), where the popup for the
+  // keyboard trigger anchors.
   return { content_left() + cells_before(this->dot) - view_offset(), 0 };
 }
 
@@ -758,9 +758,8 @@ void TextField::update_preferred_size() {
   auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.margin", Insets { 0, 1, 0, 1 });
   auto cell = metrics->get_char_width(char32_t('M'));
 
-  // Swing's columns set the preferred width; without them the field sizes to
-  // its content (never smaller than one cell, so an empty field stays
-  // visible).
+  // The columns set the preferred width; without them the field sizes to its
+  // content (never smaller than one cell, so an empty field stays visible).
   auto cells = std::max(this->columns > 0 ? this->columns : cells_before(this->text.size()), 1);
   auto width = insets.left + margin.left + cells * cell + margin.right + insets.right;
   auto height = insets.top + margin.top + metrics->get_line_height() + margin.bottom + insets.bottom;
@@ -800,71 +799,6 @@ void TextField::focus_changed(bool gained) {
   }
 }
 
-// ---- painting -------------------------------------------------------------------
-
-void TextField::paint(Graphics &g) {
-  auto metrics = screen.get_text_metrics();
-  auto insets = get_insets();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "TextField.margin", Insets { 0, 1, 0, 1 });
-
-  auto background = get_background_color().value_or(Color { 0xFF, 0xFF, 0xFF });
-  auto foreground = get_foreground_color().value_or(Color { 0, 0, 0 });
-  auto selection_background = laf::LookAndFeel::get<std::optional<Color>>(this, "TextField.SelectionBackground", std::nullopt).value_or(Color { 0, 0, 0x80 });
-  auto selection_foreground = laf::LookAndFeel::get<std::optional<Color>>(this, "TextField.SelectionForeground", std::nullopt).value_or(Color { 0xFF, 0xFF, 0xFF });
-
-  g.set_background_color(background);
-  g.set_foreground_color(foreground);
-  g.fill_rect(0, 0, get_width(), get_height());
-
-  auto width = content_width();
-  if (width <= 0) {
-    return;
-  }
-
-  auto left = content_left();
-  auto right = left + width;
-  auto y = insets.top + margin.top + std::max(0, (get_height() - insets.top - insets.bottom - margin.top - margin.bottom - metrics->get_line_height()) / 2);
-
-  auto delta = left + alignment_offset() - view_offset();
-  auto caret_cell = left + alignment_offset() + cells_before(this->dot) - view_offset();
-  auto sel_start = get_selection_start();
-  auto sel_end = get_selection_end();
-  // An unfocused field keeps its selection internally (the host's next typed
-  // letter still replaces it), but paints its text plain: only a focused text
-  // component shows the selection highlight.
-  auto show_selection = is_focused_owner();
-
-  auto cell = delta;
-  for (auto offset = std::size_t { 0 }; offset < this->text.size();) {
-    auto length = std::size_t { };
-    auto code = code_at(this->text, offset, length);
-    auto glyph_width = metrics->get_char_width(code);
-    if (cell + glyph_width > left and cell < right) {
-      if (show_selection and offset >= sel_start and offset < sel_end) {
-        g.set_background_color(selection_background);
-        g.set_foreground_color(selection_foreground);
-      } else {
-        g.set_background_color(background);
-        g.set_foreground_color(foreground);
-      }
-      g.draw_char(Char(code), cell, y);
-    }
-    cell += glyph_width;
-    offset += length;
-  }
-
-  // The caret, drawn after the text so the selection cannot hide it: the
-  // glyph at the caret (a space past the last one) with the field's colors
-  // swapped -- a solid block on both backends, like the combo box's editor.
-  if (is_caret_showing() and caret_cell >= left and caret_cell < right) {
-    auto length = std::size_t { };
-    auto caret_code = this->dot < this->text.size() ? code_at(this->text, this->dot, length) : char32_t(' ');
-    g.set_background_color(foreground);
-    g.set_foreground_color(background);
-    g.draw_char(Char(caret_code), caret_cell, y);
-  }
-}
-
 // ---- mouse -----------------------------------------------------------------------
 
 void TextField::on_mouse_pressed(MousePressEvent &e) {
@@ -899,8 +833,7 @@ void TextField::on_mouse_pressed(MousePressEvent &e) {
   auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
   auto index = index_at(e.x);
   if (shift and has_selection()) {
-    // Shift+click extends the selection to the clicked spot (Swing's
-    // selection-by-mouse protocol).
+    // Shift+click extends the selection to the clicked spot.
     move_dot(index, true);
   } else {
     move_dot(index, false);
@@ -981,8 +914,8 @@ void TextField::on_key_pressed(KeyEvent &e) {
     e.consume();
     break;
   case KeyEvent::VK_DELETE:
-    // Shift+Delete cuts (Swing's DefaultEditorKit binds the chord to
-    // cut-to-clipboard); plain and Ctrl+Delete delete forward.
+    // Shift+Delete cuts to the clipboard; plain and Ctrl+Delete delete
+    // forward.
     if (shift and not ctrl) {
       cut();
     } else if (this->editable) {
@@ -991,8 +924,7 @@ void TextField::on_key_pressed(KeyEvent &e) {
     e.consume();
     break;
   case KeyEvent::VK_INSERT:
-    // The Windows clipboard chords (Swing's JTextComponent binds the same):
-    // Ctrl+Insert copies, Shift+Insert pastes.
+    // The Windows clipboard chords: Ctrl+Insert copies, Shift+Insert pastes.
     if (ctrl) {
       copy();
       e.consume();
@@ -1002,12 +934,12 @@ void TextField::on_key_pressed(KeyEvent &e) {
     }
     break;
   case KeyEvent::VK_ENTER:
-    // Swing's notify-field-accept, with the enablement rule of the action it
-    // is bound to: a field with nobody to notify (no ActionEvent listeners)
-    // leaves the stroke to the window, so Enter clicks the default button the
-    // way a Swing dialog submits from a text field. A field with a listener
-    // keeps the key, and the combo box's editor never sees it at all (the
-    // combo is the focus owner, and Enter picks the highlighted item).
+    // Field accept, with the enablement rule of the action it is bound to: a
+    // field with nobody to notify (no ActionEvent listeners) leaves the stroke
+    // to the window, so Enter clicks the default button as a dialog submits
+    // from a text field. A field with a listener keeps the key, and the combo
+    // box's editor never sees it at all (the combo is the focus owner, and
+    // Enter picks the highlighted item).
     post_action_event();
     if (get_event_listener_count<ActionEvent>() > 0) {
       e.consume();

@@ -10,6 +10,7 @@
 #include <tui++/TextMetrics.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/TextAreaUI.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
 #include <tui++/event/KeyEvent.h>
@@ -24,13 +25,6 @@
 namespace tui {
 
 namespace {
-
-// The number of content bytes needed to be reasonably sure `cells` terminal
-// cells are covered by one read: at most 4 UTF-8 bytes per cell, plus slack
-// for combining marks (which consume bytes but no cells).
-std::uint64_t bytes_for_cells(std::uint64_t cells) {
-  return cells * 4 + 128;
-}
 
 // The library reports the Alt key as META_DOWN in mouse reports (the SGR
 // modifier bit 8 is "meta") and as ALT_DOWN in CSI key sequences (xterm's
@@ -56,11 +50,6 @@ bool is_word_code(char32_t code) {
 bool is_utf8_continuation(char byte) {
   return (std::uint8_t(byte) & 0xC0) == 0x80;
 }
-
-// The background of an occurrence under the cursor: a dim amber, deliberately
-// quieter than the search match's orange ({96, 62, 20}) so the current hit
-// still stands out among the occurrences.
-constexpr Color OCCURRENCE_BACKGROUND { 70, 56, 26 };
 
 // How far a double-click's word scan walks from the clicked character: a word
 // (or a run of separators) longer than this is not something a click means to
@@ -137,18 +126,20 @@ public:
 };
 
 TextArea::TextArea() {
-  // The same near-black as the viewport's default: the area only covers part
-  // of the viewport, and the cells to its right show the viewport's color. A
-  // one-unit difference here made every width growth repaint the exposed
-  // column cell-by-cell (the "snake" the caret test guards against).
-  set_background_color(Color { 12, 12, 16 });
-  set_foreground_color(Color { 190, 196, 205 });
   set_name("text area");
 }
 
 void TextArea::update_ui() {
   base::update_ui();
   refresh_view_size();
+}
+
+std::shared_ptr<laf::TextAreaUI> TextArea::get_ui() const {
+  return std::static_pointer_cast<laf::TextAreaUI>(this->ui.value());
+}
+
+std::shared_ptr<laf::ComponentUI> TextArea::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
 }
 
 void TextArea::init() {
@@ -162,11 +153,9 @@ void TextArea::init() {
   this->blink_timer.set_period(this->caret_blink_rate);
 
   // Tab belongs to the document, not to focus traversal: the key handler
-  // inserts a tab character (as the parser reports it), so the area turns
-  // its focus traversal keys off -- the way a Swing text component keeps
-  // Tab for the editor. Focus still enters the area through traversal (it
-  // is the cycle's first accepted component), it just never leaves it with
-  // Tab.
+  // inserts a tab character (as the parser reports it), so the area turns its
+  // focus traversal keys off. Focus still enters the area through traversal (it
+  // is the cycle's first accepted component), it just never leaves it with Tab.
   set_focus_traversal_keys_enabled(false);
 
   // The event coordinates are translated into this component's own space,
@@ -231,9 +220,9 @@ void TextArea::init() {
     focus_changed(e.id == FocusEvent::FOCUS_GAINED);
   });
 
-  // The standard text popup, as BasicTextUI gives every Swing text component
-  // one (see TextPopupMenu). On a read-only area its editing rows disable
-  // themselves; Copy and Select All stay available.
+  // The standard text popup of a text component (see TextPopupMenu). On a
+  // read-only area its editing rows disable themselves; Copy and Select All
+  // stay available.
   set_component_popup_menu(create_text_popup_menu(std::dynamic_pointer_cast<TextComponent>(shared_from_this())));
 }
 
@@ -713,8 +702,8 @@ void TextArea::repaint_match_rows() {
 // the text cursor: form, blink and the keyboard focus
 
 bool TextArea::is_caret_showing() const {
-  // Swing paints its caret only while its text component is the focus owner;
-  // the search entry replaces the document caret while it is being edited.
+  // The caret is painted only while the area is the focus owner; the search
+  // entry replaces the document caret while it is being edited.
   return this->caret_visible and not this->search_mode and is_focus_owner() //
       and (this->caret_blink_rate <= std::chrono::milliseconds::zero() or this->caret_on);
 }
@@ -730,8 +719,7 @@ void TextArea::blink_tick() {
 
 void TextArea::restart_caret_blink() {
   // Every caret move and edit shows the caret solid again and restarts the
-  // blink from its "on" phase (Swing's DefaultCaret does the same, so
-  // typing never hides the caret mid-word).
+  // blink from its "on" phase, so typing never hides the caret mid-word.
   this->caret_on = true;
   if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focus_owner()) {
     this->blink_timer.start();
@@ -904,8 +892,7 @@ void TextArea::record_edit(std::uint64_t offset, std::string removed, std::strin
   if (not merged) {
     this->undo_stack.emplace_back(EditStep { { Edit { offset, std::move(removed), std::move(inserted) } } });
   }
-  // A fresh edit invalidates the redo history (Swing's UndoManager does the
-  // same when an edit is added after an undo).
+  // A fresh edit invalidates the redo history.
   this->redo_stack.clear();
 
   constexpr std::size_t MAX_UNDO_STEPS = 200;
@@ -1611,9 +1598,9 @@ void TextArea::on_key_pressed(KeyEvent &e) {
     }
     break;
   case KeyEvent::VK_INSERT:
-    // Ctrl+Insert copies, Shift+Insert pastes (the Windows clipboard chords;
-    // Swing's JTextComponent binds the same keys). The host claims Ctrl+C by
-    // default, so Ctrl+Insert is the chord that always arrives.
+    // Ctrl+Insert copies, Shift+Insert pastes (the Windows clipboard chords).
+    // The host claims Ctrl+C by default, so Ctrl+Insert is the chord that
+    // always arrives.
     if (ctrl) {
       copy();
       e.consume();
@@ -2061,294 +2048,6 @@ void TextArea::grow_max_line_width(std::uint64_t line) {
   auto width = measure_line_cells(ranges[0]);
   if (width > this->max_line_width) {
     this->max_line_width = width;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// painting
-
-void TextArea::paint(Graphics &g) {
-  auto cw = cell_width();
-  auto ch = cell_height();
-  auto width = columns();
-  auto height = rows();
-  if (width <= 0 or height <= 0) {
-    return;
-  }
-
-  auto bg = get_background_color();
-  auto fg = get_foreground_color();
-  if (bg) {
-    g.set_background_color(bg);
-    g.fill_rect(0, 0, get_width(), get_height());
-  }
-  g.set_foreground_color(fg);
-
-  // The area's coordinates are text cells; the graphics draws in the screen's
-  // units. One conversion serves every draw below.
-  auto draw_cell = [&](Char const &c, int cell, int row, std::optional<Attributes> const &attributes = std::nullopt) {
-    g.draw_char(c, cell * cw, row * ch, attributes);
-  };
-
-  // The viewport clips horizontally when the view is scrolled: only the cells
-  // [left, right) of each row are visible. Decoding and drawing the rest is
-  // wasted work (a long line is otherwise read and decoded cell-by-cell up to
-  // its whole natural width every frame).
-  auto left = 0;
-  auto right = width;
-  if (auto viewport = get_viewport()) {
-    left = std::max(0, viewport->get_view_position().x / cw);
-    right = std::min(width, left + viewport->get_width() / cw);
-  }
-
-  // Only the rows inside the viewport are visible (this view is sized to the
-  // whole content); painting them is all a frame needs.
-  auto visible_rows = visible_row_count();
-
-  // The rows below the last visible one may not be in the lazy line index
-  // yet; make sure the whole visible span is resolvable before drawing.
-  auto top = std::uint64_t(std::max(0, get_top_line()));
-  auto wanted = top + std::uint64_t(std::max(1, visible_rows));
-  if (not this->buffer->is_fully_scanned() and this->buffer->known_line_count() < wanted + 1) {
-    this->buffer->ensure_line(wanted + 1);
-  }
-  refresh_view_size();
-
-  auto bottom_is_message = not this->message.empty() or this->search_mode;
-  auto data_rows = std::max(0, visible_rows - (bottom_is_message ? 1 : 0));
-  // A view scrolled by a fraction of a row shows one more row, clipped at the
-  // viewport's bottom edge.
-  if (not bottom_is_message) {
-    if (auto viewport = get_viewport(); viewport and viewport->get_view_position().y % ch != 0) {
-      ++data_rows;
-    }
-  }
-
-  // Resolve the visible rows in one pass over the content.
-  auto ranges = this->buffer->read_line_ranges(top, std::uint64_t(std::max(0, data_rows)));
-
-  // A column selection highlights whole cells [left, right) of every row it
-  // spans (a zero-width block highlights nothing); a byte-range selection
-  // highlights by byte offset instead.
-  auto block = this->sel_block and this->sel_anchor != this->caret ? block_rect() : std::optional<BlockRect> { };
-
-  // The occurrence highlight's text: the current word or selection, read
-  // anew for every frame (one bounded read around the caret). Nothing has to
-  // invalidate a cache, so the highlight follows typing and even buffer
-  // edits made behind the area's back, and a frame that paints rows the text
-  // does not occur in pays nothing beyond that one small read.
-  auto occurrence = get_occurrence_text();
-  auto occurrence_on = not occurrence.empty();
-
-  // Whether the occurrence text matches the row bytes at `pos` of `window`
-  // (`here` is the global byte offset of `pos`). A match near a window's end
-  // is completed by a short read past it, so an occurrence is never missed at
-  // a window boundary; only windows that reach the row's end can need that.
-  auto matches_at = [&](std::string const &window, std::size_t pos, std::uint64_t here) {
-    if (window[pos] != occurrence[0]) {
-      return false;
-    }
-    if (occurrence.size() <= window.size() - pos) {
-      return std::memcmp(window.data() + pos, occurrence.data(), occurrence.size()) == 0;
-    }
-    auto probe = this->buffer->read(here, occurrence.size());
-    return probe.size() == occurrence.size() and std::memcmp(probe.data(), occurrence.data(), occurrence.size()) == 0;
-  };
-
-  for (auto row = 0; row < data_rows; ++row) {
-    if (std::size_t(row) >= ranges.size()) {
-      break;
-    }
-    auto &range = ranges[std::size_t(row)];
-    auto line = top + std::uint64_t(row);
-    auto row_in_block = block and line >= block->top and line <= block->bottom;
-
-    // The view child of the viewport sits at (-view_position) and spans the
-    // whole content (see Viewport::place_view), so file line `line` lives at
-    // view row `line`; only that row intersects the viewport's clip.
-    auto row_y = int(line);
-
-    // Draw the row's visible content. Only the cells up to `width` are
-    // decoded; long rows are read in bounded windows so a giant single line
-    // does not force a whole-file copy per frame. A character that straddles
-    // a window's end is left for the next window (only fully decoded bytes
-    // advance the cursor), so UTF-8 boundaries are never cut.
-    auto offset = range.start;
-    auto cell = 0;
-    // The end of the occurrence whose cells are being painted, as a byte
-    // offset: occurrences (non-overlapping) are found in order, so one cursor
-    // carries the highlight across the characters of a match. Reset per row
-    // -- a match never spans a line break.
-    auto occurrence_end = std::uint64_t { 0 };
-    while (offset < range.end and cell < right) {
-      auto want = bytes_for_cells(std::uint64_t(right) - std::uint64_t(cell));
-      auto window = this->buffer->read(offset, std::min(want, range.end - offset));
-      auto base = offset;
-      auto pos = std::size_t(0);
-      while (pos < window.size() and cell < right) {
-        auto first = std::uint8_t(window[pos]);
-        auto expected = std::size_t(util::utf8_sequence_length(first));
-        if (window.size() - pos < expected) {
-          break; // partial tail: leave it for the next window
-        }
-        auto code = char32_t { };
-        auto len = std::size_t(util::utf8_char_decode(window.data() + pos, window.size() - pos, &code));
-
-        // Skipped (no cell consumed): carriage returns and combining marks
-        // (the cell terminal cannot attach a combining mark to the previous
-        // glyph). Their bytes are consumed so offsets stay in step.
-        if (code == '\r' or util::unicode::glyph_width(code) == 0) {
-          pos += std::size_t(len);
-          continue;
-        }
-
-        auto glyph = code;
-        if (util::unicode::glyph_width(code) < 0) {
-          // Control character (other than tab, handled below): show a
-          // placeholder instead of letting it shift the terminal.
-          glyph = '?';
-        } else if (this->show_whitespace) {
-          if (code == ' ') {
-            glyph = 0xB7; // middle dot
-          } else if (code == '\t') {
-            glyph = 0xBB; // single-cell arrow-like glyph
-          }
-        } else if (code == '\t') {
-          // A tab consumes one cell of space (no tab stops in a viewer).
-          glyph = ' ';
-        }
-        auto glyph_width = util::unicode::glyph_width(glyph);
-        if (glyph_width <= 0) {
-          glyph = '?';
-          glyph_width = 1;
-        }
-
-        // The occurrence highlight: the text is whole characters, so a
-        // match starts only on a character boundary, and one byte compare at
-        // the character's first byte rules out the common case. Cells of a
-        // match already found keep the highlight, so a match is highlighted
-        // whole even though it is only detected at its first character.
-        auto here = base + pos;
-        auto in_occurrence = false;
-        if (occurrence_on) {
-          if (here < occurrence_end) {
-            in_occurrence = true;
-          } else if (here + occurrence.size() <= range.end and matches_at(window, pos, here)) {
-            occurrence_end = here + occurrence.size();
-            in_occurrence = true;
-          }
-        }
-
-        if (cell + glyph_width > right) {
-          // A wide character would straddle the right edge; leave the last
-          // cell blank instead of splitting the glyph, and stop the row.
-          if (glyph_width == 2 and cell == right - 1) {
-            draw_cell(Char(' '), cell, row_y);
-          }
-          cell = right;
-          pos += std::size_t(len);
-          break;
-        }
-
-        if (cell < left) {
-          // Before the visible window: decode (to keep the byte offset in
-          // step) but do not draw, so a horizontally scrolled long line does
-          // not pay for drawing cells the viewport clips away.
-          cell += glyph_width;
-          pos += std::size_t(len);
-          continue;
-        }
-
-        auto in_selection = row_in_block ? (cell >= block->left and cell < block->right) : is_selected(base + pos);
-        auto in_match = is_match(base + pos);
-        auto caret_here = this->caret >= base + pos and this->caret < base + pos + std::size_t(len);
-        if (in_selection) {
-          // Selected cells: Swing's JTextComponent selection colors.
-          g.set_background_color(Color { 44, 62, 102 });
-        } else if (in_match) {
-          g.set_background_color(Color { 96, 62, 20 });
-        } else if (in_occurrence) {
-          g.set_background_color(OCCURRENCE_BACKGROUND);
-        } else {
-          g.set_background_color(bg);
-        }
-        draw_cell(Char(glyph), cell, row_y);
-        if (caret_here and is_caret_showing()) {
-          // The caret overwrites the cell it sits on: an inverse block by
-          // default, an underline under the glyph in the UNDERLINE form.
-          auto caret_attribute = this->caret_form == CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
-          draw_cell(Char(glyph), cell, row_y, caret_attribute);
-        }
-        cell += glyph_width;
-        pos += std::size_t(len);
-      }
-      offset = base + pos; // skip only the fully decoded bytes
-      if (offset >= range.end or pos == 0) {
-        break;
-      }
-    }
-
-    // A column block keeps its highlight over the cells past a short row's
-    // text: paint the rest of the block's band as selected blanks. (The
-    // glyphs inside the band were colored above; a row that was not fully
-    // decoded was clipped at the right edge, where there is nothing left to
-    // paint.) The pilcrow and the end-of-line caret below paint over these
-    // blanks, as they paint over the glyphs.
-    if (row_in_block and offset >= range.end) {
-      auto from = std::max({ block->left, int(cell), left });
-      auto to = std::min(block->right, right);
-      if (from < to) {
-        g.set_background_color(Color { 44, 62, 102 });
-        for (auto blank = from; blank < to; ++blank) {
-          draw_cell(Char(' '), blank, row_y);
-        }
-      }
-    }
-
-    // In Show Invisibles mode the line's terminating newline is drawn as a
-    // visible symbol right after the text. `offset >= range.end` means the
-    // whole line was decoded, so `cell` is its true width; the view reserves
-    // one cell past the widest line for exactly this and the end-of-line
-    // caret.
-    //
-    // The pilcrow (U+00B6), not the line-feed arrow (U+21B5): the arrow is
-    // outside the Latin-1 block the other invisibles use (space = U+00B7,
-    // tab = U+00BB), and Consolas -- the common Windows console font -- has
-    // no glyph for it, so the console paints a box. The pilcrow is the
-    // classic line-end mark (as in Notepad++'s show-all-characters) and is
-    // present in every console font.
-    if (this->show_whitespace and range.has_newline and offset >= range.end and cell >= left) {
-      g.set_background_color(bg);
-      draw_cell(Char(char32_t(0x00B6)), cell, row_y); // the pilcrow: line end
-    }
-
-    // The caret resting at the end of its line: show the cursor right after
-    // the text (only when the line's end is inside the visible horizontal
-    // window and the caret is not on a character of this row).
-    if (int(this->caret_line) == int(line) and this->caret_cell >= left and this->caret_cell < right) {
-      if (is_caret_showing() and (this->caret >= range.end or (this->caret <= range.start and range.start == range.end))) {
-        g.set_background_color(bg);
-        auto caret_attribute = this->caret_form == CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
-        draw_cell(Char(' '), this->caret_cell, row_y, caret_attribute);
-      }
-    }
-  }
-
-  if (bottom_is_message) {
-    // The message/search row is the last *visible* row of the viewport (the
-    // view row the viewport's bottom edge shows at this scroll position).
-    auto row = int(top) + std::max(0, visible_rows - 1);
-    auto text = this->search_mode
-        ? (this->search_regexp ? "search [regexp]: " : "search: ") + this->search_pattern + "_"
-        : this->message;
-    if (int(text.size()) > width) {
-      text.resize(std::size_t(width));
-    }
-    g.set_background_color(bg);
-    g.set_foreground_color(Color { 240, 200, 90 });
-    g.fill_rect(0, row * ch, width * cw, ch);
-    g.draw_string(text, 0, row * ch);
-    g.set_foreground_color(fg);
   }
 }
 

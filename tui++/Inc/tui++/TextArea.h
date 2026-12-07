@@ -1,9 +1,9 @@
 #pragma once
 
 // TextArea - a lightweight, viewport-friendly text editor component for very
-// large files (see TextBuffer). Swing's JTextArea analog: it implements the
-// Scrollable contract so a ScrollPane scrolls it by lines, and paints only
-// the visible rows from the buffer.
+// large files (see TextBuffer). It implements the Scrollable contract so a
+// ScrollPane scrolls it by lines, and paints only the visible rows from the
+// buffer.
 //
 // Features:
 //   * caret movement / typing / backspace / delete / enter (byte-accurate);
@@ -12,7 +12,7 @@
 //     the document edges
 //   * text selection: Shift+arrows / Shift+click, and drags with the mouse;
 //     column (rectangular) selection with Alt+drag and Alt+Shift+arrows, or
-//     in the column-select mode (F8 in the demo) with every selection gesture
+//     in the column-select mode with every selection gesture
 //   * Cut (Ctrl+X), Copy (Ctrl+Insert, and Ctrl+C where the terminal delivers
 //     it), Paste (Ctrl+V) and Select All (Ctrl+A) through an in-process
 //     Clipboard; a column selection copies each row's covered cells joined
@@ -45,6 +45,10 @@
 
 namespace tui {
 
+namespace laf {
+class TextAreaUI;
+}
+
 // The area receives keys through this forwarder (see TextArea.cpp): it is
 // registered on the area's owning window and forwards to the area while the
 // area is the keyboard focus owner. Declared here so TextArea can grant it
@@ -62,6 +66,8 @@ class TextArea: public Component, public Scrollable, public TextComponent {
 public:
   TextArea();
   ~TextArea() override;
+
+  std::shared_ptr<laf::TextAreaUI> get_ui() const;
 
   void set_buffer(std::shared_ptr<TextBuffer> const &buffer) {
     this->buffer = buffer;
@@ -97,8 +103,8 @@ public:
     return this->readonly;
   }
 
-  // Whether the area accepts edits (Swing's JTextComponent.isEditable, the
-  // positive of setReadonly). A read-only area still selects and copies.
+  // Whether the area accepts edits (the positive of is_readonly). A read-only
+  // area still selects and copies.
   bool is_editable() const override {
     return not this->readonly;
   }
@@ -114,10 +120,10 @@ public:
     return this->show_whitespace;
   }
 
-  // Whether the text wraps (Swing's JTextArea.setLineWrap). When off (the
-  // Swing default) a long line keeps its natural width and the enclosing
-  // ScrollPane shows a horizontal scroll bar; when on, the content width is
-  // forced to the viewport width (long lines are cut at the right edge).
+  // Whether the text wraps. When off (the default) a long line keeps its
+  // natural width and the enclosing ScrollPane shows a horizontal scroll bar;
+  // when on, the content width is forced to the viewport width (long lines are
+  // cut at the right edge).
   void set_line_wrap(bool value) {
     if (this->line_wrap != value) {
       this->line_wrap = value;
@@ -135,9 +141,8 @@ public:
 
   // Whether the area highlights, as a pure view effect, every occurrence of
   // the word under the caret -- or of the selection, when there is one --
-  // that is visible on screen. Swing has no such feature; the "occurrence
-  // highlight" of VS Code and other editors is the model. The caret does not
-  // move and the search state (F3's match) is not touched.
+  // that is visible on screen. The caret does not move and the search state
+  // (F3's match) is not touched.
   //
   // The cost of the feature is bounded by the screen, never by the file: only
   // the rows the viewport shows are scanned, and only the bytes the paint
@@ -190,8 +195,8 @@ public:
 
   // The blink period of the cursor: the caret alternates between shown and
   // hidden every `rate`. Zero makes the cursor steady (always shown while the
-  // area has the focus). Like Swing's DefaultCaret, a caret move or an edit
-  // shows the caret solid again and restarts the blink.
+  // area has the focus). A caret move or an edit shows the caret solid again
+  // and restarts the blink.
   void set_caret_blink_rate(std::chrono::milliseconds rate) {
     if (this->caret_blink_rate != rate) {
       this->caret_blink_rate = rate;
@@ -255,8 +260,7 @@ public:
   // range. The mode exists because Alt+Shift chords are unreliable on some
   // terminals and hosts (Windows switches input languages on Alt+Shift); an
   // explicit column gesture (Alt+drag, Alt+Shift+arrows) selects a block
-  // whether the mode is on or off. Swing has no analog; VS Code's column
-  // selection mode is the model.
+  // whether the mode is on or off.
   void set_column_select_mode(bool value) {
     this->column_select_mode = value;
   }
@@ -422,7 +426,6 @@ public:
   }
 
 protected:
-  virtual void paint(Graphics &g) override;
   virtual void add_notify() override;
 
   // The content size is carried in the screen's units (lines times the cell
@@ -435,9 +438,12 @@ protected:
   // to reach the containing window).
   void init() override;
 
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
+
 private:
   friend class TextAreaKeyForwarder;
   friend class TextAreaDragObserver;
+  friend class laf::TextAreaUI;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
@@ -578,16 +584,15 @@ private:
   void repaint_match_rows();
 
   // True when the caret is drawn in the current frame: enabled, in the "on"
-  // phase of the blink, and the area is the keyboard focus owner (Swing
-  // paints its caret only then).
+  // phase of the blink, and the area is the keyboard focus owner.
   bool is_caret_showing() const;
 
   // The blink tick: toggles the caret's phase and redraws its cell.
   void blink_tick();
 
   // Called after every caret move and edit: the caret is shown solid again
-  // and the blink restarts from its "on" phase (Swing's DefaultCaret does
-  // the same, so typing never hides the caret mid-word).
+  // and the blink restarts from its "on" phase, so typing never hides the caret
+  // mid-word.
   void restart_caret_blink();
 
   // The area follows the keyboard focus: the caret is redrawn (and the blink
@@ -736,7 +741,7 @@ private:
   bool search_mode = false;
   bool search_regexp = false;
 
-  bool line_wrap = false; // Swing's JTextArea default: no line wrap, natural width
+  bool line_wrap = false; // default: no line wrap, natural width
 
   // The content width in cells when line_wrap is off: the longest line seen so
   // far. Recomputed lazily (once, when it goes stale) and grown by edits; it

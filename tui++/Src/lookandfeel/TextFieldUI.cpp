@@ -1,0 +1,86 @@
+#include <tui++/lookandfeel/TextFieldUI.h>
+
+#include <tui++/CharIterator.h>
+#include <tui++/Insets.h>
+#include <tui++/Screen.h>
+#include <tui++/TextField.h>
+#include <tui++/TextMetrics.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+
+#include <algorithm>
+
+namespace tui::laf {
+
+void TextFieldUI::install_ui(std::shared_ptr<Component> const &c) {
+  // The field paints an opaque face in the theme's text-field colors; a
+  // program can override either with set_background_color /
+  // set_foreground_color.
+  c->set_opaque(true);
+  LookAndFeel::install_colors(c.get(), "TextField.BackgroundColor", "TextField.ForegroundColor");
+}
+
+void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
+  auto const &field = static_cast<TextField const &>(*c);
+  auto metrics = screen.get_text_metrics();
+  auto insets = c->get_insets();
+  auto margin = LookAndFeel::get<Insets>(c.get(), "TextField.margin", Insets { 0, 1, 0, 1 });
+
+  auto background = c->get_background_color().value_or(Color { 0xFF, 0xFF, 0xFF });
+  auto foreground = c->get_foreground_color().value_or(Color { 0, 0, 0 });
+  auto selection_background = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.SelectionBackground", std::nullopt).value_or(Color { 0, 0, 0x80 });
+  auto selection_foreground = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.SelectionForeground", std::nullopt).value_or(Color { 0xFF, 0xFF, 0xFF });
+
+  g.set_background_color(background);
+  g.set_foreground_color(foreground);
+  g.fill_rect(0, 0, c->get_width(), c->get_height());
+
+  auto width = field.content_width();
+  if (width <= 0) {
+    return;
+  }
+
+  auto left = field.content_left();
+  auto right = left + width;
+  auto y = insets.top + margin.top + std::max(0, (c->get_height() - insets.top - insets.bottom - margin.top - margin.bottom - metrics->get_line_height()) / 2);
+
+  auto delta = left + field.alignment_offset() - field.view_offset();
+  auto caret_cell = left + field.alignment_offset() + field.cells_before(field.dot) - field.view_offset();
+  auto sel_start = field.get_selection_start();
+  auto sel_end = field.get_selection_end();
+  // An unfocused field keeps its selection internally (the host's next typed
+  // letter still replaces it), but paints its text plain: only a focused text
+  // component shows the selection highlight.
+  auto show_selection = field.is_focused_owner();
+
+  auto cell = delta;
+  for (auto offset = std::size_t { 0 }; offset < field.text.size();) {
+    auto length = std::size_t { };
+    auto code = TextField::code_at(field.text, offset, length);
+    auto glyph_width = metrics->get_char_width(code);
+    if (cell + glyph_width > left and cell < right) {
+      if (show_selection and offset >= sel_start and offset < sel_end) {
+        g.set_background_color(selection_background);
+        g.set_foreground_color(selection_foreground);
+      } else {
+        g.set_background_color(background);
+        g.set_foreground_color(foreground);
+      }
+      g.draw_char(Char(code), cell, y);
+    }
+    cell += glyph_width;
+    offset += length;
+  }
+
+  // The caret, drawn after the text so the selection cannot hide it: the
+  // glyph at the caret (a space past the last one) with the field's colors
+  // swapped -- a solid block on both backends, like the combo box's editor.
+  if (field.is_caret_showing() and caret_cell >= left and caret_cell < right) {
+    auto length = std::size_t { };
+    auto caret_code = field.dot < field.text.size() ? TextField::code_at(field.text, field.dot, length) : char32_t(' ');
+    g.set_background_color(foreground);
+    g.set_foreground_color(background);
+    g.draw_char(Char(caret_code), caret_cell, y);
+  }
+}
+
+}

@@ -1,6 +1,6 @@
 #pragma once
 
-// ScrollBar - Swing's JScrollBar adapted to a terminal cell backend.
+// ScrollBar - a one-cell scroll bar for a terminal cell backend.
 //
 // A one-cell-thick track between two arrow buttons. The thumb is proportional
 // to the model's extent; pressing an arrow scrolls by the unit increment,
@@ -14,6 +14,10 @@
 #include <tui++/Orientation.h>
 
 namespace tui {
+
+namespace laf {
+class ScrollBarUI;
+}
 
 // Observes screen-level drag events while a scroll bar thumb is dragged (see
 // ScrollBar.cpp); declared here so ScrollBar can grant it access.
@@ -33,15 +37,18 @@ public:
   };
 
 public:
-  // Orientation and how far one unit/block step scrolls. The model is the
-  // same BoundedRangeModel Swing uses: value in [minimum, maximum - extent].
+  // Orientation and how far one unit/block step scrolls. The model holds the
+  // value in [minimum, maximum - extent].
   ScrollBar(Orientation orientation);
 
   friend class ScrollBarDragObserver;
+  friend class laf::ScrollBarUI;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);
+
+  std::shared_ptr<laf::ScrollBarUI> get_ui() const;
 
   std::shared_ptr<BoundedRangeModel> get_model() const {
     return this->model;
@@ -85,6 +92,8 @@ protected:
   // reach the containing window).
   void init() override;
 
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
+
 private:
   void on_press(int x, int y);
   void on_drag(int x, int y);
@@ -114,15 +123,13 @@ private:
 
   // The thumb rect as it was last painted (local coordinates): the model
   // listener damages this and the new thumb rect, so a value/range change
-  // repaints only the thumb instead of the whole bar.
-  Rectangle last_thumb_rect { };
+  // repaints only the thumb instead of the whole bar. The UI updates it while
+  // painting, so a const paint can write it.
+  mutable Rectangle last_thumb_rect { };
 
   DragMode drag_mode = DragMode::NONE;
   int grab_offset = 0; // drag anchor: pointer offset inside the thumb
   std::shared_ptr<EventListener<Event>> drag_observer;
-
-protected:
-  virtual void paint(Graphics &g) override;
 };
 
 }

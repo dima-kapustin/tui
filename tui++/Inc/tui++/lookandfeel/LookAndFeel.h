@@ -9,17 +9,24 @@
 namespace tui {
 class Icon;
 class Frame;
+class List;
 class Panel;
 class Border;
 class Button;
+class ComboBox;
+class ComboPopup;
 class Dialog;
+class DropDownButton;
 class Menu;
 class MenuBar;
 class MenuItem;
 class RootPane;
 class PopupMenu;
 class PopupMenuSeparator;
+class ScrollBar;
 class Separator;
+class TextArea;
+class TextField;
 class ToggleButton;
 class Switch;
 class Tree;
@@ -35,6 +42,9 @@ namespace tui::laf {
 class FrameUI;
 class PanelUI;
 class ButtonUI;
+class ComboBoxUI;
+class ComboPopupUI;
+class DropDownButtonUI;
 class MenuUI;
 class MenuBarUI;
 class MenuItemUI;
@@ -49,6 +59,10 @@ class TreeUI;
 class TableUI;
 class TreeTableUI;
 class MarkdownViewUI;
+class ListUI;
+class ScrollBarUI;
+class TextAreaUI;
+class TextFieldUI;
 
 // Interface for a look-and-feel. The concrete instance is created by (and
 // retrieved through) the screen, which is global and always instantiated.
@@ -66,6 +80,8 @@ public:
   virtual std::shared_ptr<MenuBarUI> create_menu_bar_ui(MenuBar *c) = 0;
   virtual std::shared_ptr<RootPaneUI> create_root_pane_ui(RootPane *c) = 0;
   virtual std::shared_ptr<PopupMenuUI> create_popup_menu_ui(PopupMenu *c) = 0;
+  virtual std::shared_ptr<ComboPopupUI> create_combo_popup_ui(ComboPopup *c) = 0;
+  virtual std::shared_ptr<DropDownButtonUI> create_drop_down_button_ui(DropDownButton *c) = 0;
   virtual std::shared_ptr<PopupMenuSeparatorUI> create_popup_menu_separator_ui(PopupMenuSeparator *c) = 0;
   virtual std::shared_ptr<SeparatorUI> create_separator_ui(Separator *c) = 0;
   virtual std::shared_ptr<ToggleButtonUI> create_toggle_button_ui(ToggleButton *c) = 0;
@@ -75,6 +91,11 @@ public:
   virtual std::shared_ptr<TableUI> create_table_ui(Table *c) = 0;
   virtual std::shared_ptr<TreeTableUI> create_tree_table_ui(TreeTable *c) = 0;
   virtual std::shared_ptr<MarkdownViewUI> create_markdown_view_ui(MarkdownView *c) = 0;
+  virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) = 0;
+  virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
+  virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
+  virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) = 0;
+  virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) = 0;
 
 protected:
   void init_theme(std::shared_ptr<Theme> const &theme) {
@@ -184,6 +205,12 @@ public:
   static std::shared_ptr<PopupMenuUI> create_ui(PopupMenu *c) {
     return get_current()->create_popup_menu_ui(c);
   }
+  static std::shared_ptr<ComboPopupUI> create_ui(ComboPopup *c) {
+    return get_current()->create_combo_popup_ui(c);
+  }
+  static std::shared_ptr<DropDownButtonUI> create_ui(DropDownButton *c) {
+    return get_current()->create_drop_down_button_ui(c);
+  }
   static std::shared_ptr<PopupMenuSeparatorUI> create_ui(PopupMenuSeparator *c) {
     return get_current()->create_popup_menu_separator_ui(c);
   }
@@ -210,6 +237,21 @@ public:
   }
   static std::shared_ptr<MarkdownViewUI> create_ui(MarkdownView *c) {
     return get_current()->create_markdown_view_ui(c);
+  }
+  static std::shared_ptr<ComboBoxUI> create_ui(ComboBox *c) {
+    return get_current()->create_combo_box_ui(c);
+  }
+  static std::shared_ptr<ScrollBarUI> create_ui(ScrollBar *c) {
+    return get_current()->create_scroll_bar_ui(c);
+  }
+  static std::shared_ptr<ListUI> create_ui(List *c) {
+    return get_current()->create_list_ui(c);
+  }
+  static std::shared_ptr<TextFieldUI> create_ui(TextField *c) {
+    return get_current()->create_text_field_ui(c);
+  }
+  static std::shared_ptr<TextAreaUI> create_ui(TextArea *c) {
+    return get_current()->create_text_area_ui(c);
   }
 };
 

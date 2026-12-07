@@ -41,6 +41,7 @@ void test_TableEditor();
 void test_TableUI();
 void test_TreeTable();
 void test_ScrollPane();
+void test_List();
 void test_TextArea_editing();
 void test_TextScreen_scroll();
 void test_TextScreen_horizontal_scroll();
@@ -107,6 +108,7 @@ int main(int argc, char *argv[]) {
   test_TableUI();
   test_TreeTable();
   test_ScrollPane();
+  test_List();
   test_TextArea_editing();
   test_TextScreen_scroll();
   test_TextScreen_horizontal_scroll();

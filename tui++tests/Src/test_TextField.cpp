@@ -1,8 +1,8 @@
-// The TextField: Swing's JTextField. The test drives a real field inside a
-// frame on the text screen and exercises the classic command set -- caret
-// navigation (plain, word-wise, Home/End, with the Shift selection variants),
-// typing and deletion, select-all, the clipboard actions and undo/redo, the
-// Enter ActionEvent, the mouse gestures (click, drag, double-click) and the
+// The TextField. The test drives a real field inside a frame on the text
+// screen and exercises the classic command set -- caret navigation (plain,
+// word-wise, Home/End, with the Shift selection variants), typing and
+// deletion, select-all, the clipboard actions and undo/redo, the Enter
+// ActionEvent, the mouse gestures (click, drag, double-click) and the
 // read-only mode.
 
 #include <tui++/BorderLayout.h>
@@ -13,6 +13,7 @@
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
 #include <tui++/TextField.h>
+#include <tui++/lookandfeel/TextFieldUI.h>
 
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
@@ -103,9 +104,14 @@ void test_text_field() {
   auto frame = show_field(field);
   CHECK(field->is_focus_owner());
 
+  // The field's look is a TextFieldUI delegate; its face comes from the theme.
+  CHECK(field->get_ui());
+  CHECK(field->get_background_color().has_value());
+  CHECK(field->get_foreground_color().has_value());
+
   // ---- content and caret ----
   CHECK(field->get_text() == "hello world");
-  CHECK(field->get_caret_position() == 0); // Swing's setText leaves the caret at the start
+  CHECK(field->get_caret_position() == 0); // set_text leaves the caret at the start
   CHECK(not field->has_selection());
 
   field->set_caret_position(11);
@@ -229,7 +235,7 @@ void test_text_field() {
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_Y, InputEvent::CTRL_DOWN);
   CHECK(field->get_text() == "abcd");
 
-  // ---- Enter fires the ActionEvent (Swing's postActionEvent) ----
+  // ---- Enter fires the ActionEvent ----
   auto actions = std::vector<std::string> { };
   auto listener = [&actions](ActionEvent &e) {
     actions.push_back(e.action_command);
@@ -240,9 +246,9 @@ void test_text_field() {
   CHECK(actions.size() == 1 and actions.back() == "commit me");
 
   // A field with a listener to notify keeps Enter; without one it leaves the
-  // key to the window, where it clicks the window's default button (Swing's
-  // NotifyAction is only enabled while there is a listener to accept the
-  // field's content).
+  // key to the window, where it clicks the window's default button (the
+  // field's action is only enabled while a listener is there to accept its
+  // content).
   auto ok = make_component<Button>("OK");
   auto ok_actions = 0;
   ok->add_listener([&ok_actions](ActionEvent &) {

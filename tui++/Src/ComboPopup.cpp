@@ -1,0 +1,44 @@
+#include <tui++/ComboPopup.h>
+
+#include <tui++/BorderLayout.h>
+#include <tui++/List.h>
+#include <tui++/ListSelectionModel.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/lookandfeel/ComboPopupUI.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+
+namespace tui {
+
+std::shared_ptr<laf::ComboPopupUI> ComboPopup::get_ui() const {
+  return std::static_pointer_cast<laf::ComboPopupUI>(this->ui.value());
+}
+
+std::shared_ptr<laf::ComponentUI> ComboPopup::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
+void ComboPopup::update_ui() {
+  base::update_ui();
+  if (this->scroll_pane) {
+    laf::update_ui_tree(*this->scroll_pane);
+  }
+}
+
+void ComboPopup::init() {
+  // The dropdown is a scrolling list, not a column of menu items: a fill
+  // layout gives the scroll pane the popup's whole inner area (PopupMenuUI
+  // leaves an existing layout alone).
+  set_layout(std::make_shared<BorderLayout>());
+  this->list = make_component<List>();
+  // The dropdown highlights one row at a time; the combo owns the pick.
+  this->list->get_selection_model()->set_selection_mode(ListSelectionModel::SINGLE_SELECTION);
+  this->scroll_pane = make_component<ScrollPane>();
+  this->scroll_pane->set_vertical_scroll_bar_policy(ScrollPane::VERTICAL_SCROLLBAR_NEVER);
+  this->scroll_pane->set_horizontal_scroll_bar_policy(ScrollPane::HORIZONTAL_SCROLLBAR_NEVER);
+  this->scroll_pane->set_viewport_view(this->list);
+  add(this->scroll_pane, BorderLayout::CENTER);
+  base::init();
+}
+
+}

@@ -1,10 +1,10 @@
 #include <tui++/ScrollBar.h>
-#include <tui++/Graphics.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Component.h>
-#include <tui++/Symbols.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/ScrollBarUI.h>
 
 namespace tui {
 
@@ -50,9 +50,6 @@ ScrollBar::ScrollBar(Orientation orientation) :
   // screen's are the glyph box.
   this->unit_increment = orientation == Orientation::VERTICAL ? cell_height() : cell_width();
   this->block_increment = 10 * this->unit_increment;
-
-  set_background_color(Color { 42, 44, 52 });
-  set_foreground_color(Color { 150, 150, 158 });
 
   // The model listener only touches the model's own listener list, so it is
   // safe in the constructor; the component listeners below need shared
@@ -168,54 +165,12 @@ Rectangle ScrollBar::get_thumb_rect() const {
   return { cell + g.thumb_origin, 0, g.thumb_len, get_height() };
 }
 
-void ScrollBar::paint(Graphics &g) {
-  auto w = get_width();
-  auto h = get_height();
+std::shared_ptr<laf::ScrollBarUI> ScrollBar::get_ui() const {
+  return std::static_pointer_cast<laf::ScrollBarUI>(this->ui.value());
+}
 
-  if (auto bg = get_background_color()) {
-    g.set_background_color(bg);
-    g.fill_rect(0, 0, w, h);
-  }
-
-  auto fg = get_foreground_color();
-  g.set_foreground_color(fg);
-
-  // Arrow cells. A terminal has no "up"/"down" arrows in ASCII; the caret
-  // (^) and the letter (v) it fell back to before have very different visual
-  // heights, so use the dedicated arrow glyphs (one cell each) for all four.
-  auto cell_w = cell_width();
-  auto cell_h = cell_height();
-  if (is_vertical(this->orientation)) {
-    if (h >= cell_h) {
-      g.draw_char(Symbols::ARROW_UP, 0, 0);
-    }
-    if (h >= 2 * cell_h) {
-      g.draw_char(Symbols::ARROW_DOWN, 0, h - cell_h);
-    }
-  } else {
-    if (w >= cell_w) {
-      g.draw_char(Symbols::ARROW_LEFT, 0, 0);
-    }
-    if (w >= 2 * cell_w) {
-      g.draw_char(Symbols::ARROW_RIGHT, w - cell_w, 0);
-    }
-  }
-
-  // The thumb is a solid block in the foreground color. Filling with the
-  // foreground as the background paints the same block on both screens --
-  // cells on the text screen, pixels on the graphic screen -- and replaces
-  // the INVERSE space cells the text-only version needed (the sixel graphics
-  // ignores attributes).
-  auto thumb = get_thumb_rect();
-  if (fg and not thumb.empty()) {
-    g.set_background_color(fg);
-    g.fill_rect(thumb);
-  }
-
-  // Remember where the thumb was painted: the model listener damages this
-  // rect plus the new thumb rect, so a resize (whose full repaint skips the
-  // listener) still leaves an accurate previous thumb for the next change.
-  this->last_thumb_rect = thumb;
+std::shared_ptr<laf::ComponentUI> ScrollBar::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
 }
 
 ScrollBar::DragMode ScrollBar::hit_test(int x, int y, int &grab_offset) const {

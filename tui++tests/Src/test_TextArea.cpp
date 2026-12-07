@@ -6,6 +6,7 @@
 #include <tui++/Clipboard.h>
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
+#include <tui++/lookandfeel/TextAreaUI.h>
 
 #include <cassert>
 #include <cstdio>
@@ -136,7 +137,7 @@ void test_undo_redo() {
   assert(content_of(*area) == "baseinserted \n");
   assert(area->get_caret() == 13);
 
-  // A fresh edit after an undo drops the redo history (Swing behavior).
+  // A fresh edit after an undo drops the redo history.
   area->undo();
   assert(area->can_redo());
   Clipboard::set_text("x");
@@ -169,6 +170,15 @@ void test_huge_edits_leave_no_history() {
   assert(not area->can_undo()); // too big to record
 }
 
+void test_look_delegate() {
+  auto area = make_area("");
+  assert(area->get_ui());
+  // The face comes from the theme, not the constructor: the delegate installs
+  // it when the component is created.
+  assert((area->get_background_color() == Color { 12, 12, 16 }));
+  assert((area->get_foreground_color() == Color { 190, 196, 205 }));
+}
+
 } // namespace
 
 void test_TextArea_editing() {
@@ -181,5 +191,6 @@ void test_TextArea_editing() {
   test_undo_redo();
   test_readonly();
   test_huge_edits_leave_no_history();
+  test_look_delegate();
   std::fprintf(stderr, "test_TextArea_editing: ok\n");
 }

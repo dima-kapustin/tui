@@ -8,7 +8,14 @@
 #include <tui++/lookandfeel/FrameUI.h>
 #include <tui++/lookandfeel/DialogUI.h>
 #include <tui++/lookandfeel/ButtonUI.h>
+#include <tui++/lookandfeel/ComboBoxUI.h>
+#include <tui++/lookandfeel/ComboPopupUI.h>
+#include <tui++/lookandfeel/DropDownButtonUI.h>
+#include <tui++/lookandfeel/ListUI.h>
 #include <tui++/lookandfeel/RootPaneUI.h>
+#include <tui++/lookandfeel/ScrollBarUI.h>
+#include <tui++/lookandfeel/TextAreaUI.h>
+#include <tui++/lookandfeel/TextFieldUI.h>
 #include <tui++/lookandfeel/ToggleButtonUI.h>
 #include <tui++/lookandfeel/SwitchUI.h>
 #include <tui++/lookandfeel/TableUI.h>
@@ -107,6 +114,34 @@ public:
 
   virtual std::shared_ptr<MarkdownViewUI> create_markdown_view_ui(MarkdownView *c) override {
     return std::make_shared<MarkdownViewUI>();
+  }
+
+  virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) override {
+    return std::make_shared<ComboBoxUI>();
+  }
+
+  virtual std::shared_ptr<ComboPopupUI> create_combo_popup_ui(ComboPopup *c) override {
+    return std::make_shared<ComboPopupUI>();
+  }
+
+  virtual std::shared_ptr<DropDownButtonUI> create_drop_down_button_ui(DropDownButton *c) override {
+    return std::make_shared<DropDownButtonUI>();
+  }
+
+  virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) override {
+    return std::make_shared<ScrollBarUI>();
+  }
+
+  virtual std::shared_ptr<ListUI> create_list_ui(List *c) override {
+    return std::make_shared<ListUI>();
+  }
+
+  virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) override {
+    return std::make_shared<TextFieldUI>();
+  }
+
+  virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) override {
+    return std::make_shared<TextAreaUI>();
   }
 };
 

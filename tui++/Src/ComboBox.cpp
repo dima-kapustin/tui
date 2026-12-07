@@ -1,25 +1,29 @@
 #include <tui++/ComboBox.h>
 
 #include <tui++/ComboBoxModel.h>
+#include <tui++/ComboPopup.h>
 #include <tui++/DefaultComboBoxModel.h>
 #include <tui++/Char.h>
 #include <tui++/CharIterator.h>
+#include <tui++/DropDownButton.h>
 #include <tui++/Insets.h>
 #include <tui++/KeyboardFocusManager.h>
-#include <tui++/MenuItem.h>
-#include <tui++/PopupMenu.h>
+#include <tui++/List.h>
+#include <tui++/ListSelectionModel.h>
 #include <tui++/Screen.h>
-#include <tui++/Symbols.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TextField.h>
+#include <tui++/Viewport.h>
 #include <tui++/Window.h>
 
 #include <tui++/event/FocusEvent.h>
+#include <tui++/lookandfeel/ComboBoxUI.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/util/utf-8.h>
 
 #include <cassert>
 #include <cstddef>
+#include <limits>
 
 #include <algorithm>
 
@@ -56,7 +60,7 @@ bool is_printable(KeyEvent const &e) {
 // ---------------------------------------------------------------------------
 // Key forwarder. A key event is dispatched to the focused *window*; the
 // combo listens on its window and takes the events while it is the focus
-// owner or its dropdown is open (Swing's combo owns the keys of its popup).
+// owner or its dropdown is open (the combo owns the keys of its popup).
 class ComboBoxKeyForwarder final: public EventListener<KeyEvent> {
   std::weak_ptr<ComboBox> combo;
 
@@ -83,8 +87,7 @@ public:
 };
 
 // Watches mouse presses while the dropdown is open: a press anywhere outside
-// the combo and its dropdown dismisses the popup (Swing's BasicComboPopup
-// hides on any outside press).
+// the combo and its dropdown dismisses the popup.
 class ComboBoxDismissObserver final: public EventListener<Event> {
   std::weak_ptr<ComboBox> combo;
 
@@ -143,13 +146,12 @@ void ComboBox::init() {
   base::init();
 
   this->model->add_listener(this->model_change_listener);
-  this->popup_menu = make_component<PopupMenu>();
+  this->popup = make_component<ComboPopup>();
 
-  // The editor field of an editable combo (Swing's BasicComboBoxEditor): a
-  // TextField child laid out over the field area. It stays hidden until
-  // set_editable(true). The combo keeps the keyboard focus and forwards its
-  // keys to the editor; the editor is not focusable itself, so a press in it
-  // focuses the combo (Swing's BasicComboBoxUI does the same with its editor).
+  // The editor field of an editable combo: a TextField child laid out over the
+  // field area. It stays hidden until set_editable(true). The combo keeps the
+  // keyboard focus and forwards its keys to the editor; the editor is not
+  // focusable itself, so a press in it focuses the combo.
   this->editor = make_component<TextField>();
   this->editor->set_name("combo editor");
   this->editor->set_focusable(false);
@@ -160,13 +162,40 @@ void ComboBox::init() {
   });
   add(this->editor);
 
-  // The mouse wheel over the open dropdown scrolls its window. The wheel
-  // event lands on the hovered row (a MenuItem has no wheel handling), and
-  // Component::dispatch_event walks it up to the first wheel-enabled
-  // ancestor -- this popup menu. A wheel over the popup's own background
-  // reaches the popup directly.
-  this->popup_menu->add_listener([this](MouseWheelEvent &e) {
-    popup_menu_wheel_moved(e);
+  // The drop-down arrow child: no button behavior of its own, just a press
+  // that focuses the combo and toggles the list. The DropDownButtonUI paints
+  // it.
+  this->drop_down_button = make_component<DropDownButton>();
+  this->drop_down_button->set_name("combo drop-down");
+  this->drop_down_button->add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
+    if (e.is_popup_trigger and get_component_popup_menu()) {
+      return;
+    }
+    request_focus(false, true, FocusEvent::Cause::ACTIVATION);
+    set_popup_visible(not is_popup_visible());
+    e.consume();
+  });
+  add(this->drop_down_button);
+
+  // The dropdown's row under the pointer is its highlight: the menu rows used
+  // to arm themselves on enter/exit, and a single list has no per-row
+  // components to enter, so the combo follows the moved pointer.
+  this->popup->get_list()->add_listener([this](MouseMoveEvent &e) {
+    if (this->popup_visible) {
+      if (auto index = this->popup->get_list()->get_index_at(e.y)) {
+        this->popup->get_list()->set_selected_index(index);
+      }
+    }
+  });
+
+  // A click on a row picks it: the list has already moved its selection there,
+  // so the release's ActionEvent commits that row.
+  this->popup->get_list()->add_listener([this](ActionEvent &) {
+    if (this->popup_visible) {
+      if (auto index = this->popup->get_list()->get_selected_index()) {
+        commit_selection(index);
+      }
+    }
   });
 
   // The dropdown's window can close behind the combo's back: opening another
@@ -178,10 +207,10 @@ void ComboBox::init() {
   // the arrows and the keyboard of every combo around it). The window itself
   // is hidden by whoever dismissed it -- never re-hide it from inside its own
   // hide, or the hide recurses.
-  this->popup_menu->add_listener([this](PopupMenuEvent &e) {
+  this->popup->add_listener([this](PopupMenuEvent &e) {
     if (e.id == PopupMenuEvent::BECOMES_INVISIBLE and this->popup_visible) {
       this->popup_visible = false;
-      this->popup_armed_index = std::nullopt;
+      this->popup->get_list()->get_selection_model()->clear_selection();
       if (this->dismiss_observer) {
         screen.remove_listener(this->dismiss_observer);
         this->dismiss_observer.reset();
@@ -190,8 +219,9 @@ void ComboBox::init() {
     }
   });
 
-  // A press on the field or the arrow owns the mouse: it focuses the combo
-  // and toggles/places the dropdown.
+  // A press that reaches the combo is on its face or margin: it focuses the
+  // combo and toggles the dropdown. The editor and the drop-down button are
+  // children, so a press on the field or the arrow never reaches this handler.
   add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
     on_mouse_pressed(e);
   });
@@ -201,13 +231,13 @@ void ComboBox::init() {
 
   set_editor_text(selected_item_text());
   update_preferred_size();
-  layout_editor();
+  layout_children();
 }
 
 void ComboBox::update_ui() {
   base::update_ui();
-  if (this->popup_menu) {
-    this->popup_menu->update_ui();
+  if (this->popup) {
+    this->popup->update_ui();
   }
   update_preferred_size();
 }
@@ -234,8 +264,8 @@ bool ComboBox::key_events_belong_to_self() const {
 }
 
 std::shared_ptr<Window> ComboBox::popup_window() const {
-  if (this->popup_menu) {
-    return this->popup_menu->get_containing_window();
+  if (this->popup) {
+    return this->popup->get_containing_window();
   }
   return {};
 }
@@ -252,8 +282,7 @@ void ComboBox::set_model(std::shared_ptr<ComboBoxModel> const &model) {
   this->model = model ? model : std::make_shared<DefaultComboBoxModel>();
   this->model->add_listener(this->model_change_listener);
 
-  // A new model resets the edit state and dismisses the dropdown, as Swing's
-  // setModel does.
+  // A new model resets the edit state and dismisses the dropdown.
   this->lookup_index = std::nullopt;
   set_popup_visible(false);
 
@@ -327,7 +356,7 @@ void ComboBox::set_editable(bool value) {
       set_editor_text(selected_item_text());
     }
     update_preferred_size();
-    layout_editor();
+    layout_children();
     repaint();
   }
 }
@@ -338,10 +367,6 @@ void ComboBox::set_maximum_row_count(int count) {
   }
   if (this->maximum_row_count != count) {
     this->maximum_row_count = count;
-    if (this->popup_visible) {
-      ensure_popup_armed_visible();
-      rebuild_popup_rows();
-    }
   }
 }
 
@@ -416,13 +441,9 @@ void ComboBox::editor_changed() {
 void ComboBox::model_changed(ChangeEvent &e) {
   // Contents and selection changes come through the model. An external change
   // (set_selected_index from the application, model edits) supersedes an edit
-  // in flight, the way Swing's setSelectedItem rewrites the editor's text.
+  // in flight and rewrites the editor's text.
   this->lookup_index = std::nullopt;
 
-  if (this->popup_visible) {
-    this->popup_armed_index = std::nullopt;
-    rebuild_popup_rows();
-  }
   set_editor_text(selected_item_text());
   update_preferred_size();
   repaint();
@@ -434,26 +455,21 @@ bool ComboBox::is_popup_visible() const {
   // The dropdown is only open while its popup window is on the screen: hiding
   // the window the combo lives in takes the dropdown off the screen with it
   // (see Screen::hide_window), behind the combo's back.
-  return this->popup_visible and this->popup_menu and this->popup_menu->is_popup_showing();
+  return this->popup_visible and this->popup and this->popup->is_popup_showing();
 }
 
 void ComboBox::show_popup() {
-  if (this->model->get_size() == 0 or is_popup_visible() or (this->popup_menu and this->popup_menu->is_popup_showing())) {
+  if (this->model->get_size() == 0 or is_popup_visible() or (this->popup and this->popup->is_popup_showing())) {
     return;
   }
 
   // Open the popup on the row the user is likely to pick: the current lookup
   // match, else the selection, else the first row.
-  this->popup_armed_index = this->lookup_index;
-  if (not this->popup_armed_index) {
-    this->popup_armed_index = this->model->get_selected_index();
-  }
-  if (not this->popup_armed_index) {
-    this->popup_armed_index = 0;
-  }
-  this->popup_scroll_start = 0;
-  ensure_popup_armed_visible();
-  rebuild_popup_rows();
+  auto list = this->popup->get_list();
+  std::shared_ptr<ComboBoxModel> model = this->model;
+  list->set_model(model);
+  auto armed = this->lookup_index ? this->lookup_index : this->model->get_selected_index();
+  list->set_selected_index(armed.value_or(0));
 
   this->popup_visible = true;
 
@@ -464,13 +480,25 @@ void ComboBox::show_popup() {
   // under the box's arrow and extends to the left -- a native drop-down
   // never sticks out past the box's right border. A combo hugging the
   // screen's left edge falls back to left alignment instead of clipping.
-  this->popup_menu->set_preferred_size(std::nullopt); // drop the previous show's forced width
-  auto popup_size = this->popup_menu->get_preferred_size();
+  // The height shows at most maximum_row_count rows; the list itself holds
+  // every item, and the scroll pane clips it.
+  auto metrics = screen.get_text_metrics();
+  auto rows = std::min<size_t>(this->model->get_size(), size_t(this->maximum_row_count));
+  auto line_height = std::max(1, metrics->get_line_height());
+  rows = std::min(rows, size_t(std::numeric_limits<int>::max() / line_height));
+  auto insets = this->popup->get_insets();
+  auto popup_height = int(rows) * line_height + insets.top + insets.bottom;
+
+  this->popup->set_preferred_size(std::nullopt); // drop the previous show's forced size
+  auto popup_size = this->popup->get_preferred_size();
   auto popup_x = 0;
   if (popup_size.width < get_width()) {
-    this->popup_menu->set_preferred_size(Dimension { get_width(), popup_size.height });
-  } else if (popup_size.width > get_width()) {
-    popup_x = get_width() - popup_size.width;
+    this->popup->set_preferred_size(Dimension { get_width(), popup_height });
+  } else {
+    if (popup_size.width > get_width()) {
+      popup_x = get_width() - popup_size.width;
+    }
+    this->popup->set_preferred_size(Dimension { popup_size.width, popup_height });
   }
   auto origin = get_location_on_screen();
   if (origin.x + popup_x < 0) {
@@ -478,8 +506,16 @@ void ComboBox::show_popup() {
   }
 
   // The dropdown drops under the combo's field (the popup's x/y are relative
-  // to the invoker, like a Swing popup under the combo box).
-  this->popup_menu->show(std::static_pointer_cast<Component>(shared_from_this()), popup_x, get_height());
+  // to the invoker).
+  this->popup->show(std::static_pointer_cast<Component>(shared_from_this()), popup_x, get_height());
+  // The window is packed and the viewport sized now; start from the top and
+  // bring the armed row into view. A rebuild from the top (rather than the
+  // list's previous scroll position) keeps the reopened dropdown's visible
+  // rows deterministic -- the row lands as the last one when it is far down.
+  if (auto viewport = list->get_viewport()) {
+    viewport->set_view_position(0, 0);
+  }
+  list->scroll_to_selected();
 
   this->dismiss_observer = std::make_shared<ComboBoxDismissObserver>(std::static_pointer_cast<ComboBox>(shared_from_this()));
   screen.add_listener(EventType::MOUSE_PRESS, this->dismiss_observer);
@@ -492,10 +528,12 @@ void ComboBox::hide_popup(bool revert_edit) {
     return;
   }
   this->popup_visible = false;
-  this->popup_armed_index = std::nullopt;
+  if (this->popup) {
+    this->popup->get_list()->get_selection_model()->clear_selection();
+  }
 
-  if (this->popup_menu and this->popup_menu->is_popup_showing()) {
-    this->popup_menu->set_visible(false);
+  if (this->popup and this->popup->is_popup_showing()) {
+    this->popup->set_visible(false);
   }
   if (this->dismiss_observer) {
     screen.remove_listener(this->dismiss_observer);
@@ -508,42 +546,6 @@ void ComboBox::hide_popup(bool revert_edit) {
     set_editor_text(this->editor_baseline);
   }
   repaint();
-}
-
-void ComboBox::rebuild_popup_rows() {
-  if (not this->popup_menu) {
-    return;
-  }
-
-  while (this->popup_menu->get_component_count() != 0) {
-    this->popup_menu->remove(0);
-  }
-
-  auto count = this->model->get_size();
-  auto rows = std::min<size_t>(count - this->popup_scroll_start, size_t(this->maximum_row_count));
-  for (auto i = size_t { 0 }; i != rows; ++i) {
-    auto index = this->popup_scroll_start + i;
-    auto item = make_component<MenuItem>(this->model->get_item_at(index));
-    if (this->popup_armed_index == index) {
-      item->set_armed(true);
-    }
-    auto weak = std::weak_ptr<ComboBox>(std::static_pointer_cast<ComboBox>(shared_from_this()));
-    item->add_listener([weak, index](ActionEvent &) {
-      if (auto combo = weak.lock()) {
-        combo->commit_selection(index);
-      }
-    });
-    this->popup_menu->add(item);
-  }
-
-  if (this->popup_visible) {
-    // The rows were replaced while the dropdown is on screen: lay them out
-    // right away so mouse hit-testing (and painting) sees the new rows
-    // instead of the stale bounds of the removed ones.
-    if (auto window = this->popup_menu->get_containing_window()) {
-      window->validate();
-    }
-  }
 }
 
 // ---- lookup ---------------------------------------------------------------
@@ -574,30 +576,18 @@ std::optional<size_t> ComboBox::lookup(std::string_view prefix) const {
 void ComboBox::set_lookup_prefix(std::string_view prefix) {
   this->lookup_index = lookup(prefix);
   if (this->popup_visible) {
+    auto list = this->popup->get_list();
     if (this->lookup_index) {
-      this->popup_armed_index = this->lookup_index;
-      ensure_popup_armed_visible();
-      rebuild_popup_rows();
-    } else if (is_editable() and this->popup_armed_index) {
+      list->set_selected_index(this->lookup_index);
+    } else if (is_editable() and list->get_selected_index()) {
       // Nothing matches the draft: drop the stale highlight, so Enter cannot
       // pick an unrelated row -- the draft commits as a custom value instead.
-      this->popup_armed_index = std::nullopt;
-      rebuild_popup_rows();
+      list->get_selection_model()->clear_selection();
     }
   } else if (not is_editable() and this->lookup_index) {
-    // A non-editable combo picks the item its type-ahead letters matched
-    // (Swing's BasicComboBoxUI selects the match of each typed letter).
+    // A non-editable combo picks the item its type-ahead letters matched.
     commit_selection(this->lookup_index);
   }
-}
-
-bool ComboBox::field_hit(int x) const {
-  auto metrics = screen.get_text_metrics();
-  auto insets = get_insets();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.margin", Insets { 0, 1, 0, 1 });
-  auto cell = metrics->get_char_width(char32_t('M'));
-  auto field_limit = get_width() - insets.right - margin.right - (ARROW_GAP_COLUMNS + ARROW_GLYPH_COLUMNS) * cell;
-  return x < field_limit;
 }
 
 // ---- user actions ----------------------------------------------------------
@@ -614,16 +604,14 @@ void ComboBox::commit_selection(std::optional<size_t> index) {
   this->lookup_index = std::nullopt;
 
   // Selecting through the model fires the model's ChangeEvent (which also
-  // repaints); the combo's own ActionEvent announces the user's pick, as
-  // Swing's JComboBox does.
+  // repaints); the combo's own ActionEvent announces the user's pick.
   this->model->set_selected_index(index);
   hide_popup(false);
 
   // A pick puts the item's text into the editor; a custom-value commit keeps
   // the typed text (the index model cannot hold it, so it stays unselected
-  // but visible, the way Swing's editable combo keeps the editor's text after
-  // a custom commit). Either way the combo's value is now the editor's text:
-  // the re-assert also covers the model's ChangeEvent, which wrote the empty
+  // but visible). Either way the combo's value is now the editor's text: the
+  // re-assert also covers the model's ChangeEvent, which wrote the empty
   // selection into the editor on a custom commit.
   set_editor_text(index ? this->model->get_item_at(*index) : text);
   update_preferred_size();
@@ -646,91 +634,44 @@ void ComboBox::fire_action_event(std::string const &text) {
 
 // ---- popup navigation --------------------------------------------------------
 
-void ComboBox::popup_menu_wheel_moved(MouseWheelEvent &e) {
-  if (not this->popup_visible) {
-    return;
-  }
-  if (e.wheel_rotation != 0) {
-    auto count = this->model->get_size();
-    auto rows = std::min<size_t>(count, size_t(this->maximum_row_count));
-    if (count > rows) {
-      // One notch scrolls three rows, Swing's default units-to-scroll for a
-      // list. The sign follows the scroll pane's wheel: a positive rotation
-      // moves the window toward the later items.
-      auto delta = 3 * (e.wheel_rotation < 0 ? -1 : 1);
-      auto max_start = count - rows;
-      auto target = std::clamp(static_cast<long long>(this->popup_scroll_start) + delta, 0LL, static_cast<long long>(max_start));
-      if (size_t(target) != this->popup_scroll_start) {
-        this->popup_scroll_start = size_t(target);
-        // The armed row (the keyboard selection) stays where it is: it is
-        // highlighted again only when the scroll lands back on it, exactly
-        // like scrolling a list whose selection scrolled out of view.
-        rebuild_popup_rows();
-      }
-    }
-  }
-  e.consume();
-}
-
 void ComboBox::move_popup_selection(int direction) {
   auto count = this->model->get_size();
   if (count == 0) {
     return;
   }
-  auto current = this->popup_armed_index.value_or(this->model->get_selected_index().value_or(0));
-  auto next = (current + count + direction) % count;
-  this->popup_armed_index = next;
-  ensure_popup_armed_visible();
-  rebuild_popup_rows();
+  auto list = this->popup->get_list();
+  auto current = list->get_selected_index().value_or(this->model->get_selected_index().value_or(0));
+  list->set_selected_index((current + count + direction) % count);
 }
 
 void ComboBox::page_popup_selection(int direction) {
-  if (not this->popup_armed_index) {
+  auto list = this->popup->get_list();
+  auto current = list->get_selected_index();
+  if (not current) {
     move_popup_selection(direction);
     return;
   }
   auto rows = size_t(this->maximum_row_count);
   auto count = this->model->get_size();
-  auto target = direction > 0 ? std::min(*this->popup_armed_index + rows, count - 1) : (*this->popup_armed_index >= rows ? *this->popup_armed_index - rows : 0);
-  this->popup_armed_index = target;
-  ensure_popup_armed_visible();
-  rebuild_popup_rows();
+  auto target = direction > 0 ? std::min(*current + rows, count - 1) : (*current >= rows ? *current - rows : 0);
+  list->set_selected_index(target);
 }
 
 void ComboBox::jump_popup_selection(bool to_end) {
   if (this->model->get_size() == 0) {
     return;
   }
-  this->popup_armed_index = to_end ? this->model->get_size() - 1 : 0;
-  ensure_popup_armed_visible();
-  rebuild_popup_rows();
-}
-
-void ComboBox::ensure_popup_armed_visible() {
-  if (not this->popup_armed_index) {
-    return;
-  }
-  auto count = this->model->get_size();
-  auto rows = std::min<size_t>(count, size_t(this->maximum_row_count));
-  if (rows == 0) {
-    return;
-  }
-  auto armed = *this->popup_armed_index;
-  if (armed < this->popup_scroll_start) {
-    this->popup_scroll_start = armed;
-  } else if (armed >= this->popup_scroll_start + rows) {
-    this->popup_scroll_start = armed - rows + 1;
-  }
+  this->popup->get_list()->set_selected_index(to_end ? this->model->get_size() - 1 : 0);
 }
 
 // ---- keyboard ---------------------------------------------------------------
 
-// The combo's keys, split between the popup, the editor and the combo (Swing's
-// JComboBox and its editor split them the same way): Up/Down/Page/Home/End
-// drive the open dropdown, Enter picks or commits and Escape cancels; every
-// other key of an editable combo belongs to the editor field -- the caret and
-// selection commands, the deletions, the clipboard chords, and Home/End while
-// the dropdown is closed. The editor's ChangeEvent drives the live lookup.
+// The combo's keys, split between the popup, the editor and the combo:
+// Up/Down/Page/Home/End drive the open dropdown, Enter picks or commits and
+// Escape cancels; every other key of an editable combo belongs to the editor
+// field -- the caret and selection commands, the deletions, the clipboard
+// chords, and Home/End while the dropdown is closed. The editor's ChangeEvent
+// drives the live lookup.
 void ComboBox::on_key_pressed(KeyEvent &e) {
   auto code = e.get_key_code();
 
@@ -761,7 +702,7 @@ void ComboBox::on_key_pressed(KeyEvent &e) {
       e.consume();
       return;
     case KeyEvent::VK_ENTER: {
-      auto index = this->popup_armed_index;
+      auto index = this->popup->get_list()->get_selected_index();
       if (not index and this->lookup_index) {
         index = this->lookup_index;
       }
@@ -781,7 +722,7 @@ void ComboBox::on_key_pressed(KeyEvent &e) {
       return;
     }
     case KeyEvent::VK_ESCAPE:
-      // Cancel the popup and any uncommitted edit, as Swing's Escape does.
+      // Cancel the popup and any uncommitted edit.
       hide_popup(true);
       e.consume();
       return;
@@ -789,8 +730,7 @@ void ComboBox::on_key_pressed(KeyEvent &e) {
       break;
     }
   } else if (code == KeyEvent::VK_UP or code == KeyEvent::VK_DOWN) {
-    // The arrow keys open the dropdown (editable and non-editable alike), as
-    // Swing's combo does.
+    // The arrow keys open the dropdown (editable and non-editable alike).
     show_popup();
     e.consume();
     return;
@@ -822,8 +762,7 @@ void ComboBox::on_key_pressed(KeyEvent &e) {
       break;
     }
   } else {
-    // A non-editable combo's type-ahead buffer expires after a delay, like
-    // Swing's KeySelectionManager.
+    // A non-editable combo's type-ahead buffer expires after a delay.
     auto now = EventClock::now();
     if (now - this->lookup_buffer_time > TYPE_AHEAD_DELAY) {
       this->lookup_buffer.clear();
@@ -856,7 +795,7 @@ void ComboBox::on_key_typed(KeyEvent &e) {
 
   // Type-ahead lookup on a non-editable combo. Characters that stop matching
   // drop the buffer's first character until a match is found again (a sliding
-  // window, as Swing's KeySelectionManager searches).
+  // window).
   auto typed = util::to_utf8(code);
   this->lookup_buffer += typed;
   if (this->popup_visible) {
@@ -890,13 +829,11 @@ void ComboBox::on_mouse_pressed(MousePressEvent &e) {
 
   request_focus(false, true, FocusEvent::Cause::ACTIVATION);
 
-  // The editor child handles the presses on the field itself (the caret and
-  // the selection gestures). What reaches the combo is the arrow strip of an
-  // editable combo, and the whole face of a non-editable one (its face is the
-  // button, as in Swing): both toggle the dropdown.
-  if (not is_editable() or not field_hit(e.x)) {
-    set_popup_visible(not is_popup_visible());
-  }
+  // The editor child owns the field's presses (the caret and the selection
+  // gestures) and the drop-down button child owns the arrow's; a press that
+  // reaches the combo is on the face or margin around them, which toggles the
+  // dropdown.
+  set_popup_visible(not is_popup_visible());
   e.consume();
 }
 
@@ -907,15 +844,14 @@ void ComboBox::on_focus_changed(bool gained) {
   if (gained) {
     // An editable combo selects the editor's text when it takes the focus, so
     // the first typed letter replaces the field's value instead of appending
-    // to it (the type-to-look-up gesture, as Swing's editor behaves).
+    // to it (the type-to-look-up gesture).
     if (is_editable() and this->editor) {
       this->editor->select_all();
     }
     repaint();
   } else {
     // Losing the focus closes the dropdown. An uncommitted edit survives so
-    // the user can come back to it (Swing's editor keeps its text); Escape
-    // reverts it explicitly.
+    // the user can come back to it; Escape reverts it explicitly.
     hide_popup(false);
   }
 }
@@ -924,34 +860,43 @@ void ComboBox::on_focus_changed(bool gained) {
 
 void ComboBox::do_layout() {
   base::do_layout();
-  layout_editor();
+  layout_children();
 }
 
-void ComboBox::layout_editor() {
-  if (not this->editor) {
-    return;
-  }
-  // The editor covers the field area: from the combo's border to the arrow
-  // strip. Its own "TextField.margin" insets give the text the same one-cell
-  // inset the combo's margin does; a press anywhere in it belongs to the
-  // editor (caret placement and selection).
+void ComboBox::layout_children() {
   auto metrics = screen.get_text_metrics();
   auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.margin", Insets { 0, 1, 0, 1 });
   auto insets = get_insets();
   auto cell = metrics->get_char_width(char32_t('M'));
   auto arrow_area = (ARROW_GAP_COLUMNS + ARROW_GLYPH_COLUMNS) * cell;
-  auto bounds = Rectangle { insets.left, insets.top, get_width() - insets.left - insets.right - margin.right - arrow_area, get_height() - insets.top - insets.bottom };
-  if (bounds.width <= 0 or bounds.height <= 0) {
-    return;
+  auto x1 = get_width() - insets.right - margin.right;
+  auto y0 = insets.top + margin.top;
+  auto y1 = get_height() - insets.bottom - margin.bottom;
+
+  // The editor covers the field area up to the arrow strip. Its own
+  // "TextField.margin" insets give the text the same one-cell inset the combo's
+  // margin does; a press anywhere in it belongs to the editor (caret placement
+  // and selection).
+  if (this->editor) {
+    auto bounds = Rectangle { insets.left, insets.top, x1 - arrow_area - insets.left, get_height() - insets.top - insets.bottom };
+    if (bounds.width > 0 and bounds.height > 0 and this->editor->get_bounds() != bounds) {
+      this->editor->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
+    }
   }
-  if (this->editor->get_bounds() != bounds) {
-    this->editor->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
+
+  // The drop-down button occupies the arrow strip inside the combo's margin;
+  // its UI draws the glyph in the rightmost cell.
+  if (this->drop_down_button) {
+    auto bounds = Rectangle { x1 - arrow_area, y0, arrow_area, y1 - y0 };
+    if (bounds.width > 0 and bounds.height > 0 and this->drop_down_button->get_bounds() != bounds) {
+      this->drop_down_button->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
+    }
   }
 }
 
 void ComboBox::update_preferred_size() {
   // The preferred width shows the widest item plus the arrow; the height is
-  // one line (Swing's JComboBox preferred size follows the widest item).
+  // one line.
   auto metrics = screen.get_text_metrics();
   auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.margin", Insets { 0, 1, 0, 1 });
   auto insets = get_insets();
@@ -973,59 +918,12 @@ void ComboBox::update_preferred_size() {
   set_preferred_size(Dimension { width, height });
 }
 
-void ComboBox::paint_component(Graphics &g) {
-  auto metrics = screen.get_text_metrics();
-  auto margin = laf::LookAndFeel::get<Insets>(this, "ComboBox.margin", Insets { 0, 1, 0, 1 });
-  auto insets = get_insets();
-  auto cell = metrics->get_char_width(char32_t('M'));
+std::shared_ptr<laf::ComboBoxUI> ComboBox::get_ui() const {
+  return std::static_pointer_cast<laf::ComboBoxUI>(this->ui.value());
+}
 
-  auto background = get_background_color().value_or(Color { 0xC0, 0xC0, 0xC0 });
-  auto foreground = get_foreground_color().value_or(Color { 0, 0, 0 });
-  g.set_background_color(background);
-  g.set_foreground_color(foreground);
-  g.fill_rect(0, 0, get_width(), get_height());
-
-  auto x0 = insets.left + margin.left;
-  auto y0 = insets.top + margin.top;
-  auto x1 = get_width() - insets.right - margin.right;
-  auto y1 = get_height() - insets.bottom - margin.bottom;
-  if (x1 <= x0 or y1 <= y0) {
-    return;
-  }
-
-  // The arrow strip sits at the right edge; the field ends before it.
-  auto arrow_area = (ARROW_GAP_COLUMNS + ARROW_GLYPH_COLUMNS) * cell;
-  auto arrow_x = x1 - cell;
-  auto field_limit = x1 - arrow_area;
-
-  // The editor child paints the field's text, its selection and its caret
-  // (Swing's BasicComboBoxUI paints the renderer itself only when there is no
-  // editor); the combo paints the item text for a non-editable combo.
-  auto y = y0 + std::max(0, (y1 - y0 - metrics->get_line_height()) / 2);
-  if (not is_editable()) {
-    auto text = display_text();
-    auto x = x0;
-    for (auto it = to_chars(text), last = tui::end(it); it != last; ++it) {
-      auto glyph = *it;
-      auto width = metrics->get_char_width(glyph.get_code());
-      if (x + width > field_limit) {
-        break;
-      }
-      g.draw_char(glyph, x, y);
-      x += width;
-    }
-  }
-
-  // The arrow reads "pressed" while the dropdown is open.
-  if (this->popup_visible) {
-    g.set_background_color(foreground);
-    g.set_foreground_color(background);
-    g.draw_char(Symbols::TRIANGLE_DOWN_POINTING_BLACK, arrow_x, y);
-    g.set_background_color(background);
-    g.set_foreground_color(foreground);
-  } else {
-    g.draw_char(Symbols::TRIANGLE_DOWN_POINTING_BLACK, arrow_x, y);
-  }
+std::shared_ptr<laf::ComponentUI> ComboBox::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
 }
 
 }
