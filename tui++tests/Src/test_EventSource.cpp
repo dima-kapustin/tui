@@ -160,4 +160,49 @@ void test_EventSource() {
   assert(event_source_b->get_mouse_event_listener_count() == before + 1);
   event_source_b->remove_listener(press_y);
   assert(event_source_b->get_mouse_event_listener_count() == before);
+
+  // Removal identity on a fresh source: a temporary std::function is add-only,
+  // a lambda copy is deduplicated and removed by closure type, distinct lambda
+  // expressions are distinct types, and typed adapters lose one id at a time.
+  auto source = std::make_unique<EventSource_B>();
+  auto count = [&] {
+    return source->get_mouse_event_listener_count();
+  };
+
+  std::function<void(MousePressEvent &)> temporary = [](MousePressEvent &) {
+  };
+  source->add_listener(std::function<void(MousePressEvent &)>(temporary));
+  assert(count() == 1);
+  source->remove_listener(temporary); // the stored source is null
+  assert(count() == 1);
+
+  auto lambda = [](MousePressEvent &) {
+  };
+  source->add_listener(lambda);
+  source->add_listener(lambda); // same closure type: deduplicated
+  assert(count() == 2);
+  source->remove_listener(lambda);
+  assert(count() == 1);
+
+  auto lambda_a = [](MousePressEvent &) {
+  };
+  auto lambda_b = [](MousePressEvent &) {
+  };
+  source->add_listener(lambda_a);
+  source->add_listener(lambda_b);
+  assert(count() == 3);
+  source->remove_listener(lambda_a);
+  assert(count() == 2);
+  source->remove_listener(lambda_b);
+  assert(count() == 1);
+
+  auto typed = [](MousePressEvent &) {
+  };
+  source->add_listener(MousePressEvent::MOUSE_PRESSED, typed);
+  source->add_listener(MousePressEvent::MOUSE_RELEASED, typed);
+  assert(count() == 2); // the add-only std::function plus one typed adapter
+  source->remove_listener(MousePressEvent::MOUSE_PRESSED, typed);
+  assert(count() == 2); // MOUSE_RELEASED remains
+  source->remove_listener(MousePressEvent::MOUSE_RELEASED, typed);
+  assert(count() == 1); // the typed adapter is gone
 }

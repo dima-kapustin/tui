@@ -240,17 +240,21 @@ protected:
       if (auto adapter = std::get_if<FunctionalAdapter<E>>(&l)) {
         if (same_function(*adapter, callable)) {
           if constexpr (is_global_function_v<Callable, E>) {
-            if (*adapter->listener.template target<std::decay_t<Callable>>() == callable) {
-              return false;
+            // Two function pointers share their target type, so same_function
+            // cannot tell them apart; only the same pointer is the same
+            // listener. A captureless lambda's target type is its unique
+            // closure type, so the comparison holds there.
+            if (*adapter->listener.template target<std::decay_t<Callable>>() != callable) {
+              continue;
             }
-          } else {
-            for (auto &&event_type : event_ids) {
-              if (not std::ranges::contains(adapter->event_ids, event_type)) {
-                adapter->event_ids.emplace_back(event_type);
-              }
-            }
-            return false;
           }
+          // The listener is already installed: it gains the new event ids.
+          for (auto &&event_type : event_ids) {
+            if (not std::ranges::contains(adapter->event_ids, event_type)) {
+              adapter->event_ids.emplace_back(event_type);
+            }
+          }
+          return false;
         }
       }
     }
@@ -394,6 +398,20 @@ protected:
   }
 
 public:
+  // Listener identity for removal:
+  //   - a std::function lvalue is identified by its object address; store the
+  //     listener in a variable or member to remove it later.
+  //   - a std::function temporary has no stable address and is add-only.
+  //   - a lambda is identified by its closure type, and add_listener keeps one
+  //     per type; a copy of the same closure removes it, while a new lambda
+  //     expression has a different type.
+  //   - a function pointer is compared by target and equality; an
+  //     EventListener is identified by its pointer.
+  // A typed add_listener(types, callable) is a separate adapter with its own
+  // event ids; typed remove_listener(types, callable) removes only those ids
+  // and erases the adapter with the last one. The untyped remove_listener does
+  // not touch typed adapters. Adding an equivalent listener a second time is
+  // ignored; the public calls return void.
 
   template<typename Listener, typename Event = event_type_from_listener_t<Listener>>
   requires (is_one_of_v<Event, Events...> and std::is_convertible_v<Listener*, EventListener<Event>*>)

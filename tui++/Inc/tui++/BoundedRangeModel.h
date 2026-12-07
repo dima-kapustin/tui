@@ -7,7 +7,9 @@
 //
 // The model fires a ChangeEvent only while listeners are attached. With none,
 // a stack model is safe; a model with listeners must be owned by a shared_ptr,
-// because the event names the model as its source.
+// because the event names the model as its source. A listener that will be
+// removed must be a stored ChangeListener: an EventSource temporary is add-only
+// (see EventSource.h).
 
 #include <tui++/Object.h>
 #include <tui++/event/ChangeEvent.h>

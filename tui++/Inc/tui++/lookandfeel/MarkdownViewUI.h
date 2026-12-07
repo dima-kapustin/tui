@@ -35,6 +35,7 @@ protected:
   MarkdownView *view = nullptr;
 
 private:
+  // Stored so uninstall_ui removes this exact listener by address.
   ChangeListener change_listener;
   // The position seen on the previous state change; the first event after
   // install only records it, so a fresh delegate does not read a programmatic
