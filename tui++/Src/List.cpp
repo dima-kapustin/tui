@@ -5,6 +5,7 @@
 #include <tui++/ScrollPane.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
+#include <tui++/Window.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/ListUI.h>
 
@@ -12,6 +13,30 @@
 #include <limits>
 
 namespace tui {
+
+// The framework dispatches keys to windows, not to the focus owner, so the
+// list registers a forwarder on its owning window while it is displayable.
+// Defined outside the anonymous namespace so the friend declaration in the
+// header (tui::ListKeyForwarder) names the same class.
+class ListKeyForwarder final: public EventListener<KeyEvent> {
+  std::weak_ptr<List> list;
+
+public:
+  explicit ListKeyForwarder(std::weak_ptr<List> const &list) :
+      list(list) {
+  }
+
+  virtual void key_pressed(KeyEvent &e) override {
+    if (not e.consumed) {
+      if (auto list = this->list.lock(); list and list->is_focus_owner()) {
+        list->on_key_pressed(e);
+      }
+    }
+  }
+
+  virtual void key_typed(KeyEvent &) override {
+  }
+};
 
 List::List(std::shared_ptr<ListModel> model) :
     model(model ? std::move(model) : std::make_shared<DefaultListModel>()),
@@ -45,6 +70,22 @@ void List::init() {
 void List::update_ui() {
   base::update_ui();
   refresh_view_size();
+}
+
+void List::add_notify() {
+  if (auto window = get_containing_window()) {
+    this->key_forwarder = std::make_shared<ListKeyForwarder>(std::static_pointer_cast<List>(shared_from_this()));
+    window->add_listener(this->key_forwarder);
+  }
+  base::add_notify();
+}
+
+void List::remove_notify() {
+  if (auto window = get_containing_window(); window and this->key_forwarder) {
+    window->remove_listener(this->key_forwarder);
+  }
+  this->key_forwarder.reset();
+  base::remove_notify();
 }
 
 std::shared_ptr<laf::ComponentUI> List::create_ui() {
@@ -228,6 +269,66 @@ void List::on_mouse_pressed(MousePressEvent &e) {
   }
   this->pressed_index = index;
   this->pressed_modifiers = e.modifiers;
+  if (is_focusable()) {
+    request_focus(FocusEvent::Cause::ACTIVATION);
+  }
+  e.consume();
+}
+
+void List::on_key_pressed(KeyEvent &e) {
+  auto count = get_item_count();
+  if (count == 0) {
+    return;
+  }
+  auto selection = this->selection_model;
+  auto lead = selection->get_lead_selection_index();
+  auto current = lead == ListSelectionModel::NO_SELECTION ? 0 : lead;
+  auto page = size_t(std::max(1, get_height() / row_height()));
+  if (auto viewport = get_viewport()) {
+    page = size_t(std::max(1, viewport->get_height() / row_height()));
+  }
+  auto extend = bool(e.modifiers & InputEvent::SHIFT_DOWN);
+  auto target = current;
+  switch (e.get_key_code()) {
+  case KeyEvent::VK_UP:
+    target = lead == ListSelectionModel::NO_SELECTION ? count - 1 : (current > 0 ? current - 1 : 0);
+    break;
+  case KeyEvent::VK_DOWN:
+    target = lead == ListSelectionModel::NO_SELECTION ? 0 : std::min(current + 1, count - 1);
+    break;
+  case KeyEvent::VK_PAGE_UP:
+    target = current > page ? current - page : 0;
+    break;
+  case KeyEvent::VK_PAGE_DOWN:
+    target = std::min(current + page, count - 1);
+    break;
+  case KeyEvent::VK_HOME:
+    target = 0;
+    break;
+  case KeyEvent::VK_END:
+    target = count - 1;
+    break;
+  case KeyEvent::VK_A:
+    if (e.modifiers & InputEvent::CTRL_DOWN) {
+      selection->set_selection_interval(0, count - 1);
+      e.consume();
+    }
+    return;
+  case KeyEvent::VK_ENTER:
+    if (lead != ListSelectionModel::NO_SELECTION) {
+      fire_event<ActionEvent>(shared_from_this(), ActionKey { }, e.modifiers);
+      e.consume();
+    }
+    return;
+  default:
+    return;
+  }
+  if (extend) {
+    auto anchor = selection->get_anchor_selection_index();
+    selection->set_selection_interval(anchor == ListSelectionModel::NO_SELECTION ? target : anchor, target);
+  } else {
+    selection->set_selected_index(target);
+  }
   e.consume();
 }
 

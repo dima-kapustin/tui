@@ -2,6 +2,7 @@
 // (single, one interval, any set), the List's row geometry and mouse gestures,
 // the cell renderer's measurement, and the theme keys the delegate installs.
 
+#include <tui++/Frame.h>
 #include <tui++/Insets.h>
 #include <tui++/List.h>
 #include <tui++/ListModel.h>
@@ -12,7 +13,11 @@
 #include <tui++/lookandfeel/ListUI.h>
 #include <tui++/terminal/Terminal.h>
 
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
+
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -24,6 +29,18 @@ namespace {
 
 std::shared_ptr<DefaultListModel> make_model(std::vector<std::string> items) {
   return std::make_shared<DefaultListModel>(std::move(items));
+}
+
+void drain() {
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+}
+
+void dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code, InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
+  drain();
+  screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, modifiers);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
 }
 
 void test_default_list_model() {
@@ -183,6 +200,53 @@ void test_list_component() {
   assert(list->get_preferred_size().width == 7 + margin.left + margin.right);
 }
 
+void test_keyboard_navigation() {
+  auto list = make_component<List>(make_model({ "a", "b", "c", "d" }));
+  auto frame = make_component<Frame>();
+  frame->set_size({ 20, 6 });
+  list->set_bounds(0, 0, 10, 4);
+  frame->get_content_pane()->add(list);
+  frame->set_visible(true);
+  drain();
+  list->request_focus(FocusEvent::Cause::ACTIVATION);
+  assert(list->is_focus_owner());
+
+  // A list with no selection starts at the top on Down and at the end on Up.
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  assert(list->get_selected_index() == 0);
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  assert(list->get_selected_index() == 1);
+  dispatch_key(frame, KeyEvent::VK_END);
+  assert(list->get_selected_index() == 3);
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  assert(list->get_selected_index() == 3); // clamped at the end
+  dispatch_key(frame, KeyEvent::VK_HOME);
+  assert(list->get_selected_index() == 0);
+
+  // Shift extends the interval from the anchor; the page keys move by the
+  // viewport's row count.
+  dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::SHIFT_DOWN);
+  assert((list->get_selection_model()->get_selected_indices() == std::vector<size_t> { 0, 1 }));
+  dispatch_key(frame, KeyEvent::VK_PAGE_DOWN, InputEvent::SHIFT_DOWN);
+  assert((list->get_selection_model()->get_selected_indices() == std::vector<size_t> { 0, 1, 2, 3 }));
+
+  // Ctrl+A selects everything; Enter fires the pick for the lead row.
+  dispatch_key(frame, KeyEvent::VK_HOME);
+  dispatch_key(frame, KeyEvent::VK_A, InputEvent::CTRL_DOWN);
+  assert(list->get_selection_model()->get_selected_indices().size() == 4);
+
+  auto actions = 0;
+  list->add_listener([&](ActionEvent &) {
+    ++actions;
+  });
+  dispatch_key(frame, KeyEvent::VK_END);
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  assert(actions == 1);
+
+  frame->set_visible(false);
+  drain();
+}
+
 }
 
 void test_List() {
@@ -190,5 +254,6 @@ void test_List() {
   test_default_list_model();
   test_selection_model();
   test_list_component();
+  test_keyboard_navigation();
   std::fprintf(stderr, "test_List: ok\n");
 }

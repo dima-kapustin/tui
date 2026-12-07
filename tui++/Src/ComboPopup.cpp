@@ -31,6 +31,9 @@ void ComboPopup::init() {
   // leaves an existing layout alone).
   set_layout(std::make_shared<BorderLayout>());
   this->list = make_component<List>();
+  // The combo owns the keys while the dropdown is open; the list is the
+  // pointer target only.
+  this->list->set_focusable(false);
   // The dropdown highlights one row at a time; the combo owns the pick.
   this->list->get_selection_model()->set_selection_mode(ListSelectionModel::SINGLE_SELECTION);
   this->scroll_pane = make_component<ScrollPane>();
