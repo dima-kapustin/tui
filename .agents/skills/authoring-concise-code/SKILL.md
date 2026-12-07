@@ -1,6 +1,6 @@
 ---
 name: authoring-concise-code
-description: Write and refactor C++ in the tui tree concisely - one type instead of two, one function instead of an overload pair, one representation per fact, no converter, proxy or adapter. Load before a change adds a conversion helper, a second overload or near-duplicate function, a proxy class, a casting re-slice or a mirrored field; when the user asks for concise, reduced or simplified code; for any comment-only change, including translation or reflow, because the Comments checklist is part of the gate; when a change invalidates a statement in a README or doc; before adding a callback, listener, observer or notification hook; when deciding where a behaviour, painting or state belongs; and before reporting any change finished, because the checklist is the gate.
+description: Write and refactor C++ in the tui tree concisely - one type instead of two, one function instead of an overload pair, one representation per fact, no converter, proxy or adapter. Load before a change adds a conversion helper, a second overload or near-duplicate function, a proxy class, a casting re-slice or a mirrored field; when the user asks for concise, reduced or simplified code; for any comment-only change, including translation or reflow, because the Comments checklist is part of the gate; when a change invalidates a statement in a README or doc; before adding a callback, listener, observer or notification hook; when deciding where a behaviour, painting or state belongs; when adding a component type or a themed sub-part, because its theme defaults, theme-file blocks and loading tests belong to the same change; and before reporting any change finished, because the checklist is the gate.
 ---
 
 # Concise code in tui
@@ -13,6 +13,7 @@ description: Write and refactor C++ in the tui tree concisely - one type instead
 | the shape of a type, function, branch, field or virtual | rules 1-10, 15 and 16 |
 | a new callback, listener, observer or notification | rule 15 |
 | a design decision about where painting, behaviour or state lives | rule 16 |
+| a new component type or a themed sub-part | rule 17 |
 | a check or a test | rule 9 and `building-and-testing` |
 | a comment written or deleted | rules 11-13 |
 | a text and sixel variation | rule 14 |
@@ -115,6 +116,17 @@ behind that says what enforces the invariant now.
     responsibilities. Theme values go through `LookAndFeel`/`Theme` and per-component client
     properties, and listeners are installed and removed in `add_notify`/`remove_notify`.
 
+17. **A new component carries its theme, the way it carries its look.** A component is not finished
+    when it paints. In the same change:
+    - give every key it reads a built-in default in `TextTheme::init_component_defaults()` (the sixel
+      theme overrides pixel values), so a bare theme works without a file;
+    - add the block to every theme file, `.tui/laf/{text,sixel}/{default,dark}.tui`, with a nested block
+      for each sub-part the component owns (`ComboBox { Popup { ... } }`);
+    - have its `ComponentUI` install the values (`install_colors`, `install_border`,
+      `LookAndFeel::install`) and read them through `LookAndFeel`/`Theme`, never from a hardcoded color;
+    - extend `test_Theme` to load the example file and check the keys.
+    A component with no face of its own says why in the answer instead of adding empty keys.
+
 ## Log lines
 
 The `log_*_ln` macros are diagnostic, not the program's output: an `event_log`, `focus_log` or
@@ -157,6 +169,8 @@ Shape:
   or the L&F delegate carries the fact (rule 15)?
 - Does the design follow the Swing shape the tree adopts - `ComponentUI` for look, attached listeners
   for behaviour, a model firing `ChangeEvent`, `Viewport`/`ScrollPane` responsibilities (rule 16)?
+- Does a new component have its built-in theme defaults, a block in every theme file, a UI that
+  installs those values, and a `test_Theme` check (rule 17)?
 - Did each deletion leave a comment or `static_assert` where the code used to enforce it (rule 11)?
 - Did I state the cost where it matters - public header change, layout pass, extra repaint, terminal bytes?
 
