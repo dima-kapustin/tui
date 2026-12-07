@@ -29,6 +29,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -75,6 +77,26 @@ std::string flattened(std::vector<markdown::Span> const &spans) {
   for (auto const &span : spans) {
     for (auto c : span.text) {
       text += c == '\n' ? ' ' : c;
+    }
+  }
+  return text;
+}
+
+// A code line is painted verbatim (it is not wrapped like prose), so the
+// control characters wrap() would expand have to be handled here: a tab has
+// no cell of its own -- printed as itself it moves the terminal's cursor to a
+// tab stop and shifts the rest of the row's run, the scroll bar and the frame
+// border included, while the emitter's shadow counts the cells it printed.
+std::string code_text(std::string_view source) {
+  auto text = std::string { };
+  text.reserve(source.size());
+  for (auto c : source) {
+    if (c == '\t') {
+      text += "    ";
+    } else if (static_cast<unsigned char>(c) < 0x20 or c == 0x7F) {
+      text += '?';
+    } else {
+      text += c;
     }
   }
   return text;
@@ -655,23 +677,57 @@ void MarkdownView::update_ui() {
 }
 
 void MarkdownView::set_markdown(std::string markdown) {
+  this->follow_stream = false;
   set_hovered_link({ });
   clear_window_tables();
-  // The records point into `document`: drop them before the old document dies.
+  // The records point into the stream's blocks: drop them before the old
+  // document dies.
   this->block_layouts.clear();
+  this->block_ranges.clear();
   this->quote_bar_layouts.clear();
-  this->source = std::move(markdown);
-  this->document = markdown::parse(this->source);
   this->lines.clear();
   this->quote_bars.clear();
   this->link_hits.clear();
   this->images.clear();
-  this->document_height = 0;
+  this->stream.reset(std::move(markdown));
+  this->document_height = 1;
   this->layout_valid = false;
   this->layout_width = -1;
+  this->layout_metrics.reset();
+  this->measured_stable = 0;
+  this->measured_revision = this->stream.get_revision();
   this->window_valid = false;
   revalidate();
   repaint();
+}
+
+void MarkdownView::begin_markdown() {
+  set_markdown({ });
+  this->follow_stream = true;
+}
+
+void MarkdownView::append_markdown(std::string_view bytes) {
+  if (bytes.empty()) {
+    return;
+  }
+  auto const measured_before = this->block_ranges.size();
+  auto const blocks_before = this->stream.get_blocks().size();
+  this->stream.append(bytes);
+  if (this->stream.get_revision() == this->measured_revision) {
+    return; // no complete line yet
+  }
+  stream_changed(this->follow_stream or measured_before == blocks_before);
+}
+
+void MarkdownView::finish_markdown() {
+  auto const measured_before = this->block_ranges.size();
+  auto const blocks_before = this->stream.get_blocks().size();
+  auto const revision = this->stream.get_revision();
+  this->stream.finish();
+  if (this->stream.get_revision() == revision) {
+    return;
+  }
+  stream_changed(this->follow_stream or measured_before == blocks_before);
 }
 
 void MarkdownView::set_base_path(std::string base_path) {
@@ -798,16 +854,142 @@ bool MarkdownView::window_covers(int position, int page) const {
   return position >= this->window_top and bottom <= this->window_bottom;
 }
 
-void MarkdownView::measure_document(int width) {
-  auto metrics_owner = screen.get_text_metrics();
-  auto fallback = CellTextMetrics { Font { } };
-  auto const &metrics = metrics_owner ? *metrics_owner : fallback;
+void MarkdownView::measure_more(int target_y) {
+  if (not this->layout_valid or not this->layout_metrics) {
+    return;
+  }
+  auto const &blocks = this->stream.get_blocks();
+  auto const first_index = this->block_ranges.size();
+  if (first_index >= blocks.size()) {
+    this->measure_restore = false;
+    return;
+  }
+  auto const width = std::max(1, this->layout_width);
+  auto const step = std::max(1, this->layout_metrics->get_line_height());
+  auto layout = MarkdownViewLayout { *this, *this->layout_metrics, step, std::max(1, this->layout_metrics->get_char_width('M')), this->block_layouts, this->quote_bar_layouts };
+  auto y = this->block_ranges.empty() ? 0 : this->block_ranges.back().end_y;
+  // A truncated frontier and the very first block must be measured; past them,
+  // stop once the next block starts below the target.
+  auto force = this->measure_restore or first_index == 0;
+  this->measure_restore = false;
+  for (auto index = first_index; index < blocks.size(); ++index) {
+    auto const start = index == 0 ? 0 : y + step;
+    if (not force and start >= target_y) {
+      break;
+    }
+    force = false;
+    layout.y = start;
+    auto const first_record = this->block_layouts.size();
+    auto const first_bar = this->quote_bar_layouts.size();
+    layout.block(blocks[index], 0, width);
+    y = layout.y;
+    this->block_ranges.push_back(BlockRange {
+        start, y, first_record, this->block_layouts.size(), first_bar, this->quote_bar_layouts.size() });
+  }
+  this->document_height = std::max(1, y);
+  this->measured_stable = std::min(this->stream.get_stable_block_count(), this->block_ranges.size());
+  if (this->block_ranges.size() != first_index) {
+    this->window_valid = false;
+  }
+}
 
-  this->block_layouts.clear();
-  this->quote_bar_layouts.clear();
-  auto layout = MarkdownViewLayout { *this, metrics, std::max(1, metrics.get_line_height()), std::max(1, metrics.get_char_width('M')), this->block_layouts, this->quote_bar_layouts };
-  layout.blocks(this->document.blocks, 0, width, true);
-  this->document_height = std::max(1, layout.y);
+void MarkdownView::measure_all() {
+  measure_more(std::numeric_limits<int>::max());
+}
+
+void MarkdownView::ensure_measured_below(int top, int page) {
+  this->measure_more(top + std::max(1, page) * 3);
+  this->refresh_view_size();
+}
+
+void MarkdownView::stream_changed(bool measure_tail) {
+  this->window_valid = false;
+  revalidate();
+  repaint();
+  // A following view (and a frontier that was already at the end) measures the
+  // appended blocks now so the content size, the scroll bar and the visible
+  // end grow with the stream. A view the user scrolled away from lets the lazy
+  // path measure on demand instead of scanning a large gap.
+  if (measure_tail and this->layout_valid) {
+    this->truncate_measure(this->measured_stable);
+    this->measure_all();
+    this->refresh_view_size();
+    this->measured_revision = this->stream.get_revision();
+  }
+  this->follow_stream_end();
+}
+
+void MarkdownView::follow_stream_end() {
+  if (not this->follow_stream or this->following) {
+    return;
+  }
+  auto viewport = get_viewport();
+  if (not viewport) {
+    return;
+  }
+  // A position sync can reach back into this method (the bar model listener
+  // may move the viewport); one follow step is enough for the notification
+  // that follows it to settle.
+  this->following = true;
+  auto const position = viewport->get_view_position();
+  viewport->set_view_position(position.x, std::max(0, this->document_height));
+  this->following = false;
+}
+
+void MarkdownView::truncate_measure(std::size_t first_block) {
+  if (first_block >= this->block_ranges.size()) {
+    return;
+  }
+  // A table child belongs to the records being dropped: the re-parse may
+  // destroy or reuse its block object, so it cannot survive the truncation.
+  for (auto index = this->block_ranges[first_block].record_begin; index < this->block_layouts.size(); ++index) {
+    auto const &record = this->block_layouts[index];
+    if (record.kind != BlockLayout::Kind::TABLE) {
+      continue;
+    }
+    auto found = this->window_tables.find(record.source);
+    if (found == this->window_tables.end()) {
+      continue;
+    }
+    if (found->second->is_focus_owner()) {
+      request_focus(FocusEvent::Cause::ACTIVATION);
+    }
+    remove(found->second);
+    this->window_tables.erase(found);
+  }
+  this->block_layouts.resize(this->block_ranges[first_block].record_begin);
+  this->quote_bar_layouts.resize(this->block_ranges[first_block].bar_begin);
+  this->block_ranges.resize(first_block);
+  this->document_height = first_block == 0 ? 1 : std::max(1, this->block_ranges.back().end_y);
+  this->measured_stable = std::min(this->measured_stable, first_block);
+  this->measure_restore = true;
+  this->window_valid = false;
+}
+
+int MarkdownView::measure_target() const {
+  auto viewport = get_viewport();
+  if (not viewport) {
+    // A nested or standalone view shows the whole document.
+    return std::numeric_limits<int>::max();
+  }
+  auto const page = std::max(1, viewport->get_height());
+  auto const position = std::max(0, viewport->get_view_position().y);
+  auto const target = std::int64_t(position) + std::int64_t(page) * 3;
+  return int(std::min<std::int64_t>(target, std::numeric_limits<int>::max()));
+}
+
+void MarkdownView::refresh_view_size() {
+  auto const width = std::max(1, get_width());
+  auto const height = std::max(1, this->document_height);
+  auto const preferred = Dimension { width, height };
+  if (preferred == get_preferred_size()) {
+    return;
+  }
+  set_preferred_size(preferred);
+  if (auto viewport = get_viewport()) {
+    viewport->set_view_size(width, height);
+  }
+  notify_window();
 }
 
 void MarkdownView::clear_window_tables() {
@@ -848,108 +1030,112 @@ void MarkdownView::render_window() {
   this->link_hits.clear();
   this->images.clear();
 
-  auto metrics_owner = screen.get_text_metrics();
-  auto fallback = CellTextMetrics { Font { } };
-  auto const &metrics = metrics_owner ? *metrics_owner : fallback;
+  auto const &metrics = *this->layout_metrics;
   auto step = std::max(1, metrics.get_line_height());
   auto needed_tables = std::unordered_set<markdown::Block const *> { };
+  auto table_records = std::vector<BlockLayout const *> { };
 
-  for (auto const &record : this->block_layouts) {
-    if (record.y >= bottom or record.y + record.height <= top) {
-      continue;
-    }
-    switch (record.kind) {
-      case BlockLayout::Kind::TEXT: {
-        auto wrapped = MarkdownViewLayout::wrap(record.source->spans, record.width, metrics, true);
-        auto marker_width = record.text_left - record.left;
-        for (auto index = size_t { 0 }; index < wrapped.size(); ++index) {
-          auto line_y = record.y + int(index) * step;
-          if (line_y >= bottom or line_y + step <= top) {
-            continue;
-          }
-          auto &wrapped_line = wrapped[index];
-          auto line = VisualLine { };
-          line.y = line_y;
-          line.left = record.left;
-          line.width = marker_width + wrapped_line.width;
-          line.heading = record.heading;
-          if (index == 0) {
-            line.marker = record.marker;
-          }
-          for (auto &span : wrapped_line.spans) {
-            span.x += record.text_left;
-            if (span.link) {
-              this->link_hits.push_back(LinkHit { { span.x, line_y, std::max(1, span.width), step }, span.link });
-            }
-          }
-          line.spans = std::move(wrapped_line.spans);
-          this->lines.push_back(std::move(line));
-        }
-        break;
+  // The ranges are ordered by y, so the renderer jumps straight to the first
+  // block that reaches the window and stops at the first one below it.
+  auto first = std::lower_bound(this->block_ranges.begin(), this->block_ranges.end(), top,
+                                [](BlockRange const &range, int y) { return range.end_y <= y; });
+  for (auto range = first; range != this->block_ranges.end() and range->start_y < bottom; ++range) {
+    for (auto index = range->record_begin; index < range->record_end; ++index) {
+      auto const &record = this->block_layouts[index];
+      if (record.y >= bottom or record.y + record.height <= top) {
+        continue;
       }
-      case BlockLayout::Kind::CODE: {
-        auto count = std::max<size_t>(1, record.source->code_lines.size());
-        auto first = top > record.y ? size_t((top - record.y) / step) : 0;
-        auto last = bottom > record.y ? size_t((bottom - record.y + step - 1) / step) : 0;
-        last = std::min(last, count);
-        for (auto index = first; index < last; ++index) {
-          auto line_y = record.y + int(index) * step;
-          if (line_y >= bottom or line_y + step <= top) {
-            continue;
+      switch (record.kind) {
+        case BlockLayout::Kind::TEXT: {
+          auto wrapped = MarkdownViewLayout::wrap(record.source->spans, record.width, metrics, true);
+          auto marker_width = record.text_left - record.left;
+          for (auto line_index = size_t { 0 }; line_index < wrapped.size(); ++line_index) {
+            auto line_y = record.y + int(line_index) * step;
+            if (line_y >= bottom or line_y + step <= top) {
+              continue;
+            }
+            auto &wrapped_line = wrapped[line_index];
+            auto line = VisualLine { };
+            line.y = line_y;
+            line.left = record.left;
+            line.width = marker_width + wrapped_line.width;
+            line.heading = record.heading;
+            if (line_index == 0) {
+              line.marker = record.marker;
+            }
+            for (auto &span : wrapped_line.spans) {
+              span.x += record.text_left;
+              if (span.link) {
+                this->link_hits.push_back(LinkHit { { span.x, line_y, std::max(1, span.width), step }, span.link });
+              }
+            }
+            line.spans = std::move(wrapped_line.spans);
+            this->lines.push_back(std::move(line));
           }
+          break;
+        }
+        case BlockLayout::Kind::CODE: {
+          auto count = std::max<size_t>(1, record.source->code_lines.size());
+          auto code_first = top > record.y ? size_t((top - record.y) / step) : 0;
+          auto code_last = bottom > record.y ? size_t((bottom - record.y + step - 1) / step) : 0;
+          code_last = std::min(code_last, count);
+          for (auto code_index = code_first; code_index < code_last; ++code_index) {
+            auto line_y = record.y + int(code_index) * step;
+            if (line_y >= bottom or line_y + step <= top) {
+              continue;
+            }
+            auto line = VisualLine { };
+            line.y = line_y;
+            line.left = record.left;
+            line.width = record.width;
+            line.code = true;
+            if (code_index < record.source->code_lines.size()) {
+              auto text = code_text(record.source->code_lines[code_index]);
+              line.spans.push_back(VisualSpan { record.left, metrics.get_width(text), std::move(text), Attributes::NONE, true, { } });
+            }
+            this->lines.push_back(std::move(line));
+          }
+          break;
+        }
+        case BlockLayout::Kind::RULE: {
           auto line = VisualLine { };
-          line.y = line_y;
+          line.y = record.y;
           line.left = record.left;
           line.width = record.width;
-          line.code = true;
-          if (index < record.source->code_lines.size()) {
-            auto const &source = record.source->code_lines[index];
-            line.spans.push_back(VisualSpan { record.left, metrics.get_width(source), source, Attributes::NONE, true, { } });
-          }
+          line.rule = true;
           this->lines.push_back(std::move(line));
+          break;
         }
-        break;
+        case BlockLayout::Kind::TABLE:
+          needed_tables.insert(record.source);
+          table_records.push_back(&record);
+          break;
+        case BlockLayout::Kind::IMAGE:
+          this->images.push_back(ImagePlacement {
+              load_image(record.source->image_path), { record.left, record.y, record.placed_width, record.height }, record.source->image_alt });
+          break;
       }
-      case BlockLayout::Kind::RULE: {
-        auto line = VisualLine { };
-        line.y = record.y;
-        line.left = record.left;
-        line.width = record.width;
-        line.rule = true;
-        this->lines.push_back(std::move(line));
-        break;
+    }
+    for (auto bar_index = range->bar_begin; bar_index < range->bar_end; ++bar_index) {
+      auto const &bar = this->quote_bar_layouts[bar_index];
+      if (bar.y < bottom and bar.y + bar.height > top) {
+        this->quote_bars.push_back(bar);
       }
-      case BlockLayout::Kind::TABLE:
-        needed_tables.insert(record.source);
-        break;
-      case BlockLayout::Kind::IMAGE:
-        this->images.push_back(ImagePlacement {
-            load_image(record.source->image_path), { record.left, record.y, record.placed_width, record.height }, record.source->image_alt });
-        break;
     }
   }
 
-  for (auto const &bar : this->quote_bar_layouts) {
-    if (bar.y < bottom and bar.y + bar.height > top) {
-      this->quote_bars.push_back(bar);
-    }
-  }
-
-  for (auto const &record : this->block_layouts) {
-    if (record.kind != BlockLayout::Kind::TABLE or not needed_tables.contains(record.source)) {
-      continue;
-    }
-    auto found = this->window_tables.find(record.source);
+  for (auto const *record : table_records) {
+    auto found = this->window_tables.find(record->source);
     if (found == this->window_tables.end()) {
-      auto table = make_table(*record.source);
-      table->fit_to_width(std::max(1, record.width));
-      table->set_bounds(record.left, record.y, record.placed_width, record.height);
+      auto table = make_table(*record->source);
+      table->fit_to_width(std::max(1, record->width));
+      table->set_bounds(record->left, record->y, record->placed_width, record->height);
       add(table);
-      this->window_tables.emplace(record.source, std::move(table));
+      this->window_tables.emplace(record->source, std::move(table));
     } else {
       auto &table = found->second;
-      table->fit_to_width(std::max(1, record.width));
-      table->set_bounds(record.left, record.y, record.placed_width, record.height);
+      table->fit_to_width(std::max(1, record->width));
+      table->set_bounds(record->left, record->y, record->placed_width, record->height);
     }
   }
 
@@ -992,29 +1178,41 @@ void MarkdownView::render_window() {
 void MarkdownView::do_layout() {
   base::do_layout();
 
-  auto width = std::max(1, get_width());
-  if (this->layout_valid and this->layout_width == width and this->window_valid) {
-    return;
+  auto const width = std::max(1, get_width());
+  auto metrics = std::shared_ptr<TextMetrics const>(screen.get_text_metrics());
+  if (not metrics) {
+    metrics = std::make_shared<CellTextMetrics>(Font { });
   }
-
-  if (not this->layout_valid or this->layout_width != width) {
-    measure_document(width);
-    this->layout_valid = true;
+  auto const metrics_changed = this->layout_metrics != metrics;
+  if (not this->layout_valid or this->layout_width != width or metrics_changed) {
+    // A new width or metric invalidates every recorded height; the visible
+    // band is measured below and the rest on demand. Table children survive:
+    // their blocks did not move, and the render refits them.
+    this->block_layouts.clear();
+    this->block_ranges.clear();
+    this->quote_bar_layouts.clear();
+    this->document_height = 1;
     this->layout_width = width;
+    this->layout_valid = true;
+    this->layout_metrics = metrics;
+    this->measured_stable = 0;
+    this->measured_revision = this->stream.get_revision();
     this->window_valid = false;
-
-    auto preferred = Dimension { width, std::max(1, this->document_height) };
-    if (preferred != get_preferred_size()) {
-      set_preferred_size(preferred);
-      if (auto viewport = get_viewport()) {
-        viewport->set_view_size(width, preferred.height);
-      }
-      notify_window();
-    }
   }
 
+  // The open tail of a stream was re-parsed: every record derived from it is
+  // stale. Blocks before the parser's stable prefix keep their layout.
+  if (this->measured_revision != this->stream.get_revision()) {
+    auto const first = std::min({ this->measured_stable, this->stream.get_stable_block_count(), this->block_ranges.size() });
+    this->truncate_measure(first);
+    this->measured_revision = this->stream.get_revision();
+  }
+
+  this->measure_more(this->follow_stream ? std::numeric_limits<int>::max() : this->measure_target());
+  this->refresh_view_size();
+  this->follow_stream_end();
   if (not this->window_valid) {
-    render_window();
+    this->render_window();
   }
 }
 
@@ -1211,24 +1409,40 @@ void MarkdownView::on_key_pressed(KeyEvent &e) {
   auto visible = Rectangle { position.x, position.y, viewport->get_width(), viewport->get_height() };
   auto step = std::max(1, line_height());
   auto page = get_scrollable_block_increment(visible, Orientation::VERTICAL);
+  // The rows below the lazy measure frontier are not part of the content size
+  // yet; measure them before the viewport clamps the new position.
+  auto page_height = std::max(1, viewport->get_height());
+  auto ensure_scroll_target = [&](int target_y) {
+    this->ensure_measured_below(target_y, page_height);
+  };
 
   switch (e.get_key_code()) {
     case KeyEvent::VK_UP:
+      this->follow_stream = false;
       viewport->set_view_position(position.x, position.y - step);
       break;
     case KeyEvent::VK_DOWN:
+      ensure_scroll_target(position.y + step);
       viewport->set_view_position(position.x, position.y + step);
       break;
     case KeyEvent::VK_PAGE_UP:
+      this->follow_stream = false;
       viewport->set_view_position(position.x, position.y - page);
       break;
     case KeyEvent::VK_PAGE_DOWN:
+      ensure_scroll_target(position.y + page);
       viewport->set_view_position(position.x, position.y + page);
       break;
     case KeyEvent::VK_HOME:
+      this->follow_stream = false;
       viewport->set_view_position(position.x, 0);
       break;
     case KeyEvent::VK_END:
+      // The end is only known after measuring every block; like Ctrl+End in
+      // a text area, the explicit jump pays for the full scan.
+      this->measure_all();
+      this->refresh_view_size();
+      this->follow_stream = true;
       viewport->set_view_position(position.x, viewport->get_view_size().height);
       break;
     default:
@@ -1278,6 +1492,20 @@ void MarkdownView::scrollable_view_position_changed() {
   }
   auto page = std::max(1, viewport->get_height());
   auto position = std::max(0, viewport->get_view_position().y);
+  // Measure the band the view is about to show (and its window margin) before
+  // deciding whether the materialized window still covers it.
+  this->ensure_measured_below(position, page);
+  // Reaching the end of the measured content resumes following the stream;
+  // any upward move (the user or the program scrolling away) stops it. The
+  // end test comes first so a clamp after a shrink keeps following.
+  auto const maximum = std::max(0, this->document_height - page);
+  if (position >= maximum) {
+    this->follow_stream = true;
+  } else if (position < this->last_position) {
+    this->follow_stream = false;
+  }
+  this->last_position = position;
+  this->follow_stream_end();
   if (not window_covers(position, page)) {
     this->window_valid = false;
     revalidate();
@@ -1286,6 +1514,26 @@ void MarkdownView::scrollable_view_position_changed() {
 
 void MarkdownView::scrollable_view_extent_changed() {
   scrollable_view_position_changed();
+}
+
+void MarkdownView::scrollable_user_scrolled() {
+  // The user took over: keep the position while lines arrive, until the user
+  // reaches the end again (handled by the position notification above).
+  this->follow_stream = false;
+}
+
+void MarkdownView::scrollable_prepare_wheel_scroll(Rectangle const &visible_rect, Orientation orientation, int amount) {
+  if (orientation != Orientation::VERTICAL) {
+    return;
+  }
+  if (amount < 0) {
+    this->follow_stream = false;
+    return;
+  }
+  if (amount == 0) {
+    return;
+  }
+  this->ensure_measured_below(std::max(0, visible_rect.y) + amount, visible_rect.height);
 }
 
 void MarkdownView::add_notify() {

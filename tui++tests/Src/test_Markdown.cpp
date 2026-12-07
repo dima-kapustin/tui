@@ -178,6 +178,18 @@ std::string dump(std::string_view markdown) {
   return out;
 }
 
+template<typename Blocks>
+std::string blocks_dump(Blocks const &blocks, std::size_t count) {
+  auto out = std::string { };
+  for (auto i = std::size_t(0); i < count and i < blocks.size(); ++i) {
+    if (i != 0) {
+      out += '\n';
+    }
+    out += block_dump(blocks[i], 0);
+  }
+  return out;
+}
+
 std::string repeat(std::string_view part, int count) {
   auto out = std::string { };
   for (auto i = 0; i < count; ++i) {
@@ -484,4 +496,73 @@ P 'indented code')");
   auto emphasis = md::parse(repeat("**", 100) + "deep" + repeat("**", 100));
   CHECK(not emphasis.blocks.empty());
   CHECK(dump(repeat("**", 100) + "deep" + repeat("**", 100)).find("deep") != std::string::npos);
+
+  // ---- the incremental parser matches a one-shot parse ----
+  auto corpus = std::string {
+      "# Heading\n\n"
+      "A paragraph with **bold** and [a link](https://example.com).\n"
+      "A wrapped second line.\n\n"
+      "```cpp\nint one = 1;\nint two = 2;\n```\n\n"
+      "| left | right |\n| :--- | ---: |\n| 1 | 2 |\n| 3 | 4 |\n\n"
+      "- item one\n"
+      "- item two\n\n"
+      "  continued under a blank line\n\n"
+      "> quoted **line**\n> second quote line\n\n"
+      "<div>an html block</div>\n\n"
+      "![alt](image.bmp)\n\n"
+      "---\n\n"
+      "tail without a newline" };
+  auto expected = dump(corpus);
+  for (auto chunk : { std::size_t { 1 }, std::size_t { 2 }, std::size_t { 3 }, std::size_t { 7 }, std::size_t { 64 }, std::size_t { 4096 } }) {
+    md::StreamParser parser;
+    for (auto at = std::size_t { 0 }; at < corpus.size(); at += chunk) {
+      parser.append(std::string_view(corpus).substr(at, chunk));
+    }
+    parser.finish();
+    CHECK(blocks_dump(parser.get_blocks(), parser.get_blocks().size()) == expected);
+    CHECK(parser.get_stable_block_count() == parser.get_blocks().size());
+    CHECK(parser.get_source() == corpus);
+  }
+
+  // CRLF input split inside the sequence parses the same as the one-shot path.
+  auto crlf = std::string { "# One\r\n\r\nText **bold**.\r\n\r\n- a\r\n- b\r\n" };
+  md::StreamParser crlf_parser;
+  crlf_parser.append(std::string_view(crlf).substr(0, 7)); // inside the first line's \r\n
+  crlf_parser.append(std::string_view(crlf).substr(7));
+  crlf_parser.finish();
+  CHECK(blocks_dump(crlf_parser.get_blocks(), crlf_parser.get_blocks().size()) == dump(crlf));
+
+  // An HTML fragment that emits no block must not move the stream checkpoint
+  // past the paragraph before it.
+  auto empty_html = std::string { "paragraph\n<div></div>\nafter\n" };
+  md::StreamParser html_parser;
+  html_parser.append(empty_html.substr(0, 9)); // inside the first line
+  html_parser.append(empty_html.substr(9));
+  html_parser.finish();
+  CHECK(blocks_dump(html_parser.get_blocks(), html_parser.get_blocks().size()) == dump(empty_html));
+
+  // A partial line waits for its newline.
+  md::StreamParser partial;
+  partial.append("hello");
+  CHECK(partial.get_blocks().empty());
+  partial.append(" world\n");
+  CHECK(partial.get_blocks().size() == 1);
+  CHECK(partial.get_blocks().front().kind == md::Block::Kind::PARAGRAPH);
+  CHECK(partial.get_stable_block_count() == 0); // still extendable
+  partial.finish();
+  CHECK(partial.get_stable_block_count() == 1);
+  CHECK(spans_dump(partial.get_blocks().front().spans).find("hello world") != std::string::npos);
+
+  // A block becomes stable only once it can no longer change, and then keeps
+  // the exact content of the final document's prefix.
+  auto final_document = md::parse(corpus);
+  md::StreamParser growing;
+  for (auto at = std::size_t { 0 }; at < corpus.size(); at += 5) {
+    growing.append(std::string_view(corpus).substr(at, 5));
+    auto stable = growing.get_stable_block_count();
+    CHECK(stable <= growing.get_blocks().size());
+    CHECK(blocks_dump(growing.get_blocks(), stable) == blocks_dump(final_document.blocks, stable));
+  }
+  growing.finish();
+  CHECK(blocks_dump(growing.get_blocks(), growing.get_blocks().size()) == expected);
 }

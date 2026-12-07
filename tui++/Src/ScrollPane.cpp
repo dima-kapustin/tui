@@ -61,6 +61,18 @@ void ScrollPane::init() {
   hook_vertical_bar();
   hook_horizontal_bar();
 
+  // A press on either bar starts a user scroll gesture: a view that follows a
+  // growing source stops following until it reaches the end again.
+  auto user_scrolled = [this] {
+    if (auto view = this->viewport->get_view()) {
+      if (auto scrollable = std::dynamic_pointer_cast<Scrollable>(view)) {
+        scrollable->scrollable_user_scrolled();
+      }
+    }
+  };
+  this->vertical_bar->on_user_scroll = user_scrolled;
+  this->horizontal_bar->on_user_scroll = user_scrolled;
+
   // Swing's BasicScrollPaneUI installs its wheel handler on the pane itself,
   // so the wheel scrolls wherever it lands on the pane -- the viewport
   // background (the view may not cover it) included -- and, thanks to the

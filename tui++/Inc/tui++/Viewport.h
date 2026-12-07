@@ -52,7 +52,9 @@ public:
   }
 
   // Resizes the viewport and notifies the view of the new extent. A layout
-  // uses this instead of set_bounds so a windowed view can grow its window.
+  // must use this instead of set_bounds/set_size: those bypass the
+  // notification, so a lazily measured or windowed view would keep a stale
+  // window.
   void set_extent(int width, int height);
 
   // Scrolls so that `rect` (view coordinates) is visible, keeping it as close

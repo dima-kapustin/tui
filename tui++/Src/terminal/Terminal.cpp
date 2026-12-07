@@ -744,6 +744,11 @@ void Terminal::flush() {
   // queries) flushes immediately after being written, so the stream is empty
   // here and the tail flush stays ordered with the burst.
   if (not this->output_buffer.empty()) {
+    if (this->record_output) {
+      this->record_output->write(this->output_buffer.data(), std::streamsize(this->output_buffer.size()));
+      this->record_output->put('\0');
+      this->record_output->flush();
+    }
     if (std::cout.rdbuf() == this->default_stdout_streambuf) {
       this->write_direct(this->output_buffer.data(), this->output_buffer.size());
     } else {

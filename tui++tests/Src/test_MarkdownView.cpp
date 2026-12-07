@@ -14,6 +14,8 @@
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 
 #include <chrono>
@@ -267,6 +269,73 @@ void test_MarkdownView() {
   CHECK(not cell_table->is_editing());
   view->on_link_activated = { };
 
+  // ---- a streamed document renders as complete lines arrive ----
+  view->begin_markdown();
+  settle(frame);
+  view->append_markdown("| Stream |\n| --- |\n");
+  settle(frame);
+  CHECK(view->get_component_count() == 1); // the header block is a Table child
+  view->append_markdown("first line");
+  settle(frame);
+  CHECK(paint().find("first line") == std::string::npos); // partial line held
+  view->append_markdown("\n");
+  settle(frame);
+  auto first_paint = paint();
+  CHECK(first_paint.find("first line") != std::string::npos);
+  CHECK(first_paint.find("second line") == std::string::npos);
+  view->append_markdown("second li");
+  settle(frame);
+  CHECK(paint().find("second li") == std::string::npos);
+  view->append_markdown("ne\n");
+  settle(frame);
+  CHECK(paint().find("second line") != std::string::npos);
+  view->append_markdown("tail without newline");
+  settle(frame);
+  CHECK(paint().find("tail without newline") == std::string::npos);
+  view->finish_markdown();
+  settle(frame);
+  CHECK(paint().find("tail without newline") != std::string::npos);
+  CHECK(view->get_markdown() == "| Stream |\n| --- |\nfirst line\nsecond line\ntail without newline");
+
+  // ---- a streamed document follows its end until the user takes over ----
+  frame->set_size(Dimension { 40, 10 });
+  settle(frame);
+  auto follow_viewport = pane->get_viewport();
+  auto follow_text = std::string { };
+  for (auto i = 0; i != 40; ++i) {
+    follow_text += "line " + std::to_string(i) + "\n\n";
+  }
+  view->begin_markdown();
+  settle(frame);
+  view->append_markdown(follow_text);
+  settle(frame);
+  auto follow_bottom = [&] {
+    return std::max(0, follow_viewport->get_view_size().height - follow_viewport->get_height());
+  };
+  CHECK(follow_viewport->get_view_position().y == follow_bottom());
+
+  // A press on the scroll bar stops the follow; later appends keep the position.
+  pane->get_vertical_scroll_bar()->on_user_scroll();
+  follow_viewport->set_view_position(0, 0);
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == 0);
+  view->append_markdown("while the user reads the top\n\n");
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == 0);
+
+  // Scrolling back to the end resumes the follow.
+  follow_viewport->set_view_position(0, follow_viewport->get_view_size().height);
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == follow_bottom());
+  view->append_markdown("the tail again\n\n");
+  settle(frame);
+  CHECK(follow_viewport->get_view_position().y == follow_bottom());
+
+  // Leave the next section at the top: the user presses the bar, then scrolls.
+  pane->get_vertical_scroll_bar()->on_user_scroll();
+  follow_viewport->set_view_position(0, 0);
+  settle(frame);
+
   // ---- a large document materializes only the render window ----
   auto large = std::string { };
   large += "| Top |\n| --- |\n| top cell |\n\n";
@@ -294,10 +363,14 @@ void test_MarkdownView() {
   CHECK(view->get_component_count() == 1);
   CHECK(view->get_component(0) == top_weak.lock());
 
+  // The empty file was measured lazily; End scans the rest and jumps to the
+  // real end (like Ctrl+End in a text area).
   auto content_height = view->get_preferred_size().height;
-  viewport->set_view_position(0, content_height);
+  view->request_focus(FocusEvent::Cause::ACTIVATION);
+  auto end_key = KeyEvent { frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_END, InputEvent::NO_MODIFIERS };
+  frame->dispatch_event(end_key);
   settle(frame);
-  CHECK(view->get_preferred_size().height == content_height);
+  CHECK(view->get_preferred_size().height > content_height);
   CHECK(view->get_component_count() == 1);
   CHECK(top_weak.expired()); // the top table was removed, not just hidden
   auto bottom_weak = std::weak_ptr<Component>(view->get_component(0));
@@ -343,7 +416,8 @@ void test_MarkdownView() {
 
   frame->set_size(Dimension { 40, 40 });
   settle(frame);
-  CHECK(view->get_preferred_size() == measured);
+  CHECK(view->get_preferred_size().width == measured.width);
+  CHECK(view->get_preferred_size().height > measured.height); // measured further
   CHECK(view->get_component_count() == 1);
 
   // ---- a live look-and-feel re-measure keeps the document ----
@@ -359,6 +433,16 @@ void test_MarkdownView() {
   CHECK(after_switch.height > 0);
   auto live_stream = paint();
   CHECK(live_stream.find("Live") != std::string::npos);
+
+  // ---- a code block's tab expands and never reaches the terminal ----
+  // A tab sent as itself moves the terminal's cursor to a tab stop: the rest
+  // of the row's run -- the scroll bar and the frame border included -- lands
+  // in the wrong cells, while the emitter's shadow records the right ones.
+  view->set_markdown("```\na\tb\n```");
+  settle(frame);
+  auto tab_stream = paint();
+  CHECK(tab_stream.find('\t') == std::string::npos);
+  CHECK(tab_stream.find("a    b") != std::string::npos);
 
   frame->set_visible(false);
   std::cout.rdbuf(old_cout);

@@ -9,7 +9,10 @@
 //     MarkdownDemo text               same as the default
 //     MarkdownDemo sixel              pixel-based sixel screen
 //     MarkdownDemo --log-events       ... with the event/resize/graphics log on
+//     MarkdownDemo --log-file F       ... with the log written to F
+//     MarkdownDemo --record F         ... with the terminal bytes recorded to F
 //     MarkdownDemo [text|sixel] [--log-events] [file]
+//     MarkdownDemo [text|sixel] --stream [--rate N] [--chunk N] file
 //
 // The window is a Frame with a File/View menu bar and a one-line status panel
 // under a ScrollPane whose view is the MarkdownView. The built-in sample covers
@@ -20,6 +23,16 @@
 // or, for a file argument, the file's directory). An activated link hands its
 // target to the status line. File > Exit or Ctrl+C quits; View > Look and Feel
 // switches the backend live without restarting the program.
+//
+// --stream reads the file on a worker thread and feeds it to the view in
+// chunks, throttled to --rate bytes per second (default 128 KiB/s, chunk size
+// 4 KiB). The view paints every complete line as it arrives and follows the
+// end, so the document grows and the scroll bar extends while the file is still
+// being read; the status line reports the byte count. Pressing the scroll bar
+// stops the follow (the content stays where the user scrolls it); scrolling
+// back to the end resumes it. This is the slow-media/large-file use case: only
+// the visible band is measured, and appended lines are rendered without
+// re-parsing the document.
 //
 // Keys: arrows, Page Up/Down, Home and End scroll the document; the mouse wheel
 // does too. A press on a link activates it and focuses the view; hovering it
@@ -40,6 +53,7 @@
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/Timer.h>
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/MouseEvent.h>
@@ -48,8 +62,13 @@
 #include <tui++/util/log.h>
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -57,10 +76,12 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -165,6 +186,99 @@ private:
   std::string last;
 };
 
+// A simulated slow source: a worker thread reads the file in fixed-size
+// chunks, throttles them to `rate` bytes per second, and queues them for the
+// event-dispatch thread. The view is fed only from the timer, never from this
+// thread.
+class StreamReader {
+public:
+  StreamReader(std::filesystem::path path, std::size_t chunk, std::size_t rate) :
+      path(std::move(path)), chunk_size(std::max<std::size_t>(1, chunk)), rate(std::max<std::size_t>(1, rate)),
+      worker([this] { read(); }) {
+  }
+
+  ~StreamReader() {
+    stop();
+  }
+
+  StreamReader(StreamReader const &) = delete;
+  StreamReader &operator=(StreamReader const &) = delete;
+
+  bool pop(std::string &chunk) {
+    auto lock = std::lock_guard<std::mutex> { this->mutex };
+    if (this->queue.empty()) {
+      return false;
+    }
+    chunk = std::move(this->queue.front());
+    this->queue.pop_front();
+    return true;
+  }
+
+  bool is_done() {
+    auto lock = std::lock_guard<std::mutex> { this->mutex };
+    return this->done and this->queue.empty();
+  }
+
+  void stop() {
+    {
+      auto lock = std::lock_guard<std::mutex> { this->mutex };
+      this->stopped = true;
+    }
+    this->wake.notify_all();
+    if (this->worker.joinable()) {
+      this->worker.join();
+    }
+  }
+
+private:
+  void read() {
+    auto file = std::ifstream { this->path, std::ios::binary };
+    auto next = std::chrono::steady_clock::now();
+    while (file) {
+      {
+        auto lock = std::lock_guard<std::mutex> { this->mutex };
+        if (this->stopped) {
+          return;
+        }
+      }
+      auto buffer = std::string(this->chunk_size, '\0');
+      file.read(buffer.data(), std::streamsize(buffer.size()));
+      auto const count = std::size_t(file.gcount());
+      if (count == 0) {
+        break;
+      }
+      buffer.resize(count);
+      {
+        auto lock = std::lock_guard<std::mutex> { this->mutex };
+        if (this->stopped) {
+          return;
+        }
+        this->queue.push_back(std::move(buffer));
+      }
+      auto const now = std::chrono::steady_clock::now();
+      next += std::chrono::microseconds((std::int64_t(count) * 1'000'000) / std::int64_t(this->rate));
+      if (next > now) {
+        auto lock = std::unique_lock<std::mutex> { this->mutex };
+        this->wake.wait_until(lock, next, [this] { return this->stopped; });
+      } else {
+        next = now;
+      }
+    }
+    auto lock = std::lock_guard<std::mutex> { this->mutex };
+    this->done = true;
+  }
+
+  std::filesystem::path path;
+  std::size_t chunk_size;
+  std::size_t rate;
+  std::thread worker;
+  std::mutex mutex;
+  std::condition_variable wake;
+  std::deque<std::string> queue;
+  bool done = false;
+  bool stopped = false;
+};
+
 struct DemoState {
   std::shared_ptr<Frame> frame;
   std::shared_ptr<MarkdownView> view;
@@ -175,7 +289,41 @@ struct DemoState {
   std::string backend;
   std::string link;
   std::string note;
+  // The slow-source reader and the dispatch-thread pump that feeds the view.
+  std::unique_ptr<StreamReader> reader;
+  std::unique_ptr<Timer> stream_timer;
+  std::size_t streamed_bytes = 0;
+  bool streaming = false;
 };
+
+// Drains a bounded byte budget from the reader each timer tick. The view is
+// touched on the dispatch thread only; the reader thread just queues chunks.
+void pump_stream(DemoState &state) {
+  auto chunk = std::string { };
+  auto budget = std::size_t { 64 * 1024 };
+  auto appended = std::size_t { 0 };
+  while (budget > 0 and state.reader and state.reader->pop(chunk)) {
+    budget = chunk.size() >= budget ? 0 : budget - chunk.size();
+    state.streamed_bytes += chunk.size();
+    appended += chunk.size();
+    state.view->append_markdown(chunk);
+  }
+  if (appended > 0) {
+    // The trace log is read beside the paint and scroll lines, so each append
+    // marks the stream position that produced them.
+    log_event_ln("[stream] appended " << appended << " bytes, total " << state.streamed_bytes);
+  }
+  if (state.reader and state.reader->is_done()) {
+    state.view->finish_markdown();
+    state.reader.reset();
+    state.streaming = false;
+    if (state.stream_timer) {
+      state.stream_timer->stop();
+    }
+    log_event_ln("[stream] complete at " << state.streamed_bytes << " bytes");
+  }
+  state.status->refresh();
+}
 
 struct MarkdownDemo {
   std::shared_ptr<Frame> frame;
@@ -187,6 +335,12 @@ struct MarkdownDemo {
 std::string status_text(DemoState const &state) {
   if (not state.link.empty()) {
     return "link: " + state.link;
+  }
+  if (state.streaming) {
+    return "streaming " + std::to_string(state.streamed_bytes) + " bytes...";
+  }
+  if (state.stream_timer and not state.reader) {
+    return "stream complete (" + std::to_string(state.streamed_bytes) + " bytes)";
   }
   if (not state.note.empty()) {
     return state.note;
@@ -291,7 +445,9 @@ void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initia
 }
 
 MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown, std::string base_path, std::string note,
-                                 std::shared_ptr<std::string> requested_backend) {
+                                 std::shared_ptr<std::string> requested_backend,
+                                 std::filesystem::path const &stream_path = { }, std::size_t stream_rate = 0,
+                                 std::size_t stream_chunk = 0) {
   auto state = std::make_shared<DemoState>();
   state->backend = backend;
   state->note = std::move(note);
@@ -330,7 +486,20 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
     }
   };
 
-  view->set_markdown(std::move(markdown));
+  if (not stream_path.empty()) {
+    state->reader = std::make_unique<StreamReader>(stream_path, stream_chunk, stream_rate);
+    state->streaming = true;
+    // A 40 ms tick keeps the paint cadence while bounding the work per frame.
+    state->stream_timer = std::make_unique<Timer>(std::chrono::milliseconds(40), [weak_state = std::weak_ptr<DemoState> { state }] {
+      if (auto state = weak_state.lock()) {
+        pump_stream(*state);
+      }
+    });
+    state->stream_timer->start();
+    view->begin_markdown();
+  } else {
+    view->set_markdown(std::move(markdown));
+  }
 
   auto file_menu = make_component<Menu>("File");
   file_menu->set_mnemonic('F');
@@ -377,7 +546,8 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
 
 int usage(const char *program) {
   std::fprintf(stderr,
-               "usage: %s [text|sixel] [--log-events] [file]\n"
+               "usage: %s [text|sixel] [--log-events | --log-file F] [file]\n"
+               "       %s [text|sixel] --stream [--rate BYTES] [--chunk BYTES] file\n"
                "\n"
                "Markdown demo for tui++. A Frame with a File/View menu bar and a\n"
                "one-line status panel shows one Markdown document in a ScrollPane:\n"
@@ -386,20 +556,46 @@ int usage(const char *program) {
                "  text          cell-based escape-sequence terminal (the default)\n"
                "  sixel         pixel-based sixel terminal\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
-               "  file          replace the built-in sample document\n"
+               "  --log-file F  write the event log to F\n"
+               "  --record F    copy the exact bytes sent to the terminal into F\n"
+               "  --stream      read the file slowly; render each complete line as it arrives\n"
+               "  --rate N      stream throttle in bytes per second (default 131072)\n"
+               "  --chunk N     stream read size in bytes (default 4096)\n"
+               "  file          replace the built-in sample document (required with --stream)\n"
                "\n"
                "Arrow keys, Page Up/Down, Home/End and the wheel scroll; a click\n"
                "on a link reports its target on the status line. File > Exit\n"
                "quits (Ctrl+C too); View > Look and Feel switches the backend\n"
                "live.\n",
-               program);
+               program, program);
   return 1;
+}
+
+// The log file outlives the terminal object: main's locals are destroyed
+// first, so the terminal's own shutdown lines still reach the file.
+std::ostream &open_log_file(std::string const &path) {
+  static auto stream = std::ofstream { };
+  stream.open(path, std::ios::trunc);
+  return stream;
+}
+
+// The recorded terminal stream is a replayable byte log (see
+// Terminal::record_to), so it is opened in binary mode.
+std::ostream &open_record_file(std::string const &path) {
+  static auto stream = std::ofstream { };
+  stream.open(path, std::ios::binary | std::ios::trunc);
+  return stream;
 }
 
 } // namespace
 
 int main(int argc, char *argv[]) {
   auto trace = false;
+  auto stream = false;
+  auto rate = std::size_t { 128 * 1024 };
+  auto chunk = std::size_t { 4096 };
+  auto log_path = std::string { };
+  auto record_path = std::string { };
   auto backend = std::string { "text" };
   auto path = std::filesystem::path { };
   for (auto i = 1; i < argc; ++i) {
@@ -408,16 +604,60 @@ int main(int argc, char *argv[]) {
       backend = arg;
     } else if (arg == "--log-events" or arg == "-v") {
       trace = true;
+    } else if (arg == "--log-file" or arg == "--record") {
+      if (i + 1 >= argc) {
+        return usage(argv[0]);
+      }
+      auto const value = argv[++i];
+      if (arg == "--log-file") {
+        log_path = value;
+        trace = true;
+      } else {
+        record_path = value;
+      }
+    } else if (arg == "--stream") {
+      stream = true;
+    } else if (arg == "--rate" or arg == "--chunk") {
+      if (i + 1 >= argc) {
+        return usage(argv[0]);
+      }
+      auto const value = std::size_t(std::strtoull(argv[++i], nullptr, 10));
+      if (value == 0) {
+        return usage(argv[0]);
+      }
+      (arg == "--rate" ? rate : chunk) = value;
     } else if (path.empty()) {
       path = std::filesystem::path { arg };
     } else {
       return usage(argv[0]);
     }
   }
+  if (stream and path.empty()) {
+    std::fprintf(stderr, "--stream reads a file: pass the path as the last argument\n");
+    return usage(argv[0]);
+  }
 
   if (trace) {
-    util::event_log = &std::cerr;
+    if (log_path.empty()) {
+      util::event_log = &std::cerr;
+    } else {
+      auto &file = open_log_file(log_path);
+      if (not file) {
+        std::fprintf(stderr, "cannot open the log file %s\n", log_path.c_str());
+        return 1;
+      }
+      util::event_log = &file;
+    }
     log_event_ln("[demo] event logging enabled (backend: " << backend << ')');
+  }
+  if (not record_path.empty()) {
+    auto &record = open_record_file(record_path);
+    if (not record) {
+      std::fprintf(stderr, "cannot open the record file %s\n", record_path.c_str());
+      return 1;
+    }
+    terminal.record_to(&record);
+    log_event_ln("[demo] recording the terminal output to " << record_path);
   }
 
   // The built-in sample names its image relatively, so its base path is one of
@@ -428,7 +668,14 @@ int main(int argc, char *argv[]) {
   auto base_path = find_sample_base_path();
   auto label = std::string { "built-in sample" };
   auto note = std::string { };
-  if (not path.empty()) {
+  auto stream_path = std::filesystem::path { };
+  if (stream) {
+    auto parent = path.parent_path();
+    base_path = parent.empty() ? "." : parent.string();
+    stream_path = path;
+    markdown.clear();
+    label = path.string() + " (streaming)";
+  } else if (not path.empty()) {
     auto sample_base_path = base_path;
     auto parent = path.parent_path();
     base_path = parent.empty() ? "." : parent.string();
@@ -449,7 +696,7 @@ int main(int argc, char *argv[]) {
   terminal.set_title(title_for());
 
   auto requested_backend = std::make_shared<std::string>();
-  auto demo = build_markdown_demo(backend, std::move(markdown), std::move(base_path), std::move(note), requested_backend);
+  auto demo = build_markdown_demo(backend, std::move(markdown), std::move(base_path), std::move(note), requested_backend, stream_path, rate, chunk);
 
   for (;;) {
     terminal.run_event_loop();
@@ -459,6 +706,10 @@ int main(int argc, char *argv[]) {
     backend = *requested_backend;
     requested_backend->clear();
     terminal.set_type(backend);
+    if (demo.state->streaming and demo.state->stream_timer) {
+      // The new Screen has an empty timer list; register the pump again.
+      demo.state->stream_timer->start();
+    }
     demo.state->backend = backend;
     laf::update_ui_tree(*demo.frame);
     apply_metric_sizes(*demo.state);

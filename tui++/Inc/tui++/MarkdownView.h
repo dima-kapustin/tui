@@ -8,6 +8,7 @@
 #include <tui++/markdown/Markdown.h>
 
 #include <functional>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -25,6 +26,7 @@ class MouseMoveEvent;
 class MouseOverEvent;
 class MousePressEvent;
 class Table;
+class TextMetrics;
 class Viewport;
 
 struct MarkdownViewLayout;
@@ -33,7 +35,16 @@ struct MarkdownViewLayout;
 // quotes, code, rules, images and GFM tables.
 //
 //   - The view tracks the viewport width, so paragraphs, list items and table
-//     cells wrap to it; the height follows the measured document.
+//     cells wrap to it; block heights are measured lazily: the visible band is
+//     measured first and the rest when it is scrolled into view, so a very
+//     large document opens without a full layout. The advertised height, and
+//     with it the scroll range, grows as more blocks are measured.
+//   - append_markdown feeds a streamed source (a file read in chunks): complete
+//     lines are parsed and painted at once, a partial line waits for the next
+//     chunk or finish_markdown. With begin_markdown the view follows the end of
+//     the stream; a press on the scroll bar stops the follow, and scrolling
+//     back to the end resumes it. Call it on the event-dispatch thread; a reader
+//     thread hands chunks to a Timer.
 //   - When the view is the viewport's direct view, only the visible band plus
 //     two viewport pages before and after is materialized into lines, link
 //     hits and images; tables outside that window are removed as children and
@@ -57,12 +68,25 @@ class MarkdownView: public Component, public Scrollable {
 public:
   MarkdownView();
 
-  // Parses `markdown`, replaces the document and clears the current window's
-  // table children. The parser never throws; unsupported input stays literal.
+  // Replaces the document with `markdown`, parsed in full.
   void set_markdown(std::string markdown);
 
-  std::string const& get_markdown() const {
-    return this->source;
+  // Starts a streamed document: the current content is cleared and the view
+  // follows the end as lines arrive. Later append_markdown calls add to it.
+  // A user scroll bar gesture stops the following; scrolling back to the end
+  // resumes it.
+  void begin_markdown();
+
+  // Appends bytes to the document. Complete lines are parsed and scheduled for
+  // painting immediately; a trailing partial line is held until the chunk that
+  // completes it (or finish_markdown). Call on the event-dispatch thread.
+  void append_markdown(std::string_view bytes);
+
+  // Parses the trailing unterminated line and ends the stream.
+  void finish_markdown();
+
+  std::string const &get_markdown() const {
+    return this->stream.get_source();
   }
 
   // The directory relative image sources resolve against.
@@ -81,6 +105,7 @@ public:
   bool get_scrollable_tracks_viewport_width() const override;
   bool get_scrollable_tracks_viewport_width(int available_width) const override;
   bool get_scrollable_tracks_viewport_height() const override;
+  void scrollable_prepare_wheel_scroll(Rectangle const &visible_rect, Orientation orientation, int amount) override;
 
 protected:
   void init() override;
@@ -95,6 +120,7 @@ public:
 
   void scrollable_view_position_changed() override;
   void scrollable_view_extent_changed() override;
+  void scrollable_user_scrolled() override;
 
 private:
   // One run of a painted line, at an absolute x in the view's coordinates.
@@ -121,8 +147,9 @@ private:
   };
 
   // One content block placed by the measure pass. The source pointer stays
-  // valid until the document is replaced; only the records intersecting the
-  // render window are materialized into lines, hits, images and table children.
+  // valid until the document is replaced or the block is re-parsed as the
+  // open tail of a stream; only the records intersecting the render window are
+  // materialized into lines, hits, images and table children.
   struct BlockLayout {
     enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE };
 
@@ -136,6 +163,18 @@ private:
     int placed_width = 0;
     int heading = 0;
     std::string marker;
+  };
+
+  // The measured span of one top-level block: its y range and the slices of
+  // the record and quote-bar lists it produced. The ranges are ordered by y,
+  // so the renderer and the lazy measure frontier can binary-search them.
+  struct BlockRange {
+    int start_y = 0;
+    int end_y = 0;
+    std::size_t record_begin = 0;
+    std::size_t record_end = 0;
+    std::size_t bar_begin = 0;
+    std::size_t bar_end = 0;
   };
 
   struct LinkHit {
@@ -177,9 +216,21 @@ private:
   std::string resolve_image_path(std::string const &source) const;
   std::shared_ptr<Image> load_image(std::string const &source);
 
-  // The measure pass: records every content block's absolute placement and
-  // the document height at `width`.
-  void measure_document(int width);
+  // The measure pass: records block placements and the document height at
+  // `width`. The visible band is measured first; the rest follows when it is
+  // revealed.
+  void measure_more(int target_y);
+  void measure_all();
+  void truncate_measure(std::size_t first_block);
+  void ensure_measured_below(int top, int page);
+  int measure_target() const;
+  void refresh_view_size();
+  // Pins the viewport to the end of the measured document while the user has
+  // not taken over the scroll bar.
+  void follow_stream_end();
+  // Invalidates the rendered window after a stream change and measures the new
+  // blocks at the end so the content size grows with the stream.
+  void stream_changed(bool measure_tail);
   // Materializes the visible band plus its margin from the records. Table
   // children outside the window are removed.
   void render_window();
@@ -191,11 +242,11 @@ private:
   int line_height() const;
   int cell_width() const;
 
-  std::string source;
   std::string base_path;
-  markdown::Document document;
+  markdown::StreamParser stream;
 
   std::vector<BlockLayout> block_layouts;
+  std::vector<BlockRange> block_ranges;
   std::vector<Rectangle> quote_bar_layouts;
   std::vector<VisualLine> lines;
   std::vector<Rectangle> quote_bars;
@@ -206,10 +257,24 @@ private:
 
   std::shared_ptr<MarkdownViewKeyForwarder> key_forwarder;
 
-  // The width the current block records were measured at; -1 forces a layout.
+  // The width and metrics the current block records were measured at;
+  // invalid values force a full re-measure.
   int layout_width = -1;
   bool layout_valid = false;
+  std::shared_ptr<TextMetrics const> layout_metrics;
+  std::size_t measured_stable = 0;
+  std::size_t measured_revision = 0;
+  // Set by truncate_measure: the next measure pass must re-measure at least the
+  // first block even when the target lies above it, so the advertised height
+  // cannot shrink.
+  bool measure_restore = false;
   int document_height = 0;
+
+  // True while the viewport follows the end of a streaming document; a user
+  // scroll bar gesture clears it and reaching the end sets it again.
+  bool follow_stream = false;
+  bool following = false;
+  int last_position = 0;
 
   // The materialized line range and whether it covers the viewport.
   int window_top = 0;

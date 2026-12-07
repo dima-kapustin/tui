@@ -4,6 +4,8 @@
 #include <tui++/Hyperlink.h>
 
 #include <memory>
+#include <cstddef>
+#include <deque>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -62,5 +64,54 @@ struct Document {
 // A hard break is a span whose text is exactly "\n"; an inline image is its alt
 // text linked to the source. Never throws; unsupported input stays literal.
 Document parse(std::string_view markdown);
+
+// Incremental parser for a streamed document: bytes are appended as they
+// arrive and only complete lines are parsed, so a partial line waits for
+// finish() (or the append that completes it).
+//
+// The last top-level block is re-parsed when later lines extend it; every
+// earlier block is final. Final blocks live in stable storage, so their
+// addresses never change while the document grows: a view can keep per-block
+// state (a Table child) across appends.
+class StreamParser {
+public:
+  // Replaces the document with `source`, parsed in full.
+  void reset(std::string source = { });
+
+  // Appends bytes. Complete lines are parsed immediately; the trailing
+  // partial line is held until finish().
+  void append(std::string_view bytes);
+
+  // Parses the trailing unterminated line and makes every block final.
+  void finish();
+
+  std::string const &get_source() const {
+    return this->source;
+  }
+
+  std::deque<Block> const &get_blocks() const {
+    return this->blocks;
+  }
+
+  // The number of leading blocks that will never change again.
+  std::size_t get_stable_block_count() const {
+    return this->stable_blocks;
+  }
+
+  // Increments whenever an append or finish changed the parsed document.
+  std::size_t get_revision() const {
+    return this->revision;
+  }
+
+private:
+  void parse_tail(bool final);
+
+  std::string source;
+  std::string pending;
+  std::vector<std::string> tail_lines;
+  std::deque<Block> blocks;
+  std::size_t stable_blocks = 0;
+  std::size_t revision = 0;
+};
 
 }

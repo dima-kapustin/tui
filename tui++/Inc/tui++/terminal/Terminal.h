@@ -271,6 +271,10 @@ private:
   // edge under a fast scroll.
   std::string output_buffer;
 
+  // Receives a copy of every output_buffer burst, terminated by a NUL frame
+  // separator (see record_to).
+  std::ostream *record_output = nullptr;
+
   // std::cout's streambuf as found at init(), before anything can replace it
   // (tests and PerfProbe install their own capture). flush() compares the
   // stream's current streambuf against this: while it still matches, no
@@ -520,6 +524,16 @@ public:
   void show_cursor(std::optional<Cursor> const &cursor = { });
 
   void set_title(const std::string &title);
+
+  // Copies every frame burst sent to the terminal into `stream` (a diagnostic
+  // for a rendering artifact: the file holds the exact bytes the terminal
+  // received, minus the immediates such as mode sets, queries and the title,
+  // with a NUL byte written after each burst as a frame separator -- a
+  // terminal ignores it). The stream is flushed once per burst, so a killed
+  // process leaves a usable file; pass null to stop recording.
+  void record_to(std::ostream *stream) {
+    this->record_output = stream;
+  }
 
   // Sets the mouse pointer shape with OSC 22, the kitty/xterm extension:
   // "pointer" is the hand shown over a link, an empty name restores the

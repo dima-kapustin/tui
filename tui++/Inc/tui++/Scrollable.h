@@ -65,6 +65,12 @@ public:
   // nothing.
   virtual void scrollable_view_extent_changed() {
   }
+
+  // Called when the user begins a scroll bar gesture (an arrow, the track or
+  // the thumb). A follow-tail view stops following until the user reaches the
+  // end again; the default does nothing.
+  virtual void scrollable_user_scrolled() {
+  }
 };
 
 }

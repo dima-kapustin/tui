@@ -13,6 +13,8 @@
 #include <tui++/Component.h>
 #include <tui++/Orientation.h>
 
+#include <functional>
+
 namespace tui {
 
 // Observes screen-level drag events while a scroll bar thumb is dragged (see
@@ -78,6 +80,11 @@ public:
   int get_value() const {
     return this->model->get_value();
   }
+
+  // Fired when a press starts a user scroll gesture (an arrow, the track or
+  // the thumb). The enclosing pane uses it to tell a follow-tail view that the
+  // user took control.
+  std::function<void()> on_user_scroll;
 
 protected:
   // Called by make_component once the bar is owned by a shared pointer:

@@ -113,12 +113,15 @@ void Viewport::set_view_size(int width, int height) {
   clamp_view_position();
   place_view();
   repaint();
+  // The bar ranges follow the content size before the position is notified:
+  // a position sync against a stale maximum clamps the bar value, and the
+  // bar's own listener would then scroll the viewport back.
+  if (this->on_view_size_changed) {
+    this->on_view_size_changed();
+  }
   if (old_position.x != this->view_position.x or old_position.y != this->view_position.y) {
     notify_position_changed();
     notify_view_position_changed();
-  }
-  if (this->on_view_size_changed) {
-    this->on_view_size_changed();
   }
 }
 
