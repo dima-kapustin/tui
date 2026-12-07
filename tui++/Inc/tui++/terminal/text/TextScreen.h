@@ -85,6 +85,11 @@ private:
   // least one cell of the span changed.
   void emit_whole_row(int y, int first, int last);
 
+  // Prints [first, last) of view row `y` from the cursor (already positioned)
+  // and records what the terminal now shows in the shadow. See emit_cell for
+  // the double-width glyphs the span ends on.
+  void emit_span(int y, int first, int last);
+
   // Handles a damaged band of whole rows [first_row, last_row) by scrolling
   // the terminal's own buffer: when the band's view content is the shadow
   // shifted vertically by a whole number of rows (the typical scroll), a
@@ -106,6 +111,37 @@ private:
   void escape_to(CharView const &cv);
 
   static bool same_cell(CharView const &a, CharView const &b);
+
+  // The cell a double-width glyph paints beside itself: a blank in the glyph's
+  // own colors and attributes. The terminal draws it when the glyph is
+  // printed, so the shadow must hold it for the cell after the glyph.
+  static CharView continuation_cell(CharView const &cv);
+
+  // Prints `cv` at the cursor and records what the terminal now shows in
+  // `shadow_cell`. Returns true when the cell after it must be skipped as the
+  // glyph's continuation.
+  //
+  //   - `next` is the cell the terminal shows to its right: the row's cell
+  //     inside the span, the shadow's content past the span's end, null at the
+  //     row's end.
+  //   - A double-width glyph paints that cell as a blank in its own colors.
+  //     When `next` does not already look like that blank -- another
+  //     component's cell, e.g. the scroll bar beside a viewport whose last
+  //     column holds the glyph -- the glyph is printed as a blank instead, so
+  //     it cannot overwrite a cell the span never reprints and the shadow
+  //     would then keep claiming the overwritten content. `cv` (the view's
+  //     cell) becomes that blank too: the view, the shadow and the terminal
+  //     agree on what the cell shows.
+  bool emit_cell(CharView &cv, CharView const *next, CharView &shadow_cell);
+
+  // Writes a cell's glyph bytes, without the control characters a Char can
+  // span: the text iterator folds the code points it skips (see
+  // util::next_c32) into the next glyph's bytes, and a folded tab sent as
+  // itself moves the terminal's cursor to a tab stop -- the rest of the run,
+  // the scroll bar and the frame border included, would land outside what the
+  // shadow records. A cell left with nothing printable is written as a space,
+  // so the cursor always advances by its one cell.
+  void write_glyph(Char const &ch);
 
   friend class Terminal;
 

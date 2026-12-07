@@ -22,9 +22,11 @@
 #include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
 #include <tui++/ScrollPane.h>
+#include <tui++/Scrollable.h>
 #include <tui++/Screen.h>
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/MouseEvent.h>
@@ -36,6 +38,7 @@
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -147,6 +150,15 @@ struct VtModel {
   void print(std::string const &glyph) {
     this->cell[std::size_t(this->cursor_row)][std::size_t(this->cursor_col)] = glyph;
     this->style[std::size_t(this->cursor_row)][std::size_t(this->cursor_col)] = this->sgr_state;
+    // A double-width glyph paints the cell after it as a blank in the same
+    // colors. Modelling that is what exposes a glyph spilling over the edge of
+    // the component it is drawn in.
+    auto metrics = screen.get_text_metrics();
+    if (metrics and metrics->get_width(glyph) == 2 and this->cursor_col + 1 < this->cols) {
+      this->cell[std::size_t(this->cursor_row)][std::size_t(this->cursor_col) + 1] = " ";
+      this->style[std::size_t(this->cursor_row)][std::size_t(this->cursor_col) + 1] = this->sgr_state;
+      ++this->cursor_col;
+    }
     if (++this->cursor_col >= this->cols) {
       // No emission wraps in practice (the emitter positions every run), but
       // keep the model from indexing out of bounds either way.
@@ -1228,4 +1240,257 @@ void test_TextScreen_repaint_over_unknown_content() {
   drain_events();
   std::cout.rdbuf(old_cout);
   std::fprintf(stderr, "test_TextScreen_repaint_over_unknown_content: ok\n");
+}
+
+namespace {
+
+// A scrollable view with a fixed content size; growing it shrinks the bar's
+// thumb, which is the streaming case the bar repaint must survive.
+class SizedScrollView: public Component, public Scrollable {
+public:
+  SizedScrollView() {
+    set_preferred_size(Dimension { 40, 100 });
+  }
+  Dimension get_preferred_scrollable_viewport_size() const override {
+    return { 40, 10 };
+  }
+  int get_scrollable_unit_increment(Rectangle const &, Orientation) const override {
+    return 1;
+  }
+  int get_scrollable_block_increment(Rectangle const &visible, Orientation orientation) const override {
+    return orientation == Orientation::VERTICAL ? std::max(1, visible.height - 1) : std::max(1, visible.width - 1);
+  }
+  bool get_scrollable_tracks_viewport_width() const override {
+    return true;
+  }
+  bool get_scrollable_tracks_viewport_height() const override {
+    return false;
+  }
+};
+
+std::string color_text(std::optional<Color> const &color) {
+  if (not color) {
+    return "-";
+  }
+  return std::to_string(color->red()) + "," + std::to_string(color->green()) + "," + std::to_string(color->blue());
+}
+
+std::string background_of(std::string const &style) {
+  auto at = style.find("bg=");
+  if (at == std::string::npos) {
+    return "-";
+  }
+  at += 3;
+  return style.substr(at, style.find(';', at) - at);
+}
+
+}
+
+void test_TextScreen_scrollbar_repaint() {
+  std::fprintf(stderr, "test_TextScreen_scrollbar_repaint: the bar's vacated thumb cells return to the track\n");
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  screen.repaint_damaged();
+  capture.str({ });
+  auto take = [&] {
+    auto bytes = capture.str();
+    capture.str({ });
+    return bytes;
+  };
+
+  auto dim = screen.get_size();
+  auto frame = make_component<Frame>();
+  frame->set_size(dim);
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto view = make_component<SizedScrollView>();
+  pane->set_viewport_view(view);
+  frame->set_visible(true);
+  drain_events();
+  (void)take();
+
+  dynamic_cast<TextScreen&>(screen).clear();
+  screen.refresh();
+  auto model = VtModel { dim.height, dim.width };
+  assert(model.apply(take()));
+
+  auto bar = pane->get_vertical_scroll_bar();
+  assert(bar->is_visible());
+  auto const bar_at = bar->get_location_on_screen();
+  auto const track = color_text(bar->get_background_color());
+  auto const thumb_color = color_text(bar->get_foreground_color());
+  auto check = [&](char const *what) {
+    auto const thumb = bar->get_thumb_rect();
+    assert(not thumb.empty());
+    for (auto y = 0; y < bar->get_height(); ++y) {
+      auto const &style = model.style[std::size_t(bar_at.y + y)][std::size_t(bar_at.x)];
+      auto const want = (y >= thumb.y and y < thumb.y + thumb.height) ? thumb_color : track;
+      if (background_of(style) != want) {
+        std::fprintf(stderr, "  %s: bar row %d has bg %s, want %s\n", what, y, background_of(style).c_str(), want.c_str());
+      }
+      assert(background_of(style) == want && "every bar cell must carry the track or thumb background");
+    }
+  };
+  check("initial");
+
+  // Grow the content: the thumb shrinks and the old thumb rows must return to
+  // the track. Only the bar's own damage repaints them.
+  view->set_preferred_size(Dimension { 40, 500 });
+  pane->get_viewport()->set_view_size(40, 500);
+  screen.repaint_damaged();
+  assert(model.apply(take()));
+  check("shrunk");
+
+  // Move the thumb: the vacated rows must return to the track too.
+  pane->get_viewport()->set_view_position(0, 300);
+  screen.repaint_damaged();
+  assert(model.apply(take()));
+  check("moved");
+
+  frame->set_visible(false);
+  drain_events();
+  std::cout.rdbuf(old_cout);
+  std::fprintf(stderr, "test_TextScreen_scrollbar_repaint: ok\n");
+}
+
+namespace {
+
+// A scrollable view whose first line ends in a double-width glyph exactly at
+// the view's last column: the terminal paints the glyph's second half into the
+// scroll bar's column, which every bar repaint must survive.
+class WideGlyphScrollView: public Component, public Scrollable {
+public:
+  WideGlyphScrollView() {
+    set_preferred_size(Dimension { 40, 100 });
+  }
+  Dimension get_preferred_scrollable_viewport_size() const override {
+    return { 40, 10 };
+  }
+  int get_scrollable_unit_increment(Rectangle const &, Orientation) const override {
+    return 1;
+  }
+  int get_scrollable_block_increment(Rectangle const &visible, Orientation orientation) const override {
+    return orientation == Orientation::VERTICAL ? std::max(1, visible.height - 1) : std::max(1, visible.width - 1);
+  }
+  bool get_scrollable_tracks_viewport_width() const override {
+    return true;
+  }
+  bool get_scrollable_tracks_viewport_height() const override {
+    return false;
+  }
+  void paint(Graphics &g) override {
+    g.set_foreground_color(Color { 0, 0, 0 });
+    g.set_background_color(Color { 255, 255, 255 });
+    g.fill_rect(0, 0, get_width(), get_height());
+    // U+6F22 (a wide ideograph) starts on the last column of the view.
+    g.draw_string(std::string(std::size_t(std::max(0, get_width() - 1)), '.') + "\xE6\xBC\xA2", 0, 0);
+  }
+};
+
+}
+
+void test_TextScreen_wide_glyph_at_the_viewport_edge() {
+  std::fprintf(stderr, "test_TextScreen_wide_glyph_at_the_viewport_edge: a wide glyph must not spill into the bar\n");
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  screen.repaint_damaged();
+  capture.str({ });
+  auto take = [&] {
+    auto bytes = capture.str();
+    capture.str({ });
+    return bytes;
+  };
+
+  auto dim = screen.get_size();
+  auto frame = make_component<Frame>();
+  frame->set_size(dim);
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto view = make_component<WideGlyphScrollView>();
+  pane->set_viewport_view(view);
+  frame->set_visible(true);
+  drain_events();
+  (void)take();
+
+  dynamic_cast<TextScreen&>(screen).clear();
+  screen.refresh();
+  auto model = VtModel { dim.height, dim.width };
+  assert(model.apply(take()));
+
+  auto bar = pane->get_vertical_scroll_bar();
+  assert(bar->is_visible());
+  auto const bar_at = bar->get_location_on_screen();
+  auto const track = color_text(bar->get_background_color());
+  auto const thumb_color = color_text(bar->get_foreground_color());
+  auto check = [&](char const *what) {
+    auto const thumb = bar->get_thumb_rect();
+    assert(not thumb.empty());
+    for (auto y = 0; y < bar->get_height(); ++y) {
+      auto const &style = model.style[std::size_t(bar_at.y + y)][std::size_t(bar_at.x)];
+      auto const want = (y >= thumb.y and y < thumb.y + thumb.height) ? thumb_color : track;
+      if (background_of(style) != want) {
+        std::fprintf(stderr, "  %s: bar row %d has bg %s, want %s\n", what, y, background_of(style).c_str(), want.c_str());
+      }
+      assert(background_of(style) == want && "the view's wide glyph must not paint the bar's cells");
+    }
+  };
+  check("initial");
+
+  // Grow the content: the thumb shrinks, and the bar's repaint starts on a
+  // row whose neighbour is the view's wide glyph. The bar cell must be
+  // printed; the glyph's second half must not replace it.
+  view->set_preferred_size(Dimension { 40, 500 });
+  pane->get_viewport()->set_view_size(40, 500);
+  screen.repaint_damaged();
+  assert(model.apply(take()));
+  check("shrunk");
+
+  frame->set_visible(false);
+  drain_events();
+  std::cout.rdbuf(old_cout);
+  std::fprintf(stderr, "test_TextScreen_wide_glyph_at_the_viewport_edge: ok\n");
+}
+
+void test_TextScreen_control_character_draw() {
+  std::fprintf(stderr, "test_TextScreen_control_character_draw: a control character is not a glyph\n");
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  auto &text_screen = dynamic_cast<TextScreen&>(screen);
+  text_screen.clear();
+  auto g = screen.get_graphics();
+  g->draw_string("a\tb", 0, 0);
+  text_screen.flush();
+  auto stream = capture.str();
+  std::cout.rdbuf(old_cout);
+
+  // A tab printed as itself moves the terminal's cursor to the next tab stop;
+  // the rest of the row's run would land in cells the shadow did not account
+  // for. The text iterator folds the skipped tab into the next glyph's bytes,
+  // and the emitter writes only the printable ones.
+  if (stream.find('\t') != std::string::npos) {
+    auto text = std::string { };
+    for (auto c : stream) {
+      if (c == '\t') {
+        text += "<TAB>";
+      } else if (c == 0x1B) {
+        text += "<ESC>";
+      } else if (c >= 0x20 and c < 0x7F) {
+        text += c;
+      } else {
+        text += '.';
+      }
+    }
+    std::fprintf(stderr, "  stream: %s\n", text.c_str());
+  }
+  assert(stream.find('\t') == std::string::npos && "a control character must not reach the terminal");
+  auto dim = screen.get_size();
+  auto model = VtModel { dim.height, dim.width };
+  assert(model.apply(stream));
+  assert(model.cell[0][0] == "a");
+  assert(model.cell[0][1] == "b");
+
+  std::fprintf(stderr, "test_TextScreen_control_character_draw: ok\n");
 }

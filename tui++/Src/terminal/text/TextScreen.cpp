@@ -511,6 +511,55 @@ bool TextScreen::row_equals(std::vector<CharView> const &a, std::vector<CharView
   return true;
 }
 
+TextScreen::CharView TextScreen::continuation_cell(CharView const &cv) {
+  auto continuation = cv;
+  continuation.ch = Char { ' ' };
+  return continuation;
+}
+
+bool TextScreen::emit_cell(CharView &cv, CharView const *next, CharView &shadow_cell) {
+  auto wide = this->text_metrics->get_char_width(cv.ch.get_code()) == 2;
+  if (wide and (not next or not same_cell(continuation_cell(cv), *next))) {
+    cv = continuation_cell(cv);
+    escape_to(cv);
+    write_glyph(cv.ch);
+    shadow_cell = cv;
+    return false;
+  }
+  escape_to(cv);
+  write_glyph(cv.ch);
+  shadow_cell = cv;
+  return wide;
+}
+
+// Writes a cell's glyph, without the control characters a Char can span: the
+// text iterator folds the code points it skips (see util::next_c32) into the
+// next glyph's bytes, and a folded tab sent as itself moves the terminal's
+// cursor to a tab stop -- the rest of the run, the scroll bar and the frame
+// border included, would land outside what the shadow records. A cell left
+// with nothing printable is written as a space, so the cursor always advances
+// by its one cell.
+void TextScreen::write_glyph(Char const &ch) {
+  auto printed = false;
+  auto text = std::string_view { ch };
+  for (auto index = std::size_t { 0 }; index < text.size();) {
+    auto code = char32_t { };
+    auto length = util::mb_to_c32(text.data() + index, text.size() - index, &code);
+    if (length <= 0) {
+      index += 1;
+      continue;
+    }
+    if (not util::unicode::is_control(code)) {
+      terminal << Char { code };
+      printed = true;
+    }
+    index += std::size_t(length);
+  }
+  if (not printed) {
+    terminal << ' ';
+  }
+}
+
 void TextScreen::escape_to(CharView const &cv) {
   auto reset = this->last_state.attributes & ~cv.attributes;
   auto set = ~this->last_state.attributes & cv.attributes;
@@ -557,9 +606,9 @@ void TextScreen::emit_row(int y, int first_column, int last_column) {
 
     // A changed run starts at x. If it starts on the continuation cell of
     // a double-width glyph whose leading cell sits just outside the run,
-    // back the run up by one: that cell holds no glyph of its own (the
-    // emitter skips it after its wide neighbour), so printing the run as
-    // is would show the placeholder as a character of its own.
+    // back the run up by one: that cell holds no glyph of its own, so the
+    // glyph is printed (or held back, see emit_cell) and the continuation is
+    // recorded instead of printed.
     auto run_first = x;
     if (run_first > 0 and this->text_metrics->get_char_width(row[run_first - 1].ch.get_code()) == 2) {
       --run_first;
@@ -571,53 +620,47 @@ void TextScreen::emit_row(int y, int first_column, int last_column) {
     while (run_last < width and not same_cell(row[run_last], shadow_row[run_last])) {
       ++run_last;
     }
-    // Do not end the run on the continuation cell of a wide glyph: extend
-    // past it so its (skipped) cell stays inside the run's bookkeeping.
-    while (run_last < width and run_last > run_first and this->text_metrics->get_char_width(row[run_last - 1].ch.get_code()) == 2) {
-      ++run_last;
-    }
 
     // The run is positioned absolutely and starts from the SGR state the
     // terminal is in (the previous emission, possibly in an earlier row or
     // pass), so neighbouring content is left untouched.
     move_cursor_to(int(y) + 1, run_first + 1);
-    auto skip = false;
-    for (auto i = run_first; i < run_last; ++i) {
-      auto const &cv = row[i];
-      if (not skip) {
-        escape_to(cv);
-        terminal << cv.ch;
-      }
-      skip = this->text_metrics->get_char_width(cv.ch.get_code()) == 2;
-    }
-
-    // The terminal now shows the run's cells; record them as sent.
-    std::copy(row.begin() + run_first, row.begin() + run_last, shadow_row.begin() + run_first);
+    emit_span(y, run_first, run_last);
     this->emitted_any = true;
     x = run_last;
   }
 }
 
-void TextScreen::emit_whole_row(int y, int first, int last) {
+void TextScreen::emit_span(int y, int first, int last) {
   auto &row = this->view[y];
   auto &shadow_row = this->shadow[y];
+  auto skip = false;
+  for (auto x = first; x < last; ++x) {
+    if (skip) {
+      skip = false;
+      shadow_row[x] = row[x];
+      continue;
+    }
+    auto const *next = x + 1 < last ? &row[x + 1] : (x + 1 < int(row.size()) ? &shadow_row[x + 1] : nullptr);
+    skip = emit_cell(row[x], next, shadow_row[x]);
+  }
+}
+
+void TextScreen::emit_whole_row(int y, int first, int last) {
+  auto &row = this->view[y];
 
   // The whole span was damaged, so there is nothing to gain by skipping the
   // cells that happen to equal the shadow; emit it as one contiguous run.
-  move_cursor_to(int(y) + 1, first + 1);
-  // A span may start on the continuation cell of a wide glyph whose leading
-  // cell sits just before it; that cell holds no glyph of its own, so it must
-  // be skipped the way the run emitter skips it.
-  auto skip = first > 0 and this->text_metrics->get_char_width(row[first - 1].ch.get_code()) == 2;
-  for (auto x = first; x < last; ++x) {
-    auto const &cv = row[x];
-    if (not skip) {
-      escape_to(cv);
-      terminal << cv.ch;
-    }
-    skip = this->text_metrics->get_char_width(cv.ch.get_code()) == 2;
+  // A span may start on the continuation cell of a double-width glyph whose
+  // leading cell sits just before it: that cell holds no glyph of its own, so
+  // the glyph is printed (or held back, see emit_cell) and the continuation is
+  // recorded instead of printed.
+  auto start = first;
+  if (start > 0 and this->text_metrics->get_char_width(row[start - 1].ch.get_code()) == 2) {
+    --start;
   }
-  std::copy(row.begin() + first, row.begin() + last, shadow_row.begin() + first);
+  move_cursor_to(int(y) + 1, start + 1);
+  emit_span(y, start, last);
   this->emitted_any = true;
 }
 
@@ -878,23 +921,9 @@ bool TextScreen::flush_rows_by_terminal_scroll(int first_row, int last_row, int 
   }
 
   // The rows the terminal blanked hold content that entered the band; their
-  // whole width must be emitted (the blank fill is not the shadow), wide
-  // glyphs handled like the run emitter handles them.
+  // whole width must be emitted (the blank fill is not the shadow).
   for (auto y = new_row_first; y < new_row_last; ++y) {
-    auto &row = this->view[y];
-    auto &shadow_row = this->shadow[y];
-    move_cursor_to(int(y) + 1, 1);
-    auto skip = false;
-    for (auto x = 0; x < width; ++x) {
-      auto const &cv = row[x];
-      if (not skip) {
-        escape_to(cv);
-        terminal << cv.ch;
-      }
-      skip = this->text_metrics->get_char_width(cv.ch.get_code()) == 2;
-    }
-    std::copy(row.begin(), row.end(), shadow_row.begin());
-    this->emitted_any = true;
+    emit_whole_row(y, 0, width);
   }
 
   return true;

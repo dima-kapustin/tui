@@ -219,8 +219,15 @@ void SixelGraphics::draw_string(std::string_view str, int x, int y, std::optiona
       index += 1;
       continue;
     }
+    auto width = util::unicode::glyph_width(code);
+    if (width < 0) {
+      // A control character is not a glyph: draw the one space the layout
+      // measured for it instead of moving the pen backwards.
+      code = ' ';
+      width = 1;
+    }
     draw_char(Char(code), cx, y, attributes);
-    cx += util::unicode::glyph_width(code) * this->font.get_size();
+    cx += width * this->font.get_size();
     index += std::size_t(len);
   }
 }
