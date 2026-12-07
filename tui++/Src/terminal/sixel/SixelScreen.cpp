@@ -56,7 +56,7 @@ SixelScreen::SixelScreen() {
   // darkening restores the weight the outline face loses to antialiasing at
   // the cell's pixel size (the terminal's own font is hinted).
   this->glyph_font = std::make_unique<SixelFont>(
-      laf::LookAndFeel::get<int>("TextAntialiasing", 8),
+      laf::LookAndFeel::get<int>("TextAntialiasing", 16),
       laf::LookAndFeel::get<int>("TextStemDarkening", 0));
 
   this->default_background = terminal.query_default_colors().background;

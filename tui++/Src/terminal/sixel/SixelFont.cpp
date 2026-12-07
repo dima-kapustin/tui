@@ -27,6 +27,59 @@ constexpr std::size_t MAX_CACHED_GLYPHS = 4096;
 // PixelTextMetrics measures a line twice as tall as the glyph is wide.
 constexpr int LINE_HEIGHT_FACTOR = 2;
 
+// The rasterizer samples a glyph at this multiple of the pixel size and the
+// mask is box-filtered down. At the cell's small pixel size the one-sample
+// coverage leaves stems and diagonals coarse; the supersampled mask gives the
+// compositor the sub-pixel coverage it quantizes.
+constexpr int OVERSAMPLE = 4;
+
+// `value / OVERSAMPLE` rounded down and up (a glyph's bearings may be
+// negative).
+int block_floor(int value) {
+  return value >= 0 ? value / OVERSAMPLE : -((-value + OVERSAMPLE - 1) / OVERSAMPLE);
+}
+
+int block_ceil(int value) {
+  return value >= 0 ? (value + OVERSAMPLE - 1) / OVERSAMPLE : -((-value) / OVERSAMPLE);
+}
+
+// Box-filters a high-resolution coverage bitmap into one target-size pixel per
+// OVERSAMPLE x OVERSAMPLE block. The blocks are aligned to the pen's pixel
+// grid, so the mask keeps the bearing and the baseline it had before
+// supersampling; `top` is the line box's top above the baseline, in target
+// pixels.
+GlyphMask downsample(uint8_t const *bitmap, int width, int height, int xoff, int yoff, int top) {
+  GlyphMask mask;
+  auto left = block_floor(xoff);
+  auto upper = block_floor(yoff);
+  auto blocks_width = block_ceil(xoff + width) - left;
+  auto blocks_height = block_ceil(yoff + height) - upper;
+  if (blocks_width <= 0 or blocks_height <= 0) {
+    return mask;
+  }
+
+  auto sums = std::vector<int>(std::size_t(blocks_width) * blocks_height, 0);
+  for (auto y = 0; y < height; ++y) {
+    auto block_y = block_floor(y + yoff) - upper;
+    auto *row = sums.data() + std::size_t(block_y) * blocks_width;
+    auto const *src = bitmap + std::size_t(y) * width;
+    for (auto x = 0; x < width; ++x) {
+      row[block_floor(x + xoff) - left] += src[x];
+    }
+  }
+
+  mask.width = blocks_width;
+  mask.height = blocks_height;
+  mask.left = left;
+  mask.top = top + upper;
+  mask.coverage.resize(sums.size());
+  auto const area = OVERSAMPLE * OVERSAMPLE;
+  for (auto i = std::size_t { 0 }; i < sums.size(); ++i) {
+    mask.coverage[i] = uint8_t((sums[i] + area / 2) / area);
+  }
+  return mask;
+}
+
 // Grows the mask to the right by up to `extra` columns, staying inside the
 // glyph's cell (from its left bearing to the advance). The tight raster bounds
 // would otherwise clip the column BOLD adds and the shear ITALIC applies.
@@ -48,22 +101,25 @@ void grow(GlyphMask &mask, int size, int extra) {
   mask.width = width;
 }
 
-void embolden(GlyphMask &mask) {
+void embolden(GlyphMask &mask, int thickness) {
   for (auto y = 0; y < mask.height; ++y) {
     auto *row = mask.coverage.data() + std::size_t(y) * mask.width;
-    for (auto x = mask.width - 1; x > 0; --x) {
-      row[x] = std::max(row[x], row[x - 1]);
+    for (auto x = mask.width - 1; x >= 0; --x) {
+      auto value = row[x];
+      for (auto k = 1; k <= thickness and x >= k; ++k) {
+        value = std::max(value, row[x - k]);
+      }
+      row[x] = value;
     }
   }
 }
 
-// Shifts the top rows right so the glyph leans forward; the cell's left edge
-// clips the shear.
-void italicize(GlyphMask &mask, int size) {
+// Shifts the top rows right so the glyph leans forward by up to `shear_max`
+// columns; the cell's left edge clips the shear.
+void italicize(GlyphMask &mask, int shear_max) {
   if (mask.width <= 0 or mask.height <= 0) {
     return;
   }
-  auto shear_max = std::max(1, size / 4);
   auto shear_range = std::max(1, mask.height - 1);
   auto sheared = std::vector<uint8_t>(mask.coverage.size(), 0);
   for (auto y = 0; y < mask.height; ++y) {
@@ -97,7 +153,7 @@ void quantize(std::vector<uint8_t> &coverage, int levels) {
 struct SixelFont::Impl {
   stbtt_fontinfo face { };
   bool has_face = false;
-  int levels = 8;
+  int levels = 16;
   // Input coverage -> darkened coverage, one entry per 8-bit value. Identity
   // when the percent is 0.
   std::array<uint8_t, 256> darken { };
@@ -165,25 +221,36 @@ GlyphMask const& SixelFont::get(char32_t code, int size, Font::Style style) {
     auto scale = float(line > 0 ? std::min(advance_scale, double(LINE_HEIGHT_FACTOR * size) / line) : advance_scale);
 
     auto width = 0, height = 0, xoff = 0, yoff = 0;
-    auto *bitmap = stbtt_GetGlyphBitmap(&this->impl->face, scale, scale, glyph, &width, &height, &xoff, &yoff);
+    auto raster_scale = scale * OVERSAMPLE;
+    auto *bitmap = stbtt_GetGlyphBitmap(&this->impl->face, raster_scale, raster_scale, glyph, &width, &height, &xoff, &yoff);
+
+    // The style transforms run on the supersampled mask and are filtered down
+    // with it: a bold stem and an italic edge come out at a fraction of a
+    // pixel instead of the whole target pixel a target-size transform adds.
+    auto high = GlyphMask { };
     if (bitmap and width > 0 and height > 0) {
-      mask.width = width;
-      mask.height = height;
-      mask.coverage.assign(bitmap, bitmap + std::size_t(width) * height);
-      mask.left = xoff;
-      mask.top = int(std::lround(this->impl->ascent * scale)) + yoff;
+      high.width = width;
+      high.height = height;
+      high.coverage.assign(bitmap, bitmap + std::size_t(width) * height);
+      high.left = xoff;
+      high.top = yoff;
     }
     if (bitmap) {
       stbtt_FreeBitmap(bitmap, nullptr);
     }
 
-    auto shear = italic ? std::max(1, size / 4) : 0;
-    grow(mask, size, (bold ? 1 : 0) + shear);
-    if (bold) {
-      embolden(mask);
-    }
-    if (italic) {
-      italicize(mask, size);
+    if (high.width > 0) {
+      auto bold_thickness = bold ? OVERSAMPLE : 0;
+      auto shear = italic ? std::max(OVERSAMPLE, size * OVERSAMPLE / 4) : 0;
+      grow(high, size * OVERSAMPLE, bold_thickness + shear);
+      if (bold) {
+        embolden(high, bold_thickness);
+      }
+      if (italic) {
+        italicize(high, shear);
+      }
+      auto top = int(std::lround(this->impl->ascent * scale));
+      mask = downsample(high.coverage.data(), high.width, high.height, high.left, high.top, top);
     }
   }
 

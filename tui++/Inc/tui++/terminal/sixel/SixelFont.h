@@ -24,10 +24,11 @@ struct GlyphMask {
 // face's .notdef box for a code it lacks. The Font family name is not
 // resolved; the embedded face serves every family.
 //
-// The face is rasterized on demand at the requested pixel size and cached, so
-// a repaint only composites coverage bytes. The scale is chosen so one advance
-// is exactly `size` pixels: the fixed cell grid belongs to the screen, not to
-// the face.
+// Each glyph is rasterized at a multiple of its pixel size and box-filtered
+// down, so the coverage the compositor quantizes carries sub-pixel stem and
+// diagonal edges. The face is rasterized on demand and cached, so a repaint
+// only composites coverage bytes. The scale is chosen so one advance is exactly
+// `size` pixels: the fixed cell grid belongs to the screen, not to the face.
 class SixelFont {
   struct Impl;
 
@@ -38,7 +39,7 @@ public:
   // glyph. `stem_darkening` (percent) pushes partial coverage darker before
   // caching, so outline stems at a small pixel size keep the weight the
   // terminal's hinted cell font has; 0 keeps the raw coverage.
-  explicit SixelFont(int levels = 8, int stem_darkening = 0);
+  explicit SixelFont(int levels = 16, int stem_darkening = 0);
   ~SixelFont();
 
   SixelFont(SixelFont const&) = delete;

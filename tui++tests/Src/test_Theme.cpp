@@ -210,7 +210,7 @@ void test_example_sixel_theme_file() {
     assert(theme->get<Font>("Font").get_size() == 16);
     // The pixel metrics replace the text theme's cell counts.
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
-    assert(theme->get<int>("TextAntialiasing") == 8);
+    assert(theme->get<int>("TextAntialiasing") == 16);
     assert(theme->get<std::optional<Shadow>>("Button.Shadow"));
     // `none` clears a color the text theme set.
     assert(not theme->get<std::optional<Color>>("Button.FocusBackgroundColor").has_value());

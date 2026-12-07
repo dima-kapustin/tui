@@ -15,7 +15,7 @@ Font {
     Style: PLAIN
 }
 
-TextAntialiasing: 8
+TextAntialiasing: 16
 TextStemDarkening: 50
 
 Screen.BackgroundColor: #202020

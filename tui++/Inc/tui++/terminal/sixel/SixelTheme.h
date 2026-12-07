@@ -46,7 +46,7 @@ protected:
 
     // Antialiasing shades per glyph: every shade is a blend color the sixel
     // encoder must put in a band's palette. 0 draws hard-edged text.
-    put("TextAntialiasing", 8);
+    put("TextAntialiasing", 16);
 
     // The outline face's stems are ~1-2 px at the 16 px advance and lose
     // weight to antialiasing; darkening the partial coverage gives the text

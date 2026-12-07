@@ -19,7 +19,7 @@ Font {
 // Antialiasing shades per glyph; 0 draws hard-edged text. The stem darkening
 // (0..100 percent) gives the outline face the weight of the terminal's hinted
 // cell font.
-TextAntialiasing: 8
+TextAntialiasing: 16
 TextStemDarkening: 50
 
 // The color of a pixel no window paints, when the terminal does not report
