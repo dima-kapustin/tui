@@ -316,6 +316,16 @@ void TextTheme::init_component_defaults() {
   put("Table.ShowVerticalLines", true);
   put("Table.ShowHorizontalLines", false);
 
+  // The split pane's face shows behind its children and in the divider band;
+  // the divider is a line the layout measures from the theme, like a border.
+  // The foreground colors the one-touch arrows.
+  put("SplitPane.BackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("SplitPane.ForegroundColor", controlDkShadow.value_or(GRAY_COLOR));
+  auto split_divider = BorderFactory { [this, controlDkShadow] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow);
+  } };
+  put("SplitPane.Divider", split_divider);
+
   // The Markdown view's face follows the window colors; links take the text
   // highlight, code spans the control face and decorations the dim control
   // shadow. Image.MaxHeight caps one image in text rows (the pixel backend

@@ -574,6 +574,52 @@ MarkdownView {
   CHECK(tab_stream.find('\t') == std::string::npos);
   CHECK(tab_stream.find("a    b") != std::string::npos);
 
+  // ---- the outline and the navigation geometry stay in step ----
+  frame->set_size(Dimension { 40, 8 });
+  settle(frame);
+  view->set_markdown(
+      "# Top\n\n"
+      "first paragraph\n\n"
+      "second paragraph\n\n"
+      "> quoted one\n"
+      ">\n"
+      "> quoted two\n\n"
+      "# Second\n\n"
+      "last paragraph\n");
+  settle(frame);
+  auto outline = view->build_outline();
+  CHECK(outline.children.size() == 2);
+  CHECK(outline.children[0].kind == markdown::OutlineKind::SECTION);
+  CHECK(outline.children[0].title == "Top");
+  CHECK(outline.children[0].level == 1);
+
+  markdown::Block const *quoted_two = nullptr;
+  for (auto const &node : outline.children[0].children) {
+    if (node.kind != markdown::OutlineKind::QUOTE) {
+      continue;
+    }
+    for (auto const &child : node.children) {
+      if (child.title == "quoted two") {
+        quoted_two = child.block;
+      }
+    }
+  }
+  CHECK(quoted_two != nullptr);
+  view->scroll_to_block(quoted_two);
+  settle(frame);
+  auto position = pane->get_viewport()->get_view_position().y;
+  CHECK(position > 0);
+  CHECK(view->get_block_at(position) == quoted_two);
+
+  // The first heading scrolls back to the top and maps to itself.
+  view->scroll_to_block(outline.children[0].block);
+  settle(frame);
+  CHECK(pane->get_viewport()->get_view_position().y == 0);
+  CHECK(view->get_block_at(0) == outline.children[0].block);
+
+  frame->set_size(screen.get_size());
+  settle(frame);
+
   frame->set_visible(false);
   std::cout.rdbuf(old_cout);
 }

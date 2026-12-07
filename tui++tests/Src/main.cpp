@@ -41,6 +41,7 @@ void test_TableEditor();
 void test_TableUI();
 void test_TreeTable();
 void test_ScrollPane();
+void test_SplitPane();
 void test_List();
 void test_Theme();
 void test_TextArea_editing();
@@ -71,6 +72,7 @@ void test_TextLayout();
 void test_Hyperlink();
 void test_Image();
 void test_Markdown();
+void test_MarkdownOutline();
 void test_MarkdownView();
 void test_ToolTip();
 
@@ -110,6 +112,7 @@ int main(int argc, char *argv[]) {
   test_TableUI();
   test_TreeTable();
   test_ScrollPane();
+  test_SplitPane();
   test_List();
   test_Theme();
   test_TextArea_editing();
@@ -140,6 +143,7 @@ int main(int argc, char *argv[]) {
   test_Hyperlink();
   test_Image();
   test_Markdown();
+  test_MarkdownOutline();
   test_MarkdownView();
   test_ToolTip();
 

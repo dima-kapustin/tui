@@ -74,5 +74,12 @@ void test_SixelFont() {
   auto const &missing = font.get(0x10FFFF, 16, Font::PLAIN);
   assert(missing.width > 0 and missing.height > 0 and ink_sum(missing) > 0);
 
+  // The split pane's one-touch arrows exist in the face; the medium triangles
+  // (U+23F4..F7) do not, and would draw the .notdef box instead. The small
+  // arrows are the ones the menus use.
+  for (auto code : { char32_t(0x25C2), char32_t(0x25B8), char32_t(0x25B4), char32_t(0x25BE) }) {
+    assert(font.get(code, 16, Font::PLAIN).coverage != missing.coverage);
+  }
+
   std::printf("PASS SixelFont\n");
 }

@@ -679,6 +679,88 @@ MarkdownView::HeadingStyle MarkdownView::get_heading_style(int level) const {
   return style;
 }
 
+markdown::Outline MarkdownView::build_outline() const {
+  return markdown::build_outline(this->stream.get_blocks());
+}
+
+std::size_t MarkdownView::top_level_index(markdown::Block const &block) const {
+  auto contains = [&](auto &&self, markdown::Block const &candidate) -> bool {
+    if (&candidate == &block) {
+      return true;
+    }
+    for (auto const &child : candidate.children) {
+      if (self(self, child)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  auto const &blocks = this->stream.get_blocks();
+  for (auto index = std::size_t { 0 }; index < blocks.size(); ++index) {
+    if (contains(contains, blocks[index])) {
+      return index;
+    }
+  }
+  return blocks.size();
+}
+
+std::optional<int> MarkdownView::block_y(markdown::Block const &block) const {
+  // A container block (a quote, a list) has no record of its own; its first
+  // measurable descendant marks where it starts.
+  for (auto const &record : this->block_layouts) {
+    if (record.source == &block) {
+      return record.y;
+    }
+  }
+  for (auto const &child : block.children) {
+    if (auto y = block_y(child)) {
+      return y;
+    }
+  }
+  return std::nullopt;
+}
+
+void MarkdownView::scroll_to_block(markdown::Block const *block) {
+  if (not block) {
+    return;
+  }
+  auto viewport = get_viewport();
+  if (not viewport) {
+    return;
+  }
+  auto const index = top_level_index(*block);
+  if (index >= this->stream.get_blocks().size()) {
+    return;
+  }
+  this->measure_upto(std::numeric_limits<int>::max(), index);
+  this->refresh_view_size();
+  auto y = block_y(*block);
+  if (not y) {
+    return;
+  }
+  viewport->set_view_position(viewport->get_view_position().x, *y);
+}
+
+std::optional<markdown::Block const *> MarkdownView::get_block_at(int y) const {
+  if (this->block_ranges.empty() or this->block_layouts.empty()) {
+    return std::nullopt;
+  }
+  y = std::clamp(y, 0, std::max(0, this->document_height - 1));
+  // The first range that reaches past `y`; a line in a gap between blocks
+  // belongs to the block about to be read.
+  auto range = std::lower_bound(this->block_ranges.begin(), this->block_ranges.end(), y,
+                                [](BlockRange const &candidate, int line) { return candidate.end_y <= line; });
+  for (; range != this->block_ranges.end(); ++range) {
+    for (auto index = range->record_begin; index < range->record_end; ++index) {
+      auto const &record = this->block_layouts[index];
+      if (record.y + record.height > y) {
+        return record.source;
+      }
+    }
+  }
+  return this->block_layouts.back().source;
+}
+
 void MarkdownView::init() {
   base::init();
   set_focusable(true);
@@ -901,6 +983,10 @@ bool MarkdownView::window_covers(int position, int page) const {
 }
 
 void MarkdownView::measure_more(int target_y) {
+  measure_upto(target_y, std::numeric_limits<std::size_t>::max());
+}
+
+void MarkdownView::measure_upto(int target_y, std::size_t last_block) {
   if (not this->layout_valid or not this->layout_metrics) {
     return;
   }
@@ -915,10 +1001,14 @@ void MarkdownView::measure_more(int target_y) {
   auto layout = MarkdownViewLayout { *this, *this->layout_metrics, step, std::max(1, this->layout_metrics->get_char_width('M')), this->block_layouts, this->quote_bar_layouts };
   auto y = this->block_ranges.empty() ? 0 : this->block_ranges.back().end_y;
   // A truncated frontier and the very first block must be measured; past them,
-  // stop once the next block starts below the target.
+  // stop once the next block starts below the target. A jump also stops after
+  // the block it needs.
   auto force = this->measure_restore or first_index == 0;
   this->measure_restore = false;
   for (auto index = first_index; index < blocks.size(); ++index) {
+    if (index > last_block) {
+      break;
+    }
     auto const start = index == 0 ? 0 : y + step;
     if (not force and start >= target_y) {
       break;

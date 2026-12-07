@@ -359,6 +359,9 @@ void test_example_theme_file() {
   assert(theme->get_border("MarkdownView.Image.Border"));
   assert(theme->get_border("Table.Grid.Vertical"));
   assert(theme->get_border("Table.Grid.Horizontal"));
+  assert((theme->get<std::optional<Color>>("SplitPane.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  assert(theme->get<std::optional<Color>>("SplitPane.ForegroundColor"));
+  assert(theme->get_border("SplitPane.Divider"));
   // DropDownButton inherits Button's properties it does not set itself.
   assert((theme->get<Insets>("DropDownButton.Margin") == Insets { 0, 1, 0, 1 }));
   assert(theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
@@ -415,6 +418,9 @@ void test_example_sixel_theme_file() {
     auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
     assert(tool_tip_shadow and tool_tip_shadow->offset == (Point { 8, 6 }));
     assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
+    assert(theme->get<std::optional<Color>>("SplitPane.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("SplitPane.ForegroundColor"));
+    assert(theme->get_border("SplitPane.Divider"));
     // `none` clears a color the text theme set.
     assert(not theme->get<std::optional<Color>>("Button.FocusBackgroundColor").has_value());
   }

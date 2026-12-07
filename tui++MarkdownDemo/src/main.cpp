@@ -15,14 +15,24 @@
 //     MarkdownDemo [text|sixel] --stream [--rate N] [--chunk N] file
 //
 // The window is a Frame with a File/View menu bar and a one-line status panel
-// under a ScrollPane whose view is the MarkdownView. The built-in sample covers
-// H1/H2/H3 headings, bold/italic/strike/inline code/link spans, bullet and task
-// lists, a nested quote, a fenced code block, a thematic break, a GFM table
-// wide enough to wrap in an 80-100 column window, basic HTML (h2/b/a) and a
-// local BMP image (`example.bmp`, resolved against the demo's assets directory
-// or, for a file argument, the file's directory). An activated link hands its
-// target to the status line. File > Exit or Ctrl+C quits; View > Look and Feel
-// switches the backend live without restarting the program.
+// under a SplitPane whose trailing side is a ScrollPane holding the
+// MarkdownView. The built-in sample covers H1/H2/H3 headings,
+// bold/italic/strike/inline code/link spans, bullet and task lists, a nested
+// quote, a fenced code block, a thematic break, a GFM table wide enough to
+// wrap in an 80-100 column window, basic HTML (h2/b/a) and a local BMP image
+// (`example.bmp`, resolved against the demo's assets directory or, for a file
+// argument, the file's directory). An activated link hands its target to the
+// status line. File > Exit or Ctrl+C quits; View > Look and Feel switches the
+// backend live without restarting the program.
+//
+// View > Outline puts the document's full hierarchy in the split's leading
+// side: heading sections nest by level and quotes, lists and items keep their
+// children. Selecting a node scrolls the view so that block sits at the top;
+// scrolling the view selects the block at the top in the tree. The divider
+// drags, its one-touch arrows collapse either side, and the resize weight
+// gives a grown window to the document. The tree is a snapshot rebuilt when it
+// is shown, on View > Refresh outline, and when a stream finishes (a rebuild
+// per appended chunk would be quadratic).
 //
 // --stream reads the file on a worker thread and feeds it to the view in
 // chunks, throttled to --rate bytes per second (default 128 KiB/s, chunk size
@@ -42,6 +52,7 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/ButtonGroup.h>
 #include <tui++/Char.h>
+#include <tui++/CheckBoxMenuItem.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
@@ -52,13 +63,19 @@
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
+#include <tui++/SplitPane.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Timer.h>
+#include <tui++/Tree.h>
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/event/TreeSelectionEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/markdown/Outline.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/tree/DefaultMutableTreeNode.h>
+#include <tui++/tree/DefaultTreeModel.h>
 #include <tui++/util/log.h>
 
 #include <algorithm>
@@ -82,6 +99,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -282,7 +300,25 @@ private:
 struct DemoState {
   std::shared_ptr<Frame> frame;
   std::shared_ptr<MarkdownView> view;
+  std::shared_ptr<ScrollPane> pane;
   std::shared_ptr<StatusLine> status;
+  // The outline pane: a Tree of the document hierarchy beside the view,
+  // separated by a draggable SplitPane divider. The maps translate between
+  // the tree nodes and the parser's blocks; both directions of the sync use
+  // them. The outline is a snapshot rebuilt on demand and when the stream
+  // completes.
+  std::shared_ptr<SplitPane> split;
+  std::shared_ptr<Panel> outline_panel;
+  std::shared_ptr<Tree> outline_tree;
+  std::shared_ptr<DefaultTreeModel> outline_model;
+  std::unordered_map<markdown::Block const *, std::shared_ptr<DefaultMutableTreeNode>> outline_nodes;
+  std::unordered_map<TreeNode const *, markdown::Block const *> outline_blocks;
+  std::shared_ptr<CheckBoxMenuItem> outline_toggle;
+  bool outline_visible = false;
+  bool outline_initialized = false;
+  // Guards the tree-to-view and view-to-tree notifications against each
+  // other; both dispatch synchronously.
+  bool outline_syncing = false;
   // The Look and Feel menu's radio models outlive the menu, so the group is
   // owned by the state.
   std::shared_ptr<ButtonGroup> laf_group;
@@ -295,6 +331,8 @@ struct DemoState {
   std::size_t streamed_bytes = 0;
   bool streaming = false;
 };
+
+void rebuild_outline(DemoState &state);
 
 // Drains a bounded byte budget from the reader each timer tick. The view is
 // touched on the dispatch thread only; the reader thread just queues chunks.
@@ -321,6 +359,11 @@ void pump_stream(DemoState &state) {
       state.stream_timer->stop();
     }
     log_event_ln("[stream] complete at " << state.streamed_bytes << " bytes");
+    // The outline is a snapshot; a running stream does not rebuild it per
+    // append (that would be quadratic). It catches up when the file ends.
+    if (state.outline_visible) {
+      rebuild_outline(state);
+    }
   }
   state.status->refresh();
 }
@@ -353,6 +396,149 @@ std::string status_text(DemoState const &state) {
 void apply_metric_sizes(DemoState const &state) {
   auto metrics = screen.get_text_metrics();
   state.status->set_preferred_size(Dimension { 0, metrics->get_line_height() });
+  // The divider location is expressed in the screen's units, so a backend
+  // switch recomputes it; the outline keeps a 28-column default width.
+  if (state.split and state.outline_visible) {
+    state.split->set_divider_location(28 * metrics->get_char_width('M'));
+  }
+}
+
+std::string outline_label(markdown::OutlineNode const &node) {
+  switch (node.kind) {
+    case markdown::OutlineKind::SECTION:
+      return node.title.empty() ? "Heading" : node.title;
+    case markdown::OutlineKind::PARAGRAPH:
+      return node.title.empty() ? "Paragraph" : node.title;
+    case markdown::OutlineKind::ITEM:
+      return node.title.empty() ? "Item" : node.title;
+    case markdown::OutlineKind::CODE:
+      return node.title.empty() ? "Code" : "Code: " + node.title;
+    case markdown::OutlineKind::QUOTE:
+      return "Quote";
+    case markdown::OutlineKind::LIST:
+      return "List";
+    case markdown::OutlineKind::RULE:
+      return "Rule";
+    case markdown::OutlineKind::TABLE:
+      return node.title.empty() ? "Table" : "Table: " + node.title;
+    case markdown::OutlineKind::IMAGE:
+      return node.title.empty() ? "Image" : "Image: " + node.title;
+  }
+  return node.title;
+}
+
+void add_outline_nodes(DemoState &state, std::vector<markdown::OutlineNode> const &nodes, std::shared_ptr<DefaultMutableTreeNode> const &parent) {
+  for (auto const &node : nodes) {
+    auto child = make_tree_node(outline_label(node));
+    parent->add(child);
+    if (node.block) {
+      state.outline_nodes[node.block] = child;
+      state.outline_blocks[child.get()] = node.block;
+    }
+    add_outline_nodes(state, node.children, child);
+  }
+}
+
+// Selects the tree node for `block`, opens its ancestors and brings the row
+// into view. The caller owns the sync guard.
+void select_outline_block(DemoState &state, markdown::Block const *block) {
+  auto found = state.outline_nodes.find(block);
+  if (found == state.outline_nodes.end()) {
+    return;
+  }
+  auto node = found->second;
+  auto tree = state.outline_tree;
+  for (auto parent = node->get_parent(); parent; parent = parent->get_parent()) {
+    if (not tree->is_expanded(parent)) {
+      tree->set_expanded(parent, true);
+    }
+  }
+  if (tree->get_selection_model()->get_selected_node() != node) {
+    tree->get_selection_model()->set_selected_node(node);
+  }
+  auto row = tree->get_row_for_node(node);
+  if (row >= 0) {
+    tree->scroll_row_to_visible(size_t(row));
+  }
+}
+
+// Builds the tree from the view's current blocks. A rebuild replaces every
+// node (the model has no splice), so the selected and expanded blocks are
+// restored by the parser blocks they stood for.
+void rebuild_outline(DemoState &state) {
+  auto tree = state.outline_tree;
+  if (not tree) {
+    return;
+  }
+  auto selected = static_cast<markdown::Block const *>(nullptr);
+  if (auto node = tree->get_selection_model()->get_selected_node()) {
+    if (auto found = state.outline_blocks.find(node.get()); found != state.outline_blocks.end()) {
+      selected = found->second;
+    }
+  }
+  auto expanded = std::vector<markdown::Block const *> { };
+  for (auto row = size_t { 0 }; row < tree->get_row_count(); ++row) {
+    auto node = tree->get_node_for_row(row);
+    if (not node or not tree->is_expanded(node)) {
+      continue;
+    }
+    if (auto found = state.outline_blocks.find(node.get()); found != state.outline_blocks.end()) {
+      expanded.push_back(found->second);
+    }
+  }
+  auto const first_build = state.outline_nodes.empty();
+
+  state.outline_syncing = true;
+  state.outline_nodes.clear();
+  state.outline_blocks.clear();
+  auto root = make_tree_node("Document");
+  auto outline = state.view->build_outline();
+  add_outline_nodes(state, outline.children, root);
+  state.outline_model->set_root(root);
+  tree->set_expanded(root, true);
+  if (first_build) {
+    // Open the top-level sections once, so the first headings' children show.
+    for (auto index = size_t { 0 }; index < root->get_child_count(); ++index) {
+      auto child = root->get_child(index);
+      if (child and not child->is_leaf()) {
+        tree->set_expanded(child, true);
+      }
+    }
+  } else {
+    for (auto *block : expanded) {
+      if (auto found = state.outline_nodes.find(block); found != state.outline_nodes.end()) {
+        tree->set_expanded(found->second, true);
+      }
+    }
+  }
+  if (selected) {
+    select_outline_block(state, selected);
+  }
+  state.outline_syncing = false;
+  state.status->refresh();
+}
+
+void toggle_outline(DemoState &state) {
+  auto visible = state.outline_toggle and state.outline_toggle->is_selected();
+  if (visible == state.outline_visible) {
+    return;
+  }
+  state.outline_visible = visible;
+  if (not visible) {
+    state.split->set_left_component({ });
+    state.view->request_focus(FocusEvent::Cause::ACTIVATION);
+    state.frame->validate();
+    return;
+  }
+  rebuild_outline(state);
+  state.split->set_left_component(state.outline_panel);
+  if (not state.outline_initialized) {
+    state.outline_initialized = true;
+    state.split->set_divider_location(28 * screen.get_text_metrics()->get_char_width('M'));
+  }
+  state.frame->validate();
+  state.view->request_focus(FocusEvent::Cause::ACTIVATION);
+  state.status->refresh();
 }
 
 // The sample image source is relative, so the view needs a directory to
@@ -383,6 +569,19 @@ std::optional<std::string> read_file(std::filesystem::path const &path) {
 // An item whose pick closes its popup and then runs `action`.
 std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::string text, char mnemonic, std::function<void()> action) {
   auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic }) : make_component<MenuItem>(std::move(text));
+  auto weak_menu = std::weak_ptr<Menu> { menu };
+  item->add_listener([weak_menu, action = std::move(action)](ActionEvent &) {
+    if (auto menu = weak_menu.lock()) {
+      menu->set_popup_menu_visible(false);
+    }
+    action();
+  });
+  menu->add(item);
+  return item;
+}
+
+std::shared_ptr<CheckBoxMenuItem> add_check_item(const std::shared_ptr<Menu> &menu, std::string text, char mnemonic, std::function<void()> action) {
+  auto item = mnemonic ? make_component<CheckBoxMenuItem>(std::move(text), Char { mnemonic }) : make_component<CheckBoxMenuItem>(std::move(text));
   auto weak_menu = std::weak_ptr<Menu> { menu };
   item->add_listener([weak_menu, action = std::move(action)](ActionEvent &) {
     if (auto menu = weak_menu.lock()) {
@@ -463,9 +662,41 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
   view->set_base_path(std::move(base_path));
 
   auto pane = make_component<ScrollPane>();
+  state->pane = pane;
   pane->set_name("markdown scroll pane");
   pane->set_viewport_view(view);
-  frame->add(pane, BorderLayout::CENTER);
+  // The split clamps the divider against both sides' minimums; a scroll
+  // pane reports its preferred size as its minimum, which would squeeze the
+  // outline away on a narrow window.
+  pane->set_minimum_size(Dimension { 20, 1 });
+
+  // The outline tree and its scrolling panel; the split shows it beside the
+  // document when View > Outline is on. The panel has no layout of its own
+  // until it is built here.
+  auto outline_tree = make_component<Tree>();
+  state->outline_tree = outline_tree;
+  outline_tree->set_name("outline tree");
+  state->outline_model = std::make_shared<DefaultTreeModel>();
+  outline_tree->set_model(state->outline_model);
+  auto outline_scroll = make_component<ScrollPane>();
+  outline_scroll->set_name("outline scroll pane");
+  outline_scroll->set_viewport_view(outline_tree);
+  auto outline_panel = make_component<Panel>();
+  state->outline_panel = outline_panel;
+  outline_panel->set_name("outline panel");
+  outline_panel->set_minimum_size(Dimension { 5, 1 });
+  outline_panel->set_layout(std::make_shared<BorderLayout>());
+  outline_panel->add(outline_scroll, BorderLayout::CENTER);
+
+  // The split owns the document pane from the start; the left component is
+  // added when the outline is shown. Its one-touch arrows collapse either
+  // side, and the default resize weight gives a grown window to the document.
+  auto split = make_component<SplitPane>();
+  state->split = split;
+  split->set_name("outline split pane");
+  split->set_right_component(pane);
+  split->set_one_touch_expandable(true);
+  frame->add(split, BorderLayout::CENTER);
 
   auto status = make_component<StatusLine>();
   state->status = status;
@@ -485,6 +716,48 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
       state->status->refresh();
     }
   };
+
+  // Tree -> view: picking a node jumps to its block and opts out of following
+  // the stream, so the next append cannot pull the view away from the jump.
+  outline_tree->get_selection_model()->add_listener([weak_state = std::weak_ptr<DemoState> { state }](TreeSelectionEvent &e) {
+    auto state = weak_state.lock();
+    if (not state or not state->outline_visible or state->outline_syncing or not e.new_node) {
+      return;
+    }
+    auto found = state->outline_blocks.find(e.new_node.get());
+    if (found == state->outline_blocks.end()) {
+      return;
+    }
+    state->outline_syncing = true;
+    state->view->set_auto_scroll(false);
+    state->view->scroll_to_block(found->second);
+    state->outline_syncing = false;
+  });
+
+  // View -> tree: the block at the top of the viewport selects its node. The
+  // view fires ChangeEvent synchronously from a scroll, so the guard holds.
+  view->add_listener([weak_state = std::weak_ptr<DemoState> { state }](ChangeEvent &) {
+    auto state = weak_state.lock();
+    if (not state or not state->outline_visible or state->outline_syncing) {
+      return;
+    }
+    auto viewport = state->pane->get_viewport();
+    if (not viewport) {
+      return;
+    }
+    auto block = state->view->get_block_at(std::max(0, viewport->get_view_position().y));
+    if (not block) {
+      return;
+    }
+    if (auto found = state->outline_nodes.find(*block); found != state->outline_nodes.end()) {
+      if (state->outline_tree->get_selection_model()->get_selected_node() == found->second) {
+        return;
+      }
+      state->outline_syncing = true;
+      select_outline_block(*state, *block);
+      state->outline_syncing = false;
+    }
+  });
 
   if (not stream_path.empty()) {
     state->reader = std::make_unique<StreamReader>(stream_path, stream_chunk, stream_rate);
@@ -515,6 +788,17 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
   });
   state->laf_group = laf_menu.group;
   view_menu->add(laf_menu.menu);
+  view_menu->add_separator();
+  state->outline_toggle = add_check_item(view_menu, "Outline", 'O', [weak_state = std::weak_ptr<DemoState> { state }] {
+    if (auto state = weak_state.lock()) {
+      toggle_outline(*state);
+    }
+  });
+  add_item(view_menu, "Refresh outline", 'R', [weak_state = std::weak_ptr<DemoState> { state }] {
+    if (auto state = weak_state.lock(); state and state->outline_visible) {
+      rebuild_outline(*state);
+    }
+  });
 
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
@@ -537,6 +821,7 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
     }
   };
   view->add_listener(dismiss_menus);
+  outline_tree->add_listener(dismiss_menus);
 
   frame->set_visible(true);
   view->request_focus(FocusEvent::Cause::ACTIVATION);
@@ -566,7 +851,10 @@ int usage(const char *program) {
                "Arrow keys, Page Up/Down, Home/End and the wheel scroll; a click\n"
                "on a link reports its target on the status line. File > Exit\n"
                "quits (Ctrl+C too); View > Look and Feel switches the backend\n"
-               "live.\n",
+               "live. View > Outline shows the document tree beside the view;\n"
+               "clicking a node scrolls to it and scrolling the view follows in\n"
+               "the tree. Drag the divider or use its one-touch arrows to\n"
+               "resize or collapse a side.\n",
                program, program);
   return 1;
 }

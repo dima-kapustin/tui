@@ -375,6 +375,15 @@ MarkdownView {
     }
 }
 
+SplitPane {
+    BackgroundColor: #303030
+    ForegroundColor: #606060
+    Divider {
+        Stroke: LIGHT
+        Color: #606060
+    }
+}
+
 Dialog {
     BackgroundColor: #303030
     ForegroundColor: #e0e0e0

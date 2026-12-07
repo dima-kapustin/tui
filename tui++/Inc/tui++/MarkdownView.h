@@ -9,6 +9,7 @@
 #include <tui++/Scrollable.h>
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/markdown/Markdown.h>
+#include <tui++/markdown/Outline.h>
 
 #include <functional>
 #include <cstddef>
@@ -138,6 +139,22 @@ public:
     return this->stream.get_source();
   }
 
+  // The document's full hierarchy, built on demand for a tree or a table of
+  // contents. The node block pointers follow the stream's lifetime: an append
+  // re-parses the open tail, so build a fresh outline after one.
+  markdown::Outline build_outline() const;
+
+  // The block whose measured band contains `y`, for syncing an external
+  // navigation pane with the scroll position. Empty until the layout reaches
+  // that line.
+  std::optional<markdown::Block const *> get_block_at(int y) const;
+
+  // Measures up to `block` and scrolls so its top sits at the viewport's top.
+  // A nested block (a quote paragraph, a list item) scrolls to its own line,
+  // not to the start of its container. A no-op without a viewport or when the
+  // block is not part of the document.
+  void scroll_to_block(markdown::Block const *block);
+
   // The directory relative image sources resolve against.
   void set_base_path(std::string base_path);
 
@@ -262,8 +279,10 @@ private:
 
   // The measure pass: records block placements and the document height at
   // `width`. The visible band is measured first; the rest follows when it is
-  // revealed.
+  // revealed. `measure_upto` also stops after the block at `last_block`, for
+  // an explicit jump that does not scan the whole document.
   void measure_more(int target_y);
+  void measure_upto(int target_y, std::size_t last_block);
   void measure_all();
   void truncate_measure(std::size_t first_block);
   void ensure_measured_below(int top, int page);
@@ -288,6 +307,11 @@ private:
   void notify_window();
   int line_height() const;
   int cell_width() const;
+
+  // The top-level block that contains `block` (itself for a top-level block),
+  // and the measured y of a block or its first measurable descendant.
+  std::size_t top_level_index(markdown::Block const &block) const;
+  std::optional<int> block_y(markdown::Block const &block) const;
 
   std::string base_path;
   markdown::StreamParser stream;
