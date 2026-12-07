@@ -1,18 +1,24 @@
 #pragma once
 
 // Swing's BoundedRangeModel / DefaultBoundedRangeModel: the numeric model
-// behind a scrollbar. The value stays within [minimum, maximum - extent];
-// listeners are notified whenever any property changes.
+// behind a scrollbar. The value stays within [minimum, maximum - extent]; a
+// change fires one ChangeEvent (Swing's addChangeListener), whatever the number
+// of properties it adjusted.
+//
+// The model fires a ChangeEvent only while listeners are attached. With none,
+// a stack model is safe; a model with listeners must be owned by a shared_ptr,
+// because the event names the model as its source.
 
-#include <functional>
-#include <vector>
+#include <tui++/Object.h>
+#include <tui++/event/ChangeEvent.h>
+#include <tui++/event/EventSource.h>
+
+#include <memory>
 
 namespace tui {
 
-class BoundedRangeModel {
+class BoundedRangeModel: public Object, public EventSource<ChangeEvent>, public std::enable_shared_from_this<BoundedRangeModel> {
 public:
-  using Listener = std::function<void()>;
-
   virtual ~BoundedRangeModel() = default;
 
   virtual int get_value() const = 0;
@@ -31,8 +37,6 @@ public:
   // Sets value/extent/minimum/maximum at once; one change notification fires
   // no matter how many properties actually changed.
   virtual void set_range_properties(int value, int extent, int minimum, int maximum) = 0;
-
-  virtual void add_change_listener(Listener const &listener) = 0;
 };
 
 // The default implementation, enforcing Swing's invariants:
@@ -45,11 +49,9 @@ class DefaultBoundedRangeModel: public BoundedRangeModel {
   int minimum = 0;
   int maximum = 100;
 
-  std::vector<Listener> listeners;
-
   void notify_changed() {
-    for (auto const &listener : this->listeners) {
-      listener();
+    if (this->get_event_listener_count<ChangeEvent>() > 0) {
+      this->fire_event<ChangeEvent>(shared_from_this());
     }
   }
 
@@ -115,10 +117,6 @@ public:
     this->minimum = minimum;
     this->maximum = maximum;
     notify_changed();
-  }
-
-  void add_change_listener(Listener const &listener) override {
-    this->listeners.emplace_back(listener);
   }
 };
 

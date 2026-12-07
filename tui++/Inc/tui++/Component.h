@@ -236,6 +236,10 @@ private:
 
   bool contains_focus() const;
 
+  // The delegate swap behind update_ui(): a look-and-feel change or a live
+  // switch reinstalls through update_ui, not by replacing a delegate directly.
+  void set_ui(std::shared_ptr<laf::ComponentUI> const &ui);
+
   ObscuredState get_obscured_state(int component_index, Rectangle const &bounds) const;
 
   void paint_immediately_impl(Rectangle const &bounds) const;
@@ -1066,12 +1070,6 @@ public:
   virtual void update_ui() {
     set_ui(create_ui());
   }
-
-  // Installs a look-and-feel delegate, uninstalling the previous one
-  // (Swing's JComponent.setUI). update_ui() installs the delegate created by
-  // the current look-and-feel; this is the direct override a program or a
-  // test uses.
-  void set_ui(std::shared_ptr<laf::ComponentUI> const &ui);
 
   std::shared_ptr<PopupMenu> get_component_popup_menu() const {
     if (not this->component_popup_menu and this->flags.inherits_popup_menu) {

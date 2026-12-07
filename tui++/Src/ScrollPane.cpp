@@ -78,7 +78,7 @@ void ScrollPane::init() {
 
 void ScrollPane::hook_vertical_bar() {
   auto model = this->vertical_bar->get_model();
-  model->add_change_listener([this] {
+  model->add_listener([this](ChangeEvent &) {
     auto value = this->vertical_bar->get_value();
     auto position = this->viewport->get_view_position();
     if (position.y != value) {
@@ -89,7 +89,7 @@ void ScrollPane::hook_vertical_bar() {
 
 void ScrollPane::hook_horizontal_bar() {
   auto model = this->horizontal_bar->get_model();
-  model->add_change_listener([this] {
+  model->add_listener([this](ChangeEvent &) {
     auto value = this->horizontal_bar->get_value();
     auto position = this->viewport->get_view_position();
     if (position.x != value) {

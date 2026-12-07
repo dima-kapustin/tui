@@ -267,19 +267,43 @@ void test_viewport_extent_changes() {
 void test_model_invariants() {
   // Swing's DefaultBoundedRangeModel invariants: value in
   // [minimum, maximum - extent]; adjusting one property adjusts the others.
-  DefaultBoundedRangeModel model;
-  model.set_range_properties(50, 20, 0, 100);
-  assert(model.get_value() == 50 and model.get_extent() == 20);
-  assert(model.get_maximum_value() == 80);
+  auto model = std::make_shared<DefaultBoundedRangeModel>();
+  model->set_range_properties(50, 20, 0, 100);
+  assert(model->get_value() == 50 and model->get_extent() == 20);
+  assert(model->get_maximum_value() == 80);
 
-  model.set_value(10000);
-  assert(model.get_value() == 80); // clamped to maximum - extent
+  model->set_value(10000);
+  assert(model->get_value() == 80); // clamped to maximum - extent
 
-  model.set_maximum(30);
-  assert(model.get_value() == 10); // clamped again: 30 - 20
+  model->set_maximum(30);
+  assert(model->get_value() == 10); // clamped again: 30 - 20
 
-  model.set_extent(0);
-  assert(model.get_value() == 10); // the extent is gone, the value stays
+  model->set_extent(0);
+  assert(model->get_value() == 10); // the extent is gone, the value stays
+
+  // With no listeners the model skips the event, so a stack model is safe.
+  DefaultBoundedRangeModel stack_model;
+  stack_model.set_range_properties(10, 5, 0, 100);
+  assert(stack_model.get_value() == 10);
+  assert(stack_model.get_extent() == 5);
+
+  // A real change fires one ChangeEvent whose source is the model; an
+  // unchanged set is silent, and remove_listener stops delivery.
+  auto events = 0;
+  auto source_matches = true;
+  ChangeListener listener = [&](ChangeEvent &e) {
+    ++events;
+    source_matches = source_matches and e.source.get() == model.get();
+  };
+  model->add_listener(listener);
+  model->set_value(20);
+  assert(events == 1);
+  assert(source_matches);
+  model->set_value(20);
+  assert(events == 1);
+  model->remove_listener(listener);
+  model->set_value(30);
+  assert(events == 1);
 }
 
 // Drains the event queue (repaint invocations posted by set_visible etc.).

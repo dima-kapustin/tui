@@ -8,7 +8,6 @@
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/lookandfeel/ComponentUI.h>
 
-#include <functional>
 #include <memory>
 
 namespace tui {

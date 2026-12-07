@@ -706,8 +706,11 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
   auto refresh = [state] {
     refresh_status(*state);
   };
-  pane->get_vertical_scroll_bar()->get_model()->add_change_listener(refresh);
-  pane->get_horizontal_scroll_bar()->get_model()->add_change_listener(refresh);
+  ChangeListener refresh_listener = [refresh](ChangeEvent &) {
+    refresh();
+  };
+  pane->get_vertical_scroll_bar()->get_model()->add_listener(refresh_listener);
+  pane->get_horizontal_scroll_bar()->get_model()->add_listener(refresh_listener);
 
   // The Find sidebar: the search pane (the pattern field with the match
   // options, and the Find All and Close buttons) over the results list. It

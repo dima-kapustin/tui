@@ -62,7 +62,7 @@ ScrollBar::ScrollBar(Orientation orientation) :
   // occupies; repainting the whole bar would drag the fixed track and arrow
   // column into the damage band of a scroll (the viewport's region merges
   // with a full-height bar region, see Screen::add_damage).
-  this->model->add_change_listener([this] {
+  this->model->add_listener([this](ChangeEvent &) {
     auto old_thumb = this->last_thumb_rect;
     auto new_thumb = get_thumb_rect();
     this->last_thumb_rect = new_thumb;

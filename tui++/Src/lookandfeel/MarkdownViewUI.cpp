@@ -48,7 +48,6 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
 
   g.set_foreground_color(foreground);
   g.set_background_color(background);
-  g.fill_rect(0, 0, view.get_width(), view.get_height());
 
   for (auto const &bar : view.quote_bars) {
     if (not g.hit_clip_rect(bar)) {

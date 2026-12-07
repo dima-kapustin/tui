@@ -24,25 +24,35 @@
 //
 // S1/S6/S7 are single-shot (show/hide paint once); the rest are averaged
 // over N iterations.
+//
+// `PerfProbe --markdown` replaces the menu scenarios with the MarkdownView
+// ones: M1 one-line scroll, M2 stop and re-pin with autoscroll on, M3 append
+// while following. They answer the event/pin cost of the view, not the menu
+// damage scenarios, so do not compare their bytes with S1-S11.
 
 #include <tui++/BorderLayout.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
+#include <tui++/MarkdownView.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>
 #include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/terminal/Terminal.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <functional>
 #include <memory>
 #include <streambuf>
 #include <string>
+#include <string_view>
+#include <utility>
 
 using namespace tui;
 
@@ -129,9 +139,104 @@ public:
 
 } // namespace
 
-int main() {
+int run_markdown_probe() {
+  auto size = terminal.get_size();
+  std::fprintf(stderr, "terminal size: %dx%d\n", size.width, size.height);
+
+  auto frame = make_component<Frame>();
+  frame->set_size(size);
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto view = make_component<MarkdownView>();
+  pane->set_viewport_view(view);
+
+  auto document = std::string { };
+  document += "# Markdown probe\n\n";
+  for (auto i = 0; i != 400; ++i) {
+    document += "Paragraph " + std::to_string(i) + " with **bold**, `code` and [a link](https://example.com).\n\n";
+  }
+  view->set_markdown(std::move(document));
+  frame->set_visible(true);
+  screen.refresh();
+
+  auto viewport = pane->get_viewport();
+  auto visible = Rectangle { 0, 0, viewport->get_width(), viewport->get_height() };
+  auto step = std::max(1, view->get_scrollable_unit_increment(visible, Orientation::VERTICAL));
+  // The view repaints by posting invocations; drain them before the refresh so
+  // the measured pass paints the state the scenario just set. empty()/pop()
+  // avoids the condition-variable wait a zero timeout still pays.
+  auto drain = [] {
+    while (not screen.get_event_queue().empty()) {
+      screen.get_event_queue().pop();
+    }
+  };
+
+  // Warm up the lazy measure and the scroll window before the numbers.
+  viewport->set_view_position(0, step * 10);
+  drain();
+  screen.repaint_damaged();
+  viewport->set_view_position(0, step * 50);
+  drain();
+  screen.repaint_damaged();
+  viewport->set_view_position(0, 0);
+  drain();
+  screen.repaint_damaged();
+
+  constexpr auto N = 300;
+  auto tick = 0;
+  auto scroll = [&] {
+    viewport->set_view_position(0, (tick & 1) ? 0 : step);
+    ++tick;
+    drain();
+    screen.repaint_damaged();
+  };
+  report("M1 scroll one line, static document", measure(N, scroll));
+
+  view->set_auto_scroll(true);
+  drain();
+  screen.repaint_damaged();
+  auto end = std::max(0, viewport->get_view_size().height - viewport->get_height());
+  auto pin = [&] {
+    // One line up stops the follow; the explicit request pins it back. Both
+    // positions are inside the materialized window, so this isolates the
+    // policy/event cost from a full window render.
+    viewport->set_view_position(0, std::max(0, end - step));
+    view->set_auto_scroll(true);
+    drain();
+  };
+  // No repaint here: the pin returns to the same end state, so the question is
+  // the policy/event cost, not the emission of an unchanged viewport.
+  report("M2 stop and re-pin, no repaint", measure(N, pin));
+  screen.repaint_damaged();
+
+  view->begin_markdown();
+  drain();
+  screen.repaint_damaged();
+  for (auto i = 0; i != 20; ++i) {
+    view->append_markdown("warm-up line\n\n");
+  }
+  drain();
+  screen.repaint_damaged();
+  constexpr auto APPENDS = 100;
+  auto append_index = 0;
+  auto append = [&] {
+    view->append_markdown("streamed line " + std::to_string(append_index++) + "\n\n");
+    drain();
+    screen.repaint_damaged();
+  };
+  report("M3 append while following", measure(APPENDS, append));
+
+  frame->set_visible(false);
+  return 0;
+}
+
+int main(int argc, char *argv[]) {
   setvbuf(stdout, nullptr, _IONBF, 0);
   terminal.set_type("text");
+
+  if (argc > 1 and std::string_view(argv[1]) == "--markdown") {
+    return run_markdown_probe();
+  }
 
   auto size = terminal.get_size();
   std::fprintf(stderr, "terminal size: %dx%d\n", size.width, size.height);

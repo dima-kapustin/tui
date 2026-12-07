@@ -785,7 +785,7 @@ void test_TextScreen_scroll_keeps_fixed_ui_out_of_band() {
   status->set_preferred_size(Dimension { 0, 1 });
   status->set_background_color(Color { 8, 10, 15 });
   frame->add(status, BorderLayout::SOUTH);
-  pane->get_vertical_scroll_bar()->get_model()->add_change_listener([status] {
+  pane->get_vertical_scroll_bar()->get_model()->add_listener([status](ChangeEvent &) {
     status->repaint();
   });
 

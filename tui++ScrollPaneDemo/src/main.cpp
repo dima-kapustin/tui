@@ -581,8 +581,11 @@ ScrollPaneDemo build_scroll_pane_demo(std::string_view backend, std::shared_ptr<
   auto refresh_status = [status] {
     status->refresh();
   };
-  pane->get_vertical_scroll_bar()->get_model()->add_change_listener(refresh_status);
-  pane->get_horizontal_scroll_bar()->get_model()->add_change_listener(refresh_status);
+  ChangeListener refresh_status_listener = [refresh_status](ChangeEvent &) {
+    refresh_status();
+  };
+  pane->get_vertical_scroll_bar()->get_model()->add_listener(refresh_status_listener);
+  pane->get_horizontal_scroll_bar()->get_model()->add_listener(refresh_status_listener);
   refresh_status();
 
   // The menu bar: File (quit) and the Look and Feel menu (Text/Sixel radio

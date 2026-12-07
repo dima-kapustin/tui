@@ -63,6 +63,33 @@ protected:
   }
 };
 
+namespace tui {
+
+// A MarkdownView whose delegate the test can swap without a public set_ui():
+// create_ui() is the look-and-feel factory point the live switch uses too.
+class TestMarkdownView: public MarkdownView {
+public:
+  bool custom_ui = false;
+
+  void reinstall_ui() {
+    update_ui();
+  }
+
+protected:
+  std::shared_ptr<laf::ComponentUI> create_ui() override {
+    if (this->custom_ui) {
+      return std::make_shared<AlwaysFollowMarkdownViewUI>();
+    }
+    return MarkdownView::create_ui();
+  }
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T>)
+  friend auto make_component(Args&&...);
+};
+
+}
+
 void test_MarkdownView() {
   std::fprintf(stderr, "test_MarkdownView: layout, tables, links, images\n");
   terminal.set_type("text");
@@ -80,7 +107,7 @@ void test_MarkdownView() {
   frame->set_size(screen.get_size());
   auto pane = make_component<ScrollPane>();
   frame->add(pane);
-  auto view = make_component<MarkdownView>();
+  auto view = make_component<TestMarkdownView>();
   pane->set_viewport_view(view);
   frame->set_visible(true);
 
@@ -355,7 +382,8 @@ void test_MarkdownView() {
 
   // The look-and-feel delegate owns the policy: one that pins on every state
   // change keeps following through the same upward move.
-  view->set_ui(std::make_shared<AlwaysFollowMarkdownViewUI>());
+  view->custom_ui = true;
+  view->reinstall_ui();
   settle(frame);
   follow_viewport->set_view_position(0, 0);
   settle(frame);
@@ -365,7 +393,8 @@ void test_MarkdownView() {
   CHECK(follow_viewport->get_view_position().y == follow_bottom());
 
   // The default delegate stops on the same move.
-  static_cast<Component &>(*view).update_ui();
+  view->custom_ui = false;
+  view->reinstall_ui();
   settle(frame);
   follow_viewport->set_view_position(0, 0);
   settle(frame);
@@ -488,7 +517,7 @@ void test_MarkdownView() {
   view->set_markdown("# Live\n\ntext");
   settle(frame);
   auto before_switch = view->get_preferred_size();
-  static_cast<Component &>(*view).update_ui();
+  view->reinstall_ui();
   settle(frame);
   auto after_switch = view->get_preferred_size();
   CHECK(after_switch.height == before_switch.height);
