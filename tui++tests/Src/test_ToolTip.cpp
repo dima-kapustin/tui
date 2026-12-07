@@ -7,6 +7,7 @@
 #include <tui++/Panel.h>
 #include <tui++/PopupWindow.h>
 #include <tui++/Screen.h>
+#include <tui++/Shadow.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/ToolTip.h>
 #include <tui++/ToolTipManager.h>
@@ -21,6 +22,7 @@
 
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -38,6 +40,21 @@ using namespace tui;
   } while (0)
 
 namespace {
+
+// The frame's face and the SGR the text screen emits for a cell painted on a
+// color: a shadow is a blend of the two, unmistakable in the emitted stream.
+constexpr auto FRAME_COLOR = Color { 0, 200, 0 };
+
+std::string background_code(Color const &color) {
+  return "\x1b[48;2;" + std::to_string(int(color.red())) + ';' + std::to_string(int(color.green())) + ';' + std::to_string(int(color.blue())) + 'm';
+}
+
+Color shaded(Color const &base, Shadow const &shadow) {
+  auto blend = [&](uint8_t from, uint8_t to) {
+    return uint8_t(std::lround(from * (1 - shadow.opacity) + to * shadow.opacity));
+  };
+  return Color { blend(base.red(), shadow.color.red()), blend(base.green(), shadow.color.green()), blend(base.blue(), shadow.color.blue()) };
+}
 
 // Pops and dispatches the queued repaint invocations, so the frames this test
 // shows are actually painted (the tests drive the dispatch by hand).
@@ -99,9 +116,11 @@ void test_ToolTip() {
 
   auto frame = make_component<Frame>();
   frame->set_size(dim);
+  frame->set_background_color(FRAME_COLOR);
   auto content = frame->get_content_pane();
   content->set_layout(std::make_shared<BorderLayout>());
   auto button = make_component<Button>("Tip");
+  button->set_shadow(std::nullopt); // isolate the tooltip's shadow
   button->set_tool_tip_text("Save\nAs");
   content->add(button, BorderLayout::NORTH);
 
@@ -135,6 +154,13 @@ void test_ToolTip() {
     capture.str({ });
     return bytes;
   };
+  auto probe_cell = [&](int x, int y) {
+    dynamic_cast<TextScreen&>(screen).clear();
+    capture.str({ });
+    screen.add_damage(Rectangle { x, y, 1, 1 });
+    screen.repaint_damaged();
+    return take();
+  };
 
   ToolTipManager::set_initial_delay(std::chrono::milliseconds { 0 });
   auto at = button->get_location_on_screen();
@@ -149,6 +175,21 @@ void test_ToolTip() {
   CHECK(shown.find("Save") != std::string::npos);
   CHECK(shown.find("As") != std::string::npos);
 
+  // The tip window takes the dedicated shadow key and stays transparent to
+  // the pointer.
+  auto tip_window = ToolTipManager::single->get_tool_tip_window();
+  CHECK(tip_window);
+  CHECK(tip_window->is_mouse_transparent());
+  auto tool_tip_shadow = laf::LookAndFeel::get<std::optional<Shadow>>("ToolTip.Shadow");
+  CHECK(tool_tip_shadow.has_value());
+  CHECK(tip_window->get_shadow() == tool_tip_shadow);
+
+  // The right rim outside the tip is the frame's face shaded by the shadow.
+  auto tip_bounds = tip_window->get_bounds();
+  auto shaded_code = background_code(shaded(FRAME_COLOR, *tool_tip_shadow));
+  auto probe = probe_cell(tip_bounds.right() + 1, tip_bounds.y + tool_tip_shadow->offset.y + tip_bounds.height / 2);
+  CHECK(probe.find(shaded_code) != std::string::npos);
+
   // The tip's own window is under the text but transparent to the pointer:
   // the point inside it still resolves to the frame.
   auto offset = Point { metrics->get_char_width(U'M'), metrics->get_line_height() };
@@ -157,6 +198,7 @@ void test_ToolTip() {
   move_pointer(frame, Point { at.x, at.y + button->get_height() + 1 });
   pump();
   CHECK(take().find("Save") == std::string::npos);
+  CHECK(not ToolTipManager::single->get_tool_tip_window());
 
   // A panel with no mouse listener of its own becomes a hover target as soon
   // as it has tooltip text.

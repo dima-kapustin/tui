@@ -366,6 +366,9 @@ void test_example_theme_file() {
   assert(theme->get_border("ToolTip.Border"));
   assert((theme->get<Insets>("ToolTip.Margin") == Insets { 0, 1, 0, 1 }));
   assert((theme->get<std::optional<Color>>("ToolTip.BackgroundColor") == Color { 0xE0, 0xE0, 0x00 }));
+  assert((theme->get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
+  assert(tool_tip_shadow and tool_tip_shadow->opacity == 0.5 and tool_tip_shadow->offset == (Point { 2, 1 }));
   auto popup_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Popup.Border"));
   assert(popup_border and popup_border->get_stroke() == Stroke::LIGHT);
   assert(theme->get<Font>("Font").get_family() == "Monospaced");
@@ -408,6 +411,9 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Shadow>>("ComboBox.Popup.Shadow"));
     assert(theme->get_border("ToolTip.Border"));
     assert((theme->get<Insets>("ToolTip.Margin") == Insets { 2, 4, 2, 4 }));
+    assert(theme->get<std::optional<Color>>("Frame.BackgroundColor"));
+    auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
+    assert(tool_tip_shadow and tool_tip_shadow->offset == (Point { 8, 6 }));
     assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
     // `none` clears a color the text theme set.
     assert(not theme->get<std::optional<Color>>("Button.FocusBackgroundColor").has_value());
@@ -445,6 +451,7 @@ void test_theme_switch_on_a_frame() {
 
   auto frame = make_component<Frame>();
   frame->set_size(screen.get_size());
+  assert(frame->get_background_color() == laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor"));
   auto content = frame->get_content_pane();
   content->set_layout(std::make_shared<BoxLayout>(content.get(), BoxLayout::Y));
 
@@ -496,6 +503,7 @@ void test_theme_switch_on_a_frame() {
   laf::update_ui_tree(*frame);
   laf::update_ui_tree(*dialog);
   laf::reattach_frame(frame);
+  assert(frame->get_background_color() == laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor"));
 
   bold->dispatch_event<MouseOverEvent>(MouseOverEvent::MOUSE_EXITED, InputEvent::NO_MODIFIERS, 0, 0);
   frame->set_visible(false);

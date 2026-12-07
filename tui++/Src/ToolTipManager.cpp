@@ -7,6 +7,8 @@
 #include <tui++/TextMetrics.h>
 #include <tui++/ToolTip.h>
 
+#include <tui++/lookandfeel/LookAndFeel.h>
+
 #include <algorithm>
 #include <utility>
 
@@ -40,6 +42,10 @@ void ToolTipManager::unregister_component(std::shared_ptr<Component> const &c) {
 void ToolTipManager::set_initial_delay(std::chrono::milliseconds delay) {
   single->initial_delay = delay;
   single->show_timer.set_period(delay);
+}
+
+std::shared_ptr<Window> ToolTipManager::get_tool_tip_window() const {
+  return this->tip_window;
 }
 
 void ToolTipManager::ensure_screen_listener() {
@@ -118,6 +124,7 @@ void ToolTipManager::show_tip() {
 
   auto window = make_component<PopupWindow>(owner);
   window->set_mouse_transparent(true);
+  window->set_shadow(laf::LookAndFeel::get<std::optional<Shadow>>("ToolTip.Shadow"));
   window->add(tip, BorderLayout::CENTER);
   window->pack();
 

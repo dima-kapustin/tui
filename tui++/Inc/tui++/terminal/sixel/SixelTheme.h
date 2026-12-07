@@ -84,6 +84,7 @@ protected:
     put("PopupMenu.Shadow", popup_shadow);
     put("ComboBox.Popup.Shadow", popup_shadow);
     put("Dialog.Shadow", popup_shadow);
+    put("ToolTip.Shadow", popup_shadow);
 
     // The chrome is drawn in pixels here, so the button keeps its full box
     // bezel and the dialog gets a pixel double line: the lines cost the label

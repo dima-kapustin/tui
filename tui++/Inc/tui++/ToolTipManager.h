@@ -12,6 +12,7 @@ namespace tui {
 class Component;
 class PopupWindow;
 class ToolTip;
+class Window;
 
 // ToolTipManager - the one tooltip window the screen shows at a time, for the
 // component the pointer rests on. A component registers by setting its
@@ -49,6 +50,9 @@ public:
 
   // The delay before a hovered component's tooltip appears.
   static void set_initial_delay(std::chrono::milliseconds delay);
+
+  // The window the showing tooltip lives in, or null while none is shown.
+  std::shared_ptr<Window> get_tool_tip_window() const;
 
 public:
   virtual void mouse_entered(MouseOverEvent &e) override;

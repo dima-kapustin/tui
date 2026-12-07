@@ -245,17 +245,24 @@ void TextTheme::init_component_defaults() {
   put("Dialog.ForegroundColor", controlText);
   put("Dialog.Border", dialog_border);
 
+  // A frame's face: the surface its content sits on. Without it the frame is
+  // transparent, and a shadow over cells the program never painted has no
+  // color to blend against when the terminal does not report its own.
+  put("Frame.BackgroundColor", control);
+  put("Frame.ForegroundColor", controlText);
+
   // Drop shadows (see Shadow): the floating windows -- a popup menu (a menu
-  // bar's dropdown and every submenu), a combo box dropdown and a dialog --
-  // darken the cells beneath their right and bottom edge by half, so they
-  // read as sitting above the window below. A frame fills the screen and
-  // casts none; its key exists so a look-and-feel can shade a frame that does
-  // not cover the whole screen. The global switch turns them all off.
+  // bar's dropdown and every submenu), a combo box dropdown, a dialog and a
+  // tooltip -- darken the cells beneath their right and bottom edge by half,
+  // so they read as sitting above the window below. A frame fills the screen
+  // and casts none; its key exists so a look-and-feel can shade a frame that
+  // does not cover the whole screen. The global switch turns them all off.
   auto popup_shadow = make_resource<Shadow>(BLACK_COLOR, 0.5, Point { 2, 1 });
   put("Shadow.Enabled", true);
   put("PopupMenu.Shadow", popup_shadow);
   put("ComboBox.Popup.Shadow", popup_shadow);
   put("Dialog.Shadow", popup_shadow);
+  put("ToolTip.Shadow", popup_shadow);
 
   // The text field's defaults: a field paints the system window colors and its
   // selection the system text-highlight pair; the margin is the one cell

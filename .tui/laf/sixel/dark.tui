@@ -25,6 +25,15 @@ Shadow {
     Enabled: true
 }
 
+Frame {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+}
+
+Panel {
+    ForegroundColor: #e0e0e0
+}
+
 MenuBar {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0
@@ -91,6 +100,15 @@ ToolTip {
         Left: 4
         Bottom: 2
         Right: 4
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
     }
 }
 

@@ -32,6 +32,11 @@ Shadow {
     Enabled: true
 }
 
+Frame {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+}
+
 MenuBar {
     BackgroundColor: #c0c0c0
     ForegroundColor: #000000
@@ -98,6 +103,15 @@ ToolTip {
         Left: 4
         Bottom: 2
         Right: 4
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
     }
 }
 
