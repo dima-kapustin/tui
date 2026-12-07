@@ -98,7 +98,10 @@ void test_MarkdownView() {
   CHECK(theme->get<std::optional<Color>>("MarkdownView.BackgroundColor").has_value());
   CHECK(theme->get<std::optional<Color>>("MarkdownView.ForegroundColor").has_value());
   CHECK((theme->get<Color>("MarkdownView.LinkForegroundColor", Color { 1, 2, 3 }) != Color { 1, 2, 3 }));
-  CHECK(theme->get<int>("MarkdownView.MaxImageHeight", 0) == 20);
+  CHECK(theme->get<int>("MarkdownView.Image.MaxHeight", 0) == 20);
+  CHECK(theme->get<std::string>("MarkdownView.QuoteBar.Stroke", "") == "HEAVY");
+  CHECK(theme->get_border("MarkdownView.QuoteBar") != nullptr);
+  CHECK(theme->get_border("MarkdownView.Image.Border") != nullptr);
 
   auto capture = std::ostringstream { };
   auto *old_cout = std::cout.rdbuf(capture.rdbuf());
@@ -117,6 +120,38 @@ void test_MarkdownView() {
     screen.refresh();
     return capture.str();
   };
+
+  // ---- heading styles ----
+  auto heading1 = view->get_heading_style(1);
+  CHECK(heading1.font.get_style() == Font::BOLD);
+  CHECK(heading1.underline == MarkdownView::HeadingUnderline::DOUBLE);
+  CHECK(heading1.caps);
+  CHECK(heading1.foreground_color.has_value());
+  auto heading4 = view->get_heading_style(4);
+  CHECK(heading4.underline == MarkdownView::HeadingUnderline::NONE);
+  CHECK(not heading4.caps);
+  auto heading6 = view->get_heading_style(6);
+  CHECK(heading6.font.get_style() == Font::ITALIC);
+
+  // A theme file may restyle one level without touching the others.
+  theme->load_text(R"(
+MarkdownView {
+    Heading2 {
+        Font {
+            Style: ITALIC
+        }
+        ForegroundColor: #123456
+        Underline: DOUBLE
+        Caps: true
+    }
+}
+)");
+  auto heading2 = view->get_heading_style(2);
+  CHECK(heading2.font.get_style() == Font::ITALIC);
+  CHECK(heading2.underline == MarkdownView::HeadingUnderline::DOUBLE);
+  CHECK(heading2.caps);
+  CHECK((heading2.foreground_color == Color { 0x12, 0x34, 0x56 }));
+  laf::LookAndFeel::get_current()->load_theme({ });
 
   // ---- the Scrollable contract ----
   CHECK(view->get_scrollable_tracks_viewport_width());
@@ -154,10 +189,12 @@ void test_MarkdownView() {
       "---\n");
   settle(frame);
   auto blocks = paint();
-  for (auto text : { "Heading one", "paragraph with", "bold", "code", "link", "item one", "task done", "quoted line", "verbatim line" }) {
+  // The top heading is drawn in capitals (its level's style), and no `#`
+  // marker reaches the screen.
+  for (auto text : { "HEADING ONE", "paragraph with", "bold", "code", "link", "item one", "task done", "quoted line", "verbatim line" }) {
     CHECK(blocks.find(text) != std::string::npos);
   }
-  CHECK(blocks.find("#") != std::string::npos);
+  CHECK(blocks.find("#") == std::string::npos);
   CHECK(blocks.find(glyph(Symbols::HORIZONTAL_LIGHT)) != std::string::npos);
   CHECK(blocks.find(glyph(Symbols::CHECK_BOX_CHECKED)) != std::string::npos);
 
@@ -208,12 +245,14 @@ void test_MarkdownView() {
   settle(frame);
   auto image_stream = paint();
   CHECK(image_stream.find("Alt text") != std::string::npos);
+  // The placeholder carries the theme's line border around the alt text.
+  CHECK(image_stream.find(std::string { std::string_view(Symbols::HORIZONTAL_LIGHT) }) != std::string::npos);
 
   // ---- basic HTML headings and links ----
   view->set_markdown("<h2>Html Head</h2>\n\n<a href=\"https://html.example/x\">html link</a>");
   settle(frame);
   auto html_stream = paint();
-  CHECK(html_stream.find("Html Head") != std::string::npos);
+  CHECK(html_stream.find("HTML HEAD") != std::string::npos);
   CHECK(html_stream.find("html link") != std::string::npos);
   CHECK(html_stream.find("\x1b]8;;https://html.example/x\x1b\\") != std::string::npos);
 
@@ -523,7 +562,7 @@ void test_MarkdownView() {
   CHECK(after_switch.height == before_switch.height);
   CHECK(after_switch.height > 0);
   auto live_stream = paint();
-  CHECK(live_stream.find("Live") != std::string::npos);
+  CHECK(live_stream.find("LIVE") != std::string::npos);
 
   // ---- a code block's tab expands and never reaches the terminal ----
   // A tab sent as itself moves the terminal's cursor to a tab stop: the rest

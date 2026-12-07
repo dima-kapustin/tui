@@ -244,7 +244,7 @@ void TextTheme::init_component_defaults() {
   auto popup_shadow = make_resource<Shadow>(BLACK_COLOR, 0.5, Point { 2, 1 });
   put("Shadow.Enabled", true);
   put("PopupMenu.Shadow", popup_shadow);
-  put("ComboBox.Shadow", popup_shadow);
+  put("ComboBox.Popup.Shadow", popup_shadow);
   put("Dialog.Shadow", popup_shadow);
 
   // The text field's defaults: a field paints the system window colors and its
@@ -291,12 +291,17 @@ void TextTheme::init_component_defaults() {
   put("Table.HeaderForegroundColor", controlText.value_or(BLACK_COLOR));
   put("Table.HeaderFocusBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
   put("Table.HeaderFocusForegroundColor", textHighlightText.value_or(WHITE_COLOR));
-  put("Table.GridColor", controlDkShadow.value_or(GRAY_COLOR));
+  auto grid_line = BorderFactory { [this, controlDkShadow] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow);
+  } };
+  put("Table.Grid.Vertical", grid_line);
+  put("Table.Grid.Horizontal", grid_line);
   put("Table.ShowVerticalLines", true);
+  put("Table.ShowHorizontalLines", false);
 
   // The Markdown view's face follows the window colors; links take the text
   // highlight, code spans the control face and decorations the dim control
-  // shadow. MaxImageHeight caps one image in text rows (the pixel backend
+  // shadow. Image.MaxHeight caps one image in text rows (the pixel backend
   // scales the same row height). Markdown is program data, so none of its
   // texts goes through Messages.
   put("MarkdownView.BackgroundColor", window);
@@ -305,11 +310,44 @@ void TextTheme::init_component_defaults() {
   put("MarkdownView.LinkForegroundColor", textHighlight.value_or(Color { 0, 0, 255 }));
   put("MarkdownView.CodeBackgroundColor", control.value_or(Color { 64, 64, 64 }));
   put("MarkdownView.CodeForegroundColor", textText.value_or(WHITE_COLOR));
-  put("MarkdownView.QuoteBarColor", controlDkShadow.value_or(GRAY_COLOR));
   put("MarkdownView.MarkerForegroundColor", textInactiveText.value_or(GRAY_COLOR));
   put("MarkdownView.RuleColor", controlDkShadow.value_or(GRAY_COLOR));
-  put("MarkdownView.ImageBorderColor", controlDkShadow.value_or(GRAY_COLOR));
-  put("MarkdownView.MaxImageHeight", 20);
+
+  // A quote bar is a rule: its stroke decides the room it takes and the color
+  // its cells. The image carries a line border of its own, and an image block
+  // may cap its height in rows (0 is unlimited).
+  put("MarkdownView.QuoteBar.Stroke", std::string("HEAVY"));
+  put("MarkdownView.QuoteBar.Color", controlDkShadow.value_or(GRAY_COLOR));
+  auto image_border = BorderFactory { [this, controlDkShadow] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow);
+  } };
+  put("MarkdownView.Image.Border", image_border);
+  put("MarkdownView.Image.MaxHeight", 20);
+
+  // The heading levels: the text backend distinguishes them through the font
+  // style, the underline and capitals; the pixel theme adds a font size per
+  // level (see SixelTheme). A level's keys live under MarkdownView.Heading<N>,
+  // nested in the MarkdownView block of a theme file.
+  struct HeadingDefault {
+    char const *style;
+    char const *underline;
+    bool caps;
+  };
+  constexpr HeadingDefault heading_defaults[] = {
+      { "BOLD", "DOUBLE", true },
+      { "BOLD", "SINGLE", true },
+      { "BOLD", "SINGLE", false },
+      { "BOLD", "NONE", false },
+      { "ITALIC", "SINGLE", false },
+      { "ITALIC", "NONE", false },
+  };
+  for (auto level = 1; level <= 6; ++level) {
+    auto prefix = std::string { "MarkdownView.Heading" } + std::to_string(level) + '.';
+    auto const &defaults = heading_defaults[level - 1];
+    put(prefix + "Font.Style", std::string(defaults.style));
+    put(prefix + "Underline", std::string(defaults.underline));
+    put(prefix + "Caps", defaults.caps);
+  }
 
   // The scroll bar's track and arrow cells sit on the background; the thumb
   // is painted in the foreground.

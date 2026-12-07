@@ -1,11 +1,13 @@
 #pragma once
 
+#include <tui++/Border.h>
 #include <tui++/Color.h>
 #include <tui++/Graphics.h>
 #include <tui++/Symbols.h>
 #include <tui++/Table.h>
-#include <tui++/table/TableCellRenderer.h>
+#include <tui++/border/LineBorder.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/table/TableCellRenderer.h>
 
 #include <algorithm>
 #include <memory>
@@ -51,7 +53,14 @@ protected:
     }
     auto focus_cell_background = LookAndFeel::get<Color>(&table, "Table.FocusCellBackgroundColor", default_focus_background);
     auto focus_cell_foreground = LookAndFeel::get<Color>(&table, "Table.FocusCellForegroundColor", selection_foreground);
-    auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
+    // The two grid directions are lines of their own: a grid line is a Border
+    // whose stroke and color come from the theme, and a direction the theme
+    // leaves undefined is simply not painted.
+    auto vertical_border = table.is_vertical_lines_shown() ? LookAndFeel::get_border(&table, "Table.Grid.Vertical") : std::shared_ptr<Border> { };
+    auto vertical_rule = dynamic_cast<LineBorder const *>(vertical_border.get());
+    auto horizontal_border = LookAndFeel::get_border(&table, "Table.Grid.Horizontal");
+    auto horizontal_rule = dynamic_cast<LineBorder const *>(horizontal_border.get());
+    auto horizontal_height = table.get_horizontal_line_height();
     auto show_vertical_lines = table.is_vertical_lines_shown();
 
     auto selected = table.get_selection_model()->get_selected_cell();
@@ -121,13 +130,15 @@ protected:
       }
     }
 
-    if (show_vertical_lines and columns > 1 and first_row < last_row) {
+    if (show_vertical_lines and vertical_rule and columns > 1 and first_row < last_row) {
       // Each separator cell belongs to the cell on its left, so it carries
       // that cell's background. A selected cell owns its right separator and
       // the previous column's, its left edge; the focused cell of a selected
       // row owns both, so its band reads as one. An edited cell leaves both to
       // the plain grid, and drawing the line one row at a time keeps the band
       // continuous.
+      g.set_stroke(vertical_rule->get_stroke());
+      g.set_foreground_color(vertical_rule->get_line_color());
       for (auto row = first_row; row < last_row; ++row) {
         auto row_bounds = table.get_row_bounds(size_t(row));
         auto focus_row = selected and row_selection and cell_focus and selected->row == size_t(row);
@@ -154,9 +165,24 @@ protected:
           } else {
             g.set_background_color(table_background);
           }
-          g.set_foreground_color(grid_color);
           g.draw_vline(x, row_bounds.y, row_bounds.height);
         }
+      }
+    }
+
+    if (horizontal_rule and horizontal_height > 0) {
+      // The separator band lies outside every row band, so it keeps the table
+      // background even under a selection.
+      g.set_background_color(table_background);
+      g.set_stroke(horizontal_rule->get_stroke());
+      g.set_foreground_color(horizontal_rule->get_line_color());
+      for (auto row = first_row; row + 1 < rows and row < last_row; ++row) {
+        auto row_bounds = table.get_row_bounds(size_t(row));
+        auto y = row_bounds.y + row_bounds.height;
+        if (not g.hit_clip_rect(0, y, table.get_width(), horizontal_height)) {
+          continue;
+        }
+        g.draw_hline(0, y + horizontal_height / 2, table.get_width());
       }
     }
 
@@ -182,7 +208,14 @@ protected:
     auto focus_background = LookAndFeel::get<Color>(&table, "Table.HeaderFocusBackgroundColor", Color { 0, 0, 128 });
     auto focus_foreground = LookAndFeel::get<Color>(&table, "Table.HeaderFocusForegroundColor", Color { WHITE_COLOR });
     auto show_vertical_lines = table.is_vertical_lines_shown();
-    auto grid_color = LookAndFeel::get<Color>(&table, "Table.GridColor", Color { 128, 128, 128 });
+    auto vertical_border = show_vertical_lines ? LookAndFeel::get_border(&table, "Table.Grid.Vertical") : std::shared_ptr<Border> { };
+    auto vertical_rule = dynamic_cast<LineBorder const *>(vertical_border.get());
+    auto horizontal_border = LookAndFeel::get_border(&table, "Table.Grid.Horizontal");
+    auto horizontal_rule = dynamic_cast<LineBorder const *>(horizontal_border.get());
+    auto horizontal_height = table.get_horizontal_line_height();
+    // The titles live in the first row of the band; a grid line below them is
+    // part of the pinned band but not of the title band.
+    auto row_height = table.get_row_height();
     auto cell_width = table.get_cell_width();
     auto padding = table.get_cell_padding();
     auto focused = table.is_header_focused() ? std::optional<size_t>(table.get_header_focused_column()) : std::nullopt;
@@ -197,10 +230,10 @@ protected:
         continue;
       }
       auto column_focused = focused and *focused == column;
-      auto title_graphics = g.create(Rectangle { bounds.x, bounds.y, std::max(1, bounds.width - (show_vertical_lines ? 1 : 0)), bounds.height });
+      auto title_graphics = g.create(Rectangle { bounds.x, bounds.y, std::max(1, bounds.width - (show_vertical_lines ? 1 : 0)), row_height });
       if (column_focused) {
         title_graphics->set_background_color(focus_background);
-        title_graphics->fill_rect(0, 0, title_graphics->get_clip_rect().width, header_height);
+        title_graphics->fill_rect(0, 0, title_graphics->get_clip_rect().width, row_height);
       }
       title_graphics->set_foreground_color(column_focused ? focus_foreground : header_foreground);
 
@@ -209,7 +242,7 @@ protected:
       // glyph; the title keeps the left padding and is clipped at the cell.
       auto title_width = std::max(0, bounds.width - 2 * padding - (sort and sort->column == column ? cell_width : 0));
       if (title_width > 0) {
-        auto title_graphics_cell = title_graphics->create(padding, 0, title_width, header_height);
+        auto title_graphics_cell = title_graphics->create(padding, 0, title_width, row_height);
         title_graphics_cell->draw_string(title, 0, 0);
       }
       if (sort and sort->column == column) {
@@ -217,7 +250,7 @@ protected:
         title_graphics->draw_char(glyph, std::max(0, bounds.width - padding - cell_width - (show_vertical_lines ? 1 : 0)), 0);
       }
 
-      if (show_vertical_lines and column + 1 < columns) {
+      if (show_vertical_lines and vertical_rule and column + 1 < columns) {
         auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
         // The separator cell is inside this column's right padding, so it
         // takes the header's focused or normal background. The focused
@@ -227,11 +260,19 @@ protected:
         g.set_background_color(separator_focused ? focus_background : header_background);
         // As in the body, the pixel line does not fill its cell on sixel.
         if (separator_focused) {
-          g.fill_rect(x, header_top, 1, header_height);
+          g.fill_rect(x, header_top, 1, row_height);
         }
-        g.set_foreground_color(grid_color);
-        g.draw_vline(x, header_top, header_height);
+        g.set_stroke(vertical_rule->get_stroke());
+        g.set_foreground_color(vertical_rule->get_line_color());
+        g.draw_vline(x, header_top, row_height);
       }
+    }
+
+    if (horizontal_rule and horizontal_height > 0) {
+      g.set_background_color(header_background);
+      g.set_stroke(horizontal_rule->get_stroke());
+      g.set_foreground_color(horizontal_rule->get_line_color());
+      g.draw_hline(0, header_top + row_height + horizontal_height / 2, table.get_width());
     }
   }
 };

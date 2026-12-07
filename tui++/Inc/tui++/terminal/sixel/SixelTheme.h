@@ -13,6 +13,8 @@
 #include <tui++/Insets.h>
 #include <tui++/Shadow.h>
 
+#include <string>
+
 namespace tui {
 
 // Theme installed alongside the "sixel" (sixel) terminal. It shares the
@@ -35,6 +37,18 @@ protected:
     // The default font fills one cell; its size is the cell width in pixels.
     put("Font", Font { "Monospaced", this->cell_size.width, Font::PLAIN });
 
+    // The Markdown heading sizes: two cells down to one, so a level stands out
+    // without leaving the document's line grid. The text theme defines each
+    // level's style, underline and capitals; these keys replace its (cell-
+    // ignored) size with the pixel value.
+    constexpr int heading_sizes[][2] = {
+        { 2, 1 }, { 7, 4 }, { 3, 2 }, { 5, 4 }, { 9, 8 }, { 1, 1 },
+    };
+    for (auto level = 1; level <= 6; ++level) {
+      auto const &size = heading_sizes[level - 1];
+      put("MarkdownView.Heading" + std::to_string(level) + ".Font.Size", std::max(1, this->cell_size.width * size[0] / size[1]));
+    }
+
     // Menu labels keep the text layout's one-cell gap instead of the text
     // theme's cell count: at the sixel cell size a flat pixel margin leaves
     // neighbouring menu-bar labels almost touching.
@@ -53,6 +67,10 @@ protected:
     // the weight the terminal's hinted cell font has (0..100 percent).
     put("TextStemDarkening", 50);
 
+    // The Markdown quote bar is a one-pixel rule on the pixel screen; its
+    // stroke decides the width the layout reserves.
+    put("MarkdownView.QuoteBar.Stroke", std::string("LIGHT"));
+
     // The color of a pixel no window paints, when the terminal does not report
     // its own background (OSC 11): empty cells keep the system window color.
     put("Screen.BackgroundColor", get_color(SystemColorKeys::WINDOW));
@@ -63,7 +81,7 @@ protected:
     // same shadow without weighing the popup down.
     auto popup_shadow = make_resource<Shadow>(BLACK_COLOR, 0.5, Point { 8, 6 });
     put("PopupMenu.Shadow", popup_shadow);
-    put("ComboBox.Shadow", popup_shadow);
+    put("ComboBox.Popup.Shadow", popup_shadow);
     put("Dialog.Shadow", popup_shadow);
 
     // The chrome is drawn in pixels here, so the button keeps its full box

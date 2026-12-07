@@ -19,6 +19,7 @@ class Window;
 class Component;
 class Graphics;
 class Timer;
+class Font;
 
 namespace laf {
 class LookAndFeel;
@@ -188,6 +189,13 @@ public:
   // The look-and-feel (and text metrics) installed by this screen.
   virtual std::shared_ptr<laf::LookAndFeel> get_look_and_feel() const = 0;
   virtual std::shared_ptr<TextMetrics> get_text_metrics() const = 0;
+
+  // Text metrics for another font: the text backend measures in cells and
+  // keeps its current metrics; the pixel backend measures the font's pixel
+  // size.
+  virtual std::shared_ptr<TextMetrics> get_text_metrics(Font const &) const {
+    return get_text_metrics();
+  }
 
   int get_width() const {
     return this->size.width;

@@ -148,6 +148,14 @@ public:
   // Whether the look-and-feel paints the column separator cells.
   bool is_vertical_lines_shown() const;
 
+  // Whether the look-and-feel paints a separator between the rows.
+  bool is_horizontal_lines_shown() const;
+
+  // The thickness of one horizontal grid line in cells or pixels: zero when
+  // the lines are off or the theme defines no line. A separator is part of no
+  // row's band; the row offsets leave room for it.
+  int get_horizontal_line_height() const;
+
   // Caps the geometry at `available_width`: auto-width columns share the
   // shortfall in proportion to their natural widths, each no narrower than
   // three cells. Zero clears the cap and restores the natural widths. The

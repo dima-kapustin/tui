@@ -34,7 +34,7 @@ namespace {
 // contents are known.
 std::string_view get_shadow_key(std::shared_ptr<Component> const &owner, std::shared_ptr<Component> const &contents) {
   if (is_a<ComboBox>(owner)) {
-    return "ComboBox.Shadow";
+    return "ComboBox.Popup.Shadow";
   } else if (is_a<PopupMenu>(contents)) {
     return "PopupMenu.Shadow";
   }

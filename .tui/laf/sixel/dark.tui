@@ -7,7 +7,8 @@
 //
 // A structured value is a block of its own fields: Font { Family, Size, Style
 // }, Margin { Top, Left, Bottom, Right }, Shadow { Color, Opacity, Offset
-// { X, Y }, Spread } and Border { Stroke, Color }.
+// { X, Y }, Spread }, Border { Stroke, Color } and Grid { Vertical { Stroke,
+// Color } Horizontal { Stroke, Color } }.
 
 Font {
     Family: "Monospaced"
@@ -146,7 +147,7 @@ RadioButton {
     DisabledForegroundColor: #808080
 }
 
-DropDownButton {
+DropDownButton: Button {
     BackgroundColor: #303030
     ForegroundColor: #e0e0e0
     DisabledForegroundColor: #808080
@@ -162,15 +163,6 @@ ComboBox {
         Bottom: 2
         Right: 2
     }
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 8
-            Y: 6
-        }
-        Spread: 0
-    }
 
     DropDownButton {
         BackgroundColor: #303030
@@ -184,6 +176,15 @@ ComboBox {
         Border {
             Stroke: LIGHT
             Color: #606060
+        }
+        Shadow {
+            Color: #000000
+            Opacity: 0.6
+            Offset {
+                X: 8
+                Y: 6
+            }
+            Spread: 0
         }
     }
 }
@@ -231,8 +232,18 @@ Table {
     HeaderForegroundColor: #e0e0e0
     HeaderFocusBackgroundColor: #3a5a8a
     HeaderFocusForegroundColor: #ffffff
-    GridColor: #606060
+    Grid {
+        Vertical {
+            Stroke: LIGHT
+            Color: #606060
+        }
+        Horizontal {
+            Stroke: LIGHT
+            Color: #606060
+        }
+    }
     ShowVerticalLines: true
+    ShowHorizontalLines: false
 }
 
 MarkdownView {
@@ -242,11 +253,70 @@ MarkdownView {
     LinkForegroundColor: #8ab4f8
     CodeBackgroundColor: #303030
     CodeForegroundColor: #e0e0e0
-    QuoteBarColor: #606060
+    QuoteBar {
+        Stroke: LIGHT
+        Color: #606060
+    }
     MarkerForegroundColor: #808080
     RuleColor: #606060
-    ImageBorderColor: #606060
-    MaxImageHeight: 20
+    Image {
+        MaxHeight: 20
+        Border {
+            Stroke: LIGHT
+            Color: #606060
+        }
+    }
+
+    Heading1 {
+        ForegroundColor: #8ab4f8
+        Font {
+            Size: 32
+            Style: BOLD
+        }
+        Underline: DOUBLE
+        Caps: true
+    }
+
+    Heading2 {
+        ForegroundColor: #7aa6e8
+        Font {
+            Size: 28
+            Style: BOLD
+        }
+        Underline: SINGLE
+        Caps: true
+    }
+
+    Heading3 {
+        ForegroundColor: #6f9fd8
+        Font {
+            Size: 24
+            Style: BOLD
+        }
+        Underline: SINGLE
+    }
+
+    Heading4 {
+        Font {
+            Size: 20
+            Style: BOLD
+        }
+    }
+
+    Heading5 {
+        Font {
+            Size: 18
+            Style: ITALIC
+        }
+        Underline: SINGLE
+    }
+
+    Heading6 {
+        Font {
+            Size: 16
+            Style: ITALIC
+        }
+    }
 
     Table {
         BackgroundColor: #181818
@@ -257,8 +327,18 @@ MarkdownView {
         HeaderForegroundColor: #e0e0e0
         HeaderFocusBackgroundColor: #3a5a8a
         HeaderFocusForegroundColor: #ffffff
-        GridColor: #404040
+        Grid {
+            Vertical {
+                Stroke: LIGHT
+                Color: #404040
+            }
+            Horizontal {
+                Stroke: LIGHT
+                Color: #404040
+            }
+        }
         ShowVerticalLines: true
+        ShowHorizontalLines: false
     }
 }
 

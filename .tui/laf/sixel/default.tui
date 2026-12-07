@@ -7,8 +7,10 @@
 //
 // A structured value is a block of its own fields: Font { Family, Size, Style
 // }, Margin { Top, Left, Bottom, Right }, Shadow { Color, Opacity, Offset
-// { X, Y }, Spread } and Border { Stroke, Color }. Other values are the same
-// as the text theme (see .tui/laf/text/default.tui).
+// { X, Y }, Spread }, Border { Stroke, Color } and Grid { Vertical { Stroke,
+// Color } Horizontal { Stroke, Color } }. Blocks may inherit and top-level
+// declarations name reusable values, as the text theme describes. Other values
+// are the same as the text theme (see .tui/laf/text/default.tui).
 
 Font {
     Family: "Monospaced"
@@ -152,7 +154,7 @@ RadioButton {
     DisabledForegroundColor: #808080
 }
 
-DropDownButton {
+DropDownButton: Button {
     BackgroundColor: #c0c0c0
     ForegroundColor: #000000
     DisabledForegroundColor: #808080
@@ -167,15 +169,6 @@ ComboBox {
         Left: 2
         Bottom: 2
         Right: 2
-    }
-    Shadow {
-        Color: #000000
-        Opacity: 0.5
-        Offset {
-            X: 8
-            Y: 6
-        }
-        Spread: 0
     }
 
     DropDownButton {
@@ -192,6 +185,15 @@ ComboBox {
         Border {
             Stroke: LIGHT
             Color: #000000
+        }
+        Shadow {
+            Color: #000000
+            Opacity: 0.5
+            Offset {
+                X: 8
+                Y: 6
+            }
+            Spread: 0
         }
     }
 }
@@ -239,8 +241,18 @@ Table {
     HeaderForegroundColor: #000000
     HeaderFocusBackgroundColor: #000080
     HeaderFocusForegroundColor: #ffffff
-    GridColor: #808080
+    Grid {
+        Vertical {
+            Stroke: LIGHT
+            Color: #808080
+        }
+        Horizontal {
+            Stroke: LIGHT
+            Color: #808080
+        }
+    }
     ShowVerticalLines: true
+    ShowHorizontalLines: false
 }
 
 MarkdownView {
@@ -250,11 +262,72 @@ MarkdownView {
     LinkForegroundColor: #000080
     CodeBackgroundColor: #c0c0c0
     CodeForegroundColor: #000000
-    QuoteBarColor: #808080
+    QuoteBar {
+        Stroke: LIGHT
+        Color: #808080
+    }
     MarkerForegroundColor: #808080
     RuleColor: #808080
-    ImageBorderColor: #808080
-    MaxImageHeight: 20
+    Image {
+        MaxHeight: 20
+        Border {
+            Stroke: LIGHT
+            Color: #808080
+        }
+    }
+
+    // The heading levels, from the top: the level's pixel size carries the
+    // hierarchy (2, 1.75, 1.5, 1.25, 1.125 and 1 cell); no marker is drawn.
+    Heading1 {
+        ForegroundColor: #000080
+        Font {
+            Size: 32
+            Style: BOLD
+        }
+        Underline: DOUBLE
+        Caps: true
+    }
+
+    Heading2 {
+        ForegroundColor: #0000a0
+        Font {
+            Size: 28
+            Style: BOLD
+        }
+        Underline: SINGLE
+        Caps: true
+    }
+
+    Heading3 {
+        ForegroundColor: #0000c0
+        Font {
+            Size: 24
+            Style: BOLD
+        }
+        Underline: SINGLE
+    }
+
+    Heading4 {
+        Font {
+            Size: 20
+            Style: BOLD
+        }
+    }
+
+    Heading5 {
+        Font {
+            Size: 18
+            Style: ITALIC
+        }
+        Underline: SINGLE
+    }
+
+    Heading6 {
+        Font {
+            Size: 16
+            Style: ITALIC
+        }
+    }
 
     // The tables a markdown document embeds, from the view's own scope.
     Table {
@@ -266,8 +339,18 @@ MarkdownView {
         HeaderForegroundColor: #000000
         HeaderFocusBackgroundColor: #000080
         HeaderFocusForegroundColor: #ffffff
-        GridColor: #c0c0c0
+        Grid {
+            Vertical {
+                Stroke: LIGHT
+                Color: #c0c0c0
+            }
+            Horizontal {
+                Stroke: LIGHT
+                Color: #c0c0c0
+            }
+        }
         ShowVerticalLines: true
+        ShowHorizontalLines: false
     }
 }
 

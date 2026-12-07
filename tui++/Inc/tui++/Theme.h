@@ -1,10 +1,14 @@
 #pragma once
 
 #include <any>
-#include <memory>
 #include <functional>
+#include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 #include <tui++/Color.h>
 #include <tui++/Font.h>
@@ -43,7 +47,32 @@ class Theme {
     }
   };
 
+  // A file value that clears a property: `Key: none` opts out of a value a
+  // base block or a built-in default would otherwise supply.
+  struct None { };
+
+  // A named declaration: `MyFont: Font { ... }` stores its fields under the
+  // symbol and the type says which value to compose when the name is used.
+  struct Symbol {
+    enum class Type {
+      FONT,
+      SHADOW,
+      BORDER,
+      MARGIN,
+      COLOR
+    };
+
+    Type type;
+    std::string key;
+  };
+  using Symbols = std::unordered_map<std::string, Symbol>;
+
   mutable std::unordered_map<std::string, std::any, KeyHash, std::equal_to<>> properties;
+  // The block inheritance declared by a theme file, applied once the file has
+  // been read: a derived block copies the properties its base supplies and
+  // keeps every property it set itself.
+  std::unordered_map<std::string, std::string> bases;
+
 public:
   virtual ~Theme() = default;
 
@@ -54,6 +83,9 @@ public:
 public:
   template<typename T>
   std::enable_if_t<not util::is_optional_v<T>, T> get(std::string_view const &key, T const &default_value = { }) const {
+    if (is_none(key)) {
+      return default_value;
+    }
     auto value = default_value;
     if (auto pos = this->properties.find(key); pos != this->properties.end()) {
       if (auto *found = std::any_cast<T>(&pos->second)) {
@@ -86,6 +118,9 @@ public:
 
   template<typename T>
   std::enable_if_t<util::is_optional_v<T>, T> get(std::string_view const &key, T const &default_value = std::nullopt) const {
+    if (is_none(key)) {
+      return default_value;
+    }
     auto value = default_value;
     if (auto pos = this->properties.find(key); pos != this->properties.end()) {
       // A theme property may hold the optional itself: the component defaults
@@ -123,8 +158,12 @@ public:
   }
 
   // Whether the theme holds a value under `key`: the key itself or one of the
-  // fields a structured value (a font, insets, a shadow) is spelled with.
+  // fields a structured value (a font, insets, a shadow) is spelled with. A
+  // key cleared with `none` holds no value.
   bool contains(std::string_view const &key) const {
+    if (is_none(key) or has_none_prefix(key)) {
+      return false;
+    }
     return this->properties.contains(key) or has_fields(key);
   }
 
@@ -133,9 +172,16 @@ public:
   // property per line. A structured value is a block of its own fields:
   // `Font { Family Size Style }`, `Margin { Top Left Bottom Right }`,
   // `Shadow { Color Opacity Offset { X Y } Spread }` and
-  // `Border { Stroke Color }`. Scalar values are colors (`#RRGGBB`),
-  // booleans, integers and decimals; a line starting with `#` or `//` is a
-  // comment, and an unparsed value is skipped.
+  // `Border { Stroke Color }`.
+  //
+  // A block may inherit another (`DropDownButton: Button { ... }`): a property
+  // the derived block does not set is copied from the base. A top-level value
+  // type (`MyFont: Font { ... }`, `MyColor: Color #RRGGBB`) declares a name
+  // that later values may use.
+  //
+  // Scalar values are colors (`#RRGGBB`), booleans, integers and decimals; a
+  // line starting with `#` or `//` is a comment, and an unparsed value is
+  // skipped.
   //
   // Returns false when the file cannot be read.
   bool load_file(std::string_view path);
@@ -183,8 +229,9 @@ public:
 protected:
   Theme() = default;
 
-  // Parses one file value into the typed theme value it represents.
-  void set_from_text(std::string key, std::string_view value);
+  // Parses one file value into the typed theme value it represents. A value
+  // that names a declaration is replaced by the declared value.
+  void set_from_text(std::string key, std::string_view value, Symbols const &symbols);
 
 private:
   // The key of one field of a structured value: `key` + "." + `name`.
@@ -193,6 +240,37 @@ private:
     result += '.';
     result += name;
     return result;
+  }
+
+  static std::string qualify(std::vector<std::string> const &scopes, std::string_view name) {
+    auto result = std::string { };
+    for (auto &&scope : scopes) {
+      result += scope;
+      result += '.';
+    }
+    result += name;
+    return result;
+  }
+
+  // The value type a declaration header names, or nothing for a component.
+  static std::optional<Symbol::Type> symbol_type(std::string_view name);
+
+  bool is_none(std::string_view key) const {
+    if (auto pos = this->properties.find(key); pos != this->properties.end()) {
+      return std::any_cast<None>(&pos->second) != nullptr;
+    }
+    return false;
+  }
+
+  // Whether a prefix of `key` is explicitly cleared (`Border: none` also
+  // clears Border.Stroke and its other fields).
+  bool has_none_prefix(std::string_view key) const {
+    for (auto dot = key.find('.'); dot != std::string_view::npos; dot = key.find('.', dot + 1)) {
+      if (is_none(key.substr(0, dot))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // Whether any field of the structured value under `key` is set.
@@ -235,6 +313,37 @@ private:
     }
     return {};
   }
+
+  // Whether a block (or any property under it) exists.
+  bool has_path(std::string_view path) const {
+    if (this->bases.contains(std::string(path))) {
+      return true;
+    }
+    auto prefix = std::string(path) + '.';
+    for (auto &&entry : this->properties) {
+      if (entry.first.starts_with(prefix)) {
+        return true;
+      }
+    }
+    for (auto &&entry : this->bases) {
+      if (entry.first.starts_with(prefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The base of `derived`: a sibling block of the same name in the parent
+  // scope when one exists, else the root block.
+  std::string resolve_base(std::string const &derived) const;
+
+  // Copies every property under `from` that `to` does not set itself.
+  void copy_block(std::string const &from, std::string const &to);
+
+  void apply_inheritance_block(std::string const &derived, std::unordered_set<std::string> &visiting, std::unordered_set<std::string> &done);
+
+  // Applies the `Name: Base` declarations of one file and forgets them.
+  void apply_inheritance();
 
 protected:
   virtual void init() = 0;

@@ -281,7 +281,7 @@ void test_Shadow() {
   auto combo_window = screen.get_window_at(combo_at.x + 2, combo_at.y + combo->get_height() + 1);
   CHECK(combo_window);
   CHECK(combo_window.get() != frame.get());
-  auto combo_shadow = laf::LookAndFeel::get<std::optional<Shadow>>("ComboBox.Shadow");
+  auto combo_shadow = laf::LookAndFeel::get<std::optional<Shadow>>("ComboBox.Popup.Shadow");
   CHECK(combo_shadow.has_value());
   CHECK(combo_window->get_shadow() == combo_shadow);
 

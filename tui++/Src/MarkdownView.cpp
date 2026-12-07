@@ -1,7 +1,8 @@
 #include <tui++/MarkdownView.h>
 
-#include <tui++/Image.h>
+#include <tui++/Border.h>
 #include <tui++/Graphics.h>
+#include <tui++/Image.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -149,7 +150,7 @@ struct MarkdownViewLayout {
 
   void blocks(std::vector<markdown::Block> const &blocks, int left, int width, bool spaced);
   void block(markdown::Block const &block, int left, int width);
-  void text(markdown::Block const &block, int marker_left, int text_left, int width, int heading_level, std::string marker);
+  void text(markdown::Block const &block, int marker_left, int text_left, int width, int heading_level, std::string marker, TextMetrics const &metrics);
   void list(markdown::Block const &block, int left, int width);
   void quote(markdown::Block const &block, int left, int width);
   void code(markdown::Block const &block, int left, int width);
@@ -169,13 +170,15 @@ void MarkdownViewLayout::blocks(std::vector<markdown::Block> const &blocks, int 
 void MarkdownViewLayout::block(markdown::Block const &block, int left, int width) {
   switch (block.kind) {
     case markdown::Block::Kind::PARAGRAPH:
-      text(block, left, left, width, 0, { });
+      text(block, left, left, width, 0, { }, this->metrics);
       return;
     case markdown::Block::Kind::HEADING: {
       auto level = std::clamp(block.level, 1, 6);
-      auto marker = std::string(size_t(level), '#') + " ";
-      auto marker_width = this->metrics.get_width(marker);
-      text(block, left, left + marker_width, std::max(1, width - marker_width), level, std::move(marker));
+      // A heading is an element of the document: no `#` marker is laid out and
+      // its style carries the level, so the text starts at the block's left
+      // edge and the level's font measures it.
+      auto heading = screen.get_text_metrics(this->view.get_heading_style(level).font);
+      text(block, left, left, width, level, { }, heading ? *heading : this->metrics);
       return;
     }
     case markdown::Block::Kind::CODE:
@@ -188,7 +191,7 @@ void MarkdownViewLayout::block(markdown::Block const &block, int left, int width
       list(block, left, width);
       return;
     case markdown::Block::Kind::ITEM:
-      text(block, left, left, width, 0, { });
+      text(block, left, left, width, 0, { }, this->metrics);
       blocks(block.children, left, width, false);
       return;
     case markdown::Block::Kind::RULE:
@@ -206,9 +209,10 @@ void MarkdownViewLayout::block(markdown::Block const &block, int left, int width
   }
 }
 
-void MarkdownViewLayout::text(markdown::Block const &block, int marker_left, int text_left, int width, int heading_level, std::string marker) {
-  auto wrapped = wrap(block.spans, width, this->metrics, true);
-  auto height = int(wrapped.size()) * this->line_height;
+void MarkdownViewLayout::text(markdown::Block const &block, int marker_left, int text_left, int width, int heading_level, std::string marker, TextMetrics const &metrics) {
+  auto wrapped = wrap(block.spans, width, metrics, true);
+  auto step = std::max(1, metrics.get_line_height());
+  auto height = int(wrapped.size()) * step;
   this->records.push_back(MarkdownView::BlockLayout {
       &block, MarkdownView::BlockLayout::Kind::TEXT, this->y, height,
       marker_left, text_left, width, 0, heading_level, std::move(marker) });
@@ -236,7 +240,7 @@ void MarkdownViewLayout::list(markdown::Block const &block, int left, int width)
     auto marker_width = this->metrics.get_width(marker);
     auto text_left = left + marker_width;
     auto text_width = std::max(1, width - marker_width);
-    text(item, left, text_left, text_width, 0, std::move(marker));
+    text(item, left, text_left, text_width, 0, std::move(marker), this->metrics);
     if (not item.children.empty()) {
       blocks(item.children, text_left, text_width, false);
     }
@@ -245,7 +249,10 @@ void MarkdownViewLayout::list(markdown::Block const &block, int left, int width)
 }
 
 void MarkdownViewLayout::quote(markdown::Block const &block, int left, int width) {
-  auto bar = this->char_width;
+  // The quote bar is a line: its stroke decides how much room it occupies, the
+  // same mapping a Border uses. The content keeps one cell of air beside it.
+  auto border = laf::LookAndFeel::get_border(&this->view, "MarkdownView.QuoteBar");
+  auto bar = border ? std::max(0, border->get_border_insets(this->view).left) : 0;
   auto content_left = left + bar + this->char_width;
   auto content_width = std::max(1, width - bar - this->char_width);
   auto start = this->y;
@@ -276,7 +283,7 @@ void MarkdownViewLayout::table_block(markdown::Block const &block, int left, int
 
 void MarkdownViewLayout::image_block(markdown::Block const &block, int left, int width) {
   auto image = this->view.load_image(block.image_path);
-  auto max_rows = std::max(0, laf::LookAndFeel::get<int>(&this->view, "MarkdownView.MaxImageHeight", 20));
+  auto max_rows = std::max(0, laf::LookAndFeel::get<int>(&this->view, "MarkdownView.Image.MaxHeight", 20));
   auto max_height = max_rows * this->line_height;
   auto size = image
       ? this->metrics.get_image_size(*image, std::max(1, width), max_height)
@@ -648,6 +655,28 @@ MarkdownView::MarkdownView() {
   this->viewport_listener = [this](ChangeEvent &) {
     viewport_changed();
   };
+}
+
+MarkdownView::HeadingStyle MarkdownView::get_heading_style(int level) const {
+  level = std::clamp(level, 1, 6);
+  auto prefix = std::string { "MarkdownView.Heading" } + std::to_string(level) + '.';
+
+  auto base = screen.get_text_metrics();
+  auto style = HeadingStyle { };
+  style.font = laf::LookAndFeel::get<Font>(this, prefix + "Font", base ? base->get_font() : Font { });
+  style.foreground_color = laf::LookAndFeel::get<std::optional<Color>>(this, prefix + "ForegroundColor");
+  if (not style.foreground_color) {
+    style.foreground_color = laf::LookAndFeel::get<std::optional<Color>>(this, "MarkdownView.HeadingForegroundColor");
+  }
+
+  auto underline = laf::LookAndFeel::get<std::string>(this, prefix + "Underline", "NONE");
+  if (underline == "SINGLE") {
+    style.underline = HeadingUnderline::SINGLE;
+  } else if (underline == "DOUBLE") {
+    style.underline = HeadingUnderline::DOUBLE;
+  }
+  style.caps = laf::LookAndFeel::get<bool>(this, prefix + "Caps", false);
+  return style;
 }
 
 void MarkdownView::init() {
@@ -1064,11 +1093,17 @@ void MarkdownView::render_window() {
       }
       switch (record.kind) {
         case BlockLayout::Kind::TEXT: {
-          auto wrapped = MarkdownViewLayout::wrap(record.source->spans, record.width, metrics, true);
+          // A heading's own font may be larger than the document's; the
+          // measure pass used the same metrics, so the line step and the
+          // wrapping match the recorded height.
+          auto heading_metrics = record.heading > 0 ? screen.get_text_metrics(get_heading_style(record.heading).font) : std::shared_ptr<TextMetrics> { };
+          auto const &text_metrics = heading_metrics ? *heading_metrics : metrics;
+          auto text_step = std::max(1, text_metrics.get_line_height());
+          auto wrapped = MarkdownViewLayout::wrap(record.source->spans, record.width, text_metrics, true);
           auto marker_width = record.text_left - record.left;
           for (auto line_index = size_t { 0 }; line_index < wrapped.size(); ++line_index) {
-            auto line_y = record.y + int(line_index) * step;
-            if (line_y >= bottom or line_y + step <= top) {
+            auto line_y = record.y + int(line_index) * text_step;
+            if (line_y >= bottom or line_y + text_step <= top) {
               continue;
             }
             auto &wrapped_line = wrapped[line_index];
@@ -1076,6 +1111,7 @@ void MarkdownView::render_window() {
             line.y = line_y;
             line.left = record.left;
             line.width = marker_width + wrapped_line.width;
+            line.step = text_step;
             line.heading = record.heading;
             if (line_index == 0) {
               line.marker = record.marker;
@@ -1083,7 +1119,7 @@ void MarkdownView::render_window() {
             for (auto &span : wrapped_line.spans) {
               span.x += record.text_left;
               if (span.link) {
-                this->link_hits.push_back(LinkHit { { span.x, line_y, std::max(1, span.width), step }, span.link });
+                this->link_hits.push_back(LinkHit { { span.x, line_y, std::max(1, span.width), text_step }, span.link });
               }
             }
             line.spans = std::move(wrapped_line.spans);
@@ -1105,6 +1141,7 @@ void MarkdownView::render_window() {
             line.y = line_y;
             line.left = record.left;
             line.width = record.width;
+            line.step = step;
             line.code = true;
             if (code_index < record.source->code_lines.size()) {
               auto text = code_text(record.source->code_lines[code_index]);
@@ -1119,6 +1156,7 @@ void MarkdownView::render_window() {
           line.y = record.y;
           line.left = record.left;
           line.width = record.width;
+          line.step = step;
           line.rule = true;
           this->lines.push_back(std::move(line));
           break;

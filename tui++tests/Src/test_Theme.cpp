@@ -171,6 +171,159 @@ MarkdownView {
   assert((laf::LookAndFeel::get<Color>(standalone.get(), "Table.SelectionBackgroundColor", BLACK_COLOR) == *flat));
 }
 
+void test_inheritance() {
+  auto theme = std::make_shared<TextTheme>();
+  theme->load_text(R"(
+Button {
+    BackgroundColor: #101010
+    ForegroundColor: #202020
+    Margin {
+        Top: 1
+        Left: 2
+        Bottom: 3
+        Right: 4
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
+}
+DropDownButton: Button {
+    BackgroundColor: #303030
+}
+ComboBox {
+    Button {
+        BackgroundColor: #404040
+    }
+    DropDownButton: Button {
+        ForegroundColor: #505050
+    }
+}
+Base {
+    BackgroundColor: #606060
+    ForegroundColor: #707070
+    Border {
+        Stroke: DOUBLE
+        Color: #808080
+    }
+}
+Derived: Base {
+    BackgroundColor: none
+    Border: none
+}
+CycleA: CycleB {
+    Value: 1
+}
+CycleB: CycleA {
+    Value: 2
+}
+)");
+
+  // The derived block keeps what it sets and takes every other property from
+  // its base, structured fields included.
+  assert((theme->get<std::optional<Color>>("DropDownButton.BackgroundColor") == Color { 0x30, 0x30, 0x30 }));
+  assert((theme->get<std::optional<Color>>("DropDownButton.ForegroundColor") == Color { 0x20, 0x20, 0x20 }));
+  assert((theme->get<Insets>("DropDownButton.Margin") == Insets { 1, 2, 3, 4 }));
+  auto shadow = theme->get<std::optional<Shadow>>("DropDownButton.Shadow");
+  assert(shadow and shadow->opacity == 0.5 and shadow->offset == (Point { 2, 1 }));
+
+  // A nested block inherits its same-named sibling in the parent scope first.
+  assert((theme->get<std::optional<Color>>("ComboBox.DropDownButton.BackgroundColor") == Color { 0x40, 0x40, 0x40 }));
+  assert((theme->get<std::optional<Color>>("ComboBox.DropDownButton.ForegroundColor") == Color { 0x50, 0x50, 0x50 }));
+
+  // `none` clears an inherited scalar and a whole inherited block.
+  assert(not theme->get<std::optional<Color>>("Derived.BackgroundColor"));
+  assert((theme->get<std::optional<Color>>("Derived.ForegroundColor") == Color { 0x70, 0x70, 0x70 }));
+  assert(not theme->get_border("Derived.Border"));
+  assert(not theme->contains("Derived.BackgroundColor"));
+
+  // An inheritance cycle leaves both blocks as they are rather than recursing.
+  assert(theme->get<int>("CycleA.Value", 0) == 1);
+  assert(theme->get<int>("CycleB.Value", 0) == 2);
+}
+
+void test_declarations() {
+  auto theme = std::make_shared<TextTheme>();
+  theme->load_text(R"(
+MyFont: Font {
+    Family: "DejaVu Sans Mono"
+    Size: 18
+    Style: BOLD
+}
+MyShadow: Shadow {
+    Color: #010203
+    Opacity: 0.25
+    Offset {
+        X: 3
+        Y: 2
+    }
+    Spread: 1
+}
+MyBorder: Border {
+    Stroke: DOUBLE
+    Color: #445566
+}
+MyMargin: Margin {
+    Top: 1
+    Left: 2
+    Bottom: 3
+    Right: 4
+}
+MyColor: Color #0a0b0c
+Button {
+    BackgroundColor: MyColor
+    Margin: MyMargin
+    Border: MyBorder
+    Shadow: MyShadow
+}
+TextArea {
+    Font: MyFont
+}
+)");
+
+  assert((theme->get<std::optional<Color>>("Button.BackgroundColor") == Color { 0x0a, 0x0b, 0x0c }));
+  assert((theme->get<Insets>("Button.Margin") == Insets { 1, 2, 3, 4 }));
+  auto border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Button.Border"));
+  assert(border and border->get_stroke() == Stroke::DOUBLE);
+  assert(border->get_line_color() and *border->get_line_color() == (Color { 0x44, 0x55, 0x66 }));
+  auto shadow = theme->get<std::optional<Shadow>>("Button.Shadow");
+  assert(shadow and shadow->color == (Color { 1, 2, 3 }));
+  assert(shadow->opacity == 0.25 and shadow->spread == 1);
+  auto font = theme->get<Font>("TextArea.Font");
+  assert(font.get_family() == "DejaVu Sans Mono");
+  assert(font.get_size() == 18);
+  assert(font.get_style() == Font::BOLD);
+}
+
+void test_stroke_none() {
+  auto theme = std::make_shared<TextTheme>();
+  theme->load_text(R"(
+Button {
+    Border {
+        Stroke: NONE
+        Color: #000000
+    }
+}
+Panel {
+    Border {
+        Stroke: LIGHT
+        Color: #123456
+    }
+}
+)");
+
+  // A block that turns its stroke off defines no border; the color beside it
+  // does not bring the line back.
+  assert(not theme->get_border("Button.Border"));
+  auto border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Panel.Border"));
+  assert(border and border->get_stroke() == Stroke::LIGHT);
+}
+
 void test_example_theme_file() {
   auto path = find_theme_file("default");
   assert(not path.empty());
@@ -179,9 +332,18 @@ void test_example_theme_file() {
   assert(theme->load_file(path));
   assert((theme->get<std::optional<Color>>("Button.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
   assert((theme->get<std::optional<Color>>("TextArea.BackgroundColor") == Color { 0x0C, 0x0C, 0x10 }));
-  assert(theme->get<int>("MarkdownView.MaxImageHeight") == 20);
+  assert(theme->get<int>("MarkdownView.Image.MaxHeight") == 20);
   assert(theme->get<bool>("Shadow.Enabled"));
   assert(theme->get<bool>("Table.ShowVerticalLines"));
+  assert(not theme->get<bool>("Table.ShowHorizontalLines"));
+  auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
+  assert(quote_bar and quote_bar->get_stroke() == Stroke::HEAVY);
+  assert(theme->get_border("MarkdownView.Image.Border"));
+  assert(theme->get_border("Table.Grid.Vertical"));
+  assert(theme->get_border("Table.Grid.Horizontal"));
+  // DropDownButton inherits Button's properties it does not set itself.
+  assert((theme->get<Insets>("DropDownButton.Margin") == Insets { 0, 1, 0, 1 }));
+  assert(theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
   assert(theme->get_border("PopupMenu.Border"));
   auto popup_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Popup.Border"));
   assert(popup_border and popup_border->get_stroke() == Stroke::LIGHT);
@@ -194,6 +356,12 @@ void test_example_theme_file() {
   // Popup block and the flat List block are enough.
   assert(not theme->contains("ComboBox.Popup.List.SelectionBackgroundColor"));
   assert(theme->contains("MarkdownView.Table.SelectionBackgroundColor"));
+  assert(theme->get<Font>("MarkdownView.Heading1.Font").get_style() == Font::BOLD);
+  assert((theme->get<std::string>("MarkdownView.Heading1.Underline") == "DOUBLE"));
+  assert(theme->get<bool>("MarkdownView.Heading1.Caps"));
+  assert(theme->get<Font>("MarkdownView.Heading6.Font").get_style() == Font::ITALIC);
+  assert((theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor") == Color { 0x00, 0x00, 0x80 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Heading3.ForegroundColor") == Color { 0x00, 0x00, 0xC0 }));
 }
 
 void test_example_sixel_theme_file() {
@@ -212,6 +380,12 @@ void test_example_sixel_theme_file() {
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
     assert(theme->get<int>("TextAntialiasing") == 16);
     assert(theme->get<std::optional<Shadow>>("Button.Shadow"));
+    assert(theme->get<int>("MarkdownView.Heading1.Font.Size") == 32);
+    assert(theme->get<Font>("MarkdownView.Heading1.Font").get_size() == 32);
+    auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
+    assert(quote_bar and quote_bar->get_stroke() == Stroke::LIGHT);
+    assert(theme->get<std::optional<Shadow>>("ComboBox.Popup.Shadow"));
+    assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
     // `none` clears a color the text theme set.
     assert(not theme->get<std::optional<Color>>("Button.FocusBackgroundColor").has_value());
   }
@@ -247,6 +421,9 @@ void test_Theme() {
   test_scoped_lookup();
   test_panel_foreground();
   test_nested_markdown_table();
+  test_inheritance();
+  test_declarations();
+  test_stroke_none();
   test_example_theme_file();
   test_example_sixel_theme_file();
   test_theme_switch();

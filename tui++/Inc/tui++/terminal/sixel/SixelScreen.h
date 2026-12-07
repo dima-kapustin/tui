@@ -149,6 +149,10 @@ public:
     return this->text_metrics;
   }
 
+  virtual std::shared_ptr<TextMetrics> get_text_metrics(Font const &font) const override {
+    return std::make_shared<PixelTextMetrics>(font);
+  }
+
   SixelFont& get_glyph_font() {
     return *this->glyph_font;
   }

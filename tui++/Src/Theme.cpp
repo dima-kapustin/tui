@@ -130,6 +130,7 @@ bool Theme::load_file(std::string_view path) {
 
 void Theme::load_text(std::string_view text) {
   auto scopes = std::vector<std::string> { };
+  auto symbols = Symbols { };
   for (auto offset = std::size_t { 0 }; offset <= text.size();) {
     auto end = text.find('\n', offset);
     if (end == std::string_view::npos) {
@@ -148,10 +149,33 @@ void Theme::load_text(std::string_view text) {
       continue;
     }
     if (line.back() == '{') {
-      auto name = trim(line.substr(0, line.size() - 1));
-      if (is_identifier(name)) {
-        scopes.emplace_back(name);
+      auto header = trim(line.substr(0, line.size() - 1));
+      auto separator = header.find(':');
+      auto name = trim(header.substr(0, separator));
+      if (not is_identifier(name)) {
+        continue;
       }
+      if (separator != std::string_view::npos) {
+        auto type_name = trim(header.substr(separator + 1));
+        auto type = symbol_type(type_name);
+        if (type and scopes.empty()) {
+          // A top-level declaration: its fields stay under the name, and the
+          // symbol table says which value to compose when the name is used.
+          // A color is one scalar and keeps it under Value.
+          auto key = *type == Symbol::Type::COLOR ? std::string(name) + ".Value" : std::string(name);
+          symbols.insert_or_assign(std::string(name), Symbol { *type, std::move(key) });
+          scopes.emplace_back(name);
+          continue;
+        }
+        if (is_identifier(type_name)) {
+          // A component block that inherits another block's properties:
+          // DropDownButton: Button { ... }.
+          this->bases.insert_or_assign(qualify(scopes, name), std::string(type_name));
+          scopes.emplace_back(name);
+          continue;
+        }
+      }
+      scopes.emplace_back(name);
       continue;
     }
 
@@ -168,22 +192,43 @@ void Theme::load_text(std::string_view text) {
       continue;
     }
 
-    auto qualified = std::string { };
-    for (auto &&scope : scopes) {
-      qualified += scope;
-      qualified += '.';
+    if (scopes.empty()) {
+      // A one-line declaration: `MyColor: Color #123456`.
+      auto space = value.find(' ');
+      if (space != std::string_view::npos) {
+        auto type_name = trim(value.substr(0, space));
+        if (auto type = symbol_type(type_name)) {
+          auto declared = trim(value.substr(space + 1));
+          if (not declared.empty()) {
+            set_from_text(std::string(key), declared, symbols);
+            symbols.insert_or_assign(std::string(key), Symbol { *type, std::string(key) });
+            continue;
+          }
+        }
+      }
     }
-    qualified.append(key);
-    set_from_text(std::move(qualified), value);
+
+    set_from_text(qualify(scopes, key), value, symbols);
   }
+  apply_inheritance();
 }
 
 std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
+  if (is_none(key)) {
+    return { };
+  }
   // A border block spells its line out: Border { Stroke: LIGHT Color:
-  // #000000 }.
+  // #000000 }. `Stroke: NONE` (or `none`) removes the border entirely.
   if (has_fields(key)) {
     auto stroke = Stroke::LIGHT;
-    auto stroke_name = get<std::string>(field(key, "Stroke"), "");
+    auto stroke_key = field(key, "Stroke");
+    if (is_none(stroke_key)) {
+      return { };
+    }
+    auto stroke_name = get<std::string>(stroke_key, "");
+    if (stroke_name == "NONE") {
+      return { };
+    }
     if (not stroke_name.empty() and not parse_stroke(stroke_name, stroke)) {
       return { };
     }
@@ -192,17 +237,124 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
   return get_lazy<Border>(key);
 }
 
-void Theme::set_from_text(std::string key, std::string_view value) {
+std::string Theme::resolve_base(std::string const &derived) const {
+  auto found = this->bases.find(derived);
+  if (found == this->bases.end()) {
+    return { };
+  }
+  auto const &descriptor = found->second;
+  if (auto dot = derived.rfind('.'); dot != std::string::npos) {
+    auto sibling = derived.substr(0, dot + 1) + descriptor;
+    if (has_path(sibling)) {
+      return sibling;
+    }
+  }
+  return descriptor;
+}
+
+void Theme::copy_block(std::string const &from, std::string const &to) {
+  if (from.empty()) {
+    return;
+  }
+  auto prefix = from + '.';
+  auto copies = std::vector<std::pair<std::string, std::any>> { };
+  for (auto &&entry : this->properties) {
+    if (not entry.first.starts_with(prefix)) {
+      continue;
+    }
+    auto target = to + entry.first.substr(from.size());
+    if (this->properties.contains(target) or has_none_prefix(target)) {
+      continue;
+    }
+    copies.emplace_back(std::move(target), entry.second);
+  }
+  for (auto &&[target, value] : copies) {
+    this->properties.insert_or_assign(target, std::move(value));
+  }
+}
+
+void Theme::apply_inheritance_block(std::string const &derived, std::unordered_set<std::string> &visiting, std::unordered_set<std::string> &done) {
+  if (done.contains(derived) or not this->bases.contains(derived)) {
+    return;
+  }
+  if (not visiting.insert(derived).second) {
+    return; // an inheritance cycle: leave both blocks as they are
+  }
+  auto base = resolve_base(derived);
+  if (not base.empty()) {
+    apply_inheritance_block(base, visiting, done);
+    copy_block(base, derived);
+  }
+  visiting.erase(derived);
+  done.insert(derived);
+}
+
+void Theme::apply_inheritance() {
+  auto visiting = std::unordered_set<std::string> { };
+  auto done = std::unordered_set<std::string> { };
+  for (auto const &entry : this->bases) {
+    apply_inheritance_block(entry.first, visiting, done);
+  }
+  this->bases.clear();
+}
+
+std::optional<Theme::Symbol::Type> Theme::symbol_type(std::string_view name) {
+  if (name == "Font") {
+    return Symbol::Type::FONT;
+  }
+  if (name == "Shadow") {
+    return Symbol::Type::SHADOW;
+  }
+  if (name == "Border") {
+    return Symbol::Type::BORDER;
+  }
+  if (name == "Margin" or name == "Insets") {
+    return Symbol::Type::MARGIN;
+  }
+  if (name == "Color") {
+    return Symbol::Type::COLOR;
+  }
+  return std::nullopt;
+}
+
+void Theme::set_from_text(std::string key, std::string_view value, Symbols const &symbols) {
+  if (auto symbol = symbols.find(std::string(value)); symbol != symbols.end()) {
+    switch (symbol->second.type) {
+      case Symbol::Type::FONT:
+        put(key, get<Font>(symbol->second.key, Font { }));
+        return;
+      case Symbol::Type::SHADOW:
+        if (auto shadow = get<std::optional<Shadow>>(symbol->second.key)) {
+          put(key, *shadow);
+        } else {
+          put(key, None { });
+        }
+        return;
+      case Symbol::Type::BORDER:
+        put(key, get_border(symbol->second.key));
+        return;
+      case Symbol::Type::MARGIN:
+        put(key, get<Insets>(symbol->second.key, Insets { }));
+        return;
+      case Symbol::Type::COLOR:
+        if (auto color = get<std::optional<Color>>(symbol->second.key)) {
+          put(key, *color);
+        } else {
+          put(key, None { });
+        }
+        return;
+    }
+  }
+  if (value == "none") {
+    put(key, None { });
+    return;
+  }
   if (value == "true") {
     put(key, true);
     return;
   }
   if (value == "false") {
     put(key, false);
-    return;
-  }
-  if (value == "none") {
-    put(key, std::optional<Color> { });
     return;
   }
 

@@ -130,10 +130,15 @@ void SixelGraphics::blit_glyph(char32_t code, int x, int y, std::optional<Attrib
   log_graphics_ln("SixelGraphics::blit_glyph U+" << std::hex << std::uppercase << uint32_t(code) << std::nouppercase << std::dec << " at (" << px << ", " << py << " " << width << 'x' << height << ") fg=" << color_hex(foreground));
   this->screen.blit_glyph(px, py, this->screen.get_glyph_font().get(code, width, style), foreground, this->clip);
 
-  // UNDERLINE is a rule along the cell's bottom edge, in the glyph's color
-  // (both underline flag bits draw the single rule the text screen's terminal
-  // emits for either).
-  if (attributes and (*attributes & (Attribute::UNDERLINE | Attribute::DOUBLE_UNDERLINE))) {
+  // UNDERLINE is one rule along the cell's bottom edge, in the glyph's color;
+  // DOUBLE_UNDERLINE paints two rules with a one-pixel gap between them. Both
+  // sit under the whole cell, so a larger heading's rule follows its line box.
+  if (attributes and (*attributes & Attribute::DOUBLE_UNDERLINE)) {
+    this->screen.fill_pixels(Rectangle { px, py + height - 1, width, 1 } & this->clip, foreground);
+    if (height > 2) {
+      this->screen.fill_pixels(Rectangle { px, py + height - 3, width, 1 } & this->clip, foreground);
+    }
+  } else if (attributes and (*attributes & Attribute::UNDERLINE)) {
     this->screen.fill_pixels(Rectangle { px, py + height - 1, width, 1 } & this->clip, foreground);
   }
 

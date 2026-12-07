@@ -1,7 +1,9 @@
 #pragma once
 
 #include <tui++/Attributes.h>
+#include <tui++/Color.h>
 #include <tui++/Component.h>
+#include <tui++/Font.h>
 #include <tui++/Hyperlink.h>
 #include <tui++/Rectangle.h>
 #include <tui++/Scrollable.h>
@@ -11,6 +13,7 @@
 #include <functional>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -38,6 +41,9 @@ struct MarkdownViewLayout;
 // A scrollable view of one Markdown document: paragraphs, headings, lists,
 // quotes, code, rules, images and GFM tables.
 //
+//   - A heading is laid out without its `#` markers: the level's theme style
+//     (font, underline, capitals and color) carries the hierarchy, and the
+//     pixel backend draws it at the level's larger font size.
 //   - The view tracks the viewport width, so paragraphs, list items and table
 //     cells wrap to it; block heights are measured lazily: the visible band is
 //     measured first and the rest when it is scrolled into view, so a very
@@ -74,7 +80,33 @@ class MarkdownView: public ComponentExtension<Component, ChangeEvent>, public Sc
   using base = ComponentExtension<Component, ChangeEvent>;
 
 public:
+  // The decoration a heading level carries below its text. The text backend
+  // maps it to its underline attributes; the pixel backend paints one or two
+  // rules under the glyphs.
+  enum class HeadingUnderline {
+    NONE,
+    SINGLE,
+    DOUBLE
+  };
+
+  // The look of one heading level, resolved from the theme:
+  //   - Heading<N>.Font (Family, Size, Style; the text backend ignores Size),
+  //   - Heading<N>.ForegroundColor (falls back to HeadingForegroundColor),
+  //   - Heading<N>.Underline: NONE, SINGLE or DOUBLE,
+  //   - Heading<N>.Caps: whether the heading is drawn in capitals.
+  struct HeadingStyle {
+    Font font;
+    std::optional<Color> foreground_color;
+    HeadingUnderline underline = HeadingUnderline::NONE;
+    bool caps = false;
+  };
+
   MarkdownView();
+
+  // The style of heading `level` (1..6) in the current theme. The measure pass
+  // and the look-and-feel both resolve the same style, so the line heights and
+  // the painted font cannot disagree.
+  HeadingStyle get_heading_style(int level) const;
 
   // Replaces the document with `markdown`, parsed in full.
   void set_markdown(std::string markdown);
@@ -143,12 +175,14 @@ private:
     std::shared_ptr<Hyperlink const> link;
   };
 
-  // One painted row. A text row carries an optional list/heading marker and
-  // its spans; a rule row paints a thematic break across `left`/`width`.
+  // One painted row. A text row carries the spans and its own line step (a
+  // heading line may be taller than the document's base line); a rule row
+  // paints a thematic break across `left`/`width`.
   struct VisualLine {
     int y = 0;
     int left = 0;
     int width = 0;
+    int step = 1;
     int heading = 0;
     bool rule = false;
     bool code = false;

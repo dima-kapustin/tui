@@ -11,6 +11,7 @@
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TableUI.h>
+#include <tui++/border/LineBorder.h>
 #include <tui++/lookandfeel/TreeTableUI.h>
 #include <tui++/lookandfeel/sixel/SixelLookAndFeel.h>
 #include <tui++/lookandfeel/sixel/SixelTreeTableUI.h>
@@ -51,18 +52,22 @@ void test_TableUI() {
   CHECK(background.has_value());
   CHECK(foreground.has_value());
   CHECK(theme->get<bool>("Table.ShowVerticalLines", false));
+  CHECK(not theme->get<bool>("Table.ShowHorizontalLines", true));
 
-  // The selection, header and grid colors are stored as plain Colors. The
-  // default cannot match the stored color, so a lookup falls back only when
-  // the key held no Color at all.
+  // The selection and header colors are stored as plain Colors. The default
+  // cannot match the stored color, so a lookup falls back only when the key
+  // held no Color at all.
   auto no_color = [](Color const &color) {
     auto red = uint8_t(color.red() ^ 0xFF);
     return Color { red, color.green(), color.blue() };
   };
-  for (auto key : { "Table.SelectionBackgroundColor", "Table.SelectionForegroundColor", "Table.HeaderBackgroundColor", "Table.HeaderForegroundColor", "Table.HeaderFocusBackgroundColor", "Table.HeaderFocusForegroundColor", "Table.GridColor" }) {
+  for (auto key : { "Table.SelectionBackgroundColor", "Table.SelectionForegroundColor", "Table.HeaderBackgroundColor", "Table.HeaderForegroundColor", "Table.HeaderFocusBackgroundColor", "Table.HeaderFocusForegroundColor" }) {
     auto stored = theme->get<std::optional<Color>>(key);
     CHECK(stored.has_value());
     CHECK(theme->get<Color>(key, no_color(*stored)) == *stored);
+  }
+  for (auto key : { "Table.Grid.Vertical", "Table.Grid.Horizontal" }) {
+    CHECK(std::dynamic_pointer_cast<LineBorder>(theme->get_border(key)));
   }
 
   // Each backend builds the same cell delegate; the tree table gets a true
@@ -99,6 +104,23 @@ void test_TableUI() {
       { "Size", 6, { } },
       { "Type", 6, { } },
   });
+
+  // A table that turns the horizontal lines on reserves a separator band
+  // between its rows (and under the header). The band is no part of a row:
+  // the row keeps its height and the offset leaves room for the line.
+  auto lined = make_component<Table>();
+  lined->set_model(std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "one" },
+      { "two" },
+  }));
+  lined->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> { { "A", 4, { } } }));
+  CHECK(not lined->is_horizontal_lines_shown());
+  lined->set_client_property("Table.ShowHorizontalLines", true);
+  static_cast<Component &>(*lined).update_ui();
+  CHECK(lined->is_horizontal_lines_shown());
+  CHECK(lined->get_horizontal_line_height() == 1);
+  CHECK(lined->get_header_height() == lined->get_row_height() + 1);
+  CHECK(lined->get_row_y(1) == lined->get_row_y(0) + lined->get_row_height(0) + 1);
 
   auto capture = std::ostringstream { };
   auto *old_cout = std::cout.rdbuf(capture.rdbuf());
@@ -265,6 +287,16 @@ void test_TableUI() {
   CHECK(first_line != std::string::npos);
   CHECK(second_line != std::string::npos);
   CHECK(first_line < second_line);
+
+  // A table with the horizontal lines on paints them between the rows and in
+  // the header band.
+  pane->set_viewport_view(lined);
+  frame->validate();
+  capture.str("");
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  auto lined_stream = capture.str();
+  CHECK(lined_stream.find(glyph(Symbols::HORIZONTAL_LIGHT)) != std::string::npos);
 
   frame->set_visible(false);
   std::cout.rdbuf(old_cout);

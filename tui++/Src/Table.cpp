@@ -1,5 +1,6 @@
 #include <tui++/Table.h>
 
+#include <tui++/Border.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -411,7 +412,12 @@ int Table::get_row_y(size_t row) const {
 }
 
 int Table::get_header_height() const {
-  return get_column_count() > 0 ? get_row_height() : 0;
+  if (get_column_count() == 0) {
+    return 0;
+  }
+  // A shown horizontal grid line under the header is part of the pinned band:
+  // it stays with the header while the rows scroll under it.
+  return get_row_height() + get_horizontal_line_height();
 }
 
 int Table::get_header_top() const {
@@ -502,6 +508,18 @@ bool Table::is_cell_wrapped(size_t column) const {
 
 bool Table::is_vertical_lines_shown() const {
   return laf::LookAndFeel::get<bool>(this, "Table.ShowVerticalLines", true);
+}
+
+bool Table::is_horizontal_lines_shown() const {
+  return laf::LookAndFeel::get<bool>(this, "Table.ShowHorizontalLines", false);
+}
+
+int Table::get_horizontal_line_height() const {
+  if (not is_horizontal_lines_shown()) {
+    return 0;
+  }
+  auto border = laf::LookAndFeel::get_border(this, "Table.Grid.Horizontal");
+  return border ? std::max(0, border->get_border_insets(*this).top) : 0;
 }
 
 void Table::fit_to_width(int available_width) {
@@ -629,6 +647,7 @@ void Table::refresh_content_size() {
   this->column_widths = std::move(widths);
 
   auto rows = get_row_count();
+  auto line = get_horizontal_line_height();
   this->row_heights.assign(rows, get_row_height());
   this->row_offsets.assign(rows + 1, get_header_height());
   for (auto row = size_t { 0 }; row < rows; ++row) {
@@ -640,7 +659,9 @@ void Table::refresh_content_size() {
       height = std::max(height, get_cell_renderer(column)->get_preferred_height(measure));
     }
     this->row_heights[row] = height;
-    this->row_offsets[row + 1] = this->row_offsets[row] + height;
+    // The separator between this row and the next one takes room of its own:
+    // the row band keeps its height, the offsets leave the line outside it.
+    this->row_offsets[row + 1] = this->row_offsets[row] + height + (row + 1 < rows ? line : 0);
   }
 
   auto width = std::max(1, get_total_width());

@@ -10,7 +10,13 @@
 //   - Font { Family, Size, Style },
 //   - Margin { Top, Left, Bottom, Right },
 //   - Shadow { Color, Opacity, Offset { X, Y }, Spread },
-//   - Border { Stroke, Color }.
+//   - Border { Stroke, Color },
+//   - Grid { Vertical { Stroke, Color } Horizontal { Stroke, Color } }.
+// A top-level `Name: Type { ... }` declares a value other values may name
+// (`MyFont: Font { ... }`), and `Name: Color #RRGGBB` declares a color. A
+// block may inherit another (`DropDownButton: Button { ... }`): it keeps what
+// it sets and copies the rest from the base. `Key: none` clears a value, and a
+// border or a grid line with `Stroke: NONE` is not drawn.
 // Other values: #RRGGBB colors, integers, decimals, booleans and strings.
 // `Border.Stroke` is LIGHT, HEAVY, DOUBLE, DASHED or BOLD. `#` or `//` starts
 // a comment; an unparsed value is skipped. Composite built-in borders (a
@@ -142,7 +148,7 @@ RadioButton {
     DisabledForegroundColor: #808080
 }
 
-DropDownButton {
+DropDownButton: Button {
     BackgroundColor: #c0c0c0
     ForegroundColor: #000000
     DisabledForegroundColor: #808080
@@ -157,15 +163,6 @@ ComboBox {
         Left: 1
         Bottom: 0
         Right: 1
-    }
-    Shadow {
-        Color: #000000
-        Opacity: 0.5
-        Offset {
-            X: 2
-            Y: 1
-        }
-        Spread: 0
     }
 
     DropDownButton {
@@ -182,6 +179,15 @@ ComboBox {
         Border {
             Stroke: LIGHT
             Color: #000000
+        }
+        Shadow {
+            Color: #000000
+            Opacity: 0.5
+            Offset {
+                X: 2
+                Y: 1
+            }
+            Spread: 0
         }
     }
 }
@@ -241,8 +247,18 @@ Table {
     HeaderForegroundColor: #000000
     HeaderFocusBackgroundColor: #000080
     HeaderFocusForegroundColor: #ffffff
-    GridColor: #808080
+    Grid {
+        Vertical {
+            Stroke: LIGHT
+            Color: #808080
+        }
+        Horizontal {
+            Stroke: LIGHT
+            Color: #808080
+        }
+    }
     ShowVerticalLines: true
+    ShowHorizontalLines: false
 }
 
 MarkdownView {
@@ -252,11 +268,66 @@ MarkdownView {
     LinkForegroundColor: #000080
     CodeBackgroundColor: #c0c0c0
     CodeForegroundColor: #000000
-    QuoteBarColor: #808080
+    QuoteBar {
+        Stroke: HEAVY
+        Color: #808080
+    }
     MarkerForegroundColor: #808080
     RuleColor: #808080
-    ImageBorderColor: #808080
-    MaxImageHeight: 20
+    Image {
+        MaxHeight: 20
+        Border {
+            Stroke: LIGHT
+            Color: #808080
+        }
+    }
+
+    // The heading levels, from the top: the level's style and decoration carry
+    // the hierarchy; no marker is drawn.
+    Heading1 {
+        ForegroundColor: #000080
+        Font {
+            Style: BOLD
+        }
+        Underline: DOUBLE
+        Caps: true
+    }
+
+    Heading2 {
+        ForegroundColor: #0000a0
+        Font {
+            Style: BOLD
+        }
+        Underline: SINGLE
+        Caps: true
+    }
+
+    Heading3 {
+        ForegroundColor: #0000c0
+        Font {
+            Style: BOLD
+        }
+        Underline: SINGLE
+    }
+
+    Heading4 {
+        Font {
+            Style: BOLD
+        }
+    }
+
+    Heading5 {
+        Font {
+            Style: ITALIC
+        }
+        Underline: SINGLE
+    }
+
+    Heading6 {
+        Font {
+            Style: ITALIC
+        }
+    }
 
     // The tables a markdown document embeds, from the view's own scope.
     Table {
@@ -268,8 +339,18 @@ MarkdownView {
         HeaderForegroundColor: #000000
         HeaderFocusBackgroundColor: #000080
         HeaderFocusForegroundColor: #ffffff
-        GridColor: #c0c0c0
+        Grid {
+            Vertical {
+                Stroke: LIGHT
+                Color: #c0c0c0
+            }
+            Horizontal {
+                Stroke: LIGHT
+                Color: #c0c0c0
+            }
+        }
         ShowVerticalLines: true
+        ShowHorizontalLines: false
     }
 }
 

@@ -4,10 +4,13 @@
 // component's block nests its properties; one property is one key on one
 // line. A structured value is a block of its own fields (Font { Family, Size,
 // Style }, Margin { Top, Left, Bottom, Right }, Shadow { Color, Opacity,
-// Offset { X, Y }, Spread }, Border { Stroke, Color }). A nested block scopes
-// the keys to the components inside it, so the combo box's dropdown is
-// restyled through ComboBox { Popup { ... } } while a standalone popup still
-// uses PopupMenu.
+// Offset { X, Y }, Spread }, Border { Stroke, Color }, Grid { Vertical {
+// Stroke, Color } Horizontal { Stroke, Color } }). A nested block scopes the
+// keys to the components inside it, so the combo box's dropdown is restyled
+// through ComboBox { Popup { ... } } while a standalone popup still uses
+// PopupMenu. A block may inherit another (DropDownButton: Button { ... }), a
+// top-level `Name: Type { ... }` declares a reusable value, and `Key: none`
+// clears a value (see .tui/laf/text/default.tui).
 
 Font {
     Family: "Monospaced"
@@ -135,7 +138,7 @@ RadioButton {
     DisabledForegroundColor: #808080
 }
 
-DropDownButton {
+DropDownButton: Button {
     BackgroundColor: #303030
     ForegroundColor: #e0e0e0
     DisabledForegroundColor: #808080
@@ -151,15 +154,6 @@ ComboBox {
         Bottom: 0
         Right: 1
     }
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 2
-            Y: 1
-        }
-        Spread: 0
-    }
 
     DropDownButton {
         BackgroundColor: #303030
@@ -173,6 +167,15 @@ ComboBox {
         Border {
             Stroke: LIGHT
             Color: #606060
+        }
+        Shadow {
+            Color: #000000
+            Opacity: 0.6
+            Offset {
+                X: 2
+                Y: 1
+            }
+            Spread: 0
         }
     }
 }
@@ -232,8 +235,18 @@ Table {
     HeaderForegroundColor: #e0e0e0
     HeaderFocusBackgroundColor: #3a5a8a
     HeaderFocusForegroundColor: #ffffff
-    GridColor: #606060
+    Grid {
+        Vertical {
+            Stroke: LIGHT
+            Color: #606060
+        }
+        Horizontal {
+            Stroke: LIGHT
+            Color: #606060
+        }
+    }
     ShowVerticalLines: true
+    ShowHorizontalLines: false
 }
 
 MarkdownView {
@@ -243,11 +256,64 @@ MarkdownView {
     LinkForegroundColor: #8ab4f8
     CodeBackgroundColor: #303030
     CodeForegroundColor: #e0e0e0
-    QuoteBarColor: #606060
+    QuoteBar {
+        Stroke: HEAVY
+        Color: #606060
+    }
     MarkerForegroundColor: #808080
     RuleColor: #606060
-    ImageBorderColor: #606060
-    MaxImageHeight: 20
+    Image {
+        MaxHeight: 20
+        Border {
+            Stroke: LIGHT
+            Color: #606060
+        }
+    }
+
+    Heading1 {
+        ForegroundColor: #8ab4f8
+        Font {
+            Style: BOLD
+        }
+        Underline: DOUBLE
+        Caps: true
+    }
+
+    Heading2 {
+        ForegroundColor: #7aa6e8
+        Font {
+            Style: BOLD
+        }
+        Underline: SINGLE
+        Caps: true
+    }
+
+    Heading3 {
+        ForegroundColor: #6f9fd8
+        Font {
+            Style: BOLD
+        }
+        Underline: SINGLE
+    }
+
+    Heading4 {
+        Font {
+            Style: BOLD
+        }
+    }
+
+    Heading5 {
+        Font {
+            Style: ITALIC
+        }
+        Underline: SINGLE
+    }
+
+    Heading6 {
+        Font {
+            Style: ITALIC
+        }
+    }
 
     Table {
         BackgroundColor: #181818
@@ -258,8 +324,18 @@ MarkdownView {
         HeaderForegroundColor: #e0e0e0
         HeaderFocusBackgroundColor: #3a5a8a
         HeaderFocusForegroundColor: #ffffff
-        GridColor: #404040
+        Grid {
+            Vertical {
+                Stroke: LIGHT
+                Color: #404040
+            }
+            Horizontal {
+                Stroke: LIGHT
+                Color: #404040
+            }
+        }
         ShowVerticalLines: true
+        ShowHorizontalLines: false
     }
 }
 

@@ -1,15 +1,33 @@
 #include <tui++/lookandfeel/MarkdownViewUI.h>
 
+#include <tui++/Border.h>
 #include <tui++/Graphics.h>
+#include <tui++/Insets.h>
 #include <tui++/MarkdownView.h>
 #include <tui++/Viewport.h>
 
+#include <tui++/border/LineBorder.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <algorithm>
+#include <cctype>
 #include <functional>
 
 namespace tui::laf {
+
+namespace {
+
+// ASCII uppercase for the caps heading style; a UTF-8 continuation byte is
+// left alone (the C locale maps it to itself).
+std::string upper_case(std::string_view text) {
+  auto result = std::string(text);
+  for (auto &c : result) {
+    c = char(std::toupper(static_cast<unsigned char>(c)));
+  }
+  return result;
+}
+
+}
 
 void MarkdownViewUI::install_ui(std::shared_ptr<Component> const &c) {
   this->view = static_cast<MarkdownView *>(c.get());
@@ -40,32 +58,45 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
   auto const &view = static_cast<MarkdownView const &>(*c);
   auto background = view.get_background_color().value_or(Color { 0, 0, 0 });
   auto foreground = view.get_foreground_color().value_or(Color { WHITE_COLOR });
-  auto heading_color = LookAndFeel::get<Color>(&view, "MarkdownView.HeadingForegroundColor", foreground);
   auto link_color = LookAndFeel::get<Color>(&view, "MarkdownView.LinkForegroundColor", Color { 0, 0, 255 });
   auto code_background = LookAndFeel::get<Color>(&view, "MarkdownView.CodeBackgroundColor", Color { 64, 64, 64 });
   auto code_foreground = LookAndFeel::get<Color>(&view, "MarkdownView.CodeForegroundColor", Color { WHITE_COLOR });
-  auto quote_color = LookAndFeel::get<Color>(&view, "MarkdownView.QuoteBarColor", Color { GRAY_COLOR });
+  auto quote_border = LookAndFeel::get_border(&view, "MarkdownView.QuoteBar");
   auto marker_color = LookAndFeel::get<Color>(&view, "MarkdownView.MarkerForegroundColor", Color { GRAY_COLOR });
   auto rule_color = LookAndFeel::get<Color>(&view, "MarkdownView.RuleColor", Color { GRAY_COLOR });
-  auto image_border = LookAndFeel::get<Color>(&view, "MarkdownView.ImageBorderColor", Color { GRAY_COLOR });
-  auto step = std::max(1, view.line_height());
+  auto image_border = LookAndFeel::get_border(&view, "MarkdownView.Image.Border");
+  auto base_font = g.get_font();
 
   g.set_foreground_color(foreground);
   g.set_background_color(background);
 
   for (auto const &bar : view.quote_bars) {
-    if (not g.hit_clip_rect(bar)) {
+    if (bar.empty() or not quote_border or not g.hit_clip_rect(bar)) {
       continue;
     }
-    g.set_background_color(quote_color);
-    g.fill_rect(bar);
+    auto *line = dynamic_cast<LineBorder const *>(quote_border.get());
+    if (not line) {
+      continue;
+    }
+    g.set_background_color(background);
+    g.set_foreground_color(line->get_line_color());
+    g.set_stroke(line->get_stroke());
+    // The line sits in the middle of the room its stroke reserves (one cell
+    // on text, one to three pixels on sixel).
+    g.draw_vline(bar.x + bar.width / 2, bar.y, bar.height);
   }
 
   for (auto const &line : view.lines) {
+    auto step = std::max(1, line.step);
     if (not g.hit_clip_rect(line.left, line.y, std::max(1, line.width), step)) {
       continue;
     }
+    // A heading line carries its own font (a larger pixel size on the graphic
+    // screen) and its style; a paragraph line uses the document's base font.
+    auto heading = line.heading > 0 ? std::optional<MarkdownView::HeadingStyle> { view.get_heading_style(line.heading) } : std::nullopt;
+    g.set_font(heading ? heading->font : base_font);
     if (line.rule) {
+      g.set_stroke(Stroke::LIGHT);
       g.set_foreground_color(rule_color);
       g.set_background_color(background);
       g.draw_hline(line.left, line.y, std::max(1, line.width));
@@ -76,17 +107,17 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
       g.fill_rect(line.left, line.y, std::max(1, line.width), step);
     }
     if (not line.marker.empty()) {
-      g.set_foreground_color(line.heading > 0 ? marker_color : foreground);
+      g.set_foreground_color(marker_color);
       g.set_background_color(background);
-      g.draw_string(line.marker, line.left, line.y, line.heading > 0 ? Attributes { Attribute::BOLD } : Attributes::NONE);
+      g.draw_string(line.marker, line.left, line.y, Attributes::NONE);
     }
     for (auto const &span : line.spans) {
       if (not g.hit_clip_rect(span.x, line.y, std::max(1, span.width), step)) {
         continue;
       }
       auto span_foreground = foreground;
-      if (line.heading > 0) {
-        span_foreground = heading_color;
+      if (heading) {
+        span_foreground = heading->foreground_color.value_or(foreground);
       }
       if (span.code) {
         span_foreground = code_foreground;
@@ -104,32 +135,44 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
       if (span.link and span.link->get_uri() == view.hovered_link) {
         attributes |= Attribute::INVERSE;
       }
-      if (line.heading > 0) {
-        attributes |= Attribute::BOLD;
-        if (line.heading <= 2) {
+      if (heading) {
+        if (heading->underline == MarkdownView::HeadingUnderline::SINGLE) {
+          attributes &= ~(Attribute::UNDERLINE | Attribute::DOUBLE_UNDERLINE);
           attributes |= Attribute::UNDERLINE;
+        } else if (heading->underline == MarkdownView::HeadingUnderline::DOUBLE) {
+          attributes &= ~(Attribute::UNDERLINE | Attribute::DOUBLE_UNDERLINE);
+          attributes |= Attribute::DOUBLE_UNDERLINE;
         }
       }
+      auto text = std::string_view { span.text };
+      auto upper = std::string { };
+      if (heading and heading->caps) {
+        upper = upper_case(span.text);
+        text = upper;
+      }
       g.set_hyperlink(span.link);
-      g.draw_string(span.text, span.x, line.y, attributes);
+      g.draw_string(text, span.x, line.y, attributes);
       g.set_hyperlink(std::shared_ptr<Hyperlink const> { });
     }
   }
 
+  g.set_font(base_font);
   for (auto const &image : view.images) {
     if (not g.hit_clip_rect(image.bounds)) {
       continue;
     }
     auto image_graphics = g.create(image.bounds);
     image_graphics->set_background_color(background);
-    image_graphics->set_foreground_color(image_border);
-    image_graphics->draw_rect(0, 0, image.bounds.width, image.bounds.height);
-    if (not image.alt.empty() and image.bounds.width > 1) {
-      image_graphics->set_foreground_color(foreground);
-      image_graphics->draw_string(image.alt, 1, image.bounds.height > 2 ? 1 : 0);
-    }
+    image_graphics->set_foreground_color(foreground);
+    auto insets = image_border ? image_border->get_border_insets(view) : Insets { };
+    auto inner = Rectangle { insets.left, insets.top, std::max(1, image.bounds.width - insets.width()), std::max(1, image.bounds.height - insets.height()) };
     if (image.image) {
-      image_graphics->draw_image(*image.image, 0, 0, image.bounds.width, image.bounds.height);
+      image_graphics->draw_image(*image.image, inner.x, inner.y, inner.width, inner.height);
+    } else if (not image.alt.empty()) {
+      image_graphics->draw_string(image.alt, inner.x, inner.y);
+    }
+    if (image_border) {
+      image_border->paint_border(view, *image_graphics, 0, 0, image.bounds.width, image.bounds.height);
     }
   }
 }
