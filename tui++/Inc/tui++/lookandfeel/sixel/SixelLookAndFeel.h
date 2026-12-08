@@ -2,6 +2,7 @@
 
 #include <tui++/lookandfeel/text/TextLookAndFeel.h>
 
+#include <tui++/terminal/sixel/SixelCell.h>
 #include <tui++/terminal/sixel/SixelTheme.h>
 
 #include <tui++/lookandfeel/sixel/SixelMenuItemUI.h>

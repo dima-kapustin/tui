@@ -8,7 +8,9 @@
 #include <tui++/Color.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/terminal/sixel/SixelCell.h>
 #include <tui++/terminal/sixel/SixelFont.h>
+#include <tui++/terminal/sixel/SixelTextMetrics.h>
 
 namespace tui {
 
@@ -150,7 +152,7 @@ public:
   }
 
   virtual std::shared_ptr<TextMetrics> get_text_metrics(Font const &font) const override {
-    return std::make_shared<PixelTextMetrics>(font);
+    return std::make_shared<SixelTextMetrics>(font, this->glyph_font.get());
   }
 
   SixelFont& get_glyph_font() {

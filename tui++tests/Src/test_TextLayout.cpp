@@ -1,6 +1,7 @@
 // Exercises the shared word-wrap utility: hard lines, spaces, long words,
 // wide glyphs, combining marks, tabs and the no-wrap width.
 #include <tui++/TextMetrics.h>
+
 #include <tui++/util/TextLayout.h>
 
 #include <cstdio>
@@ -21,7 +22,7 @@ using namespace tui;
 
 namespace {
 
-CellTextMetrics metrics { Font { } };
+TextMetrics metrics { Font { } };
 
 std::vector<util::WrappedLine> wrap(std::string_view text, int max_width) {
   return util::wrap_text(text, max_width, metrics);

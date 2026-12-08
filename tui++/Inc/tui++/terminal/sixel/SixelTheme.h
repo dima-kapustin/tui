@@ -6,7 +6,7 @@
 
 #include <tui++/Dimension.h>
 #include <tui++/Font.h>
-#include <tui++/TextMetrics.h>
+#include <tui++/terminal/sixel/SixelCell.h>
 #include <tui++/lookandfeel/SystemColorKeys.h>
 #include <tui++/lookandfeel/basic/ButtonBorder.h>
 

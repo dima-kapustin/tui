@@ -148,8 +148,8 @@ Other tools: `tools/bench_encode.cpp` (encoder cost/palette), `tools/probe_sixel
 max-image behaviour), `tools/probe_shadow.cpp` (framebuffer sampling), `tools/decode_sixel.py` (decode).
 Delete `tools/__pycache__` after running them.
 
-To shrink a reproduction, temporarily edit `SIXEL_CELL_WIDTH/HEIGHT` in `tui++/Inc/tui++/TextMetrics.h`
-(restore afterwards); the fallback is 16x32.
+To shrink a reproduction, temporarily edit `SIXEL_CELL_WIDTH/HEIGHT` in
+`tui++/Inc/tui++/terminal/sixel/SixelCell.h` (restore afterwards); the fallback is 16x32.
 
 ## Sixel protocol facts worth keeping
 

@@ -3,6 +3,8 @@
 // text backend's placeholder box and the pixel backend's aspect fit.
 #include <tui++/Image.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/terminal/sixel/SixelTextMetrics.h>
+
 
 #include <cstdint>
 #include <cstdio>
@@ -113,14 +115,14 @@ void test_Image() {
 
   // The text backend reserves a deterministic placeholder: 40 cells wide and
   // three lines tall, capped by the bounds it is given.
-  auto cell_metrics = CellTextMetrics { Font { } };
+  auto cell_metrics = TextMetrics { Font { } };
   CHECK((cell_metrics.get_image_size(*image, 0) == Dimension { 40, 3 }));
   CHECK((cell_metrics.get_image_size(*image, 10) == Dimension { 10, 3 }));
   CHECK((cell_metrics.get_image_size(*image, 0, 2) == Dimension { 40, 2 }));
   CHECK((cell_metrics.get_image_size(*image, 10, 1) == Dimension { 10, 1 }));
 
   // The pixel backend aspect-fits the image's own pixels into the bounds.
-  auto pixel_metrics = PixelTextMetrics { Font { "Monospaced", 16 } };
+  auto pixel_metrics = SixelTextMetrics { Font { "Monospaced", 16 } };
   auto wide = Image::from_rgba(100, 50, std::vector<uint8_t>(100 * 50 * 4, 255));
   CHECK(wide);
   CHECK((pixel_metrics.get_image_size(*wide, 40) == Dimension { 40, 20 }));

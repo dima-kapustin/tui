@@ -24,7 +24,7 @@ constexpr unsigned char FONT_DATA[] = {
 
 constexpr std::size_t MAX_CACHED_GLYPHS = 4096;
 
-// PixelTextMetrics measures a line twice as tall as the glyph is wide.
+// SixelTextMetrics measures a line twice as tall as the glyph is wide.
 constexpr int LINE_HEIGHT_FACTOR = 2;
 
 // The rasterizer samples a glyph at this multiple of the pixel size and the

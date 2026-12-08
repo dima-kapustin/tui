@@ -9,6 +9,7 @@
 #include <tui++/Symbols.h>
 #include <tui++/Table.h>
 #include <tui++/TextMetrics.h>
+
 #include <tui++/Viewport.h>
 #include <tui++/Window.h>
 
@@ -1326,7 +1327,7 @@ void MarkdownView::do_layout() {
   auto const width = std::max(1, get_width());
   auto metrics = std::shared_ptr<TextMetrics const>(screen.get_text_metrics());
   if (not metrics) {
-    metrics = std::make_shared<CellTextMetrics>(Font { });
+    metrics = std::make_shared<TextMetrics>(Font { });
   }
   auto const metrics_changed = this->layout_metrics != metrics;
   if (not this->layout_valid or this->layout_width != width or metrics_changed) {

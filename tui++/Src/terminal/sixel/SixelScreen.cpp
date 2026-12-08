@@ -55,7 +55,7 @@ SixelScreen::SixelScreen() {
   this->glyph_font = std::make_unique<SixelFont>(
       laf::LookAndFeel::get<int>("TextAntialiasing", 16),
       laf::LookAndFeel::get<int>("TextStemDarkening", 0));
-  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }), this->glyph_font.get());
+  this->text_metrics = std::make_shared<SixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }), this->glyph_font.get());
 
   this->default_background = terminal.query_default_colors().background;
   if (not this->default_background) {

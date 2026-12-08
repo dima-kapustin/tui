@@ -1,5 +1,6 @@
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
+
 #include <tui++/terminal/text/TextGraphics.h>
 
 #include <tui++/Window.h>
@@ -238,7 +239,7 @@ TextScreen::CharView TextScreen::EMPTY_CHAR_VIEW;
 
 TextScreen::TextScreen() noexcept {
   this->look_and_feel = std::make_shared<laf::TextLookAndFeel>();
-  this->text_metrics = std::make_shared<CellTextMetrics>(Font { });
+  this->text_metrics = std::make_shared<TextMetrics>(Font { });
   this->last_state = EMPTY_CHAR_VIEW;
   resize_view();
 }
