@@ -76,6 +76,15 @@ inline int indicator_column_width(TextMetrics const &metrics) {
   return widest + INDICATOR_GAP_COLUMNS * metrics.get_char_width(char32_t('M'));
 }
 
+// The top-left at which `glyph_box` -- the metrics' ink box -- is centered in
+// the indicator column and the line box. The text metrics reports the cell as
+// the box, so the formula leaves its placement to the terminal; the pixel
+// metrics reports the ink, so the visible glyph is centered.
+inline Point indicator_position(Rectangle const &glyph_box, int line_height, int column, int x, int y) {
+  return { x + (column - glyph_box.width) / 2 - glyph_box.x, //
+           y + (line_height - glyph_box.height) / 2 - glyph_box.y };
+}
+
 // Draws the indicator for the check/radio button kinds at (x, y), using the
 // graphics context's current colors. The indicator's column (see
 // indicator_column_width) starts at x and the glyph is centered in it.
@@ -85,8 +94,15 @@ inline void paint_indicator(Graphics &g, TextMetrics const &metrics, IndicatorKi
   }
   auto column = indicator_column_width(metrics);
   auto glyph = indicator_glyph(kind, is_selected);
-  auto glyph_width = metrics.get_char_width(glyph.get_code());
-  g.draw_char(glyph, x + (column - glyph_width) / 2, y);
+  auto at = indicator_position(metrics.get_glyph_bounds(glyph.get_code()), metrics.get_line_height(), column, x, y);
+
+  // The glyph moves alone: the cell's background was painted by the button's
+  // face or the menu row, and a lifted glyph must not carry its fill into the
+  // line above.
+  auto background = g.get_background_color();
+  g.set_background_color(std::nullopt);
+  g.draw_char(glyph, at.x, at.y);
+  g.set_background_color(background);
 }
 
 }

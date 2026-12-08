@@ -50,14 +50,12 @@ SixelScreen::SixelScreen() {
   // Attributes and gets the default.
   this->max_graphic_size = terminal.query_graphics_geometry();
 
-  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }));
-  // The shade count is the encoder's palette budget: text is drawn with at
-  // most this many blend colors per foreground/background pair. The stem
-  // darkening restores the weight the outline face loses to antialiasing at
-  // the cell's pixel size (the terminal's own font is hinted).
+  // The raster font first: the metrics reports its glyph ink bounds, so the
+  // indicator alignment measures the same face that draws.
   this->glyph_font = std::make_unique<SixelFont>(
       laf::LookAndFeel::get<int>("TextAntialiasing", 16),
       laf::LookAndFeel::get<int>("TextStemDarkening", 0));
+  this->text_metrics = std::make_shared<PixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }), this->glyph_font.get());
 
   this->default_background = terminal.query_default_colors().background;
   if (not this->default_background) {

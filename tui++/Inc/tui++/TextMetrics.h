@@ -3,6 +3,7 @@
 #include <tui++/Font.h>
 #include <tui++/Dimension.h>
 #include <tui++/Image.h>
+#include <tui++/Rectangle.h>
 
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
@@ -12,6 +13,8 @@
 #include <string_view>
 
 namespace tui {
+
+class SixelFont;
 
 // Default size of one terminal cell in the "sixel" (sixel) renderer, in
 // pixels. The real size is queried from the terminal at startup (see
@@ -42,6 +45,16 @@ public:
 
   // Width of a single character.
   virtual int get_char_width(char32_t ch) const = 0;
+
+  // The ink box of `ch` in this metrics' units, relative to the pen and the
+  // top of the line box:
+  //
+  //   - The character-cell backend reports the cell: the terminal font's ink
+  //     is not ours to measure, so the caller leaves the placement to the
+  //     terminal.
+  //   - The pixel backend reports the rasterized glyph's ink, so the caller
+  //     can center the visible glyph.
+  virtual Rectangle get_glyph_bounds(char32_t ch) const = 0;
 
   Dimension get_size(std::string_view text) const {
     return { get_width(text), get_height(text) };
@@ -116,6 +129,11 @@ public:
     return util::unicode::glyph_width(ch);
   }
 
+  virtual Rectangle get_glyph_bounds(char32_t ch) const override {
+    (void)ch;
+    return { 0, 0, 1, 1 };
+  }
+
   virtual int get_line_height() const override {
     return 1;
   }
@@ -135,13 +153,17 @@ public:
 // one advance is S pixels.
 class PixelTextMetrics: public TextMetrics {
 public:
-  PixelTextMetrics(const Font &font) :
-      TextMetrics(font) {
+  // `glyph_font` is the pixel screen's raster font; without one the metrics
+  // can only report the line box as the glyph's box.
+  PixelTextMetrics(const Font &font, SixelFont *glyph_font = nullptr) :
+      TextMetrics(font), glyph_font(glyph_font) {
   }
 
   virtual int get_char_width(char32_t ch) const override {
     return util::unicode::glyph_width(ch) * this->font.get_size();
   }
+
+  virtual Rectangle get_glyph_bounds(char32_t ch) const override;
 
   virtual int get_line_height() const override {
     return 2 * this->font.get_size();
@@ -172,6 +194,9 @@ public:
     }
     return { width, height };
   }
+
+private:
+  SixelFont *glyph_font;
 };
 
 }

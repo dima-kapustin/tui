@@ -23,6 +23,7 @@
 #include <tui++/Screen.h>
 #include <tui++/Symbols.h>
 #include <tui++/event/FocusEvent.h>
+#include <tui++/lookandfeel/basic/ToggleIndicator.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
@@ -497,4 +498,24 @@ void test_CheckBoxIndicator() {
   std::cout.rdbuf(old_cout);
 
   std::fprintf(stderr, "test_CheckBoxIndicator: ok (selected keeps the face, pressed spans the column)\n");
+}
+
+void test_IndicatorAlignment() {
+  std::fprintf(stderr, "test_IndicatorAlignment: the ink box centers in the indicator column and the line box\n");
+
+  // The text backend reports the cell as the glyph's box: one cell in a
+  // two-cell column and a one-cell line leaves its placement unchanged.
+  auto text = laf::indicator_position(Rectangle { 0, 0, 1, 1 }, 1, 2, 10, 20);
+  assert(text.x == 10 and text.y == 20);
+
+  // The sixel boxes measured from the embedded face at 16 px in a 32 px line
+  // box and a 32 px column: the empty box, the checked box and the radio.
+  auto empty = laf::indicator_position(Rectangle { 1, 11, 14, 14 }, 32, 32, 100, 100);
+  assert(empty.x == 108 and empty.y == 98);
+  auto checked = laf::indicator_position(Rectangle { 1, 12, 14, 13 }, 32, 32, 100, 100);
+  assert(checked.x == 108 and checked.y == 97);
+  auto radio = laf::indicator_position(Rectangle { 0, 10, 16, 17 }, 32, 32, 100, 100);
+  assert(radio.x == 108 and radio.y == 97);
+
+  std::fprintf(stderr, "test_IndicatorAlignment: ok\n");
 }
