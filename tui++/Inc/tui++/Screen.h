@@ -252,10 +252,21 @@ public:
   // Converts a terminal mouse position (reported in text cells) into this
   // screen's coordinate system: identity for the text screen, whose layout is
   // measured in cells; pixels for the graphic (sixel) screen, whose layout is
-  // measured in pixels. The converted point is used for window hit-testing
-  // and event retargeting, so both backends stay unit-consistent.
+  // measured in pixels. The point is the centre of the reported cell: the
+  // terminal does not say where inside the cell the pointer was, so window
+  // lookup and event retargeting use the middle, and the window dispatcher
+  // hit-tests the whole cell (see get_mouse_cell_size) so a widget whose box
+  // straddles two cells stays clickable from either.
   virtual Point convert_mouse_point(int x, int y) const {
     return { x, y };
+  }
+
+  // The size of one mouse-report cell in this screen's coordinates: one unit
+  // on the cell-based text screen, the terminal's cell in pixels on the
+  // graphic one. The dispatcher expands the reported point to this region
+  // before hit-testing, because the terminal identifies a cell, not a pixel.
+  virtual Dimension get_mouse_cell_size() const {
+    return { 1, 1 };
   }
 
   virtual void refresh() = 0;

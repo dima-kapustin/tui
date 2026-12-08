@@ -24,6 +24,11 @@ class WindowMouseEventDispatcher: public std::enable_shared_from_this<WindowMous
   EventTypeMask event_mask = EventTypeMask::NONE;
 
 private:
+  // The component under a reported pointer position: the pointer is
+  // window-local, in the centre of the terminal cell it was reported in, and
+  // the whole cell is hit-tested (see Screen::get_mouse_cell_size).
+  std::shared_ptr<Component> mouse_target(std::shared_ptr<Window> const &window, int x, int y) const;
+
   void start_listening_for_other_drags();
   void stop_listening_for_other_drags();
 

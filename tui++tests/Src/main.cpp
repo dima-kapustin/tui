@@ -63,6 +63,7 @@ void test_TextArea_occurrences();
 void test_ButtonFocus();
 void test_CheckBoxIndicator();
 void test_IndicatorAlignment();
+void test_MouseCellHit();
 void test_InputTranslation();
 void test_text_field();
 void test_Widgets();
@@ -137,6 +138,7 @@ int main(int argc, char *argv[]) {
   test_ButtonFocus();
   test_CheckBoxIndicator();
   test_IndicatorAlignment();
+  test_MouseCellHit();
   test_InputTranslation();
   test_text_field();
   test_Widgets();

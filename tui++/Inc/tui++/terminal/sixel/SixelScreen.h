@@ -178,11 +178,20 @@ public:
   virtual void repaint_pass_end() override;
 
   // The mouse is reported by the terminal in text cells; this screen lays
-  // components out in pixels. Use the centre of the reported cell: the click
-  // can be anywhere inside it, and the top-left corner would bias every hit
-  // toward the cell above and to the left.
+  // components out in pixels. The point is the centre of the reported cell
+  // (the click can be anywhere inside it, and the top-left corner would bias
+  // every hit toward the cell above and to the left); the window dispatcher
+  // expands it back to the whole cell for hit-testing, so a widget that
+  // straddles two cells is clickable from either of them.
   virtual Point convert_mouse_point(int x, int y) const override {
     return { x * this->cell_width + this->cell_width / 2, y * this->cell_height + this->cell_height / 2 };
+  }
+
+  // One reported mouse cell in pixels: the pixel layout's boxes are not
+  // cell-aligned (margins, borders and shadows are pixel-sized), so a hit
+  // test must accept the whole cell the pointer was reported in.
+  virtual Dimension get_mouse_cell_size() const override {
+    return { this->cell_width, this->cell_height };
   }
 
   int get_pixel_width() const {

@@ -397,7 +397,24 @@ protected:
   void create_child_hierarchy_events(HierarchyEvent::Type type);
   void create_child_hierarchy_bounds_events(HierarchyBoundsEvent::Type type);
 
-  std::shared_ptr<Component> get_mouse_event_target(int x, int y, bool include_self) const;
+  // The deepest component that accepts mouse events and overlaps `cell`, the
+  // region the terminal reported the pointer in. The terminal identifies a
+  // whole cell, not a pixel, so a widget whose box straddles two cells must
+  // stay clickable from either: a container that merely contains the cell
+  // centre loses to a deeper widget the pointer is visually on. Between
+  // widgets at the same depth the one containing the centre wins (the click
+  // could be anywhere in the cell), and the larger overlap breaks the last
+  // tie.
+  std::shared_ptr<Component> get_mouse_event_target(Rectangle const &cell) const;
+
+  struct MouseHit {
+    std::shared_ptr<Component> target;
+    int depth = 0;    // levels below the component the search started at
+    bool center = false; // the target contains the reported cell's centre
+    int overlap = 0;  // pixels the target shares with the reported cell
+  };
+
+  MouseHit find_mouse_event_target(Rectangle const &cell) const;
 
   bool can_be_focus_owner_recursively();
   bool can_contain_focus_owner(const std::shared_ptr<Component> &candidate);

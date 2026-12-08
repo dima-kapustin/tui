@@ -105,6 +105,7 @@ Collect these in order; each one rules out a layer:
 | Caret missing on sixel | `SixelGraphics` ignored `INVERSE`/`UNDERLINE` | implement both in `draw_char`/`blit_glyph` (block = fg fill + bg glyph; underline = bottom row) |
 | Caret visible but never blinks on sixel | `SixelScreen::event_loop_iteration` never called `run_pending_timers()` | shared `Screen::run_timers_and_repaint()` in both loops |
 | Colours a few steps off | encoder palette truncated instead of rounded | `(v*100+127)/255` |
+| A click near a cell edge does nothing (the switch reacts only in the upper half of its track) | the terminal reports a whole cell, `convert_mouse_point` maps it to the cell centre, and the hit test used only that point; the pixel layout's boxes straddle cells (pixel margins, borders, shadows) | hit-test the whole reported cell: the deepest accepting component overlapping it wins (`Component::get_mouse_event_target(Rectangle)`, `Screen::get_mouse_cell_size`) |
 | "The 6-pixel band must be the problem" | partial sixel bands encode correctly; the artifact was never in the encoder | reproduce and decode before touching `SixelEncoder` |
 
 ## Probes and commands

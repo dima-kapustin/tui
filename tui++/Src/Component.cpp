@@ -920,25 +920,50 @@ void Component::create_child_hierarchy_bounds_events(HierarchyBoundsEvent::Type 
   }
 }
 
-std::shared_ptr<Component> Component::get_mouse_event_target(int x, int y, bool include_self) const {
+Component::MouseHit Component::find_mouse_event_target(Rectangle const &cell) const {
   auto accept = [](const Component *c) -> bool {
     return (c->event_mask & MOUSE_EVENT_MASK) or (c->get_event_listener_mask() & MOUSE_EVENT_MASK);
   };
 
   std::unique_lock lock(this->tree_mutex);
+
+  auto best = MouseHit { };
   for (auto &&child : this->components) {
-    if (child->visible and child->contains(x - child->get_x(), y - child->get_y())) {
-      if (auto descendant = child->get_mouse_event_target(x - child->get_x(), y - child->get_y(), true)) {
-        if (accept(descendant.get())) {
-          return descendant;
-        }
-      }
+    if (not child->visible) {
+      continue;
+    }
+    auto local = Rectangle { cell.x - child->get_x(), cell.y - child->get_y(), cell.width, cell.height };
+    auto overlap = local & Rectangle { 0, 0, child->get_width(), child->get_height() };
+    if (overlap.width <= 0 or overlap.height <= 0) {
+      continue;
+    }
+    auto hit = child->find_mouse_event_target(local);
+    if (not hit.target) {
+      continue;
+    }
+    hit.depth += 1;
+    auto better = hit.depth != best.depth ? hit.depth > best.depth
+        : hit.center != best.center    ? hit.center
+                                       : hit.overlap > best.overlap;
+    if (better) {
+      best = std::move(hit);
     }
   }
-  if (include_self and accept(this) and contains(x, y)) {
-    return const_cast<Component*>(this)->shared_from_this();
+
+  // The container itself is only the target when no deeper component took the
+  // pointer: a widget under it must win over the panel behind it.
+  if (best.depth == 0 and accept(this)) {
+    auto overlap = cell & Rectangle { 0, 0, get_width(), get_height() };
+    if (overlap.width > 0 and overlap.height > 0) {
+      auto center = cell.contains(cell.x + cell.width / 2, cell.y + cell.height / 2);
+      best = MouseHit { const_cast<Component*>(this)->shared_from_this(), 0, center, overlap.width * overlap.height };
+    }
   }
-  return nullptr;
+  return best;
+}
+
+std::shared_ptr<Component> Component::get_mouse_event_target(Rectangle const &cell) const {
+  return find_mouse_event_target(cell).target;
 }
 
 int Component::get_component_z_order(const std::shared_ptr<const Component> &c) const {

@@ -7,6 +7,15 @@
 
 namespace tui {
 
+std::shared_ptr<Component> WindowMouseEventDispatcher::mouse_target(std::shared_ptr<Window> const &window, int x, int y) const {
+  // The terminal identifies the cell the pointer was in, not a pixel inside
+  // it. Hit-test the whole cell around the reported centre: a widget whose
+  // pixel box straddles two cells (the sixel layout's margins, borders and
+  // shadows are pixel-sized) must stay clickable from either of them.
+  auto cell = screen.get_mouse_cell_size();
+  return window->get_mouse_event_target(Rectangle { x - cell.width / 2, y - cell.height / 2, cell.width, cell.height });
+}
+
 WindowMouseEventDispatcher::~WindowMouseEventDispatcher() {
   // The dispatcher only registered itself with the screen while a drag was
   // in progress; the screen holds a strong reference while it is registered,
@@ -109,7 +118,7 @@ bool WindowMouseEventDispatcher::dispatch_event(MouseEvent &e) {
     return false;
   }
 
-  auto mouse_over = window->get_mouse_event_target(e.x, e.y, true);
+  auto mouse_over = mouse_target(window, e.x, e.y);
   track_mouse_enter_exit(mouse_over, e, true);
 
   auto mouse_event_target = this->mouse_event_target.lock();
@@ -252,7 +261,7 @@ void WindowMouseEventDispatcher::event_dispatched(Event &e) {
   mouse.x = local.x;
   mouse.y = local.y;
 
-  auto target_over = inside_window ? window->get_mouse_event_target(local.x, local.y, true) : nullptr;
+  auto target_over = inside_window ? mouse_target(window, local.x, local.y) : nullptr;
   track_mouse_enter_exit(target_over, mouse, inside_window);
 
   mouse.x = saved_x;
