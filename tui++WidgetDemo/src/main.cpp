@@ -69,6 +69,7 @@
 #include <tui++/Messages.h>
 #include <tui++/Panel.h>
 #include <tui++/PopupMenu.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/RadioButton.h>
 #include <tui++/RadioButtonMenuItem.h>
 #include <tui++/RootPane.h>
@@ -106,12 +107,25 @@ namespace tui {
 class WidgetDemoTextLine: public Panel {
   std::string text;
 
+  // The line box belongs to the current backend: one cell on the text screen,
+  // the font's line height in pixels on the sixel one. A fixed height would
+  // leave the line one pixel tall after a live switch.
+  void update_preferred_size() {
+    auto metrics = screen.get_text_metrics();
+    set_preferred_size(Dimension { 0, metrics ? metrics->get_line_height() : 1 });
+  }
+
 public:
   void set_text(std::string const &text) {
     if (this->text != text) {
       this->text = text;
       repaint();
     }
+  }
+
+  void update_ui() override {
+    Panel::update_ui();
+    update_preferred_size();
   }
 
   void paint(Graphics &g) override {
@@ -123,7 +137,7 @@ public:
 protected:
   WidgetDemoTextLine(std::string const &text = "") :
       text(text) {
-    set_preferred_size(Dimension { 0, 1 });
+    update_preferred_size();
   }
 
   template<typename T, typename ... Args>
@@ -330,7 +344,9 @@ int main(int argc, char *argv[]) {
   }
 
   auto frame = make_component<Frame>();
-  frame->set_size({ 80, 24 });
+  // 80x24 cells is the demo's fixed character layout; the sixel screen lays
+  // out in pixels, so it takes the measured screen size instead.
+  frame->set_size(type == "sixel" ? screen.get_size() : Dimension { 80, 24 });
 
   // ---- the controls whose state the status line summarizes ----
   auto bold = make_component<ToggleButton>("Bold");
