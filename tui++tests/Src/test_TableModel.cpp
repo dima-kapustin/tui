@@ -138,6 +138,24 @@ void test_TableModel() {
   CHECK((value_at(*model, 0, 0) == CellValue { "only" }));
   CHECK(changes == 5);
 
+  // ---- a row rule stays with its row through insert and remove ----
+  model->add_row({ "second" });
+  CHECK(changes == 6);
+  model->set_row_rule(1, TableRow { 2, 1.5 });
+  CHECK(changes == 7);
+  CHECK((model->get_row_rule(1) == TableRow { 2, 1.5 }));
+  model->set_row_rule(1, TableRow { 2, 1.5 });
+  CHECK(changes == 7);
+  model->insert_row(0, { "first" });
+  CHECK(changes == 8);
+  CHECK((model->get_row_rule(0) == TableRow { }));
+  CHECK((model->get_row_rule(2) == TableRow { 2, 1.5 }));
+  model->remove_row(0);
+  CHECK(changes == 9);
+  CHECK((model->get_row_rule(1) == TableRow { 2, 1.5 }));
+  model->set_row_rule(9, TableRow { 3, 1.0 });
+  CHECK(changes == 9);
+
   // ---- typed raw values: default formatting, edit coercion and no-op edits ----
   auto typed = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
       { CellValue { }, true, int64_t { 42 }, 2.5, "text" },
@@ -263,6 +281,17 @@ void test_TableModel() {
   CHECK(column_changes == 8);
   columns->set_column_title(0, "Bytes");
   CHECK(column_changes == 8);
+
+  // A weight makes the column flexible; zero restores the fixed or content
+  // sizing, and a negative weight is zero too.
+  columns->set_column_weight(0, 1.5);
+  CHECK(columns->get_column(0).weight == 1.5);
+  CHECK(column_changes == 9);
+  columns->set_column_weight(0, 1.5);
+  CHECK(column_changes == 9);
+  columns->set_column_weight(0, -2.0);
+  CHECK(columns->get_column(0).weight == 0.0);
+  CHECK(column_changes == 10);
 
   // An explicit model identity survives a remove/re-add; an auto-assigned
   // identity takes the first unused slot, not just the column count.

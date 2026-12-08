@@ -3,6 +3,7 @@
 #include <tui++/CellFormat.h>
 #include <tui++/CellValue.h>
 #include <tui++/Object.h>
+#include <tui++/table/TableRow.h>
 
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/event/EventSource.h>
@@ -55,6 +56,21 @@ public:
     (void) row;
     (void) column;
     return false;
+  }
+
+  // The row's layout rule. The default sizes the row by its content. A model
+  // that keeps per-row rules overrides this: the view cannot key a rule to a
+  // row across an insert or a remove, because a ChangeEvent carries no index.
+  virtual TableRow get_row_rule(size_t row) const {
+    (void) row;
+    return { };
+  }
+
+  // Stores a row's layout rule; the default ignores the write, as
+  // value_changed does for a read-only model.
+  virtual void set_row_rule(size_t row, TableRow rule) {
+    (void) row;
+    (void) rule;
   }
 
   // Writes an edited value back to the model. The default is a no-op: a

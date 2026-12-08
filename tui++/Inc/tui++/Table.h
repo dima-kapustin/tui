@@ -156,11 +156,27 @@ public:
   // row's band; the row offsets leave room for it.
   int get_horizontal_line_height() const;
 
-  // Caps the geometry at `available_width`: auto-width columns share the
-  // shortfall in proportion to their natural widths, each no narrower than
-  // three cells. Zero clears the cap and restores the natural widths. The
-  // column model keeps its own widths; the fit lives in the table.
+  // Fits the geometry to `available_width`. A weighted column shares the
+  // space left after the fixed and content columns; with no weighted column,
+  // auto-width columns share a shortfall in proportion to their natural
+  // widths, each no narrower than three cells. Zero clears the fit and
+  // restores the natural widths. The column model keeps its own widths; the
+  // fit lives in the table, and a flexible axis follows the extent the layout
+  // assigns.
   void fit_to_width(int available_width);
+
+  // The height counterpart: weighted rows share the space to
+  // `available_height`; zero restores the content heights.
+  void fit_to_height(int available_height);
+
+  // A manual resize by `delta_cells` character cells:
+  //   - a fixed or content column becomes fixed at its new size;
+  //   - a weighted column's weight moves so its share changes;
+  //   - a lone weighted column (the one filling the rest) becomes fixed
+  //     instead, because its weight cannot move its share.
+  // The row forms do the same through the model's row rule.
+  void resize_column(size_t column, int delta_cells);
+  void resize_row(size_t row, int delta_cells);
 
   // The visible row whose band contains `y` (content coordinates, the content
   // header band excluded): -1 outside the rows. The pinned header band is
@@ -237,6 +253,7 @@ public:
   bool get_scrollable_tracks_viewport_width() const override;
   bool get_scrollable_tracks_viewport_width(int available_width) const override;
   bool get_scrollable_tracks_viewport_height() const override;
+  bool get_scrollable_tracks_viewport_height(int available_height) const override;
 
   std::string to_string() const override;
 
@@ -311,17 +328,31 @@ private:
   std::shared_ptr<TableKeyForwarder> key_forwarder;
 
   // The effective layout: column widths, per-row heights and the row prefix
-  // sums (index 0 is the header height). Rebuilt by refresh_content_size.
+  // sums (index 0 is the header height). Rebuilt by refresh_content_size,
+  // which also caches the smallest extent the axis can reach and whether it
+  // has a flexible column or row. The viewport asks those two before it
+  // forces the view to its own size.
   std::vector<int> column_widths;
   std::vector<int> row_heights;
   std::vector<int> row_offsets { 0 };
-  // The width fit_to_width was given; zero means the natural widths.
+  int minimum_width = 0;
+  int minimum_height = 0;
+  bool flexible_columns = false;
+  bool flexible_rows = false;
+  // The extents fit_to_width/fit_to_height were given; zero means natural.
   int fitted_width = 0;
+  int fitted_height = 0;
 
   size_t map_row(size_t row) const;
   // The column's natural width; `measure_cells` adds the auto-width cells' own
   // preferred widths, which is skipped by the not-yet-cached fallback.
   int natural_column_width(size_t column, bool measure_cells) const;
+  // The two passes of refresh_content_size: the column pass measures every
+  // cell, the row pass measures at the widths the first one settled.
+  void layout_columns();
+  void layout_rows();
+  // The one body of the two fit setters: an absent extent is left alone.
+  void apply_fit(std::optional<int> width, std::optional<int> height);
   void rebuild_row_order();
   void remap_selection_after_sort(size_t model_row);
   void set_selected_model_row(size_t model_row, size_t column);

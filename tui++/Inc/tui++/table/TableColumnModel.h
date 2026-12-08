@@ -22,6 +22,8 @@ public:
   virtual TableColumn const &get_column(size_t index) const = 0;
 
   virtual void set_column_width(size_t index, int width) = 0;
+  virtual void set_column_auto_width(size_t index, bool auto_width) = 0;
+  virtual void set_column_weight(size_t index, double weight) = 0;
   virtual void move_column(size_t from, size_t to) = 0;
 };
 

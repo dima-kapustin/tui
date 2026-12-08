@@ -298,7 +298,35 @@ void test_TableUI() {
   auto lined_stream = capture.str();
   CHECK(lined_stream.find(glyph(Symbols::HORIZONTAL_LIGHT)) != std::string::npos);
 
+  // A weighted column paints within the width the allocation gives it: the
+  // header and the fixed cell keep their whole text while the flexible cell
+  // is clipped to its share. A small frame keeps the flexible share below the
+  // cell's ten characters.
   frame->set_visible(false);
+  auto weighted_frame = make_component<Frame>();
+  weighted_frame->set_size(Dimension { 18, 5 });
+  auto weighted_table = make_component<Table>();
+  auto weighted_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Flex", 0, { } },
+      { "Fix", 8, { } },
+  });
+  weighted_columns->set_column_weight(0, 1.0);
+  weighted_table->set_model(std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "ABCDEFGHIJ", "fix" },
+  }));
+  weighted_table->set_column_model(weighted_columns);
+  weighted_frame->add(weighted_table);
+  weighted_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  auto weighted_stream = capture.str();
+  CHECK(weighted_table->get_column_width(0) < 13 * weighted_table->get_cell_width());
+  CHECK(weighted_stream.find("Flex") != std::string::npos);
+  CHECK(weighted_stream.find("Fix") != std::string::npos);
+  CHECK(weighted_stream.find("fix") != std::string::npos);
+  CHECK(weighted_stream.find("ABC") != std::string::npos);
+  CHECK(weighted_stream.find("ABCDEFGHIJ") == std::string::npos);
+  weighted_frame->set_visible(false);
   std::cout.rdbuf(old_cout);
 
   auto selection_separator = false;

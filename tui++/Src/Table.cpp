@@ -100,6 +100,14 @@ void Table::update_ui() {
 
 void Table::do_layout() {
   base::do_layout();
+  // A flexible axis follows the extent the layout assigned, so a pane resize
+  // re-runs the allocation. Only a changed extent fits again: the refresh
+  // reports a changed preferred size, not the assignment it is running under.
+  auto fit_width = this->flexible_columns and get_width() > 0 and get_width() != this->fitted_width;
+  auto fit_height = this->flexible_rows and get_height() > 0 and get_height() != this->fitted_height;
+  if (fit_width or fit_height) {
+    apply_fit(fit_width ? std::optional<int>(get_width()) : std::nullopt, fit_height ? std::optional<int>(get_height()) : std::nullopt);
+  }
   if (is_editing()) {
     get_cell_editor()->update_bounds();
   }
@@ -523,13 +531,142 @@ int Table::get_horizontal_line_height() const {
 }
 
 void Table::fit_to_width(int available_width) {
-  available_width = std::max(0, available_width);
-  if (this->fitted_width == available_width) {
+  apply_fit(std::max(0, available_width), std::nullopt);
+}
+
+void Table::fit_to_height(int available_height) {
+  apply_fit(std::nullopt, std::max(0, available_height));
+}
+
+void Table::apply_fit(std::optional<int> width, std::optional<int> height) {
+  auto changed = (width and *width != this->fitted_width) or (height and *height != this->fitted_height);
+  if (not changed) {
     return;
   }
-  this->fitted_width = available_width;
+  if (width) {
+    this->fitted_width = *width;
+  }
+  if (height) {
+    this->fitted_height = *height;
+  }
   refresh_content_size();
   repaint();
+}
+
+void Table::resize_column(size_t column, int delta_cells) {
+  if (column >= get_column_count() or delta_cells == 0) {
+    return;
+  }
+  auto model = get_column_model();
+  auto const data = model->get_column(column);
+  auto cell = std::max(1, get_cell_width());
+  auto effective = get_column_width(column);
+  // Pinning sets the column's own size and drops the rules that would win
+  // over it: auto_width measures the cells, and a weight shares the fit.
+  auto pin = [&](int wanted) {
+    auto cells = std::max(1, (std::max(cell, wanted) + cell - 1) / cell);
+    if (data.auto_width) {
+      model->set_column_auto_width(column, false);
+    }
+    if (data.weight != 0) {
+      model->set_column_weight(column, 0);
+    }
+    model->set_column_width(column, cells);
+  };
+  if (data.weight <= 0) {
+    pin(effective + delta_cells * cell);
+    return;
+  }
+
+  // A weight moves the column's share only against the other weights. A lone
+  // weighted column takes the whole remainder whatever its weight, and an
+  // unfitted table has no remainder at all; both pin instead.
+  auto other_weight = 0.0;
+  auto weighted = 0;
+  auto floor_total = 0;
+  auto shown_total = 0;
+  auto floor = 0;
+  for (auto index = size_t { 0 }; index < get_column_count(); ++index) {
+    auto const &other = model->get_column(index);
+    if (other.weight <= 0) {
+      continue;
+    }
+    ++weighted;
+    other_weight += other.weight;
+    floor_total += std::max(3, other.width) * cell;
+    shown_total += get_column_width(index);
+    if (index == column) {
+      floor = std::max(3, other.width) * cell;
+    }
+  }
+  other_weight -= data.weight;
+  auto wanted = std::max(floor, effective + delta_cells * cell);
+  if (wanted == effective) {
+    // Already at the floor: a weighted column has nowhere left to shrink.
+    return;
+  }
+  auto pool = shown_total - floor_total;
+  auto offset = wanted - floor;
+  auto denominator = pool - offset;
+  auto shifted = denominator > 0 ? double(offset) * other_weight / denominator : 0.0;
+  if (this->fitted_width <= 0 or weighted <= 1 or denominator <= 0 or shifted <= 0) {
+    pin(wanted);
+    return;
+  }
+  model->set_column_weight(column, shifted);
+}
+
+void Table::resize_row(size_t row, int delta_cells) {
+  if (row >= get_row_count() or delta_cells == 0) {
+    return;
+  }
+  auto model_row = map_row(row);
+  auto rule = this->model->get_row_rule(model_row);
+  auto line = get_row_height();
+  auto effective = get_row_height(row);
+  auto pin = [&](int wanted) {
+    rule.height = std::max(1, (std::max(line, wanted) + line - 1) / line);
+    rule.weight = 0;
+    this->model->set_row_rule(model_row, rule);
+  };
+  if (rule.weight <= 0) {
+    pin(effective + delta_cells * line);
+    return;
+  }
+
+  auto other_weight = 0.0;
+  auto weighted = 0;
+  auto floor_total = 0;
+  auto shown_total = 0;
+  auto floor = 0;
+  for (auto display = size_t { 0 }; display < get_row_count(); ++display) {
+    auto other = this->model->get_row_rule(map_row(display));
+    if (other.weight <= 0) {
+      continue;
+    }
+    ++weighted;
+    other_weight += other.weight;
+    floor_total += std::max(1, other.height) * line;
+    shown_total += get_row_height(display);
+    if (display == row) {
+      floor = std::max(1, other.height) * line;
+    }
+  }
+  other_weight -= rule.weight;
+  auto wanted = std::max(floor, effective + delta_cells * line);
+  if (wanted == effective) {
+    return;
+  }
+  auto pool = shown_total - floor_total;
+  auto offset = wanted - floor;
+  auto denominator = pool - offset;
+  auto shifted = denominator > 0 ? double(offset) * other_weight / denominator : 0.0;
+  if (this->fitted_height <= 0 or weighted <= 1 or denominator <= 0 or shifted <= 0) {
+    pin(wanted);
+    return;
+  }
+  rule.weight = shifted;
+  this->model->set_row_rule(model_row, rule);
 }
 
 int Table::get_column_x(size_t column) const {
@@ -617,23 +754,65 @@ int Table::get_cell_text_x(size_t, size_t) const {
   return get_cell_padding();
 }
 
-void Table::refresh_content_size() {
+void Table::layout_columns() {
   auto cell = std::max(1, get_cell_width());
   auto columns = get_column_count();
   auto widths = std::vector<int>(columns);
   auto auto_columns = std::vector<size_t> { };
+  auto weighted_columns = std::vector<size_t> { };
   auto natural_total = 0;
+  auto fixed_total = 0;
+  auto floor_total = 0;
+  auto total_weight = 0.0;
   for (auto column = size_t { 0 }; column < columns; ++column) {
     widths[column] = natural_column_width(column, true);
     natural_total += widths[column];
-    if (this->column_model->get_column(column).auto_width) {
-      auto_columns.push_back(column);
+    auto const &data = this->column_model->get_column(column);
+    if (data.weight > 0) {
+      weighted_columns.push_back(column);
+      total_weight += data.weight;
+      floor_total += std::max(3, data.width) * cell;
+    } else {
+      fixed_total += widths[column];
+      if (data.auto_width) {
+        auto_columns.push_back(column);
+      }
     }
   }
+  this->flexible_columns = not weighted_columns.empty();
+  this->minimum_width = fixed_total + floor_total;
 
-  // The fitted width takes its shortfall out of the auto columns in
-  // proportion to their natural widths; an explicit column keeps its size.
-  if (this->fitted_width > 0 and natural_total > this->fitted_width and not auto_columns.empty()) {
+  if (this->flexible_columns and this->fitted_width > 0) {
+    if (this->fitted_width > this->minimum_width) {
+      // The weighted columns share what the fixed and content columns leave;
+      // the rounding remainder goes to the largest fractions, so the widths
+      // add up to the fitted target.
+      auto spare = this->fitted_width - this->minimum_width;
+      auto assigned = 0;
+      auto fractions = std::vector<std::pair<double, size_t>> { };
+      for (auto column : weighted_columns) {
+        auto const &data = this->column_model->get_column(column);
+        auto share = double(spare) * data.weight / total_weight;
+        auto whole = int(share);
+        widths[column] = std::max(3, data.width) * cell + whole;
+        assigned += whole;
+        fractions.emplace_back(share - whole, column);
+      }
+      std::ranges::sort(fractions, [](auto const &left, auto const &right) {
+        return left.first > right.first;
+      });
+      for (auto index = 0; index < spare - assigned and index < int(fractions.size()); ++index) {
+        ++widths[fractions[size_t(index)].second];
+      }
+    } else {
+      // The target cannot hold the floors; the table keeps them and scrolls.
+      for (auto column : weighted_columns) {
+        widths[column] = std::max(3, this->column_model->get_column(column).width) * cell;
+      }
+    }
+  } else if (not this->flexible_columns and this->fitted_width > 0 and natural_total > this->fitted_width and not auto_columns.empty()) {
+    // No flexible column: the shortfall comes out of the auto columns in
+    // proportion to their natural widths, each no narrower than three cells.
     auto auto_total = 0;
     for (auto column : auto_columns) {
       auto_total += widths[column];
@@ -645,33 +824,111 @@ void Table::refresh_content_size() {
     }
   }
   this->column_widths = std::move(widths);
+}
 
+void Table::layout_rows() {
+  auto columns = get_column_count();
   auto rows = get_row_count();
   auto line = get_horizontal_line_height();
-  this->row_heights.assign(rows, get_row_height());
-  this->row_offsets.assign(rows + 1, get_header_height());
+  auto header = get_header_height();
+  auto heights = std::vector<int>(rows);
+  auto floors = std::vector<int>(rows);
+  auto rules = std::vector<TableRow>(rows);
+  auto weighted_rows = std::vector<size_t> { };
+  // The header, the separators and every row that is not flexible keep their
+  // size; a weighted row can then take a share of what is left.
+  auto opaque_total = header + (rows > 0 ? int(rows - 1) * line : 0);
+  auto floor_total = 0;
+  auto total_weight = 0.0;
   for (auto row = size_t { 0 }; row < rows; ++row) {
-    auto height = get_row_height();
+    auto rule = this->model->get_row_rule(map_row(row));
+    auto content = get_row_height();
     for (auto column = size_t { 0 }; column < columns; ++column) {
       auto const &value = get_value_at(row, column);
       auto text = get_text_at(row, column, value);
       auto measure = TableCellMeasure { *this, row, column, value, text, get_cell_text_width(row, column) };
-      height = std::max(height, get_cell_renderer(column)->get_preferred_height(measure));
+      content = std::max(content, get_cell_renderer(column)->get_preferred_height(measure));
     }
-    this->row_heights[row] = height;
+    rules[row] = rule;
+    if (rule.weight > 0) {
+      weighted_rows.push_back(row);
+      total_weight += rule.weight;
+      floors[row] = std::max(1, rule.height) * get_row_height();
+      floor_total += floors[row];
+      heights[row] = std::max(content, floors[row]);
+    } else {
+      heights[row] = rule.height > 0 ? std::max(1, rule.height) * get_row_height() : content;
+      opaque_total += heights[row];
+    }
+  }
+  this->flexible_rows = not weighted_rows.empty();
+  this->minimum_height = opaque_total + floor_total;
+
+  if (this->flexible_rows and this->fitted_height > 0) {
+    if (this->fitted_height > this->minimum_height) {
+      auto spare = this->fitted_height - this->minimum_height;
+      auto assigned = 0;
+      auto fractions = std::vector<std::pair<double, size_t>> { };
+      for (auto row : weighted_rows) {
+        auto share = double(spare) * rules[row].weight / total_weight;
+        auto whole = int(share);
+        heights[row] = floors[row] + whole;
+        assigned += whole;
+        fractions.emplace_back(share - whole, row);
+      }
+      std::ranges::sort(fractions, [](auto const &left, auto const &right) {
+        return left.first > right.first;
+      });
+      for (auto index = 0; index < spare - assigned and index < int(fractions.size()); ++index) {
+        ++heights[fractions[size_t(index)].second];
+      }
+    } else {
+      // The target cannot hold the floors; the rows keep them and the table
+      // scrolls, as the viewport's minimum-height check decided.
+      for (auto row : weighted_rows) {
+        heights[row] = floors[row];
+      }
+    }
+  }
+
+  this->row_heights = std::move(heights);
+  this->row_offsets.assign(rows + 1, header);
+  for (auto row = size_t { 0 }; row < rows; ++row) {
     // The separator between this row and the next one takes room of its own:
     // the row band keeps its height, the offsets leave the line outside it.
-    this->row_offsets[row + 1] = this->row_offsets[row] + height + (row + 1 < rows ? line : 0);
+    this->row_offsets[row + 1] = this->row_offsets[row] + this->row_heights[row] + (row + 1 < rows ? line : 0);
   }
+}
+
+void Table::refresh_content_size() {
+  auto flexible = this->flexible_columns or this->flexible_rows;
+  layout_columns();
+  layout_rows();
 
   auto width = std::max(1, get_total_width());
   auto height = std::max(1, this->row_offsets.back());
-  set_preferred_size(Dimension { width, height });
+  auto size = Dimension { width, height };
+  auto changed = size != get_preferred_size();
+  // Whether the view fills the pane is an axis decision the size does not
+  // carry: a weight added or removed flips it without moving the size. The
+  // pane has to re-resolve the view size on that change too.
+  auto flexible_changed = flexible != (this->flexible_columns or this->flexible_rows);
+  set_preferred_size(size);
   // Grow the viewport's content size immediately so scroll range and clamps
   // are right without waiting for the next layout pass, then ask the pane
-  // (when there is one) to re-run its bar-visibility decision.
-  if (auto viewport = get_viewport()) {
-    viewport->set_view_size(width, height);
+  // (when there is one) to re-run its bar-visibility decision. A pass whose
+  // size did not change stays silent: a layout may call this and must not
+  // revalidate the pane that is running it.
+  if (not changed and not flexible_changed) {
+    return;
+  }
+  if (changed) {
+    if (auto viewport = get_viewport()) {
+      viewport->set_view_size(width, height);
+    }
+  }
+  if (flexible_changed) {
+    revalidate();
   }
   notify_scroll_pane();
 }
@@ -1269,13 +1526,28 @@ bool Table::get_scrollable_tracks_viewport_width() const {
 }
 
 bool Table::get_scrollable_tracks_viewport_width(int available_width) const {
-  // The layout pass's width, not the viewport's current (still zero on the
-  // first pass) width: the table fills the viewport from its first paint.
+  // A weighted table fills the pane down to the smallest width its fixed
+  // columns and weighted floors need; below that it keeps that width and
+  // scrolls. With no weighted column the layout pass's width, not the
+  // viewport's current (still zero on the first pass) width, decides: the
+  // table fills the viewport from its first paint.
+  if (this->flexible_columns) {
+    return this->minimum_width <= available_width;
+  }
   return get_preferred_size().width <= available_width;
 }
 
 bool Table::get_scrollable_tracks_viewport_height() const {
+  if (auto viewport = get_viewport()) {
+    return get_scrollable_tracks_viewport_height(viewport->get_height());
+  }
   return false;
+}
+
+bool Table::get_scrollable_tracks_viewport_height(int available_height) const {
+  // A weighted row fills the pane while its floor set fits; taller content
+  // keeps its height and scrolls, as it always has with no row weight.
+  return this->flexible_rows and this->minimum_height <= available_height;
 }
 
 int Table::get_visible_row_count() const {

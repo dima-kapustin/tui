@@ -10,16 +10,20 @@
 //     TableDemo sixel         sixel screen (pixel-based graphics)
 //     TableDemo --log-events  ... with the event/resize/graphics log on
 //
-// The window shows a 24-row file table or an 18-node project tree table in a
-// shared ScrollPane, with a one-line status panel under it that follows the
-// selected cell, the sort key, the header focus, the tree expansion state and
-// the backend. View > Table/Tree table swaps the pane's viewport view; View >
-// Row selection paints whole rows and marks the focused cell inside the band;
-// Columns > Wider/Narrower resizes the focused or selected column, and
-// Restore Original Order clears the sort; View > Grid toggles the vertical
-// grid lines through the Table.ShowVerticalLines client property. The Size
-// column is right-aligned by the demo's renderer and the Type column paints
-// its text in a type-dependent color.
+// The window shows a 24-row file table, an 18-node project tree table or a
+// four-row layout table in a shared ScrollPane, with a one-line status panel
+// under it that follows the selected cell, the sort key, the header focus, the
+// tree expansion state and the backend. View > Table/Tree table/Layout table
+// swaps the pane's viewport view; View > Row selection paints whole rows and
+// marks the focused cell inside the band; Columns > Proportional Width gives
+// the first and last columns weights (the middle columns stay fixed), so
+// Wider/Narrower moves the ratio instead of a fixed width; Rows > Proportional
+// Height lets the layout table's two middle rows share its spare height while
+// the header and footer keep their fixed lines. Restore Original Order clears
+// the sort; View > Grid toggles the vertical grid lines through the
+// Table.ShowVerticalLines client property. The Size column is right-aligned by
+// the demo's renderer and the Type column paints its text in a type-dependent
+// color.
 //
 // Keys: arrows move the selection, Up from the first row focuses the header,
 // Left/Right move the focused header column, Ctrl+Left/Right reorder it,
@@ -346,30 +350,46 @@ private:
   }
 };
 
+enum class View {
+  TABLE,
+  TREE,
+  LAYOUT,
+};
+
 struct DemoState {
   std::shared_ptr<DemoTable> table;
   std::shared_ptr<DemoTreeTable> tree_table;
+  std::shared_ptr<Table> layout_table;
   std::shared_ptr<ScrollPane> pane;
   std::shared_ptr<StatusLine> status;
   std::shared_ptr<ButtonGroup> laf_group;  // the Look and Feel menu's radio group
   std::shared_ptr<ButtonGroup> view_group; // the View menu's radio group
   std::shared_ptr<CheckBoxMenuItem> grid;  // the View menu's grid toggle
-  // The View menu's row-selection toggle.
+  // The View menu's row-selection toggle, the Columns menu's width toggle and
+  // the Rows menu's height toggle for the layout table.
   std::shared_ptr<CheckBoxMenuItem> row_selection;
+  std::shared_ptr<CheckBoxMenuItem> proportional;
+  std::shared_ptr<CheckBoxMenuItem> rows_proportional;
   std::string backend;
-  bool show_tree = false;
+  View view = View::TABLE;
 };
 
 std::shared_ptr<Table> active_table(DemoState const &state) {
-  if (state.show_tree) {
+  switch (state.view) {
+  case View::TREE:
     return state.tree_table;
+  case View::LAYOUT:
+    return state.layout_table;
+  case View::TABLE:
+    break;
   }
   return state.table;
 }
 
 std::string status_text(DemoState const &state) {
   auto table = active_table(state);
-  auto text = "view: " + std::string(state.show_tree ? "tree table" : "table");
+  auto view_name = state.view == View::TREE ? "tree table" : state.view == View::LAYOUT ? "layout table" : "table";
+  auto text = "view: " + std::string(view_name);
 
   if (auto selected = table->get_selection_model()->get_selected_cell()) {
     text += "  cell: r" + std::to_string(selected->row + 1) + "c" + std::to_string(selected->column + 1);
@@ -396,7 +416,7 @@ std::string status_text(DemoState const &state) {
     text += "  header: none";
   }
 
-  if (state.show_tree) {
+  if (state.view == View::TREE) {
     auto expanded = 0;
     for (auto row = std::size_t { 0 }; row < state.tree_table->get_row_count(); ++row) {
       auto node = state.tree_table->get_node_at_row(row);
@@ -418,40 +438,63 @@ void apply_metric_sizes(DemoState const &state) {
   state.status->set_preferred_size(Dimension { 0, metrics->get_line_height() });
 }
 
-// Swaps the single ScrollPane's viewport view; both widgets stay alive in the
+// Swaps the single ScrollPane's viewport view; the widgets stay alive in the
 // state and keep their own selection, expansion and column widths.
-void switch_view(DemoState &state, bool show_tree) {
-  if (state.show_tree == show_tree) {
+void switch_view(DemoState &state, View view) {
+  if (state.view == view) {
     active_table(state)->request_focus(FocusEvent::Cause::ACTIVATION);
     state.status->refresh();
     return;
   }
   active_table(state)->stop_editing(true);
-  state.show_tree = show_tree;
-  auto view = active_table(state);
-  state.pane->set_viewport_view(view);
-  view->request_focus(FocusEvent::Cause::ACTIVATION);
+  state.view = view;
+  auto table = active_table(state);
+  state.pane->set_viewport_view(table);
+  table->request_focus(FocusEvent::Cause::ACTIVATION);
   state.status->refresh();
 }
 
 // Columns > Wider/Narrower: resize the header-focused column, else the column
-// of the selected cell, by `delta` character cells through the column model.
+// of the selected cell. The table adjusts a weighted column's share and pins a
+// fixed or content column to its new width.
 void adjust_column_width(DemoState &state, int delta) {
   auto table = active_table(state);
   auto column = table->is_header_focused() //
       ? table->get_header_focused_column()
       : table->get_selection_model()->get_selected_cell().value_or(TableCell { }).column;
-  auto columns = table->get_column_model();
-  if (column >= columns->get_column_count()) {
+  if (column >= table->get_column_count()) {
     return;
   }
-  auto width = columns->get_column(column).width;
-  if (width <= 0) {
-    // A zero width is measured from the title; use the measured cells so the
-    // first adjustment starts from what is painted.
-    width = std::max(1, table->get_column_width(column) / std::max(1, table->get_cell_width()));
+  table->resize_column(column, delta);
+  state.status->refresh();
+}
+
+// Columns > Proportional Width: weight the first and last columns of both
+// data tables and leave the middle columns fixed, so Wider/Narrower moves
+// their ratio.
+void apply_proportional_column_width(DemoState &state) {
+  auto enabled = state.proportional and state.proportional->is_selected();
+  for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table) }) {
+    auto columns = table->get_column_model();
+    for (auto column = size_t { 0 }; column < columns->get_column_count(); ++column) {
+      auto weight = enabled and (column == 0 or column + 1 == columns->get_column_count()) ? (column == 0 ? 2.0 : 1.0) : 0.0;
+      columns->set_column_weight(column, weight);
+    }
   }
-  columns->set_column_width(column, std::max(1, width + delta));
+  state.status->refresh();
+}
+
+// Rows > Proportional Height: the layout table's two middle rows share its
+// spare height in a 2:1 ratio; the header and footer keep their fixed lines.
+void apply_proportional_row_height(DemoState &state) {
+  auto enabled = state.rows_proportional and state.rows_proportional->is_selected();
+  auto model = state.layout_table->get_model();
+  for (auto row = size_t { 0 }; row < state.layout_table->get_row_count(); ++row) {
+    auto rule = model->get_row_rule(row);
+    auto flexible = row == 1 or row == 2;
+    rule.weight = enabled and flexible ? (row == 1 ? 2.0 : 1.0) : 0.0;
+    model->set_row_rule(row, rule);
+  }
   state.status->refresh();
 }
 
@@ -459,7 +502,7 @@ void adjust_column_width(DemoState &state, int delta) {
 // so one bool on each table turns the vertical separators off and on.
 void apply_grid(DemoState &state) {
   auto visible = state.grid and state.grid->is_selected();
-  for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table) }) {
+  for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table), std::static_pointer_cast<Table>(state.layout_table) }) {
     table->set_client_property("Table.ShowVerticalLines", visible);
     table->repaint();
   }
@@ -470,7 +513,7 @@ void apply_grid(DemoState &state) {
 // cell under the cursor keeps a brighter shade of the band.
 void apply_row_selection(DemoState &state) {
   auto enabled = state.row_selection and state.row_selection->is_selected();
-  for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table) }) {
+  for (auto &&table : { std::static_pointer_cast<Table>(state.table), std::static_pointer_cast<Table>(state.tree_table), std::static_pointer_cast<Table>(state.layout_table) }) {
     table->set_row_selection_enabled(enabled);
     table->repaint();
   }
@@ -657,6 +700,29 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   // The root opens as part of set_tree_table_model; open one branch on top.
   tree_table->set_expanded(project.src, true);
 
+  // ---- the Layout view: fixed rows and rows that share the spare height --
+  auto layout_table = make_component<Table>();
+  state->layout_table = layout_table;
+  layout_table->set_name("layout table");
+  auto layout_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "Header", "fixed 1", "keeps one line" },
+      { "Body", "weight 2", "shares the pane height" },
+      { "Body", "weight 1", "shares the pane height" },
+      { "Footer", "fixed 2", "keeps two lines" },
+  });
+  layout_model->set_row_rule(0, TableRow { 1, 0 });
+  layout_model->set_row_rule(1, TableRow { 1, 2 });
+  layout_model->set_row_rule(2, TableRow { 1, 1 });
+  layout_model->set_row_rule(3, TableRow { 2, 0 });
+  layout_table->set_model(layout_model);
+  auto layout_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      TableColumn { "Section", 10, { } },
+      TableColumn { "Rule", 10, { } },
+      TableColumn { "Note", 24, { } },
+  });
+  layout_columns->set_column_weight(2, 1.0);
+  layout_table->set_column_model(layout_columns);
+
   auto frame = make_component<Frame>();
   frame->set_background_color(Color { 14, 16, 24 });
   frame->set_size(screen.get_size());
@@ -685,7 +751,7 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   };
   // Selection, focus, model edits, tree expansion and the gestures that
   // change the sort key or the header focus all refresh the status text.
-  for (auto &&view : { std::static_pointer_cast<Table>(table), std::static_pointer_cast<Table>(tree_table) }) {
+  for (auto &&view : { std::static_pointer_cast<Table>(table), std::static_pointer_cast<Table>(tree_table), std::static_pointer_cast<Table>(layout_table) }) {
     view->get_selection_model()->add_listener([status](TableSelectionEvent &) {
       status->refresh();
     });
@@ -696,6 +762,9 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
     });
   }
   table->get_model()->add_listener([status](ChangeEvent &) {
+    status->refresh();
+  });
+  layout_table->get_model()->add_listener([status](ChangeEvent &) {
     status->refresh();
   });
   tree_table->get_tree_table_model()->add_listener([status](ChangeEvent &) {
@@ -735,12 +804,17 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   state->view_group = view_group;
   auto view_table = add_radio_item(view_menu, view_group, "Table", 0, [weak_state] {
     if (auto state = weak_state.lock()) {
-      switch_view(*state, false);
+      switch_view(*state, View::TABLE);
     }
   });
   add_radio_item(view_menu, view_group, "Tree table", 0, [weak_state] {
     if (auto state = weak_state.lock()) {
-      switch_view(*state, true);
+      switch_view(*state, View::TREE);
+    }
+  });
+  add_radio_item(view_menu, view_group, "Layout table", 0, [weak_state] {
+    if (auto state = weak_state.lock()) {
+      switch_view(*state, View::LAYOUT);
     }
   });
   view_table->set_selected(true);
@@ -771,6 +845,12 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
       adjust_column_width(*state, -2);
     }
   });
+  state->proportional = add_check_item(columns_menu, "Proportional Width", 'P', [weak_state] {
+    if (auto state = weak_state.lock()) {
+      apply_proportional_column_width(*state);
+    }
+  });
+  apply_proportional_column_width(*state);
   columns_menu->add_separator();
   // The explicit undo for a sorted table, independent of the header's cycle.
   add_item(columns_menu, "Restore Original Order", 'O', [weak_state] {
@@ -779,6 +859,16 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
       state->status->refresh();
     }
   });
+
+  auto rows_menu = make_component<Menu>("Rows");
+  rows_menu->set_mnemonic('R');
+  state->rows_proportional = add_check_item(rows_menu, "Proportional Height", 'P', [weak_state] {
+    if (auto state = weak_state.lock()) {
+      apply_proportional_row_height(*state);
+    }
+  });
+  state->rows_proportional->set_selected(true);
+  apply_proportional_row_height(*state);
 
   auto laf_menu = laf::create_look_and_feel_menu(backend, [requested_backend](std::string next) {
     *requested_backend = std::move(next);
@@ -791,22 +881,24 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   menu_bar->add(edit_menu);
   menu_bar->add(view_menu);
   menu_bar->add(columns_menu);
+  menu_bar->add(rows_menu);
   menu_bar->add(laf_menu.menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { edit_menu, view_menu, columns_menu, laf_menu.menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu, view_menu, columns_menu, laf_menu.menu });
-  wire_menu_popup_toggle(view_menu, { file_menu, edit_menu, columns_menu, laf_menu.menu });
-  wire_menu_popup_toggle(columns_menu, { file_menu, edit_menu, view_menu, laf_menu.menu });
-  wire_menu_popup_toggle(laf_menu.menu, { file_menu, edit_menu, view_menu, columns_menu });
+  wire_menu_popup_toggle(file_menu, { edit_menu, view_menu, columns_menu, rows_menu, laf_menu.menu });
+  wire_menu_popup_toggle(edit_menu, { file_menu, view_menu, columns_menu, rows_menu, laf_menu.menu });
+  wire_menu_popup_toggle(view_menu, { file_menu, edit_menu, columns_menu, rows_menu, laf_menu.menu });
+  wire_menu_popup_toggle(columns_menu, { file_menu, edit_menu, view_menu, rows_menu, laf_menu.menu });
+  wire_menu_popup_toggle(rows_menu, { file_menu, edit_menu, view_menu, columns_menu, laf_menu.menu });
+  wire_menu_popup_toggle(laf_menu.menu, { file_menu, edit_menu, view_menu, columns_menu, rows_menu });
 
   // A click on either view dismisses an open menu; the view still gets the
   // click for its selection, header and editing gestures.
-  auto dismiss_menus = [file_menu, edit_menu, view_menu, columns_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
+  auto dismiss_menus = [file_menu, edit_menu, view_menu, columns_menu, rows_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
     if (e.id != MousePressEvent::MOUSE_PRESSED) {
       return;
     }
-    for (auto &&menu : { file_menu, edit_menu, view_menu, columns_menu, laf_menu_menu }) {
+    for (auto &&menu : { file_menu, edit_menu, view_menu, columns_menu, rows_menu, laf_menu_menu }) {
       if (menu->is_popup_menu_visible()) {
         menu->set_popup_menu_visible(false);
       }
@@ -814,6 +906,7 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
   };
   table->add_listener(dismiss_menus);
   tree_table->add_listener(dismiss_menus);
+  layout_table->add_listener(dismiss_menus);
 
   frame->set_visible(true);
   table->request_focus(FocusEvent::Cause::ACTIVATION);
@@ -827,9 +920,10 @@ int usage(const char *program) {
   std::fprintf(stderr,
                "usage: %s [--log-events] [text | sixel]\n"
                "\n"
-               "Table demo for tui++. A 24-row file table and an 18-node project\n"
-               "tree table share one ScrollPane, with a status line that follows\n"
-               "the selection, sort key, header focus and expansion state:\n"
+               "Table demo for tui++. A 24-row file table, an 18-node project\n"
+               "tree table and a four-row layout table share one ScrollPane, with\n"
+               "a status line that follows the selection, sort key, header focus\n"
+               "and expansion state:\n"
                "  text          cell-based escape-sequence terminal (the default)\n"
                "  sixel         pixel-based sixel terminal\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
@@ -840,9 +934,10 @@ int usage(const char *program) {
                "starts editing; Enter commits; Escape cancels. TreeTable: Right\n"
                "expands a collapsed branch or moves to the next cell, Left\n"
                "collapses or returns, Enter toggles. Mouse: click selects or sorts,\n"
-               "double-click edits or toggles. View switches the table and toggles\n"
-               "row selection and grid, Columns resizes, File > Exit quits; Look\n"
-               "and Feel switches the backend.\n",
+               "double-click edits or toggles. View switches the table, the layout\n"
+               "view, row selection and the grid; Columns resizes and toggles\n"
+               "proportional widths, Rows toggles the layout table's proportional\n"
+               "heights; File > Exit quits; Look and Feel switches the backend.\n",
                program);
   return 1;
 }

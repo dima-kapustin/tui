@@ -76,11 +76,26 @@ public:
   }
 
   // The width comes from the title and the cells; `width` is ignored.
-  void set_column_auto_width(size_t index, bool auto_width) {
+  void set_column_auto_width(size_t index, bool auto_width) override {
     if (index >= this->columns.size() or this->columns[index].auto_width == auto_width) {
       return;
     }
     this->columns[index].auto_width = auto_width;
+    fire(TableColumnModelEvent::COLUMN_CHANGED, index);
+  }
+
+  // Zero returns the column to its fixed or content sizing; a negative
+  // weight is zero too.
+  void set_column_weight(size_t index, double weight) override {
+    if (index >= this->columns.size()) {
+      return;
+    }
+    // std::max also folds a NaN to the non-flexible zero.
+    weight = std::max(0.0, weight);
+    if (this->columns[index].weight == weight) {
+      return;
+    }
+    this->columns[index].weight = weight;
     fire(TableColumnModelEvent::COLUMN_CHANGED, index);
   }
 

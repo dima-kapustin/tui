@@ -43,6 +43,13 @@ public:
     return get_scrollable_tracks_viewport_width();
   }
 
+  // The height counterpart of the width form: the decision for a layout pass
+  // that knows the height the viewport is about to get.
+  virtual bool get_scrollable_tracks_viewport_height(int available_height) const {
+    (void) available_height;
+    return get_scrollable_tracks_viewport_height();
+  }
+
   // Called by the scroll pane's wheel handler before it applies a wheel
   // scroll, so a view with a lazily indexed content (TextArea, MarkdownView)
   // can extend its index and content size to cover the target position before

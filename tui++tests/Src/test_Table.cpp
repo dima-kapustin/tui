@@ -1,7 +1,8 @@
-// Exercises the Table view on the text screen: column geometry, the pinned
-// header, sorting and reordering, selection, keyboard navigation, the mouse
-// gestures, the Scrollable contract, the in-place editor and custom column
-// formats. The LaF painting is covered by test_TableUI.
+// Exercises the Table view on the text screen: column and row geometry, fixed,
+// content and weighted sizing, the pinned header, sorting and reordering,
+// selection, keyboard navigation, the mouse gestures, the Scrollable contract,
+// the in-place editor and custom column formats. The LaF painting is covered by
+// test_TableUI.
 #include <tui++/Frame.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
@@ -674,6 +675,232 @@ void test_Table() {
   CHECK(fitted->get_column_width(0) == natural_first);
   CHECK(fitted->get_column_width(1) == natural_second);
   CHECK(fitted->get_row_height(0) == row_height);
+
+  // ---- flexible columns: the weighted ones share what the fixed and content
+  // columns leave, and a lone weight fills the rest ----
+  auto flex_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcdef", "12" },
+      { "ab", "3" },
+  });
+  auto flex_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+      { "Size", 6, { } },
+      { "Tag", 4, { } },
+  });
+  flex_columns->set_column_weight(0, 2.0);
+  flex_columns->set_column_weight(2, 1.0);
+  auto flex = make_component<Table>();
+  flex->set_model(flex_model);
+  flex->set_column_model(flex_columns);
+
+  // With no fitted width a weighted column measures like a fixed one.
+  CHECK(flex->get_column_width(0) == (4 + 2) * cell);
+  flex->fit_to_width(30 * cell);
+  CHECK(flex->get_column_width(1) == 6 * cell);
+  CHECK(flex->get_column_width(0) == 14 * cell);
+  CHECK(flex->get_column_width(2) == 10 * cell);
+  CHECK(flex->get_total_width() == 30 * cell);
+  CHECK(flex->get_preferred_size().width == 30 * cell);
+
+  // A wider target grows the weighted columns in proportion; a narrow one
+  // leaves them at their floors and the table keeps the floors' width.
+  flex->fit_to_width(26 * cell);
+  CHECK(flex->get_column_width(0) == 12 * cell);
+  CHECK(flex->get_column_width(2) == 8 * cell);
+  flex->fit_to_width(13 * cell);
+  CHECK(flex->get_column_width(0) == 3 * cell);
+  CHECK(flex->get_column_width(2) == 4 * cell);
+  CHECK(flex->get_scrollable_tracks_viewport_width(13 * cell));
+  CHECK(not flex->get_scrollable_tracks_viewport_width(12 * cell));
+  flex->fit_to_width(10 * cell);
+  CHECK(flex->get_column_width(0) == 3 * cell);
+  CHECK(flex->get_total_width() == 13 * cell);
+  CHECK(flex->get_preferred_size().width == 13 * cell);
+
+  // The manual resize moves a weighted column's share against the other
+  // weights, and both directions return to the same ratios.
+  flex->fit_to_width(30 * cell);
+  flex->resize_column(0, 3);
+  CHECK(flex->get_column_width(0) == 17 * cell);
+  CHECK(flex->get_column_width(2) == 7 * cell);
+  flex->resize_column(0, -3);
+  CHECK(flex->get_column_width(0) == 14 * cell);
+  CHECK(flex->get_column_width(2) == 10 * cell);
+
+  // A content column pins to a fixed width when resized.
+  auto pin_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+  });
+  pin_columns->set_column_auto_width(0, true);
+  auto pin = make_component<Table>();
+  pin->set_model(flex_model);
+  pin->set_column_model(pin_columns);
+  auto pin_natural = pin->get_column_width(0);
+  pin->resize_column(0, 1);
+  CHECK(not pin->get_column_model()->get_column(0).auto_width);
+  CHECK(pin->get_column_width(0) == pin_natural + cell);
+
+  // A lone weighted column takes the whole remainder whatever its weight, so
+  // the gesture pins it to a fixed width instead.
+  auto fill_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+      { "Size", 6, { } },
+  });
+  fill_columns->set_column_weight(0, 1.0);
+  auto fill = make_component<Table>();
+  fill->set_model(flex_model);
+  fill->set_column_model(fill_columns);
+  fill->fit_to_width(20 * cell);
+  CHECK(fill->get_column_width(0) == 14 * cell);
+  fill->resize_column(0, 2);
+  CHECK(fill->get_column_model()->get_column(0).weight == 0.0);
+  CHECK(fill->get_column_model()->get_column(0).width == 16);
+  CHECK(fill->get_total_width() == 22 * cell);
+
+  // ---- a flexible table follows the pane it is the view of ----
+  auto flex_pane = make_component<ScrollPane>();
+  auto pane_table = make_component<Table>();
+  auto pane_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+      { "Size", 6, { } },
+  });
+  pane_columns->set_column_weight(0, 1.0);
+  pane_table->set_model(flex_model);
+  pane_table->set_column_model(pane_columns);
+  flex_pane->set_viewport_view(pane_table);
+  flex_pane->set_bounds(0, 0, 30, 8);
+  flex_pane->validate();
+  drain();
+  auto flex_viewport = flex_pane->get_viewport();
+  CHECK(pane_table->get_width() == flex_viewport->get_width());
+  CHECK(pane_table->get_total_width() == flex_viewport->get_width());
+  auto narrow_width = pane_table->get_column_width(0);
+  flex_pane->set_bounds(0, 0, 40, 8);
+  flex_pane->validate();
+  drain();
+  CHECK(pane_table->get_width() == flex_viewport->get_width());
+  CHECK(pane_table->get_column_width(0) > narrow_width);
+  CHECK(pane_table->get_total_width() == flex_viewport->get_width());
+
+  // A weight added or removed flips the fill contract even when the measured
+  // size does not change: the pane must re-resolve the view and its bar.
+  auto narrow_pane = make_component<ScrollPane>();
+  auto narrow_table = make_component<Table>();
+  auto narrow_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 0, { } },
+      { "Size", 10, { } },
+  });
+  narrow_columns->set_column_weight(0, 1.0);
+  narrow_table->set_model(flex_model);
+  narrow_table->set_column_model(narrow_columns);
+  narrow_pane->set_viewport_view(narrow_table);
+  narrow_pane->set_bounds(0, 0, 14, 6);
+  narrow_pane->validate();
+  drain();
+  CHECK(narrow_table->get_total_width() == 14 * cell);
+  CHECK(not narrow_pane->get_horizontal_scroll_bar()->is_visible());
+  narrow_columns->set_column_weight(0, 0.0);
+  // A bare pane has no parent to revalidate it, so the test asks itself.
+  narrow_pane->invalidate();
+  narrow_pane->validate();
+  drain();
+  CHECK(narrow_table->get_total_width() == 16 * cell);
+  CHECK(narrow_pane->get_horizontal_scroll_bar()->is_visible());
+  narrow_columns->set_column_weight(0, 1.0);
+  narrow_pane->invalidate();
+  narrow_pane->validate();
+  drain();
+  CHECK(narrow_table->get_total_width() == 14 * cell);
+  CHECK(not narrow_pane->get_horizontal_scroll_bar()->is_visible());
+
+  // ---- flexible rows: a fixed row and content rows keep their height, the
+  // weighted rows share the rest ----
+  auto row_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "fixed" },
+      { "a" },
+      { "b" },
+      { "content" },
+  });
+  row_model->set_row_rule(0, TableRow { 3, 0 });
+  row_model->set_row_rule(1, TableRow { 0, 1 });
+  row_model->set_row_rule(2, TableRow { 0, 2 });
+  auto row_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Value", 8, { } },
+  });
+  auto row_table = make_component<Table>();
+  row_table->set_model(row_model);
+  row_table->set_column_model(row_columns);
+
+  CHECK(row_table->get_row_height(0) == 3 * row_height);
+  CHECK(row_table->get_row_height(1) == row_height);
+  CHECK(row_table->get_row_height(3) == row_height);
+  row_table->fit_to_height(10 * row_height);
+  CHECK(row_table->get_row_height(1) == 2 * row_height);
+  CHECK(row_table->get_row_height(2) == 3 * row_height);
+  CHECK(row_table->get_preferred_size().height == 10 * row_height);
+  row_table->fit_to_height(12 * row_height);
+  CHECK(row_table->get_row_height(1) == 3 * row_height);
+  CHECK(row_table->get_row_height(2) == 4 * row_height);
+  CHECK(row_table->get_preferred_size().height == 12 * row_height);
+
+  // A manual row resize moves the weighted row's share like the column form.
+  row_table->resize_row(1, 1);
+  CHECK(row_table->get_row_height(1) == 4 * row_height);
+  CHECK(row_table->get_row_height(2) == 3 * row_height);
+  CHECK(row_table->get_preferred_size().height == 12 * row_height);
+
+  // A target below the floors leaves the rows there and the table taller.
+  row_table->fit_to_height(5 * row_height);
+  CHECK(row_table->get_preferred_size().height == 7 * row_height);
+
+  // Clearing the fit restores the content heights; a fixed row keeps its own.
+  row_table->fit_to_height(0);
+  CHECK(row_table->get_row_height(0) == 3 * row_height);
+  CHECK(row_table->get_row_height(1) == row_height);
+  CHECK(row_table->get_row_height(3) == row_height);
+
+  // A sort moves the display row but keeps the rule with its model row.
+  auto sort_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "b" },
+      { "a" },
+      { "c" },
+  });
+  sort_model->set_row_rule(0, TableRow { 2, 0 });
+  auto sort_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Value", 4, { } },
+  });
+  auto sorted = make_component<Table>();
+  sorted->set_model(sort_model);
+  sorted->set_column_model(sort_columns);
+  sorted->set_sort_key(Table::SortKey { 0, false });
+  CHECK(sorted->get_row_height(1) == 2 * row_height);
+
+  // ---- a pane sizes the rows to its own height while the floors fit ----
+  row_model->set_row_rule(1, TableRow { 0, 1 });
+  row_model->set_row_rule(2, TableRow { 0, 2 });
+  auto row_pane = make_component<ScrollPane>();
+  row_pane->set_viewport_view(row_table);
+  row_pane->set_bounds(0, 0, 20, 9);
+  row_pane->validate();
+  drain();
+  auto row_viewport = row_pane->get_viewport();
+  CHECK(row_table->get_height() == row_viewport->get_height());
+  CHECK(row_table->get_preferred_size().height == row_viewport->get_height());
+  CHECK(row_table->get_row_height(1) == 2 * row_height);
+  CHECK(row_table->get_row_height(2) == 2 * row_height);
+  row_pane->set_bounds(0, 0, 20, 12);
+  row_pane->validate();
+  drain();
+  CHECK(row_table->get_row_height(1) == 3 * row_height);
+  CHECK(row_table->get_row_height(2) == 4 * row_height);
+  CHECK(row_table->get_preferred_size().height == row_viewport->get_height());
+
+  // A content row pins to a fixed height when resized.
+  row_model->set_row_rule(3, TableRow { });
+  CHECK(row_table->get_row_height(3) == row_height);
+  row_table->resize_row(3, 1);
+  CHECK((row_model->get_row_rule(3) == TableRow { 2, 0 }));
+  CHECK(row_table->get_row_height(3) == 2 * row_height);
 
   // ---- a table nested inside the viewport's view is not the scrolled view ----
   auto nested_frame = make_component<Frame>();

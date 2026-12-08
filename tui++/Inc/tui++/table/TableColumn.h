@@ -33,6 +33,13 @@ struct TableColumn {
   int max_width = 0;
   // Wrap the cell text at the column's content width; the row grows to fit.
   bool wrap = false;
+  // A weight above zero makes the column flexible: the width left after the
+  // fixed and content columns is measured here. A single weighted column
+  // fills the rest; several share it in proportion. A weighted column's
+  // width is then its minimum (zero keeps the three-cell floor), and
+  // auto_width is ignored. With no width to fit, the column measures like a
+  // fixed one, so a table has a natural size before it is laid out.
+  double weight = 0;
 };
 
 }
