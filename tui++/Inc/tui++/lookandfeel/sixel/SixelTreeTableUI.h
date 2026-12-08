@@ -14,7 +14,7 @@ class SixelTreeTableUI: public TreeTableUI {
 protected:
   void paint_guides(Graphics &g, TreeTable const &table, size_t row, Rectangle const &cell_bounds) const override {
     if (auto node = table.get_node_at_row(row)) {
-      paint_sixel_tree_guides(g, node, table.get_row_depth(row), cell_bounds, table.get_indent(), table.get_cell_width(), cell_bounds.height);
+      paint_sixel_tree_guides(g, node, table.get_row_depth(row), cell_bounds, table.get_indent(), table.get_cell_width(), cell_bounds.height, table.get_row_height(), table.is_expanded(node));
     }
   }
 };

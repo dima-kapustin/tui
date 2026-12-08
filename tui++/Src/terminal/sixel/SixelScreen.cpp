@@ -52,10 +52,7 @@ SixelScreen::SixelScreen() {
 
   // The raster font first: the metrics reports its glyph ink bounds, so the
   // indicator alignment measures the same face that draws.
-  this->glyph_font = std::make_unique<SixelFont>(
-      laf::LookAndFeel::get<int>("TextAntialiasing", 16),
-      laf::LookAndFeel::get<int>("TextStemDarkening", 0));
-  this->text_metrics = std::make_shared<SixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }), this->glyph_font.get());
+  rebuild_font();
 
   this->default_background = terminal.query_default_colors().background;
   if (not this->default_background) {
@@ -82,6 +79,24 @@ SixelScreen::SixelScreen() {
   // land the wrong distance below the drawn content.
   terminal << "\x1b[?1049l\x1b[?1049h"sv;
   terminal.flush();
+}
+
+void SixelScreen::rebuild_font() {
+  auto levels = laf::LookAndFeel::get<int>("TextAntialiasing", 16);
+  auto stem_darkening = laf::LookAndFeel::get<int>("TextStemDarkening", 0);
+  // The glyph cache is keyed by size and style inside the font, so a font size
+  // edit only needs new metrics. The rasterizer itself changes only with the
+  // antialiasing shades and the stem darkening.
+  if (not this->glyph_font or levels != this->glyph_levels or stem_darkening != this->glyph_stem_darkening) {
+    this->glyph_font = std::make_unique<SixelFont>(levels, stem_darkening);
+    this->glyph_levels = levels;
+    this->glyph_stem_darkening = stem_darkening;
+  }
+  this->text_metrics = std::make_shared<SixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }), this->glyph_font.get());
+}
+
+void SixelScreen::theme_changed() {
+  rebuild_font();
 }
 
 void SixelScreen::resize_buffer() {

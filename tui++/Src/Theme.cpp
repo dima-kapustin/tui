@@ -1,5 +1,7 @@
 #include <tui++/Theme.h>
 
+#include "theme/ThemeSyntax.h"
+
 #include <tui++/Font.h>
 #include <tui++/Insets.h>
 #include <tui++/Point.h>
@@ -19,27 +21,8 @@ namespace tui {
 
 namespace {
 
-std::string_view trim(std::string_view text) {
-  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.front()))) {
-    text.remove_prefix(1);
-  }
-  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.back()))) {
-    text.remove_suffix(1);
-  }
-  return text;
-}
-
-bool is_identifier(std::string_view text) {
-  if (text.empty() or not (std::isalpha(static_cast<unsigned char>(text.front())) or text.front() == '_')) {
-    return false;
-  }
-  for (auto c : text) {
-    if (not (std::isalnum(static_cast<unsigned char>(c)) or c == '_' or c == '.')) {
-      return false;
-    }
-  }
-  return true;
-}
+using theme_syntax::is_identifier;
+using theme_syntax::trim;
 
 int hex_digit(char c) {
   if (c >= '0' and c <= '9') {
@@ -242,14 +225,9 @@ std::string Theme::resolve_base(std::string const &derived) const {
   if (found == this->bases.end()) {
     return { };
   }
-  auto const &descriptor = found->second;
-  if (auto dot = derived.rfind('.'); dot != std::string::npos) {
-    auto sibling = derived.substr(0, dot + 1) + descriptor;
-    if (has_path(sibling)) {
-      return sibling;
-    }
-  }
-  return descriptor;
+  return theme_syntax::resolve_base(derived, found->second, [this](std::string_view path) {
+    return has_path(path);
+  });
 }
 
 void Theme::copy_block(std::string const &from, std::string const &to) {

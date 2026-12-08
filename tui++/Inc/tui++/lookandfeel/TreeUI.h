@@ -79,7 +79,7 @@ protected:
         : tree.get_foreground_color().value_or(Color { WHITE_COLOR });
 
     g.set_foreground_color(LookAndFeel::get<Color>(&tree, "Tree.HashColor", Color { 128, 128, 128 }));
-    paint_tree_guides(g, node, depth, bounds, indent, cell, tree.get_row_height());
+    paint_tree_guides(g, node, depth, bounds, indent, cell, tree.get_row_height(), tree.is_expanded(node));
 
     g.set_foreground_color(foreground);
     paint_tree_handle(g, node, tree.is_expanded(node), depth, bounds, indent);

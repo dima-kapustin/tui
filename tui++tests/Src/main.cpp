@@ -44,6 +44,7 @@ void test_ScrollPane();
 void test_SplitPane();
 void test_List();
 void test_Theme();
+void test_ThemeDocument();
 void test_TextArea_editing();
 void test_TextScreen_scroll();
 void test_TextScreen_horizontal_scroll();
@@ -119,6 +120,7 @@ int main(int argc, char *argv[]) {
   test_SplitPane();
   test_List();
   test_Theme();
+  test_ThemeDocument();
   test_TextArea_editing();
   test_TextScreen_scroll();
   test_TextScreen_horizontal_scroll();

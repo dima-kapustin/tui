@@ -61,6 +61,8 @@ private:
   std::shared_ptr<laf::LookAndFeel> look_and_feel;
   std::shared_ptr<TextMetrics> text_metrics;
   std::unique_ptr<SixelFont> glyph_font;
+  int glyph_levels = 16;
+  int glyph_stem_darkening = 0;
 
   // The terminal's real cell size in pixels (CSI 16 t); falls back to
   // CELL_WIDTH / CELL_HEIGHT when the terminal does not answer.
@@ -97,6 +99,7 @@ private:
 
 private:
   void resize_buffer();
+  void rebuild_font();
   void mark_dirty(Rectangle const &rect);
 
   Color screen_background() const {
@@ -146,6 +149,10 @@ public:
   virtual std::shared_ptr<laf::LookAndFeel> get_look_and_feel() const override {
     return this->look_and_feel;
   }
+
+  // Rebuilds the raster font and the metrics after a theme install: the theme
+  // carries the font size, the antialiasing shades and the stem darkening.
+  virtual void theme_changed() override;
 
   virtual std::shared_ptr<TextMetrics> get_text_metrics() const override {
     return this->text_metrics;

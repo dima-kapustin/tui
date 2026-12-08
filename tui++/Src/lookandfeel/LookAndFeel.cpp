@@ -11,7 +11,16 @@ bool LookAndFeel::load_theme(std::string_view path) {
     return false;
   }
   this->theme = next;
+  screen.theme_changed();
   return true;
+}
+
+void LookAndFeel::load_theme_text(std::string_view text) {
+  auto next = create_theme();
+  next->init();
+  next->load_text(text);
+  this->theme = next;
+  screen.theme_changed();
 }
 
 std::string LookAndFeel::find_scoped_key(Component const *c, std::string_view key) {

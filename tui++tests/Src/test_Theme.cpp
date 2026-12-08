@@ -426,6 +426,29 @@ void test_example_sixel_theme_file() {
   }
 }
 
+void test_theme_text_install() {
+  auto laf = screen.get_look_and_feel();
+  assert(laf->load_theme({ }));
+
+  laf->load_theme_text(R"(
+Button {
+    BackgroundColor: #112233
+}
+)");
+  assert((laf::LookAndFeel::get<std::optional<Color>>("Button.BackgroundColor") == Color { 0x11, 0x22, 0x33 }));
+
+  // A second text install starts from the built-in defaults, not from the
+  // previous text's values.
+  laf->load_theme_text(R"(
+Frame {
+    BackgroundColor: #445566
+}
+)");
+  assert((laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0x44, 0x55, 0x66 }));
+  assert((laf::LookAndFeel::get<std::optional<Color>>("Button.BackgroundColor") != Color { 0x11, 0x22, 0x33 }));
+  assert(laf->load_theme({ }));
+}
+
 void test_theme_switch() {
   // The live switch the demo performs: load_theme installs a fresh theme and
   // update_ui reinstalls the values a component took from the old one.
@@ -530,6 +553,7 @@ void test_Theme() {
   test_stroke_none();
   test_example_theme_file();
   test_example_sixel_theme_file();
+  test_theme_text_install();
   test_theme_switch();
   test_theme_switch_on_a_frame();
   std::fprintf(stderr, "test_Theme: ok\n");

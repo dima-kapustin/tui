@@ -88,6 +88,11 @@ public:
   // applies the overrides of `path`; false when the file cannot be read.
   bool load_theme(std::string_view path);
 
+  // Replaces the theme with a fresh one of this look-and-feel's kind and
+  // applies the overrides in `text`, as Theme::load_text parses them. Used by
+  // a program that holds a theme as text (a theme editor) instead of a file.
+  void load_theme_text(std::string_view text);
+
   virtual std::shared_ptr<FrameUI> create_frame_ui(Frame *c) = 0;
   virtual std::shared_ptr<PanelUI> create_panel_ui(Panel *c) = 0;
   virtual std::shared_ptr<ButtonUI> create_button_ui(Button *c) = 0;

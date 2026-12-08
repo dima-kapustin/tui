@@ -1,0 +1,121 @@
+#pragma once
+
+#include <tui++/CellValue.h>
+#include <tui++/theme/ThemeDocument.h>
+#include <tui++/table/TreeTableModel.h>
+#include <tui++/tree/TreeNode.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace editor {
+
+// One row of the editor's tree. A real row points at the ThemeDocument node it
+// wraps; the root and the Global group are view-level nodes. The cached cell
+// values are refreshed from the document whenever the model changes.
+class ThemeItemNode: public tui::TreeNode, public std::enable_shared_from_this<ThemeItemNode> {
+public:
+  enum class Kind {
+    ROOT,
+    GLOBAL,
+    BLOCK,
+    PROPERTY
+  };
+
+  Kind kind = Kind::ROOT;
+  std::shared_ptr<tui::ThemeDocument::Node> source;
+  std::string name;
+  std::string path;
+  bool declaration = false;
+  bool value_block = false;
+  std::weak_ptr<ThemeItemNode> parent;
+  std::vector<std::shared_ptr<ThemeItemNode>> children;
+
+  tui::CellValue name_value;
+  tui::CellValue value_value;
+  tui::CellValue preview_value;
+
+  std::shared_ptr<tui::TreeNode> get_parent() const override {
+    return this->parent.lock();
+  }
+
+  size_t get_child_count() const override {
+    return this->children.size();
+  }
+
+  std::shared_ptr<tui::TreeNode> get_child(size_t index) const override {
+    return index < this->children.size() ? this->children[index] : nullptr;
+  }
+
+  bool is_root() const {
+    return this->kind == Kind::ROOT;
+  }
+
+  bool is_global() const {
+    return this->kind == Kind::GLOBAL;
+  }
+
+  bool is_block() const {
+    return this->kind == Kind::BLOCK;
+  }
+
+  bool is_property() const {
+    return this->kind == Kind::PROPERTY;
+  }
+
+  bool is_component_block() const {
+    return this->is_block() and not this->declaration and not this->value_block;
+  }
+
+  bool is_base_editable() const {
+    return this->is_component_block() and this->source != nullptr;
+  }
+
+  std::string raw_value() const;
+
+  std::string const &base() const;
+
+  std::string preview_target() const;
+
+  void refresh_values();
+};
+
+class ThemeTreeModel: public tui::TreeTableModel {
+public:
+  explicit ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document);
+
+  std::shared_ptr<tui::TreeNode> get_root() const override;
+
+  tui::CellValue const *get_value(std::shared_ptr<tui::TreeNode> const &node) const override;
+
+  tui::CellValue const *get_value_at(std::shared_ptr<tui::TreeNode> const &node, size_t column) const override;
+
+  bool is_cell_editable(std::shared_ptr<tui::TreeNode> const &node, size_t column) const override;
+
+  tui::CellValue value_from_text(std::shared_ptr<tui::TreeNode> const &node, size_t column, std::string_view text) const override;
+
+  void value_changed(std::shared_ptr<tui::TreeNode> const &node, size_t column, tui::CellValue value) override;
+
+  // The descriptors a block's `: Name` suffix may name, in display order:
+  // sibling blocks first, then the unshadowed root blocks. The current base is
+  // kept even when it is missing or a cycle.
+  std::vector<std::string> base_candidates(std::shared_ptr<ThemeItemNode> const &node) const;
+
+  // Refreshes every row's cached values; called after a document edit.
+  void refresh();
+
+  std::shared_ptr<ThemeItemNode> get_root_item() const {
+    return this->root;
+  }
+
+private:
+  std::shared_ptr<tui::ThemeDocument> document;
+  std::shared_ptr<ThemeItemNode> root;
+
+  std::shared_ptr<ThemeItemNode> build(tui::ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent);
+  void build_children(ThemeItemNode &node);
+  bool would_cycle(std::shared_ptr<ThemeItemNode> const &node, std::string_view descriptor) const;
+};
+
+}

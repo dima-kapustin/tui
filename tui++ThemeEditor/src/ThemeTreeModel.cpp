@@ -1,0 +1,311 @@
+#include "ThemeTreeModel.h"
+
+#include "ThemeUtil.h"
+
+#include <tui++/event/ChangeEvent.h>
+
+#include <algorithm>
+#include <cctype>
+#include <string_view>
+#include <utility>
+
+namespace editor {
+
+namespace {
+
+std::string trim(std::string_view text) {
+  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.front()))) {
+    text.remove_prefix(1);
+  }
+  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.back()))) {
+    text.remove_suffix(1);
+  }
+  return std::string(text);
+}
+
+bool is_global_item(tui::ThemeDocument::NodePtr const &node) {
+  if (not node) {
+    return false;
+  }
+  if (node->is_property()) {
+    return true;
+  }
+  if (not node->is_block()) {
+    return false;
+  }
+  return node->get_name() == "Font" or node->get_name() == "Shadow" or node->is_declaration();
+}
+
+}
+
+std::string ThemeItemNode::raw_value() const {
+  return this->source ? this->source->get_value() : std::string { };
+}
+
+std::string const &ThemeItemNode::base() const {
+  static auto const empty = std::string { };
+  return this->source ? this->source->get_base() : empty;
+}
+
+std::string ThemeItemNode::preview_target() const {
+  if (this->is_root()) {
+    return { };
+  }
+  auto current = this;
+  if (this->is_property()) {
+    auto parent = this->parent.lock();
+    current = parent ? parent.get() : nullptr;
+  }
+  while (current) {
+    if (current->is_global() or current->is_root() or current->declaration) {
+      return "Global";
+    }
+    if (current->is_component_block()) {
+      return current->path;
+    }
+    auto parent = current->parent.lock();
+    current = parent ? parent.get() : nullptr;
+  }
+  return "Global";
+}
+
+void ThemeItemNode::refresh_values() {
+  this->name_value = tui::CellValue(this->name);
+
+  if (this->is_property()) {
+    auto raw = this->raw_value();
+    this->value_value = editor::is_bool_value(raw) ? tui::CellValue(raw == "true") : tui::CellValue(raw);
+  } else if (this->is_block()) {
+    if (this->declaration) {
+      this->value_value = tui::CellValue(": " + this->base());
+    } else if (this->is_component_block()) {
+      this->value_value = tui::CellValue(this->base().empty() ? ": (none)" : ": " + this->base());
+    } else {
+      this->value_value = tui::CellValue();
+    }
+  } else {
+    this->value_value = tui::CellValue();
+  }
+
+  this->preview_value = tui::CellValue(this->preview_target());
+
+  for (auto const &child : this->children) {
+    child->refresh_values();
+  }
+}
+
+ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document) :
+    document(std::move(document)) {
+  this->root = std::make_shared<ThemeItemNode>();
+  this->root->kind = ThemeItemNode::Kind::ROOT;
+  this->root->name = "Theme";
+
+  auto global = std::make_shared<ThemeItemNode>();
+  global->kind = ThemeItemNode::Kind::GLOBAL;
+  global->name = "Global";
+  global->path.clear();
+  global->parent = this->root;
+  this->root->children.push_back(global);
+
+  if (auto doc_root = this->document->get_root()) {
+    for (auto index = size_t { 0 }; index != doc_root->get_child_count(); ++index) {
+      auto source = std::dynamic_pointer_cast<tui::ThemeDocument::Node>(doc_root->get_child(index));
+      if (not source) {
+        continue;
+      }
+      auto parent = is_global_item(source) ? global : this->root;
+      auto view = build(source, parent);
+      if (view) {
+        parent->children.push_back(std::move(view));
+      }
+    }
+  }
+  refresh();
+}
+
+std::shared_ptr<ThemeItemNode> ThemeTreeModel::build(tui::ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent) {
+  if (not source) {
+    return { };
+  }
+  auto node = std::make_shared<ThemeItemNode>();
+  node->kind = source->is_block() ? ThemeItemNode::Kind::BLOCK : ThemeItemNode::Kind::PROPERTY;
+  node->source = source;
+  node->name = source->get_name();
+  node->path = source->get_path();
+  node->declaration = source->is_declaration();
+  node->value_block = source->is_block() and editor::is_value_block(node->name);
+  node->parent = parent;
+  if (source->is_block()) {
+    build_children(*node);
+  }
+  return node;
+}
+
+void ThemeTreeModel::build_children(ThemeItemNode &node) {
+  if (not node.source) {
+    return;
+  }
+  for (auto index = size_t { 0 }; index != node.source->get_child_count(); ++index) {
+    auto source = std::dynamic_pointer_cast<tui::ThemeDocument::Node>(node.source->get_child(index));
+    auto parent = node.shared_from_this();
+    auto child = build(source, parent);
+    if (child) {
+      node.children.push_back(std::move(child));
+    }
+  }
+}
+
+std::shared_ptr<tui::TreeNode> ThemeTreeModel::get_root() const {
+  return this->root;
+}
+
+tui::CellValue const *ThemeTreeModel::get_value(std::shared_ptr<tui::TreeNode> const &node) const {
+  return get_value_at(node, 0);
+}
+
+tui::CellValue const *ThemeTreeModel::get_value_at(std::shared_ptr<tui::TreeNode> const &node, size_t column) const {
+  auto item = std::dynamic_pointer_cast<ThemeItemNode>(node);
+  if (not item) {
+    return &tui::empty_cell_value();
+  }
+  if (column == 0) {
+    return &item->name_value;
+  }
+  if (column == 1) {
+    return &item->value_value;
+  }
+  if (column == 2) {
+    return &item->preview_value;
+  }
+  return &tui::empty_cell_value();
+}
+
+bool ThemeTreeModel::is_cell_editable(std::shared_ptr<tui::TreeNode> const &node, size_t column) const {
+  auto item = std::dynamic_pointer_cast<ThemeItemNode>(node);
+  if (not item or column != 1) {
+    return false;
+  }
+  return item->is_property() or item->is_base_editable();
+}
+
+tui::CellValue ThemeTreeModel::value_from_text(std::shared_ptr<tui::TreeNode> const &, size_t, std::string_view text) const {
+  return tui::CellValue(std::string(text));
+}
+
+bool ThemeTreeModel::would_cycle(std::shared_ptr<ThemeItemNode> const &node, std::string_view descriptor) const {
+  auto target = std::string(descriptor);
+  if (auto dot = node->path.rfind('.'); dot != std::string::npos) {
+    auto sibling = node->path.substr(0, dot + 1) + target;
+    if (this->document->find(sibling)) {
+      target = std::move(sibling);
+    }
+  }
+  if (not this->document->find(target)) {
+    return true;
+  }
+  auto current = target;
+  for (auto guard = size_t { 0 }; guard != 64; ++guard) {
+    if (current == node->path) {
+      return true;
+    }
+    auto next = this->document->resolve_base(current);
+    if (next.empty() or next == current) {
+      return false;
+    }
+    current = std::move(next);
+  }
+  return true;
+}
+
+std::vector<std::string> ThemeTreeModel::base_candidates(std::shared_ptr<ThemeItemNode> const &node) const {
+  auto result = std::vector<std::string> { };
+  if (not node or not node->is_base_editable()) {
+    return result;
+  }
+  auto add = [&](std::string const &descriptor, bool allow_missing) {
+    if (descriptor.empty()) {
+      return;
+    }
+    if (std::find(result.begin(), result.end(), descriptor) != result.end()) {
+      return;
+    }
+    if (not allow_missing and would_cycle(node, descriptor)) {
+      return;
+    }
+    result.push_back(descriptor);
+  };
+
+  auto parent = node->parent.lock();
+  if (parent) {
+    for (auto const &sibling : parent->children) {
+      if (sibling != node and sibling->is_component_block()) {
+        add(sibling->name, false);
+      }
+    }
+  }
+
+  for (auto const &candidate : this->root->children) {
+    if (candidate == node or not candidate->is_component_block()) {
+      continue;
+    }
+    auto shadowed = false;
+    if (parent and parent != this->root) {
+      for (auto const &sibling : parent->children) {
+        if (sibling != node and sibling->name == candidate->name) {
+          shadowed = true;
+          break;
+        }
+      }
+    }
+    if (not shadowed) {
+      add(candidate->name, false);
+    }
+  }
+
+  // A base the file already names stays selectable even when it is missing or
+  // becomes a cycle after an external edit.
+  add(node->base(), true);
+  return result;
+}
+
+void ThemeTreeModel::value_changed(std::shared_ptr<tui::TreeNode> const &node, size_t column, tui::CellValue value) {
+  auto item = std::dynamic_pointer_cast<ThemeItemNode>(node);
+  if (not item or column != 1 or not item->source) {
+    return;
+  }
+
+  auto text = std::string { };
+  if (auto string = value.get_if<std::string>()) {
+    text = *string;
+  } else if (auto flag = value.get_if<bool>()) {
+    text = *flag ? "true" : "false";
+  } else {
+    tui::format_cell_value(value, text);
+  }
+
+  if (item->is_property()) {
+    this->document->set_value(item->source, text);
+  } else if (item->is_base_editable()) {
+    auto base = trim(text);
+    if (base == ":" or base == ": (none)") {
+      base.clear();
+    } else if (base.starts_with(": ")) {
+      base = trim(std::string_view(base).substr(2));
+      if (base == "(none)") {
+        base.clear();
+      }
+    }
+    this->document->set_base(item->source, base);
+  } else {
+    return;
+  }
+
+  refresh();
+  fire_event<tui::ChangeEvent>(shared_from_this());
+}
+
+void ThemeTreeModel::refresh() {
+  this->root->refresh_values();
+}
+
+}

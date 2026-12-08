@@ -46,8 +46,10 @@ inline std::vector<std::shared_ptr<TreeNode>> tree_path(std::shared_ptr<TreeNode
 // elbow into the row. `row_bounds` is in the caller's coordinate space (the
 // tree row, or a tree-table cell with its origin at 0); a tall row draws the
 // verticals on every `line_height` line, while the elbow and its connector
-// stay on the first line.
-inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int line_height) {
+// stay on the first line. An expanded node draws its own child column from the
+// second line down, so the connection from its handle to the children's elbows
+// spans the tall row instead of leaving a gap in it.
+inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int line_height, bool expanded) {
   auto path = tree_path(node, depth);
   line_height = std::max(1, line_height);
   for (auto y = row_bounds.y; y < row_bounds.y + row_bounds.height; y += line_height) {
@@ -55,6 +57,18 @@ inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node
       if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
         g.draw_char(Symbols::VERTICAL_LIGHT, int(k) * indent, y);
       }
+    }
+  }
+  if (expanded and not node->is_leaf()) {
+    for (auto y = row_bounds.y + line_height; y < row_bounds.y + row_bounds.height; y += line_height) {
+      g.draw_char(Symbols::VERTICAL_LIGHT, int(depth) * indent, y);
+    }
+  }
+  // A tall row with a following sibling keeps the elbow's vertical through
+  // the whole row, so the sibling below connects to it across the gap.
+  if (depth > 0 and has_next_sibling(node)) {
+    for (auto y = row_bounds.y + line_height; y < row_bounds.y + row_bounds.height; y += line_height) {
+      g.draw_char(Symbols::VERTICAL_LIGHT, int(depth - 1) * indent, y);
     }
   }
   if (depth > 0) {
@@ -67,13 +81,17 @@ inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node
 // The sixel backend's guides: pixel lines through the middle of the indent
 // cells. A last sibling's elbow stops at the row's middle; a continuing one
 // keeps the vertical line down to the next row. `row_height` is the whole tall
-// row (or tree-table cell), so the verticals span it.
-inline void paint_sixel_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int row_height) {
+// row (or tree-table cell), so the verticals span it. An expanded node draws
+// the line to its children from below the handle line down to the row's end.
+inline void paint_sixel_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int row_height, int line_height, bool expanded) {
   auto path = tree_path(node, depth);
   for (auto k = size_t { 0 }; k + 1 < depth; ++k) {
     if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
       g.draw_vline(int(k) * indent + cell_width / 2, row_bounds.y, row_height);
     }
+  }
+  if (expanded and not node->is_leaf() and row_height > line_height) {
+    g.draw_vline(int(depth) * indent + cell_width / 2, row_bounds.y + line_height, row_height - line_height);
   }
   if (depth > 0) {
     auto x = int(depth - 1) * indent + cell_width / 2;

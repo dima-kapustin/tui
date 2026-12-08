@@ -188,6 +188,13 @@ public:
 
   // The look-and-feel (and text metrics) installed by this screen.
   virtual std::shared_ptr<laf::LookAndFeel> get_look_and_feel() const = 0;
+
+  // A new theme was installed in the look-and-feel. A screen that caches
+  // values derived from the theme (the pixel backend's font and metrics)
+  // rebuilds them here; the callers re-theme and repaint afterwards.
+  virtual void theme_changed() {
+  }
+
   virtual std::shared_ptr<TextMetrics> get_text_metrics() const = 0;
 
   // Text metrics for another font: the text backend measures in cells and

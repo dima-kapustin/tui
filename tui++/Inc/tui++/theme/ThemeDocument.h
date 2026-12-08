@@ -1,0 +1,169 @@
+#pragma once
+
+#include <tui++/tree/TreeNode.h>
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace tui {
+
+// The editable form of a theme file: the block/property tree as written, with
+// comments, blank lines and unknown lines kept aside. The original lines are
+// retained, and an edited node rewrites only its own line, so a save changes
+// exactly what was edited and leaves the rest of the file byte-for-byte.
+//
+// The nodes are the file's tree, not the resolved theme: inheritance headers
+// (`DropDownButton: Button`) and typed declarations (`MyFont: Font`) keep their
+// `: Name` suffix, and inherited properties are never copied into a derived
+// block. Theme::load_text resolves all of that when the text is applied.
+class ThemeDocument {
+public:
+  class Node;
+
+  using NodePtr = std::shared_ptr<Node>;
+
+  ThemeDocument();
+
+  // Reads a file into this document; false when the file cannot be opened.
+  bool load_file(std::string_view path);
+  // Replaces the document with the parsed `text`.
+  void load_text(std::string_view text);
+
+  // The file text: original lines with each edited node's line replaced.
+  std::string text() const;
+
+  bool save(std::string_view path) const;
+
+  NodePtr get_root() const {
+    return this->root;
+  }
+
+  // The node whose path is `path` (dotted, as in the theme's property keys),
+  // or null when the file has no such block or property.
+  NodePtr find(std::string_view path) const;
+
+  // The block whose path is `path` inherits, resolved as Theme does: a
+  // sibling block of the same name in the parent scope first, else the root
+  // path. Returns an empty string for a block with no `: Name` suffix.
+  std::string resolve_base(std::string_view path) const;
+
+  // Replaces a property's value and rewrites only that property's line.
+  void set_value(NodePtr const &node, std::string_view value);
+
+  // Sets a block's `: Base` suffix; an empty base removes the suffix. Only the
+  // block's header line is rewritten.
+  void set_base(NodePtr const &node, std::string_view base);
+
+  class Node: public TreeNode, public std::enable_shared_from_this<Node> {
+  public:
+    enum class Kind {
+      ROOT,
+      BLOCK,
+      PROPERTY
+    };
+
+    Kind get_kind() const {
+      return this->kind;
+    }
+
+    bool is_root() const {
+      return this->kind == Kind::ROOT;
+    }
+
+    bool is_block() const {
+      return this->kind == Kind::BLOCK;
+    }
+
+    bool is_property() const {
+      return this->kind == Kind::PROPERTY;
+    }
+
+    std::string const &get_name() const {
+      return this->name;
+    }
+
+    std::string const &get_path() const {
+      return this->path;
+    }
+
+    std::string const &get_indent() const {
+      return this->indent;
+    }
+
+    // The `: Name` suffix of a block header, or an empty string.
+    std::string const &get_base() const {
+      return this->base;
+    }
+
+    // A property's value with a trailing `//` comment removed.
+    std::string const &get_value() const {
+      return this->value;
+    }
+
+    // The trailing comment, including its leading `//`; empty when none.
+    std::string const &get_comment() const {
+      return this->comment;
+    }
+
+    // The line this node was parsed from; `no_line` for the root.
+    size_t get_line() const {
+      return this->line;
+    }
+
+    bool has_line() const {
+      return this->line != no_line;
+    }
+
+    bool is_dirty() const {
+      return this->dirty;
+    }
+
+    std::string const &get_rendered_line() const {
+      return this->rendered;
+    }
+
+    // A top-level block whose `: Name` suffix is a value type, not a base:
+    // `MyFont: Font { ... }`, `MyBorder: Border { ... }`.
+    bool is_declaration() const {
+      auto owner = this->parent.lock();
+      return this->kind == Kind::BLOCK and owner and owner->is_root() and theme_value_type(this->base);
+    }
+
+    std::shared_ptr<TreeNode> get_parent() const override;
+    size_t get_child_count() const override;
+    std::shared_ptr<TreeNode> get_child(size_t index) const override;
+
+    static constexpr size_t no_line = size_t(-1);
+
+  private:
+    friend class ThemeDocument;
+
+    Kind kind = Kind::ROOT;
+    std::string name;
+    std::string path;
+    std::string indent;
+    std::string base;
+    std::string value;
+    std::string comment;
+    size_t line = no_line;
+    bool dirty = false;
+    std::string rendered;
+    std::weak_ptr<Node> parent;
+    std::vector<NodePtr> children;
+
+    static bool theme_value_type(std::string_view text);
+  };
+
+private:
+  std::vector<std::string> lines;
+  std::string line_ending;
+  NodePtr root;
+
+  static std::string make_line(Node const &node);
+  void mark_dirty(Node &node);
+};
+
+}
