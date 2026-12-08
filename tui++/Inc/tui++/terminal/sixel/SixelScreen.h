@@ -63,6 +63,7 @@ private:
   std::unique_ptr<SixelFont> glyph_font;
   int glyph_levels = 16;
   int glyph_stem_darkening = 0;
+  bool default_background_from_terminal = false;
 
   // The terminal's real cell size in pixels (CSI 16 t); falls back to
   // CELL_WIDTH / CELL_HEIGHT when the terminal does not answer.

@@ -6,6 +6,7 @@
 
 #include <tui++/BorderLayout.h>
 #include <tui++/ButtonGroup.h>
+#include <tui++/CheckBoxMenuItem.h>
 #include <tui++/Component.h>
 #include <tui++/Graphics.h>
 #include <tui++/Menu.h>
@@ -35,6 +36,7 @@
 #include <functional>
 #include <initializer_list>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -84,21 +86,13 @@ std::string theme_path(std::string const &name, std::string const &backend) {
   return std::filesystem::is_regular_file(path) ? path.string() : std::string { };
 }
 
-class ThemeTable: public TreeTable {
-public:
-  std::function<void()> on_layout;
-
-  void do_layout() override {
-    TreeTable::do_layout();
-    if (this->on_layout) {
-      this->on_layout();
-    }
-  }
-};
-
 void add_item(std::shared_ptr<Menu> const &menu, std::string text, std::function<void()> action) {
   auto item = make_component<MenuItem>(std::move(text));
-  item->add_listener([action = std::move(action)](ActionEvent &) {
+  auto weak_menu = std::weak_ptr<Menu> { menu };
+  item->add_listener([weak_menu, action = std::move(action)](ActionEvent &) {
+    if (auto menu = weak_menu.lock()) {
+      menu->set_popup_menu_visible(false);
+    }
     action();
   });
   menu->add(item);
@@ -197,22 +191,22 @@ void ThemeEditor::build_ui() {
 
   this->previews = std::make_shared<PreviewRegistry>();
 
-  this->table = make_component<ThemeTable>();
+  this->table = make_component<TreeTable>();
   this->table->set_name("theme tree table");
-  auto table = std::static_pointer_cast<ThemeTable>(this->table);
-  table->on_layout = [weak = weak_from_this()] {
-    if (auto app = weak.lock()) {
-      app->apply_metric_sizes();
-    }
-  };
   auto value_renderer = std::make_shared<ThemeValueCellRenderer>();
   auto value_editor = std::make_shared<ThemeValueCellEditor>();
+  auto name_renderer = std::make_shared<ThemeNameCellRenderer>();
   auto preview_renderer = std::make_shared<ThemePreviewRenderer>(this->previews);
-  this->table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
-      TableColumn { "Object", 30, { } },
-      TableColumn { "Value", 24, value_renderer, TableColumn::UNASSIGNED_MODEL_COLUMN, value_editor },
-      TableColumn { "Preview", 26, preview_renderer },
-  }));
+  // The preview column has the only weight: it takes the width the object and
+  // value columns leave, and Table re-runs the fit whenever the layout gives
+  // the table a new width.
+  auto preview_column = TableColumn { "Preview", 12, preview_renderer };
+  preview_column.weight = 1.0;
+  auto columns = std::vector<TableColumn> { };
+  columns.push_back(TableColumn { "Object", 30, name_renderer });
+  columns.push_back(TableColumn { "Value", 24, value_renderer, TableColumn::UNASSIGNED_MODEL_COLUMN, value_editor });
+  columns.push_back(std::move(preview_column));
+  this->table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::move(columns)));
   this->table->set_tree_column(0);
 
   auto pane = make_component<ScrollPane>();
@@ -288,6 +282,19 @@ void ThemeEditor::build_menu() {
     terminal.shutdown();
   });
 
+  auto edit_menu = make_component<Menu>("Edit");
+  edit_menu->set_mnemonic('E');
+  add_item(edit_menu, "Override Inherited", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->override_selected();
+    }
+  });
+  add_item(edit_menu, "Revert to Inherited", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->revert_selected();
+    }
+  });
+
   auto view_menu = make_component<Menu>("View");
   view_menu->set_mnemonic('V');
   add_item(view_menu, "Expand All", [weak = weak_from_this()] {
@@ -300,6 +307,15 @@ void ThemeEditor::build_menu() {
       app->expand_all(false);
     }
   });
+  auto show_inherited = make_component<CheckBoxMenuItem>("Show Inherited");
+  auto weak_item = std::weak_ptr<CheckBoxMenuItem> { show_inherited };
+  show_inherited->add_listener([weak = weak_from_this(), weak_item](ActionEvent &) {
+    auto item = weak_item.lock();
+    if (auto app = weak.lock(); app and item) {
+      app->set_show_inherited(item->is_selected());
+    }
+  });
+  view_menu->add(show_inherited);
 
   auto requested = this->requested_backend;
   auto laf_choice = laf::create_look_and_feel_menu(this->backend, [requested](std::string next) {
@@ -310,13 +326,15 @@ void ThemeEditor::build_menu() {
 
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
+  menu_bar->add(edit_menu);
   menu_bar->add(view_menu);
   menu_bar->add(laf_choice.menu);
   this->frame->set_menu_bar(menu_bar);
   menu_bar->set_name("theme menu bar");
-  wire_menu_popup_toggle(file_menu, { view_menu, laf_choice.menu });
-  wire_menu_popup_toggle(view_menu, { file_menu, laf_choice.menu });
-  wire_menu_popup_toggle(laf_choice.menu, { file_menu, view_menu });
+  wire_menu_popup_toggle(file_menu, { edit_menu, view_menu, laf_choice.menu });
+  wire_menu_popup_toggle(edit_menu, { file_menu, view_menu, laf_choice.menu });
+  wire_menu_popup_toggle(view_menu, { file_menu, edit_menu, laf_choice.menu });
+  wire_menu_popup_toggle(laf_choice.menu, { file_menu, edit_menu, view_menu });
 }
 
 bool ThemeEditor::load_document(std::string name) {
@@ -357,7 +375,21 @@ void ThemeEditor::load_theme(std::string name) {
 }
 
 void ThemeEditor::install_model() {
-  this->model = std::make_shared<ThemeTreeModel>(this->document);
+  auto expanded = std::unordered_set<std::string> { };
+  auto had_model = bool(this->model);
+  if (this->model) {
+    auto snapshot = [&](std::shared_ptr<ThemeItemNode> const &node, auto &self) -> void {
+      if (not node->is_root() and this->table->is_expanded(node)) {
+        expanded.insert(node->is_global() ? std::string("Global") : node->path);
+      }
+      for (auto const &child : node->children) {
+        self(child, self);
+      }
+    };
+    snapshot(this->model->get_root_item(), snapshot);
+  }
+
+  this->model = std::make_shared<ThemeTreeModel>(this->document, this->show_inherited);
   this->table->set_tree_table_model(this->model);
   this->model->add_listener([weak = weak_from_this()](ChangeEvent &) {
     if (auto app = weak.lock()) {
@@ -369,11 +401,82 @@ void ThemeEditor::install_model() {
 
   auto root = this->model->get_root_item();
   this->table->set_expanded(root, true);
-  for (auto const &child : root->children) {
-    if (child->is_global()) {
-      this->table->set_expanded(child, true);
+  auto restore = [&](std::shared_ptr<ThemeItemNode> const &node, auto &self) -> void {
+    if (not node->is_root()) {
+      auto key = node->is_global() ? std::string("Global") : node->path;
+      if (expanded.contains(key)) {
+        this->table->set_expanded(node, true);
+      }
+    }
+    for (auto const &child : node->children) {
+      self(child, self);
+    }
+  };
+  restore(root, restore);
+  if (not had_model) {
+    for (auto const &child : root->children) {
+      if (child->is_global()) {
+        this->table->set_expanded(child, true);
+      }
     }
   }
+}
+
+void ThemeEditor::set_show_inherited(bool value) {
+  if (this->show_inherited == value) {
+    return;
+  }
+  this->show_inherited = value;
+  install_model();
+  this->message = value ? "Inherited properties shown" : "Inherited properties hidden";
+  refresh_status();
+}
+
+void ThemeEditor::apply_structural_change(std::string message) {
+  this->dirty = true;
+  this->message = std::move(message);
+  laf::LookAndFeel::get_current()->load_theme_text(this->document->text());
+  this->previews->refresh();
+  laf::update_ui_tree(*this->frame);
+  install_model();
+  apply_metric_sizes();
+  this->frame->repaint();
+  refresh_status();
+}
+
+void ThemeEditor::override_selected() {
+  auto selected = this->table ? this->table->get_selection_model()->get_selected_cell() : std::nullopt;
+  auto item = selected ? std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(selected->row)) : nullptr;
+  auto parent = item ? item->parent.lock() : nullptr;
+  if (not item or not item->inherited or not item->source or not parent or not parent->source) {
+    this->message = "Select an inherited property to override";
+    refresh_status();
+    return;
+  }
+  auto added = this->document->add_property(parent->source, item->name, item->source->get_value());
+  if (not added) {
+    this->message = "Could not override " + item->path;
+    refresh_status();
+    return;
+  }
+  apply_structural_change("Overrode " + item->path);
+}
+
+void ThemeEditor::revert_selected() {
+  auto selected = this->table ? this->table->get_selection_model()->get_selected_cell() : std::nullopt;
+  auto item = selected ? std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(selected->row)) : nullptr;
+  if (not item or item->inherited or not item->source or not item->is_property()) {
+    this->message = "Select an own property to revert";
+    refresh_status();
+    return;
+  }
+  auto path = item->path;
+  if (not this->document->remove_property(item->source)) {
+    this->message = "Could not revert " + path;
+    refresh_status();
+    return;
+  }
+  apply_structural_change("Reverted " + path);
 }
 
 void ThemeEditor::apply_theme() {
@@ -392,18 +495,6 @@ void ThemeEditor::apply_metric_sizes() {
   auto metrics = screen.get_text_metrics();
   if (this->status and metrics) {
     this->status->set_preferred_size(Dimension { 0, metrics->get_line_height() });
-  }
-  if (this->table and this->table->get_column_model() and this->table->get_column_model()->get_column_count() == 3) {
-    // The two editing columns keep their cell widths; the preview column takes
-    // the rest of the table's own width. The table is already inside the
-    // frame borders and the scroll pane, so its width is the usable one; the
-    // screen width is only the pre-layout fallback.
-    auto cell = std::max(1, this->table->get_cell_width());
-    auto columns = this->table->get_width() > 0
-        ? this->table->get_width() / cell
-        : screen.get_size().width / cell - 3;
-    auto preview = std::max(12, columns - 30 - 24);
-    this->table->get_column_model()->set_column_width(2, preview);
   }
 }
 
@@ -428,6 +519,10 @@ std::string ThemeEditor::status_text() const {
         if (not node->path.empty()) {
           result += "  ";
           result += node->path;
+        }
+        if (node->inherited and not node->inherited_from.empty()) {
+          result += "  inherited from ";
+          result += node->inherited_from;
         }
       }
     }

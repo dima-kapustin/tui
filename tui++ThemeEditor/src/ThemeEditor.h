@@ -37,12 +37,19 @@ private:
   void build_ui();
   void build_menu();
   void install_model();
+  void set_show_inherited(bool value);
   void apply_theme();
   void apply_metric_sizes();
   void refresh_status();
   void save();
+  void save_as();
   void reload();
   void expand_all(bool expanded);
+  void override_selected();
+  void revert_selected();
+  void clear_selected();
+  bool confirm_discard();
+  void apply_structural_change(std::string message);
   std::string status_text() const;
   bool load_document(std::string name);
 
@@ -51,6 +58,7 @@ private:
   std::string path;
   std::string message = "Ready";
   bool dirty = false;
+  bool show_inherited = false;
 
   std::shared_ptr<std::string> requested_backend;
   std::shared_ptr<tui::Frame> frame;

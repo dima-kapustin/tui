@@ -123,6 +123,25 @@ void test_base_editing() {
   assert(document.text() == "DropDownButton {\n    ForegroundColor: #000000\n}\n");
 }
 
+void test_add_remove_property() {
+  auto document = ThemeDocument { };
+  document.load_text("Button {\n    ForegroundColor: #000000\n}\n");
+  auto block = document.find("Button");
+  assert(block);
+
+  auto added = document.add_property(block, "BackgroundColor", "#123456");
+  assert(added);
+  assert(document.find("Button.BackgroundColor") == added);
+  assert(document.text() == "Button {\n    ForegroundColor: #000000\n    BackgroundColor: #123456\n}\n");
+
+  assert(document.remove_property(added));
+  assert(document.text() == "Button {\n    ForegroundColor: #000000\n}\n");
+
+  auto foreground = document.find("Button.ForegroundColor");
+  assert(document.remove_property(foreground));
+  assert(document.text() == "Button {\n}\n");
+}
+
 void test_base_resolution() {
   auto document = ThemeDocument { };
   document.load_text(R"(
@@ -156,5 +175,6 @@ void test_ThemeDocument() {
   test_round_trip_files();
   test_edit_rewrites_only_the_line();
   test_base_editing();
+  test_add_remove_property();
   test_base_resolution();
 }

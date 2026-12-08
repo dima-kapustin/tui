@@ -2,6 +2,7 @@
 
 #include "ThemeSyntax.h"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <utility>
@@ -44,6 +45,8 @@ bool ThemeDocument::load_file(std::string_view path) {
 
 void ThemeDocument::load_text(std::string_view text) {
   this->lines.clear();
+  this->insertions.clear();
+  this->deleted_lines.clear();
   this->root = std::make_shared<Node>();
   this->line_ending = text.find("\r\n") != std::string_view::npos ? "\r\n" : "\n";
 
@@ -70,6 +73,7 @@ void ThemeDocument::load_text(std::string_view text) {
     }
     if (line == "}") {
       if (stack.size() > 1) {
+        stack.back()->end_line = line_index;
         stack.pop_back();
       }
       continue;
@@ -129,6 +133,18 @@ void ThemeDocument::load_text(std::string_view text) {
     node->parent = parent;
     parent->children.push_back(std::move(node));
   }
+
+  // A block without a closing brace ends at the file's end; add_property then
+  // appends its line rather than losing it.
+  auto finish = [&](NodePtr const &node, auto &self) -> void {
+    if (node->kind == Node::Kind::BLOCK and node->end_line == Node::no_line) {
+      node->end_line = this->lines.size();
+    }
+    for (auto const &child : node->children) {
+      self(child, self);
+    }
+  };
+  finish(this->root, finish);
 }
 
 std::string ThemeDocument::make_line(Node const &node) {
@@ -158,10 +174,10 @@ void ThemeDocument::mark_dirty(Node &node) {
 }
 
 std::string ThemeDocument::text() const {
-  auto result = this->lines;
-  auto visit = [&result](NodePtr const &node, auto &self) -> void {
-    if (node->is_dirty() and node->has_line() and node->get_line() < result.size()) {
-      result[node->get_line()] = node->get_rendered_line();
+  auto dirty = std::map<size_t, std::string> { };
+  auto visit = [&dirty](NodePtr const &node, auto &self) -> void {
+    if (node->is_dirty() and node->has_line()) {
+      dirty[node->get_line()] = node->get_rendered_line();
     }
     for (auto index = size_t { 0 }; index != node->get_child_count(); ++index) {
       if (auto child = std::dynamic_pointer_cast<Node>(node->get_child(index))) {
@@ -172,11 +188,29 @@ std::string ThemeDocument::text() const {
   visit(this->root, visit);
 
   auto text = std::string { };
-  for (auto index = size_t { 0 }; index != result.size(); ++index) {
-    if (index != 0) {
+  auto append = [&text, this](std::string_view line) {
+    if (not text.empty()) {
       text += this->line_ending;
     }
-    text += result[index];
+    text += line;
+  };
+  for (auto index = size_t { 0 }; index <= this->lines.size(); ++index) {
+    if (auto found = this->insertions.find(index); found != this->insertions.end()) {
+      for (auto const &insertion : found->second) {
+        append(insertion.text);
+      }
+    }
+    if (index == this->lines.size()) {
+      break;
+    }
+    if (this->deleted_lines.contains(index)) {
+      continue;
+    }
+    if (auto found = dirty.find(index); found != dirty.end()) {
+      append(found->second);
+    } else {
+      append(this->lines[index]);
+    }
   }
   return text;
 }
@@ -232,6 +266,73 @@ void ThemeDocument::set_base(NodePtr const &node, std::string_view base) {
   }
   node->base = std::string(trim(base));
   mark_dirty(*node);
+}
+
+ThemeDocument::NodePtr ThemeDocument::add_property(NodePtr const &block, std::string_view name, std::string_view value) {
+  if (not block or not block->is_block() or not is_identifier(name)) {
+    return { };
+  }
+  auto path = block->path.empty() ? std::string(name) : block->path + "." + std::string(name);
+  if (auto existing = find(path)) {
+    if (existing->is_property()) {
+      set_value(existing, value);
+      return existing;
+    }
+    return { };
+  }
+
+  auto node = std::make_shared<Node>();
+  node->kind = Node::Kind::PROPERTY;
+  node->name = std::string(name);
+  node->path = std::move(path);
+  node->value = std::string(trim(value));
+  node->indent = block->indent + "    ";
+  node->parent = block;
+  block->children.push_back(node);
+
+  auto line = node->indent + node->name + ": " + node->value;
+  auto at = block->end_line == Node::no_line ? this->lines.size() : block->end_line;
+  this->insertions[at].push_back(Insertion { node.get(), std::move(line) });
+  return node;
+}
+
+bool ThemeDocument::remove_property(NodePtr const &property) {
+  if (not property or not property->is_property()) {
+    return false;
+  }
+  auto parent = property->parent.lock();
+  if (not parent) {
+    return false;
+  }
+  auto found = std::ranges::find(parent->children, property);
+  if (found == parent->children.end()) {
+    return false;
+  }
+
+  auto removed = false;
+  if (property->has_line()) {
+    this->deleted_lines.insert(property->get_line());
+    removed = true;
+  } else {
+    for (auto entry = this->insertions.begin(); entry != this->insertions.end();) {
+      auto &lines = entry->second;
+      auto before = lines.size();
+      std::erase_if(lines, [&property](Insertion const &insertion) {
+        return insertion.owner == property.get();
+      });
+      removed = removed or lines.size() != before;
+      if (lines.empty()) {
+        entry = this->insertions.erase(entry);
+      } else {
+        ++entry;
+      }
+    }
+  }
+  if (not removed) {
+    return false;
+  }
+  parent->children.erase(found);
+  return true;
 }
 
 }

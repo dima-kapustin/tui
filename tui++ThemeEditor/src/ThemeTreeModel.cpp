@@ -94,8 +94,9 @@ void ThemeItemNode::refresh_values() {
   }
 }
 
-ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document) :
-    document(std::move(document)) {
+ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited) :
+    document(std::move(document)),
+    show_inherited(show_inherited) {
   this->root = std::make_shared<ThemeItemNode>();
   this->root->kind = ThemeItemNode::Kind::ROOT;
   this->root->name = "Theme";
@@ -153,6 +154,89 @@ void ThemeTreeModel::build_children(ThemeItemNode &node) {
       node.children.push_back(std::move(child));
     }
   }
+  if (this->show_inherited) {
+    build_inherited(node);
+  }
+}
+
+void ThemeTreeModel::collect_effective(std::string const &block_path, std::string const &prefix, std::map<std::string, tui::ThemeDocument::NodePtr> &out, std::unordered_set<std::string> &visiting) const {
+  auto block = this->document->find(block_path);
+  if (not block or not block->is_block() or not visiting.insert(block_path).second) {
+    return;
+  }
+  if (auto base = this->document->resolve_base(block_path); not base.empty() and base != block_path) {
+    collect_effective(base, prefix, out, visiting);
+  }
+  for (auto index = size_t { 0 }; index != block->get_child_count(); ++index) {
+    auto child = std::dynamic_pointer_cast<tui::ThemeDocument::Node>(block->get_child(index));
+    if (not child) {
+      continue;
+    }
+    if (child->is_property()) {
+      out[prefix + child->get_name()] = child;
+    } else if (child->is_block()) {
+      collect_effective(child->get_path(), prefix + child->get_name() + ".", out, visiting);
+    }
+  }
+  visiting.erase(block_path);
+}
+
+bool ThemeTreeModel::is_cleared(std::string const &path) const {
+  for (auto dot = path.find('.'); dot != std::string::npos; dot = path.find('.', dot + 1)) {
+    auto node = this->document->find(path.substr(0, dot));
+    if (node and node->is_property() and node->get_value() == "none") {
+      return true;
+    }
+  }
+  return false;
+}
+
+void ThemeTreeModel::build_inherited(ThemeItemNode &node) {
+  if (not node.is_component_block()) {
+    return;
+  }
+  auto base_path = this->document->resolve_base(node.path);
+  if (base_path.empty()) {
+    return;
+  }
+  auto base = this->document->find(base_path);
+  if (not base or not base->is_block() or base->is_declaration() or editor::is_value_block(base->get_name())) {
+    return;
+  }
+
+  auto inherited = std::map<std::string, tui::ThemeDocument::NodePtr> { };
+  auto visiting = std::unordered_set<std::string> { };
+  collect_effective(base_path, { }, inherited, visiting);
+
+  for (auto const &[relative, source] : inherited) {
+    auto path = node.path + "." + relative;
+    if (this->document->find(path) or this->is_cleared(path)) {
+      continue;
+    }
+    // A whole structured value set on the derived block shadows every field
+    // the base would otherwise contribute under that key.
+    auto shadowed = false;
+    for (auto dot = path.find('.'); dot != std::string::npos; dot = path.find('.', dot + 1)) {
+      auto candidate = this->document->find(path.substr(0, dot));
+      if (candidate and candidate->is_property()) {
+        shadowed = true;
+        break;
+      }
+    }
+    if (shadowed) {
+      continue;
+    }
+
+    auto row = std::make_shared<ThemeItemNode>();
+    row->kind = ThemeItemNode::Kind::PROPERTY;
+    row->source = source;
+    row->name = relative;
+    row->path = std::move(path);
+    row->inherited = true;
+    row->inherited_from = base_path;
+    row->parent = node.shared_from_this();
+    node.children.push_back(std::move(row));
+  }
 }
 
 std::shared_ptr<tui::TreeNode> ThemeTreeModel::get_root() const {
@@ -185,7 +269,7 @@ bool ThemeTreeModel::is_cell_editable(std::shared_ptr<tui::TreeNode> const &node
   if (not item or column != 1) {
     return false;
   }
-  return item->is_property() or item->is_base_editable();
+  return item->is_base_editable() or (item->is_property() and not item->inherited);
 }
 
 tui::CellValue ThemeTreeModel::value_from_text(std::shared_ptr<tui::TreeNode> const &, size_t, std::string_view text) const {

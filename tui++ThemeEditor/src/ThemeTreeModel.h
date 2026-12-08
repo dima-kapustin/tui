@@ -5,8 +5,10 @@
 #include <tui++/table/TreeTableModel.h>
 #include <tui++/tree/TreeNode.h>
 
+#include <map>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace editor {
@@ -29,6 +31,8 @@ public:
   std::string path;
   bool declaration = false;
   bool value_block = false;
+  bool inherited = false;
+  std::string inherited_from;
   std::weak_ptr<ThemeItemNode> parent;
   std::vector<std::shared_ptr<ThemeItemNode>> children;
 
@@ -83,7 +87,7 @@ public:
 
 class ThemeTreeModel: public tui::TreeTableModel {
 public:
-  explicit ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document);
+  explicit ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited = false);
 
   std::shared_ptr<tui::TreeNode> get_root() const override;
 
@@ -112,9 +116,13 @@ public:
 private:
   std::shared_ptr<tui::ThemeDocument> document;
   std::shared_ptr<ThemeItemNode> root;
+  bool show_inherited = false;
 
   std::shared_ptr<ThemeItemNode> build(tui::ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent);
   void build_children(ThemeItemNode &node);
+  void build_inherited(ThemeItemNode &node);
+  void collect_effective(std::string const &block_path, std::string const &prefix, std::map<std::string, tui::ThemeDocument::NodePtr> &out, std::unordered_set<std::string> &visiting) const;
+  bool is_cleared(std::string const &path) const;
   bool would_cycle(std::shared_ptr<ThemeItemNode> const &node, std::string_view descriptor) const;
 };
 

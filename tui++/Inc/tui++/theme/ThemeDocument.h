@@ -3,9 +3,11 @@
 #include <tui++/tree/TreeNode.h>
 
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace tui {
@@ -52,6 +54,14 @@ public:
 
   // Replaces a property's value and rewrites only that property's line.
   void set_value(NodePtr const &node, std::string_view value);
+
+  // Adds a property line inside `block` (before its closing brace) and
+  // returns the new node. An existing property at the same path is updated
+  // instead.
+  NodePtr add_property(NodePtr const &block, std::string_view name, std::string_view value);
+
+  // Removes a property line (or the line an add_property created).
+  bool remove_property(NodePtr const &property);
 
   // Sets a block's `: Base` suffix; an empty base removes the suffix. Only the
   // block's header line is rewritten.
@@ -149,6 +159,7 @@ public:
     std::string value;
     std::string comment;
     size_t line = no_line;
+    size_t end_line = no_line;
     bool dirty = false;
     std::string rendered;
     std::weak_ptr<Node> parent;
@@ -158,8 +169,15 @@ public:
   };
 
 private:
+  struct Insertion {
+    Node *owner = nullptr;
+    std::string text;
+  };
+
   std::vector<std::string> lines;
   std::string line_ending;
+  std::map<size_t, std::vector<Insertion>> insertions;
+  std::unordered_set<size_t> deleted_lines;
   NodePtr root;
 
   static std::string make_line(Node const &node);

@@ -55,6 +55,7 @@ SixelScreen::SixelScreen() {
   rebuild_font();
 
   this->default_background = terminal.query_default_colors().background;
+  this->default_background_from_terminal = this->default_background.has_value();
   if (not this->default_background) {
     // No OSC 11 answer: the theme's empty-cell color, the system window color.
     this->default_background = laf::LookAndFeel::get<std::optional<Color>>("Screen.BackgroundColor");
@@ -97,6 +98,9 @@ void SixelScreen::rebuild_font() {
 
 void SixelScreen::theme_changed() {
   rebuild_font();
+  if (not this->default_background_from_terminal) {
+    this->default_background = laf::LookAndFeel::get<std::optional<Color>>("Screen.BackgroundColor");
+  }
 }
 
 void SixelScreen::resize_buffer() {

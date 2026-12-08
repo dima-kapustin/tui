@@ -14,6 +14,8 @@
 #include <tui++/table/CheckBoxCellEditor.h>
 #include <tui++/table/ComboBoxCellEditor.h>
 
+#include <tui++/lookandfeel/LookAndFeel.h>
+
 #include <tui++/event/FocusEvent.h>
 
 #include <algorithm>
@@ -35,6 +37,24 @@ std::shared_ptr<Frame> find_frame(tui::Component const *component) {
     }
   }
   return { };
+}
+
+bool inherited_at(tui::Table const &table, size_t row) {
+  if (auto tree = dynamic_cast<TreeTable const *>(&table)) {
+    auto node = std::dynamic_pointer_cast<ThemeItemNode>(tree->get_node_at_row(row));
+    return node and node->inherited;
+  }
+  return false;
+}
+
+void dim_inherited(tui::Graphics &g, tui::TableCellContext const &context) {
+  if (not inherited_at(context.table, context.row)) {
+    return;
+  }
+  auto color = context.selected
+      ? laf::LookAndFeel::get<Color>(&context.table, "Table.SelectionForegroundColor", Color { 255, 255, 255 })
+      : laf::LookAndFeel::get<Color>(&context.table, "Tree.HashColor", Color { 128, 128, 128 });
+  g.set_foreground_color(color);
 }
 
 // A color cell opens the chooser on the edit gesture (double click or F2). The
@@ -105,6 +125,7 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
 }
 
 void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
+  dim_inherited(g, context);
   auto text = context.value.get_if<std::string>();
   if (not text) {
     TableCellRenderer::paint_cell(g, context);
@@ -128,6 +149,11 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
   g.fill_rect(context.text_x, 1, swatch, height);
   g.set_background_color(background);
   g.draw_string(*text, context.text_x + swatch + 1, 0);
+}
+
+void ThemeNameCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
+  dim_inherited(g, context);
+  TableCellRenderer::paint_cell(g, context);
 }
 
 }

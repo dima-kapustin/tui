@@ -20,4 +20,10 @@ public:
   void paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const override;
 };
 
+// The Object column: inherited properties are drawn in the tree's mute color.
+class ThemeNameCellRenderer: public tui::TableCellRenderer {
+public:
+  void paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const override;
+};
+
 }
