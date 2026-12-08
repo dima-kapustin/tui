@@ -70,14 +70,16 @@ std::string property_prefix(Component const *c) {
 }
 
 // Whether the button's model is in a pressed or selected state that the
-// delegate paints as "down": a plain Button while it is pressed, a toggle
-// (ToggleButton/CheckBox/RadioButton) while pressed or selected.
+// delegate paints as "down": a button while it is held down, and a selected
+// toggle button. A selected check/radio carries its state in the indicator
+// glyph: a face painted under it would be a box around the glyph in the cell
+// grid, not around the ink the terminal draws.
 bool paints_pressed(AbstractButton const *button) {
   auto const &model = button->get_model();
   if (model->is_pressed() and model->is_armed()) {
     return true;
   }
-  return (indicator_kind(button) != IndicatorKind::NONE or is_a<ToggleButton>(button)) and model->is_selected();
+  return indicator_kind(button) == IndicatorKind::NONE and is_a<ToggleButton>(button) and model->is_selected();
 }
 
 // Whether the button is in the click's momentary "down" state -- pressed
@@ -390,6 +392,7 @@ void ButtonUI::paint_content(Graphics &g, std::shared_ptr<const Component> const
   auto foreground = focus ? focus->first : text_color(button);
   auto background = focus ? focus->second : c->get_background_color();
   g.set_foreground_color(foreground);
+  g.set_background_color(background);
 
   // Vertically center the single label line in the content area.
   auto y = area.y + std::max(0, (area.height - metrics->get_line_height()) / 2);
@@ -469,10 +472,25 @@ int ButtonUI::leading_width(TextMetrics const &metrics, Component const &c) cons
 
 int ButtonUI::paint_leading(Graphics &g, TextMetrics const &metrics, Component const &c, int x, int y) const {
   auto kind = indicator_kind(&c);
-  if (kind != IndicatorKind::NONE) {
-    paint_indicator(g, metrics, kind, x, y, static_cast<AbstractButton const &>(c).get_model()->is_selected());
+  if (kind == IndicatorKind::NONE) {
+    return 0;
   }
-  return leading_width(metrics, c);
+
+  // A pressed toggle's face fill (see paint) covers the whole content area:
+  // the glyph's own cell takes the pressed color here, and the gap to the
+  // label keeps the face's cells, so the highlight spans the glyph and the
+  // gap the character grid gives it. A selected check/radio has no face fill
+  // and both cells keep the content's background.
+  //
+  // A focused face needs no pressed color: its colors already are the
+  // content's.
+  auto column = indicator_column_width(metrics);
+  auto const &button = static_cast<AbstractButton const &>(c);
+  if (not focus_colors(&button) and paints_pressed(&button) and button.is_enabled()) {
+    g.set_background_color(pressed_color(&button));
+  }
+  paint_indicator(g, metrics, kind, x, y, button.get_model()->is_selected());
+  return column;
 }
 
 Rectangle ButtonUI::get_content_area(std::shared_ptr<const Component> const &c) const {

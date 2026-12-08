@@ -1,19 +1,27 @@
-// Tests of the button focus underline: it is a keyboard focus indicator, so a
-// button focused by an activating mouse event (a click) must not paint it,
-// while keyboard traversal -- and the FocusPainted switch -- still do.
+// Tests of the button family's painting. The focus underline is a keyboard
+// focus indicator, so a button focused by an activating mouse event (a click)
+// must not paint it, while keyboard traversal -- and the FocusPainted switch --
+// still do. A selected check/radio carries its state in the indicator glyph
+// and keeps the content's background: a face painted under the glyph would be
+// a box in the cell grid, not around the ink the terminal draws. While it is
+// held down, the pressed face spans the whole indicator column -- the glyph's
+// cell and the gap to the label.
 //
 // A real Frame with two buttons is shown on the text screen and the emitted
 // escape stream is captured and replayed onto a small VT model (cursor moves,
 // SGR and the scroll operations, the same decoder the other screen tests
-// use). Only the underline attribute (SGR 4/24) is tracked, cell by cell, and
-// the checks are made on the cells that spell the button's label.
+// use). The underline attribute (SGR 4/24) and the background (SGR 48/49) are
+// tracked cell by cell, and the checks are made on the cells that spell the
+// button's label and on the indicator's glyph and gap cells.
 
 #include <tui++/BorderLayout.h>
 #include <tui++/Button.h>
+#include <tui++/CheckBox.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Point.h>
 #include <tui++/Screen.h>
+#include <tui++/Symbols.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/MouseEvent.h>
@@ -47,6 +55,9 @@ struct VtModel {
   // model's column indices are cell indices like the escape positions.
   std::vector<std::vector<std::string>> cell;
   std::vector<std::vector<bool>> underlined;
+  // The background the SGR state had when each cell was printed: "-" for the
+  // terminal default, "r,g,b" for a truecolor SGR 48.
+  std::vector<std::vector<std::string>> background;
   int cursor_row = 0;
   int cursor_col = 0;
   int region_top = 0;    // DECSTBM, 0-based inclusive
@@ -55,7 +66,8 @@ struct VtModel {
   explicit VtModel(int rows, int cols) :
       rows(rows), cols(cols), region_bottom(rows - 1),
       cell(std::size_t(rows), std::vector<std::string>(std::size_t(cols), " ")),
-      underlined(std::size_t(rows), std::vector<bool>(std::size_t(cols), false)) {
+      underlined(std::size_t(rows), std::vector<bool>(std::size_t(cols), false)),
+      background(std::size_t(rows), std::vector<std::string>(std::size_t(cols), "-")) {
   }
 
   std::string row_text(int y) const {
@@ -72,18 +84,22 @@ struct VtModel {
     }
     std::fill(this->underlined[std::size_t(y)].begin(),
         this->underlined[std::size_t(y)].end(), false);
+    std::fill(this->background[std::size_t(y)].begin(),
+        this->background[std::size_t(y)].end(), "-");
   }
 
   // The SGR state the cells printed from now on carry. Only what the text
   // screen emits is interpreted: a reset, the attributes it uses, and the
   // truecolor foreground/background.
   std::string attributes;
+  std::string background_state = "-";
 
   void set_sgr(std::vector<int> const &params) {
     auto i = std::size_t { 0 };
     auto apply_code = [&](int code) {
       if (code == 0) {
         this->attributes.clear();
+        this->background_state = "-";
       } else if (code == 1 or code == 4) {
         auto name = code == 1 ? "b" : "u";
         if (this->attributes.find(name) == std::string::npos) {
@@ -100,7 +116,10 @@ struct VtModel {
     while (i < params.size()) {
       auto code = params[i];
       if ((code == 38 or code == 48) and i + 4 < params.size() and params[i + 1] == 2) {
-        i += 5; // truecolor: no attribute information
+        if (code == 48) {
+          this->background_state = std::to_string(params[i + 2]) + "," + std::to_string(params[i + 3]) + "," + std::to_string(params[i + 4]);
+        }
+        i += 5;
       } else {
         apply_code(code);
         ++i;
@@ -112,6 +131,7 @@ struct VtModel {
     auto underlined = this->attributes.find('u') != std::string::npos;
     this->cell[std::size_t(this->cursor_row)][std::size_t(this->cursor_col)] = glyph;
     this->underlined[std::size_t(this->cursor_row)][std::size_t(this->cursor_col)] = underlined;
+    this->background[std::size_t(this->cursor_row)][std::size_t(this->cursor_col)] = this->background_state;
     if (++this->cursor_col >= this->cols) {
       // No emission wraps in practice (the emitter positions every run), but
       // keep the model from indexing out of bounds either way.
@@ -303,6 +323,18 @@ std::optional<LabelCells> find_label(VtModel const &model, std::string const &la
   return std::nullopt;
 }
 
+// The first cell that holds exactly `glyph` (a whole UTF-8 character).
+std::optional<LabelCells> find_glyph(VtModel const &model, std::string const &glyph) {
+  for (auto y = 0; y < model.rows; ++y) {
+    for (auto x = 0; x < model.cols; ++x) {
+      if (model.cell[std::size_t(y)][std::size_t(x)] == glyph) {
+        return LabelCells { y, x };
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 }
 
 void test_ButtonFocus() {
@@ -399,4 +431,70 @@ void test_ButtonFocus() {
   std::cout.rdbuf(old_cout);
 
   std::fprintf(stderr, "test_ButtonFocus: ok (keyboard focus underlines, click focus does not)\n");
+}
+
+void test_CheckBoxIndicator() {
+  std::fprintf(stderr, "test_CheckBoxIndicator: a selected check box keeps the content's background\n");
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+
+  auto dim = screen.get_size();
+  assert(dim.width > 20 and dim.height > 4);
+
+  auto frame = make_component<Frame>();
+  frame->set_size(dim);
+  frame->set_name("checkbox indicator test frame");
+  auto box = make_component<CheckBox>("Underline");
+  box->set_selected(true);
+  frame->add(box, BorderLayout::NORTH);
+  frame->set_visible(true);
+  drain_events();
+
+  // A full re-emission: the indicator and the label paint on the content's
+  // background, with no face fill under the glyph.
+  dynamic_cast<TextScreen&>(screen).clear();
+  screen.refresh();
+  auto model = VtModel { dim.height, dim.width };
+  assert(model.apply(capture.str()) && "the text screen's emission must decode");
+
+  auto cells = find_glyph(model, std::string { std::string_view { Symbols::CHECK_BOX_CHECKED } });
+  assert(cells.has_value() && "the selected check box must paint its checked indicator");
+
+  auto const &content = box->get_background_color();
+  assert(content.has_value() && "the theme installs the check box's background");
+  auto color_text = [](Color const &color) {
+    return std::to_string(color.red()) + "," + std::to_string(color.green()) + "," + std::to_string(color.blue());
+  };
+  auto background_of = [](VtModel const &model, int row, int column) -> std::string const & {
+    return model.background[std::size_t(row)][std::size_t(column)];
+  };
+  assert(background_of(model, cells->row, cells->column) == color_text(*content) && "the glyph paints on the content's background");
+  assert(background_of(model, cells->row, cells->column + 1) == color_text(*content) && "the gap to the label keeps the content's background");
+
+  // Held down, the pressed face fills the whole indicator column: the glyph's
+  // cell and the gap to the label, which the character grid gives the glyph.
+  auto button_model = box->get_model();
+  button_model->set_armed(true);
+  button_model->set_pressed(true);
+  box->repaint();
+  drain_events();
+  capture.str({ });
+  dynamic_cast<TextScreen&>(screen).clear();
+  screen.refresh();
+  auto pressed = VtModel { dim.height, dim.width };
+  assert(pressed.apply(capture.str()) && "the text screen's emission must decode");
+  auto pressed_cells = find_glyph(pressed, std::string { std::string_view { Symbols::CHECK_BOX_CHECKED } });
+  assert(pressed_cells.has_value() && "the pressed check box must paint its checked indicator");
+  auto pressed_color = color_text(content->darker());
+  assert(background_of(pressed, pressed_cells->row, pressed_cells->column) == pressed_color && "the pressed face covers the glyph's cell");
+  assert(background_of(pressed, pressed_cells->row, pressed_cells->column + 1) == pressed_color && "the pressed face covers the gap to the label");
+  button_model->set_pressed(false);
+  button_model->set_armed(false);
+
+  frame->set_visible(false);
+  drain_events();
+  std::cout.rdbuf(old_cout);
+
+  std::fprintf(stderr, "test_CheckBoxIndicator: ok (selected keeps the face, pressed spans the column)\n");
 }
