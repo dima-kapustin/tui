@@ -176,6 +176,15 @@ void test_Table() {
   CHECK(table->get_column_at(14 * cell) == -1);
   CHECK(not table->get_cell_at(cell, row_height / 2)); // header band
   CHECK((table->get_cell_at(cell, row_height + row_height / 2) == TableCell { 0, 0 }));
+
+  // ---- a hidden header gives its band back to the rows ----
+  table->set_header_visible(false);
+  CHECK(table->get_header_height() == 0);
+  CHECK(table->get_row_y(0) == 0);
+  CHECK((table->get_cell_at(cell, row_height / 2) == TableCell { 0, 0 }));
+  table->set_header_visible(true);
+  CHECK(table->get_header_height() == row_height);
+  CHECK(table->get_row_y(0) == row_height);
   CHECK((table->get_cell_at(9 * cell, row_height + row_height / 2) == TableCell { 0, 1 }));
 
   // ---- Scrollable ----

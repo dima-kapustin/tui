@@ -127,6 +127,11 @@ public:
   int get_row_y(size_t row) const;
   int get_header_height() const;
 
+  // Whether the pinned column header is shown. A hidden header paints nothing
+  // and its band belongs to the rows, as Swing's setTableHeader(null) does.
+  void set_header_visible(bool visible);
+  bool is_header_visible() const;
+
   // The header's current top in the table's coordinates: the viewport's
   // visible top inside a pane, zero otherwise.
   int get_header_top() const;
@@ -308,6 +313,7 @@ private:
   bool sort_cycle_including_original_order = false;
 
   bool header_focused = false;
+  bool header_visible = true;
   size_t header_column = 0;
   bool row_selection = false;
   int visible_row_count = 10;

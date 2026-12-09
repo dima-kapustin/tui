@@ -420,12 +420,26 @@ int Table::get_row_y(size_t row) const {
 }
 
 int Table::get_header_height() const {
-  if (get_column_count() == 0) {
+  if (not this->header_visible or get_column_count() == 0) {
     return 0;
   }
   // A shown horizontal grid line under the header is part of the pinned band:
   // it stays with the header while the rows scroll under it.
   return get_row_height() + get_horizontal_line_height();
+}
+
+void Table::set_header_visible(bool visible) {
+  if (this->header_visible == visible) {
+    return;
+  }
+  this->header_visible = visible;
+  this->header_focused = false;
+  refresh_content_size();
+  repaint();
+}
+
+bool Table::is_header_visible() const {
+  return this->header_visible;
 }
 
 int Table::get_header_top() const {
@@ -983,7 +997,7 @@ size_t Table::get_header_focused_column() const {
 }
 
 void Table::focus_header(size_t column) {
-  if (get_column_count() == 0) {
+  if (get_header_height() == 0 or get_column_count() == 0) {
     clear_header_focus();
     return;
   }
