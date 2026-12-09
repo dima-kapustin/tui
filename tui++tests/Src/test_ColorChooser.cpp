@@ -8,15 +8,18 @@
 #include <tui++/Frame.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
 #include <tui++/Slider.h>
 #include <tui++/TextField.h>
 #include <tui++/Timer.h>
+#include <tui++/Viewport.h>
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -95,14 +98,59 @@ void test_ColorChooser() {
   CHECK((chooser->get_color() == Color { 0, 255, 0 }));
   CHECK(red_field->get_text() == "0");
 
-  // The palette combo starts on the built-in Basic palette and drives the
+  // The palette combo starts on the built-in ANSI 16 palette and drives the
   // grid; set_palettes replaces the list, set_palette_index the shown one.
   auto palette_combo = std::dynamic_pointer_cast<ComboBox>(content->get_component(5));
   CHECK(palette_combo);
-  CHECK(palette_combo->get_item_count() == 3);
-  CHECK(palette_combo->get_item_at(0) == "Basic");
-  auto grid = content->get_component(6);
+  CHECK(palette_combo->get_item_count() == 5);
+  CHECK(palette_combo->get_item_at(0) == "ANSI 16");
+  CHECK(chooser->get_palettes()[1].type == ColorPalette::Type::DENSE);
+  CHECK(chooser->get_palettes()[2].type == ColorPalette::Type::TRUE_COLOR);
+  auto palette_scroll = std::dynamic_pointer_cast<ScrollPane>(content->get_component(6));
+  CHECK(palette_scroll and palette_scroll->get_viewport());
+  auto grid = palette_scroll->get_viewport()->get_view();
   CHECK(grid and grid->get_component_count() == 16);
+
+  // A host packs the pane once: every swatch palette keeps the same height,
+  // so switching to the dense palette cannot spill the grid (and the scroll
+  // bar's down arrow) out of the window.
+  auto ansi_height = chooser->get_preferred_size().height;
+
+  // A dense palette paints one-cell swatches and scrolls its rows.
+  chooser->set_palette_index(1);
+  CHECK(grid->get_component_count() == 256);
+  CHECK(grid->get_component(0)->get_preferred_size().width == 1);
+  CHECK(palette_scroll->is_visible());
+  CHECK(chooser->get_preferred_size().height == ansi_height);
+
+  // Laid out, the dense grid takes the viewport's width and its sixteen
+  // columns split it, so the palette fills the pane instead of leaving
+  // margins around fixed one-cell swatches.
+  {
+    auto stretch_frame = make_component<Frame>();
+    stretch_frame->set_size({ 60, 20 });
+    stretch_frame->add(chooser);
+    stretch_frame->set_visible(true);
+    while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+    }
+    CHECK(grid->get_width() == palette_scroll->get_viewport()->get_width());
+    auto row_width = 0;
+    for (std::size_t i = 0; i < 16; ++i) {
+      CHECK(grid->get_component(i)->get_width() > 0);
+      row_width += grid->get_component(i)->get_width();
+    }
+    CHECK(row_width == grid->get_width());
+    stretch_frame->set_visible(false);
+  }
+
+  // True Color has no fixed swatches: the sliders and the hex field pick.
+  chooser->set_palette_index(2);
+  CHECK(grid->get_component_count() == 0);
+  CHECK(not palette_scroll->is_visible());
+
+  chooser->set_palette_index(0);
+  CHECK(grid->get_component_count() == 16);
+  CHECK(palette_scroll->is_visible());
 
   chooser->set_palettes({
     ColorPalette { "Trio", { RED_COLOR, GREEN_COLOR, BLUE_COLOR } },

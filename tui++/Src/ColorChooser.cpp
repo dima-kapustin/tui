@@ -2,15 +2,18 @@
 
 #include <tui++/ComboBox.h>
 #include <tui++/Dialog.h>
-#include <tui++/FlowLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
+#include <tui++/Palette.h>
 #include <tui++/Panel.h>
 #include <tui++/Popup.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/Scrollable.h>
 #include <tui++/Screen.h>
 #include <tui++/Slider.h>
 #include <tui++/TextField.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/Viewport.h>
 #include <tui++/Window.h>
 
 #include <tui++/BoxLayout.h>
@@ -45,6 +48,14 @@ constexpr auto COLUMN_CELLS = 25;
 
 // The swatch grid fits this many 2-cell swatches in one COLUMN_CELLS row.
 constexpr auto SWATCHES_PER_ROW = 8;
+
+// A dense (256-entry) palette uses sixteen columns that share the viewport
+// width, and the palette pane holds this many rows at most, with a scroll
+// pane. A dialog adds a caption and a button row around the pane; the
+// palette height leaves room for them so the whole pane stays on the screen.
+constexpr auto DENSE_SWATCHES_PER_ROW = 16;
+constexpr auto VISIBLE_PALETTE_ROWS = 8;
+constexpr auto DIALOG_CHROME_ROWS = 5;
 
 // Parses one R/G/B field into `value`, clamped to 0..255. A field that is
 // empty or not a whole number is invalid, so get_color falls back to the last
@@ -113,12 +124,9 @@ void lock_size(std::shared_ptr<Component> const &c) {
 }
 
 std::vector<ColorPalette> default_palettes() {
-  auto basic = ColorPalette { "Basic", {
-    BLACK_COLOR, RED_COLOR, GREEN_COLOR, YELLOW_COLOR,
-    BLUE_COLOR, MAGENTA_COLOR, CYAN_COLOR, GRAY_COLOR,
-    DARK_GRAY_COLOR, LIGHT_GRAY_COLOR, LIGHT_RED_COLOR, LIGHT_GREEN_COLOR,
-    LIGHT_YELLOW_COLOR, LIGHT_BLUE_COLOR, LIGHT_MAGENTA_COLOR, LIGHT_CYAN_COLOR,
-  } };
+  auto ansi = ColorPalette { "ANSI 16", std::vector<Color>(palette::ANSI16.begin(), palette::ANSI16.end()) };
+  auto xterm = ColorPalette { "xterm 256", std::vector<Color>(palette::XTERM256.begin(), palette::XTERM256.end()), ColorPalette::Type::DENSE };
+  auto true_color = ColorPalette { "True Color", { }, ColorPalette::Type::TRUE_COLOR };
   auto pastel = ColorPalette { "Pastel", {
     Color { 255, 179, 186 }, Color { 255, 223, 186 }, Color { 255, 255, 186 }, Color { 186, 255, 201 },
     Color { 186, 225, 255 }, Color { 224, 186, 255 }, Color { 255, 186, 224 }, Color { 230, 230, 230 },
@@ -130,7 +138,7 @@ std::vector<ColorPalette> default_palettes() {
     auto level = i * 17;
     grayscale.colors.emplace_back(level, level, level);
   }
-  return { std::move(basic), std::move(pastel), std::move(grayscale) };
+  return { std::move(ansi), std::move(xterm), std::move(true_color), std::move(pastel), std::move(grayscale) };
 }
 
 // Closes the chooser's popup when Escape or a press outside of it arrives
@@ -173,12 +181,14 @@ public:
 
 }
 
-// A solid color cell: two cells wide by one line tall (the preview swatch gets
-// a larger preferred size from the chooser). A press reports the swatch's
-// color; a double click reports it as accepted, which closes a host dialog or
-// popup.
+// A solid color cell one line tall. The grid sizes its width: a fixed number
+// of cells in the normal grid, a share of the viewport in the dense one (the
+// preview swatch gets a larger preferred size from the chooser). A press
+// reports the swatch's color; a double click reports it as accepted, which
+// closes a host dialog or popup.
 class ColorSwatch: public Component {
   Color color;
+  int columns;
   std::function<void(Color, bool)> on_press;
 
 public:
@@ -195,8 +205,8 @@ public:
   }
 
 protected:
-  ColorSwatch(Color color, std::function<void(Color, bool)> on_press) :
-      color(color), on_press(std::move(on_press)) {
+  ColorSwatch(Color color, int columns, std::function<void(Color, bool)> on_press) :
+      color(color), columns(columns), on_press(std::move(on_press)) {
   }
 
   // set_focusable and enable_events resolve shared_from_this (the focus map,
@@ -206,7 +216,7 @@ protected:
     Component::init();
     auto metrics = screen.get_text_metrics();
     auto cell = metrics->get_char_width(char32_t('M'));
-    set_preferred_size(Dimension { 2 * cell, metrics->get_line_height() });
+    set_preferred_size(Dimension { columns * cell, metrics->get_line_height() });
     set_focusable(false);
     enable_events(EventType::MOUSE_PRESS | EventType::MOUSE_CLICK);
     add_listener([this](MousePressEvent &e) {
@@ -221,6 +231,99 @@ protected:
       }
       e.consume();
     });
+  }
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T>)
+  friend auto make_component(Args&&...);
+};
+
+// The swatch grid lays its cells out itself: a normal palette shows fixed
+// 2-cell swatches with one-cell gaps, and a dense palette splits the viewport
+// width into sixteen columns, so the palette stretches with the pane instead
+// of leaving margins around fixed one-cell swatches. A grid shorter than the
+// viewport is centred in it (the palette pane keeps one height for every
+// palette, so a short palette would otherwise sit at the top of an empty
+// area); a taller grid scrolls.
+class SwatchGrid: public Panel, public Scrollable {
+  bool dense = false;
+
+public:
+  void set_dense(bool dense) {
+    if (this->dense != dense) {
+      this->dense = dense;
+      invalidate();
+    }
+  }
+
+  // ---- Scrollable --------------------------------------------------------
+
+  Dimension get_preferred_scrollable_viewport_size() const override {
+    return get_preferred_size();
+  }
+
+  int get_scrollable_unit_increment(Rectangle const &, Orientation orientation) const override {
+    auto metrics = screen.get_text_metrics();
+    return orientation == Orientation::VERTICAL ? metrics->get_line_height() : metrics->get_char_width(char32_t('M'));
+  }
+
+  int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override {
+    auto extent = orientation == Orientation::VERTICAL ? visible_rect.height : visible_rect.width;
+    return std::max(1, extent - get_scrollable_unit_increment(visible_rect, orientation));
+  }
+
+  bool get_scrollable_tracks_viewport_width() const override {
+    return this->dense;
+  }
+
+  bool get_scrollable_tracks_viewport_height() const override {
+    return false;
+  }
+
+  bool get_scrollable_tracks_viewport_height(int available_height) const override {
+    // A palette that fits the viewport fills it, so the layout can centre it;
+    // a taller one keeps its content height and scrolls.
+    return get_preferred_size().height <= available_height;
+  }
+
+protected:
+  void do_layout() override {
+    auto metrics = screen.get_text_metrics();
+    auto cell = std::max(1, metrics->get_char_width(char32_t('M')));
+    auto line = std::max(1, metrics->get_line_height());
+    auto per_row = this->dense ? DENSE_SWATCHES_PER_ROW : SWATCHES_PER_ROW;
+    auto colors = get_component_count();
+    auto rows = int((colors + per_row - 1) / per_row);
+
+    // A grid shorter than the viewport sits centred in it: the palette pane
+    // keeps one height for every palette, so a short palette would otherwise
+    // hang at the top of an empty area.
+    auto y = std::max(0, (get_height() - rows * line) / 2);
+
+    if (this->dense) {
+      // Sixteen columns share the viewport's whole-cell width. Integer column
+      // boundaries spread an uneven share over the whole row, so no column
+      // silently takes the remainder at one edge.
+      auto available = std::max(DENSE_SWATCHES_PER_ROW, get_width() / cell);
+      for (std::size_t i = 0; i < colors; ++i) {
+        auto column = int(i % DENSE_SWATCHES_PER_ROW);
+        auto row = int(i / DENSE_SWATCHES_PER_ROW);
+        auto left = column * available / DENSE_SWATCHES_PER_ROW;
+        auto right = (column + 1) * available / DENSE_SWATCHES_PER_ROW;
+        get_component(i)->set_bounds(left * cell, y + row * line, (right - left) * cell, line);
+      }
+      return;
+    }
+
+    // Two-cell swatches with a one-cell gap, eight per row, centred in the
+    // grid's width.
+    auto row_cells = SWATCHES_PER_ROW * 2 + (SWATCHES_PER_ROW - 1);
+    auto x0 = std::max(0, (get_width() - row_cells * cell) / 2);
+    for (std::size_t i = 0; i < colors; ++i) {
+      auto column = int(i % SWATCHES_PER_ROW);
+      auto row = int(i / SWATCHES_PER_ROW);
+      get_component(i)->set_bounds(x0 + column * 3 * cell, y + row * line, 2 * cell, line);
+    }
   }
 
   template<typename T, typename ... Args>
@@ -269,6 +372,11 @@ std::shared_ptr<laf::ComponentUI> ColorChooser::create_ui() {
   return laf::LookAndFeel::create_ui(this);
 }
 
+void ColorChooser::update_ui() {
+  base::update_ui();
+  sync_palette_background();
+}
+
 void ColorChooser::init() {
   base::init();
 
@@ -290,7 +398,7 @@ void ColorChooser::init() {
   add(content);
 
   // The preview fills the column; a double click accepts it, like a swatch.
-  preview = make_component<ColorSwatch>(this->color, [this](Color picked, bool accepted) {
+  preview = make_component<ColorSwatch>(this->color, 2, [this](Color picked, bool accepted) {
     on_swatch_pressed(picked, accepted);
   });
   preview->set_preferred_size(Dimension { COLUMN_CELLS * cell, 2 * line });
@@ -338,10 +446,15 @@ void ColorChooser::init() {
   pin_palette_width();
   content->add(palette_combo);
 
-  // The grid's flow layout wraps and centres its swatches inside the column.
-  swatch_grid = make_component<Panel>();
-  swatch_grid->set_layout(std::make_shared<FlowLayout>(FlowLayout::CENTER, cell, 0));
-  content->add(swatch_grid);
+  // The palette grid scrolls: a 256-entry palette shows at most
+  // VISIBLE_PALETTE_ROWS rows.
+  swatch_grid = make_component<SwatchGrid>();
+  swatch_grid->set_opaque(true);
+  palette_scroll = make_component<ScrollPane>();
+  palette_scroll->set_viewport_view(swatch_grid);
+  palette_scroll->set_vertical_scroll_bar_policy(ScrollPane::VERTICAL_SCROLLBAR_AS_NEEDED);
+  palette_scroll->set_horizontal_scroll_bar_policy(ScrollPane::HORIZONTAL_SCROLLBAR_NEVER);
+  content->add(palette_scroll);
 
   for (auto field : { red_field, green_field, blue_field }) {
     field->add_listener([this](ChangeEvent &) {
@@ -368,6 +481,7 @@ void ColorChooser::init() {
   update_controls();
   update_preview();
   rebuild_swatches();
+  sync_palette_background();
 }
 
 Color ColorChooser::get_color() const {
@@ -478,6 +592,12 @@ void ColorChooser::pin_palette_width() {
   palette_combo->set_preferred_size(Dimension { COLUMN_CELLS * cell, palette_combo->get_preferred_size().height });
 }
 
+void ColorChooser::sync_palette_background() {
+  if (palette_scroll and palette_scroll->get_viewport()) {
+    palette_scroll->get_viewport()->set_background_color(get_background_color());
+  }
+}
+
 void ColorChooser::set_palette_index(std::size_t index) {
   if (index >= palettes.size() or index == palette_index) {
     return;
@@ -500,16 +620,44 @@ void ColorChooser::rebuild_swatches() {
   auto metrics = screen.get_text_metrics();
   auto cell = metrics->get_char_width(char32_t('M'));
   auto line = metrics->get_line_height();
-  auto colors = palettes.empty() ? 0 : palettes[palette_index].colors.size();
-  auto rows = (colors + SWATCHES_PER_ROW - 1) / SWATCHES_PER_ROW;
+
+  auto type = palettes.empty() ? ColorPalette::Type::TRUE_COLOR : palettes[palette_index].type;
+  if (type == ColorPalette::Type::TRUE_COLOR) {
+    palette_scroll->set_visible(false);
+    palette_scroll->set_preferred_size(Dimension { 0, 0 });
+    palette_scroll->invalidate();
+    return;
+  }
+  palette_scroll->set_visible(true);
+
+  auto dense = type == ColorPalette::Type::DENSE;
+  auto swatch_columns = dense ? 1 : 2;
+  auto per_row = dense ? DENSE_SWATCHES_PER_ROW : SWATCHES_PER_ROW;
+  auto colors = palettes[palette_index].colors.size();
+  auto rows = (colors + per_row - 1) / per_row;
+
+  // A dense palette's sixteen columns share the viewport width (the grid
+  // tracks it); the normal grid centres its fixed 2-cell swatches.
+  swatch_grid->set_dense(dense);
   swatch_grid->set_preferred_size(Dimension { COLUMN_CELLS * cell, int(rows) * line });
   swatch_grid->invalidate();
 
-  if (palettes.empty()) {
-    return;
-  }
+  // Every swatch palette keeps the same visible height. A host (a popup or a
+  // dialog) packs the pane once, so a pane that grew on a palette switch --
+  // from two rows of ANSI 16 to the sixteen-row xterm table -- would spill its
+  // bottom, the scroll bar's down arrow included, out of the window. The
+  // height is also capped so the pane plus a dialog's caption and buttons
+  // stays on the screen.
+  palette_scroll->set_preferred_size(Dimension { COLUMN_CELLS * cell, 0 });
+  palette_scroll->invalidate();
+  auto fixed = get_preferred_size().height;
+  auto fit_rows = int((screen.get_size().height - fixed - DIALOG_CHROME_ROWS * line) / std::max(1, line));
+  auto visible_rows = std::clamp(fit_rows, 1, VISIBLE_PALETTE_ROWS);
+  palette_scroll->set_preferred_size(Dimension { COLUMN_CELLS * cell, visible_rows * line });
+  palette_scroll->invalidate();
+
   for (auto &&color : palettes[palette_index].colors) {
-    auto swatch = make_component<ColorSwatch>(color, [this](Color picked, bool accepted) {
+    auto swatch = make_component<ColorSwatch>(color, swatch_columns, [this](Color picked, bool accepted) {
       on_swatch_pressed(picked, accepted);
     });
     swatch_grid->add(swatch);

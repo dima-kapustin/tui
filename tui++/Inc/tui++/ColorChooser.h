@@ -19,14 +19,25 @@ class ComboBox;
 class Component;
 class Frame;
 class Panel;
+class ScrollPane;
 class Slider;
 class TextField;
 class ColorSwatch;
+class SwatchGrid;
 
-// One named set of swatch colors the chooser can show.
+// One named set of swatch colors the chooser can show. A true-color palette
+// has no fixed list: the hex field and the channel sliders pick from the
+// whole 24-bit space.
 struct ColorPalette {
+  enum class Type {
+    SWATCHES,   // a fixed list, painted as two-cell swatches
+    DENSE,      // a fixed list in sixteen columns that share the pane width
+    TRUE_COLOR, // no grid: the sliders and the hex field are the picker
+  };
+
   std::string name;
   std::vector<Color> colors;
+  Type type = Type::SWATCHES;
 };
 
 // A terminal color picker pane: a full-width preview with an editable hex
@@ -37,8 +48,8 @@ struct ColorPalette {
 //
 // The hex field accepts #RRGGBB and the short #RGB spelling; it always shows
 // the canonical #RRGGBB form once the edit is committed (Enter or leaving the
-// field). The palettes default to Basic, Pastel and Grayscale; set_palettes
-// replaces them.
+// field). The palettes default to ANSI 16, xterm 256, True Color, Pastel and
+// Grayscale; set_palettes replaces them.
 //
 // A double-click on a swatch sets the color and fires ACCEPT_COMMAND; so does
 // accept(), for a host's own OK button. The two hosts close on that event.
@@ -92,6 +103,10 @@ protected:
 
   virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
+  // The palette grid sits inside a viewport, which paints its own dark face;
+  // install the pane's face on it so the grid's margins match the chooser.
+  virtual void update_ui() override;
+
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);
@@ -112,6 +127,9 @@ private:
   // follows the palette names, which would otherwise widen the whole pane.
   void pin_palette_width();
 
+  // The grid's viewport paints its own face; follow the chooser's.
+  void sync_palette_background();
+
   Color color { 255, 255, 255 };
 
   // Set while set_color or a handler writes the other controls, so their
@@ -127,7 +145,8 @@ private:
   std::shared_ptr<ColorSwatch> preview;
   std::shared_ptr<TextField> hex_field;
   std::shared_ptr<ComboBox> palette_combo;
-  std::shared_ptr<Panel> swatch_grid;
+  std::shared_ptr<ScrollPane> palette_scroll;
+  std::shared_ptr<SwatchGrid> swatch_grid;
   std::vector<std::shared_ptr<ColorSwatch>> swatches;
   std::vector<ColorPalette> palettes;
   std::size_t palette_index = 0;
