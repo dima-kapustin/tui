@@ -1042,13 +1042,27 @@ void MenuKeyboardManager::handle_mouse_pressed(const std::shared_ptr<Window> &wi
 
   // A press outside the menu bar drops the armed highlight the keyboard put
   // there (the pointer is about to take over the bar, or is elsewhere
-  // entirely and the highlight would linger without a mouse on it).
-  if (auto bar = menu_bar_of(window)) {
+  // entirely and the highlight would linger without a mouse on it). A press
+  // on the bar itself is left to the bar's own press handling, which toggles
+  // an open menu closed instead of reopening it.
+  auto bar = menu_bar_of(window);
+  auto on_bar = false;
+  if (bar) {
     auto point = convert_point_to_screen(e.point, window);
     auto origin = bar->get_location_on_screen();
     auto size = bar->get_size();
-    if (point.x < origin.x or point.x >= origin.x + size.width or point.y < origin.y or point.y >= origin.y + size.height) {
+    on_bar = point.x >= origin.x and point.x < origin.x + size.width and point.y >= origin.y and point.y < origin.y + size.height;
+    if (not on_bar) {
       unarm_top_level_menus(*bar);
+    }
+  }
+
+  // A press outside an open menu of the bar dismisses the session: it was
+  // reported to another window, so it cannot be a row of the popup, which is
+  // its own window.
+  if (bar and not on_bar) {
+    if (auto open = open_popup_menu(*bar)) {
+      open->set_popup_menu_visible(false);
     }
   }
 

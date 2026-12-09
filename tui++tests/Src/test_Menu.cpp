@@ -217,6 +217,15 @@ void test_Menu() {
   auto again = screen.get_window_at(popup_point);
   CHECK(again.get() == frame.get());
 
+  // A press outside the popup dismisses it: the press is reported to the
+  // frame's window, so the menu system knows it cannot be a popup row.
+  file_menu->set_popup_menu_visible(true);
+  drain();
+  CHECK(file_menu->is_popup_menu_visible());
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 40, 12, false);
+  dispatch_mouse(frame, screen.get_event_queue().pop());
+  CHECK(not file_menu->is_popup_menu_visible());
+
   // Regression: hiding a popup while its mouse dispatcher is registered as a
   // screen listener (the pointer was inside the popup) must not leave a
   // listener pointing at the destroyed popup window. Re-hovering the menu bar
@@ -582,18 +591,16 @@ void test_MenuKeyboard() {
   CHECK(not armed(file_menu));
   CHECK(not dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN)->consumed);
 
-  // While a popup is open the keyboard keeps working even after a mouse
-  // press (the press only ends the F10-style bar session, not the popup's
-  // own navigation).
+  // While a popup is open, a mouse press outside it dismisses the popup and
+  // ends the bar session: the press is reported to the frame, so it cannot be
+  // a row of the popup.
   CHECK(dispatch_char(frame, Char { 'f' }, InputEvent::ALT_DOWN)->consumed);
   CHECK(file_menu->is_popup_menu_visible());
   drain();
   screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 40, 20, false);
   dispatch_mouse(frame, screen.get_event_queue().pop());
-  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN)->consumed);
-  CHECK(new_item->is_armed());
-  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE)->consumed);
   CHECK(not file_menu->is_popup_menu_visible());
+  CHECK(not dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN)->consumed);
 
   // Pressing a top-level menu (inside the bar) keeps its armed highlight:
   // the pointer is on it, so the mouse owns the highlight now.
