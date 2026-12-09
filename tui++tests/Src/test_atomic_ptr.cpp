@@ -50,6 +50,9 @@ void check_threads() {
   auto first = std::make_shared<int>(1);
   auto second = std::make_shared<int>(2);
   detail::mutex_atomic_ptr<std::shared_ptr<int>> atomic;
+  // The reader must never observe the empty value the pointer starts with:
+  // the test checks for torn reads, not the startup state.
+  atomic = first;
   auto stop = std::atomic<bool> { false };
 
   auto writer = std::thread([&] {
