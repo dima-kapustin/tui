@@ -25,6 +25,7 @@ class RootPane;
 class PopupMenu;
 class PopupMenuSeparator;
 class ScrollBar;
+class Slider;
 class Separator;
 class SplitPane;
 class TextArea;
@@ -64,6 +65,7 @@ class TreeTableUI;
 class MarkdownViewUI;
 class ListUI;
 class ScrollBarUI;
+class SliderUI;
 class SplitPaneUI;
 class TextAreaUI;
 class TextFieldUI;
@@ -114,6 +116,7 @@ public:
   virtual std::shared_ptr<MarkdownViewUI> create_markdown_view_ui(MarkdownView *c) = 0;
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) = 0;
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
+  virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) = 0;
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) = 0;
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
   virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) = 0;
@@ -288,6 +291,9 @@ public:
   }
   static std::shared_ptr<ScrollBarUI> create_ui(ScrollBar *c) {
     return get_current()->create_scroll_bar_ui(c);
+  }
+  static std::shared_ptr<SliderUI> create_ui(Slider *c) {
+    return get_current()->create_slider_ui(c);
   }
   static std::shared_ptr<SplitPaneUI> create_ui(SplitPane *c) {
     return get_current()->create_split_pane_ui(c);

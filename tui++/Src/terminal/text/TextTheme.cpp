@@ -393,6 +393,11 @@ void TextTheme::init_component_defaults() {
   put("ScrollBar.BackgroundColor", Color { 42, 44, 52 });
   put("ScrollBar.ForegroundColor", Color { 150, 150, 158 });
 
+  // The slider paints its track as a quiet line and its thumb as the text
+  // color, so the value reads against either a light or a dark face.
+  put("Slider.TrackColor", Color { 150, 150, 158 });
+  put("Slider.ThumbColor", Color { 0, 0, 0 });
+
 //  put( { { "MenuItem.border", margin_border } });
 //
 //  auto border = get_border("MenuItem.border");

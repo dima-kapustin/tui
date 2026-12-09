@@ -69,6 +69,7 @@ void test_InputTranslation();
 void test_text_field();
 void test_Widgets();
 void test_ColorChooser();
+void test_Slider();
 void test_Shadow();
 void test_ContextMenu();
 void test_Dialog();
@@ -145,6 +146,7 @@ int main(int argc, char *argv[]) {
   test_text_field();
   test_Widgets();
   test_ColorChooser();
+  test_Slider();
   test_Shadow();
   test_ContextMenu();
   test_Dialog();

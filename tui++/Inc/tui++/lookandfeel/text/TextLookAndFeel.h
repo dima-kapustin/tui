@@ -14,6 +14,7 @@
 #include <tui++/lookandfeel/ListUI.h>
 #include <tui++/lookandfeel/RootPaneUI.h>
 #include <tui++/lookandfeel/ScrollBarUI.h>
+#include <tui++/lookandfeel/SliderUI.h>
 #include <tui++/lookandfeel/SplitPaneUI.h>
 #include <tui++/lookandfeel/TextAreaUI.h>
 #include <tui++/lookandfeel/TextFieldUI.h>
@@ -131,6 +132,10 @@ public:
 
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) override {
     return std::make_shared<ScrollBarUI>();
+  }
+
+  virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) override {
+    return std::make_shared<SliderUI>();
   }
 
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) override {
