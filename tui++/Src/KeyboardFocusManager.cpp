@@ -78,8 +78,15 @@ bool KeyboardFocusManager::request_focus(const std::shared_ptr<Component> &compo
 }
 
 static std::shared_ptr<Window> get_owning_frame_or_dialog(std::shared_ptr<Window> window) {
+  // A window's hierarchy is its owner chain; only a component inside a window
+  // has a parent. A popup that takes the focus (the color chooser's) has no
+  // parent at all, so walking get_parent() alone ends in a null window.
   while (window and not (is_a<Frame>(window) or is_a<Dialog>(window))) {
-    window = std::dynamic_pointer_cast<Window>(window->get_parent());
+    if (auto parent = std::dynamic_pointer_cast<Window>(window->get_parent())) {
+      window = parent;
+    } else {
+      window = window->get_owner();
+    }
   }
   return window;
 }
@@ -119,7 +126,7 @@ bool KeyboardFocusManager::dispatch_event(Event &e) {
     // changed.
     auto newActiveWindow = get_owning_frame_or_dialog(newFocusedWindow);
     auto currentActiveWindow = get_active_window();
-    if (newActiveWindow != currentActiveWindow) {
+    if (newActiveWindow and newActiveWindow != currentActiveWindow) {
       send_event<WindowEvent>(newActiveWindow, WindowEvent::WINDOW_ACTIVATED, currentActiveWindow);
       if (newActiveWindow != get_active_window()) {
         // Activation change was rejected. Unlikely, but possible.

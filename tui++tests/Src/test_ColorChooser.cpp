@@ -3,12 +3,18 @@
 #include <tui++/ColorChooser.h>
 
 #include <tui++/Component.h>
+#include <tui++/Frame.h>
+#include <tui++/Panel.h>
+#include <tui++/Screen.h>
 #include <tui++/Slider.h>
 #include <tui++/TextField.h>
+#include <tui++/Timer.h>
 #include <tui++/event/ChangeEvent.h>
+#include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -76,4 +82,26 @@ void test_ColorChooser() {
   CHECK((chooser->get_color() == BLACK_COLOR));
   CHECK(changes == changes_before + 1);
   CHECK(accepts == accepts_before + 1);
+
+  // A popup chooser takes the focus so its fields accept the keyboard. A
+  // focusable popup activates the frame that owns it; the timer closes it
+  // after the popup had its first turn.
+  auto frame = make_component<Frame>();
+  frame->set_size({ 60, 16 });
+  auto owner = make_component<Panel>();
+  frame->add(owner);
+  frame->set_visible(true);
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+
+  auto closer = std::shared_ptr<Timer> { };
+  closer = std::make_shared<Timer>(std::chrono::milliseconds { 1 }, [&closer, frame] {
+    screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE, InputEvent::NO_MODIFIERS);
+    closer->stop();
+  });
+  closer->start();
+  auto picked = ColorChooser::show_popup(owner, Point { 2, 2 }, Color { 10, 20, 30 });
+  CHECK(not picked);
+
+  frame->set_visible(false);
 }
