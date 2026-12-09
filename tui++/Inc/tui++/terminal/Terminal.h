@@ -24,7 +24,21 @@ class TextScreen;
 class TextGraphics;
 class SixelScreen;
 
+// The palette the text screen emits colors in:
+//   - ANSI16: the 16 system colors, as SGR 30-37/90-97;
+//   - XTERM256: the 256-color xterm palette, as SGR 38;5;n;
+//   - TRUECOLOR: 24-bit RGB, as SGR 38;2;r;g;b.
+enum class ColorDepth {
+  ANSI16,
+  XTERM256,
+  TRUECOLOR,
+};
+
 class Terminal {
+public:
+  using ColorDepth = tui::ColorDepth;
+
+private:
   // The terminal's own default colors: what a cell shows when the program
   // never set a color for it.
   struct DefaultColors {
@@ -264,6 +278,10 @@ private:
   bool quit;
   std::string_view type = "text";
 
+  // An explicit color depth set by the program; empty means detect it from
+  // the environment (see get_color_depth).
+  std::optional<ColorDepth> color_depth_override;
+
   // Escape-sequence output is accumulated here and written to the terminal in
   // one burst per flush() (once per frame). Writing each cell/sequence straight
   // to the tty makes the terminal redraw after every fragment, which is what
@@ -497,6 +515,17 @@ public:
   // screen (the default) or "sixel" for the pixel-level sixel screen. The
   // screen is created implicitly the first time it is requested.
   void set_type(std::string_view type);
+
+  // The text screen's color depth: an explicit value set by set_color_depth,
+  // else TUI_COLOR_DEPTH ("16", "256", "truecolor"/"24bit"), else
+  // COLORTERM/WT_SESSION/TERM_PROGRAM (24-bit), else TERM ("*-256color" is
+  // 256, "*-16color"/ansi/linux is 16), else truecolor (the modern terminal
+  // default).
+  ColorDepth get_color_depth() const;
+
+  // Sets the depth explicitly for the rest of the process and repaints a live
+  // text screen in it. The sixel screen is always truecolor.
+  void set_color_depth(ColorDepth depth);
 
   // Whether the host's interrupt key (Ctrl+C) reaches the application as an
   // ordinary key (0x03) instead of the terminal driver's interrupt. Off by

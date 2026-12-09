@@ -687,6 +687,65 @@ std::optional<Dimension> Terminal::query_graphics_geometry() {
   return { };
 }
 
+namespace {
+
+std::string lowercase(std::string_view text) {
+  auto result = std::string { text };
+  for (auto &c : result) {
+    if (c >= 'A' and c <= 'Z') {
+      c = char(c - 'A' + 'a');
+    }
+  }
+  return result;
+}
+
+Terminal::ColorDepth detect_color_depth() {
+  if (auto env = std::getenv("TUI_COLOR_DEPTH")) {
+    auto value = lowercase(env);
+    if (value == "truecolor" or value == "24bit") {
+      return Terminal::ColorDepth::TRUECOLOR;
+    }
+    if (value == "256") {
+      return Terminal::ColorDepth::XTERM256;
+    }
+    if (value == "16" or value == "ansi") {
+      return Terminal::ColorDepth::ANSI16;
+    }
+  }
+  if (auto env = std::getenv("COLORTERM")) {
+    auto value = lowercase(env);
+    if (value.find("truecolor") != std::string::npos or value.find("24bit") != std::string::npos) {
+      return Terminal::ColorDepth::TRUECOLOR;
+    }
+  }
+  // Terminals that support 24-bit color without always setting COLORTERM:
+  // Windows Terminal, and the common macOS/POSIX emulators with a program id.
+  if (std::getenv("WT_SESSION")) {
+    return Terminal::ColorDepth::TRUECOLOR;
+  }
+  if (auto env = std::getenv("TERM_PROGRAM")) {
+    auto value = lowercase(env);
+    if (value == "iterm.app" or value == "wezterm" or value == "vscode" or value == "ghostty" or value == "kitty") {
+      return Terminal::ColorDepth::TRUECOLOR;
+    }
+  }
+  if (auto env = std::getenv("TERM")) {
+    auto value = lowercase(env);
+    if (value.find("truecolor") != std::string::npos or value.find("direct") != std::string::npos) {
+      return Terminal::ColorDepth::TRUECOLOR;
+    }
+    if (value.find("256color") != std::string::npos) {
+      return Terminal::ColorDepth::XTERM256;
+    }
+    if (value.find("16color") != std::string::npos or value == "ansi" or value == "linux" or value.find("cygwin") != std::string::npos) {
+      return Terminal::ColorDepth::ANSI16;
+    }
+  }
+  return Terminal::ColorDepth::TRUECOLOR;
+}
+
+}
+
 void Terminal::set_type(std::string_view type) {
   if (this->type != type) {
     if (type == "sixel" and not std::getenv("TUI_FORCE_SIXEL")) {
@@ -718,6 +777,17 @@ void Terminal::set_type(std::string_view type) {
 
     screen.timers = std::move(timers);
     this->type = type;
+  }
+}
+
+Terminal::ColorDepth Terminal::get_color_depth() const {
+  return this->color_depth_override.value_or(detect_color_depth());
+}
+
+void Terminal::set_color_depth(ColorDepth depth) {
+  this->color_depth_override = depth;
+  if (auto text = dynamic_cast<TextScreen *>(&screen)) {
+    text->set_color_depth(depth);
   }
 }
 

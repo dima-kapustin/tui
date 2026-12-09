@@ -47,12 +47,13 @@ long long bg_distance_sq(TextColor const &a, TextColor const &b) {
 // A cell color shifted towards `overlay` by `opacity` (0..1): the shade the
 // cells under a shadow take (see TextScreen::blend_rect). The cell's own
 // color is kept -- only moved towards the shadow's -- so the content stays
-// readable; the result is a truecolor whatever the base was, since the blend
-// lands between palette entries. A color the program never set is the
-// terminal's own default, which `terminal_default` holds when the terminal
-// said what it is (see TextScreen::set_default_colors); without an answer
-// there is nothing to blend against and the cell is left alone.
-TextColor shade(TextColor const &base, Color const &overlay, double opacity, std::optional<Color> const &terminal_default) {
+// readable; the blend may land between palette entries, so it comes back as
+// RGB and blend_rect re-encodes it in the screen's color depth. A color the
+// program never set is the terminal's own default, which `terminal_default`
+// holds when the terminal said what it is (see TextScreen::set_default_colors);
+// without an answer there is nothing to blend against and the cell is left
+// alone.
+std::optional<Color> shade_color(TextColor const &base, Color const &overlay, double opacity, std::optional<Color> const &terminal_default) {
   auto rgb = std::visit([&terminal_default](auto const &value) -> std::optional<detail::TrueColor> {
     using T = std::decay_t<decltype(value)>;
     if constexpr (std::is_same_v<T, detail::DefaultColor>) {
@@ -66,13 +67,13 @@ TextColor shade(TextColor const &base, Color const &overlay, double opacity, std
   }, base);
 
   if (not rgb) {
-    return base;
+    return std::nullopt;
   }
 
   auto mix = [opacity](uint8_t from, uint8_t to) {
     return uint8_t(std::lround(from * (1 - opacity) + to * opacity));
   };
-  return detail::TrueColor { mix(rgb->red, overlay.red()), mix(rgb->green, overlay.green()), mix(rgb->blue, overlay.blue()) };
+  return Color { mix(rgb->red, overlay.red()), mix(rgb->green, overlay.green()), mix(rgb->blue, overlay.blue()) };
 }
 
 }
@@ -237,9 +238,10 @@ static void escape_foreground_color(TextColor const &color) {
 
 TextScreen::CharView TextScreen::EMPTY_CHAR_VIEW;
 
-TextScreen::TextScreen() noexcept {
+TextScreen::TextScreen() {
   this->look_and_feel = std::make_shared<laf::TextLookAndFeel>();
   this->text_metrics = std::make_shared<TextMetrics>(Font { });
+  this->color_depth = terminal.get_color_depth();
   this->last_state = EMPTY_CHAR_VIEW;
   resize_view();
 }
@@ -469,14 +471,35 @@ void TextScreen::blend_rect(Rectangle const &rect, Color const &color, double op
     auto &&row = this->view[y];
     for (auto x = region.x; x < region.right(); ++x) {
       auto &&cell = row[x];
-      cell.foreground_color = shade(cell.foreground_color, color, opacity, this->default_foreground);
-      cell.background_color = shade(cell.background_color, color, opacity, this->default_background);
+      if (auto blended = shade_color(cell.foreground_color, color, opacity, this->default_foreground)) {
+        cell.foreground_color = to_terminal(*blended);
+      }
+      if (auto blended = shade_color(cell.background_color, color, opacity, this->default_background)) {
+        cell.background_color = to_terminal(*blended);
+      }
     }
   }
 }
 
 TextColor TextScreen::to_terminal(Color const &c) {
-  return detail::TrueColor { c.red(), c.green(), c.blue() };
+  auto rgb = detail::TrueColor { c.red(), c.green(), c.blue() };
+  switch (this->color_depth) {
+  case Terminal::ColorDepth::ANSI16:
+    return detail::to_palette16(rgb);
+  case Terminal::ColorDepth::XTERM256:
+    return detail::to_palette256(rgb);
+  case Terminal::ColorDepth::TRUECOLOR:
+    break;
+  }
+  return rgb;
+}
+
+void TextScreen::set_color_depth(Terminal::ColorDepth depth) {
+  if (this->color_depth == depth) {
+    return;
+  }
+  this->color_depth = depth;
+  refresh();
 }
 
 // Two cells linked to the same URI leave the terminal's open link alone;

@@ -11,6 +11,7 @@
 // `font` and `fontedit`; both are now their own projects.
 
 #include <tui++/Clipboard.h>
+#include <tui++/terminal/Terminal.h>
 
 #include <cstdio>
 #include <string_view>
@@ -70,6 +71,7 @@ void test_InputTranslation();
 void test_text_field();
 void test_Widgets();
 void test_ColorChooser();
+void test_ColorDepth();
 void test_Slider();
 void test_Shadow();
 void test_ContextMenu();
@@ -92,6 +94,10 @@ int main(int argc, char *argv[]) {
   // Every suite runs on each build; a copy must not replace the developer's
   // OS clipboard with test strings. The tests assert the in-process store.
   tui::Clipboard::set_system_enabled(false);
+
+  // The tests decode truecolor SGR, so the environment's TERM/COLORTERM must
+  // not change the text screen's depth under them.
+  tui::terminal.set_color_depth(tui::Terminal::ColorDepth::TRUECOLOR);
 
   test_utf8();
   test_Char();
@@ -148,6 +154,7 @@ int main(int argc, char *argv[]) {
   test_text_field();
   test_Widgets();
   test_ColorChooser();
+  test_ColorDepth();
   test_Slider();
   test_Shadow();
   test_ContextMenu();

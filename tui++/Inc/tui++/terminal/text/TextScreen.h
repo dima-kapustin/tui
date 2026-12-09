@@ -10,6 +10,7 @@
 #include <tui++/Screen.h>
 #include <tui++/Attributes.h>
 
+#include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextColor.h>
 
 namespace tui {
@@ -58,7 +59,7 @@ class TextScreen: public Screen {
   std::shared_ptr<TextMetrics> text_metrics;
 
 private:
-  TextScreen() noexcept;
+  TextScreen();
 
   // Emits the damaged span of every row `region` touches, comparing the view
   // against the shadow first: identical rows are skipped, and a row with
@@ -185,6 +186,9 @@ private:
   std::optional<Color> default_foreground;
   std::optional<Color> default_background;
 
+  // The palette every painted color is emitted in (see to_terminal).
+  Terminal::ColorDepth color_depth = Terminal::ColorDepth::TRUECOLOR;
+
   friend class TextGraphics;
 
 public:
@@ -199,6 +203,11 @@ public:
     this->default_foreground = foreground;
     this->default_background = background;
   }
+
+  // Changes the palette the screen emits and repaints the whole view in it:
+  // the stored cells hold the old depth's TextColors until they are painted
+  // again. A sixel screen has no depth of its own (it is always truecolor).
+  void set_color_depth(Terminal::ColorDepth depth);
 
   virtual void run_event_loop() override;
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) override;
