@@ -1,5 +1,6 @@
 #include <tui++/SystemColors.h>
 
+#include <iterator>
 #include <utility>
 
 #ifdef _WIN32
