@@ -287,7 +287,7 @@ bool KeyboardFocusManager::dispatch_event(Event &e) {
     if (oppositeWindow) {
       this->real_opposite_window = currentFocusedWindow;
     } else {
-      this->real_opposite_window.store( { });
+      this->real_opposite_window = std::weak_ptr<Window> { };
     }
 
     redispatch_event(currentFocusedWindow, e);
@@ -406,7 +406,7 @@ bool KeyboardFocusManager::dispatch_event(Event &e) {
     if (fe.opposite) {
       this->real_opposite_component = currentFocusOwner;
     } else {
-      this->real_opposite_component.store( { });
+      this->real_opposite_component = std::weak_ptr<Component> { };
     }
 
     redispatch_event(currentFocusOwner, fe);

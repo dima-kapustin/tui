@@ -1,14 +1,15 @@
 #pragma once
 
+#include <atomic>
 #include <map>
+#include <memory>
 #include <mutex>
-#include <memory>
-#include <atomic>
+#include <unordered_set>
+#include <vector>
 
+#include <tui++/KeyStroke.h>
 #include <tui++/Object.h>
-
-#include <atomic>
-#include <memory>
+#include <tui++/util/atomic_ptr.h>
 
 namespace tui {
 
@@ -18,15 +19,15 @@ class FocusTraversalPolicy;
 
 class KeyboardFocusManager {
   std::mutex mutex;
-  std::atomic<std::shared_ptr<Component>> focus_owner;
-  std::atomic<std::shared_ptr<Component>> permanent_focus_owner;
-  std::atomic<std::shared_ptr<Window>> focused_window;
-  std::atomic<std::shared_ptr<Window>> active_window;
-  std::atomic<std::shared_ptr<Component>> current_focus_cycle_root;
-  std::atomic<std::shared_ptr<FocusTraversalPolicy>> default_focus_traversal_policy;
-  std::atomic<std::weak_ptr<Component>> real_opposite_component;
-  std::atomic<std::weak_ptr<Window>> real_opposite_window;
-  std::atomic<std::shared_ptr<Component>> restore_focus_to;
+  util::atomic_shared_ptr<Component> focus_owner;
+  util::atomic_shared_ptr<Component> permanent_focus_owner;
+  util::atomic_shared_ptr<Window> focused_window;
+  util::atomic_shared_ptr<Window> active_window;
+  util::atomic_shared_ptr<Component> current_focus_cycle_root;
+  util::atomic_shared_ptr<FocusTraversalPolicy> default_focus_traversal_policy;
+  util::atomic_weak_ptr<Component> real_opposite_component;
+  util::atomic_weak_ptr<Window> real_opposite_window;
+  util::atomic_shared_ptr<Component> restore_focus_to;
   std::atomic<unsigned> in_send_event = false;
 
   std::map<std::weak_ptr<const Window>, std::weak_ptr<Component>, std::owner_less<std::weak_ptr<const Window>>> most_recent_focus_owners;
@@ -58,7 +59,7 @@ public:
   }
 
   std::shared_ptr<Component> get_current_focus_cycle_root() {
-    return this->current_focus_cycle_root.load();
+    return this->current_focus_cycle_root;
   }
 
   void set_current_focus_cycle_root(const std::shared_ptr<Component> &component) {
@@ -104,7 +105,7 @@ private:
   }
 
   void set_focused_window(const std::shared_ptr<Window> &window) {
-    return this->focused_window = window;
+    this->focused_window = window;
   }
 
   void set_active_window(const std::shared_ptr<Window> &window) {

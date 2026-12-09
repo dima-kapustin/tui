@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <list>
 #include <mutex>
 #include <chrono>
@@ -7,6 +8,7 @@
 #include <condition_variable>
 
 #include <tui++/Event.h>
+#include <tui++/util/atomic_ptr.h>
 
 namespace tui {
 
@@ -17,7 +19,7 @@ class EventQueue {
   std::list<std::shared_ptr<Event>> queue;
   std::condition_variable queue_cv;
 
-  std::atomic<std::weak_ptr<Event>> current_event;
+  util::atomic_weak_ptr<Event> current_event;
   std::atomic<EventClock::time_point> most_recent_event_time;
   std::atomic<EventClock::time_point> most_recent_key_event_time;
 
