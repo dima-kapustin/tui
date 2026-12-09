@@ -151,6 +151,12 @@ private:
   TextColor to_terminal(Color const& c);
 
   void draw_char(Char ch, int x, int y, std::optional<Color> const &foreground_color, std::optional<Color> const &background_color, std::optional<Attributes> const &attributes, std::shared_ptr<Hyperlink const> const &hyperlink = { }) {
+    // A window may be larger than the terminal (a frame laid out at a fixed
+    // size, a component painted past the screen edge): a draw outside the
+    // view is dropped, never indexed.
+    if (x < 0 or y < 0 or x >= get_width() or y >= get_height()) {
+      return;
+    }
     auto &cv = this->view[y][x];
     cv.ch = ch;
     if (attributes) {
