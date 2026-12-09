@@ -43,6 +43,7 @@ void test_TreeTable();
 void test_ScrollPane();
 void test_SplitPane();
 void test_List();
+void test_ColumnLayout();
 void test_Theme();
 void test_ThemeDocument();
 void test_TextArea_editing();
@@ -120,6 +121,7 @@ int main(int argc, char *argv[]) {
   test_ScrollPane();
   test_SplitPane();
   test_List();
+  test_ColumnLayout();
   test_Theme();
   test_ThemeDocument();
   test_TextArea_editing();
