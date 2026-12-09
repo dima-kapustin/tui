@@ -2,7 +2,14 @@
 
 #include <tui++/Frame.h>
 
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
 namespace tui {
+
+class Button;
 
 namespace laf {
 class DialogUI;
@@ -46,6 +53,26 @@ public:
     TOOLKIT_MODAL
   };
 
+  // The standard buttons a dialog can open with. The row sits in the content
+  // pane's south slot; Enter clicks the first of them (OK or Yes), Escape the
+  // cancel-like one (Cancel, else No).
+  enum class ButtonSet {
+    NONE,
+    OK,
+    OK_CANCEL,
+    YES_NO,
+    YES_NO_CANCEL
+  };
+
+  // The button a standard set was dismissed with.
+  enum class StandardButton {
+    NONE,
+    OK,
+    CANCEL,
+    YES,
+    NO
+  };
+
 private:
   Property<ModalityType> modality_type { this, "ModalityType", ModalityType::MODELESS };
 
@@ -66,6 +93,30 @@ public:
 
   void set_modality_type(ModalityType value) {
     this->modality_type = value;
+  }
+
+  // Replaces the dialog's standard button row (none removes it). The buttons
+  // close the dialog and record the choice in get_result(); get_button
+  // exposes one for a program that wires its own action.
+  void set_buttons(ButtonSet set);
+
+  ButtonSet get_buttons() const {
+    return this->button_set;
+  }
+
+  StandardButton get_result() const {
+    return this->result;
+  }
+
+  std::shared_ptr<Button> get_button(StandardButton button) const;
+
+  // The caption line above the content, empty for none. Unlike the window
+  // title it is drawn inside the dialog and takes its face colors from the
+  // Dialog theme block.
+  void set_caption(std::string const &caption);
+
+  std::string const &get_caption() const {
+    return this->caption;
   }
 
   // Whether this dialog blocks input to `window` while it is showing: the
@@ -104,8 +155,18 @@ protected:
 
   // Shows the dialog: a dialog without a size of its own packs itself first,
   // and a modal dialog keeps the caller in a nested event pump until it is
-  // hidden (see the class comment).
+  // hidden (see the class comment). A show starts with no result.
   virtual void show() override;
+
+private:
+  void finish(StandardButton button);
+
+  ButtonSet button_set = ButtonSet::NONE;
+  StandardButton result = StandardButton::NONE;
+  std::shared_ptr<Component> button_row;
+  std::vector<std::pair<StandardButton, std::shared_ptr<Button>>> buttons;
+  std::string caption;
+  std::shared_ptr<Component> caption_row;
 };
 
 }

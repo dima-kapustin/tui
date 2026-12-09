@@ -1,12 +1,68 @@
 #include <tui++/Dialog.h>
 
+#include <tui++/BorderLayout.h>
+#include <tui++/Button.h>
+#include <tui++/FlowLayout.h>
+#include <tui++/Panel.h>
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
+#include <tui++/Spacing.h>
+#include <tui++/TextMetrics.h>
+
+#include <tui++/event/ActionEvent.h>
+#include <tui++/event/KeyEvent.h>
 
 #include <tui++/lookandfeel/DialogUI.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 
+#include <algorithm>
+#include <string>
+
 namespace tui {
+
+// The caption line inside a dialog: the title a decoration would show, drawn
+// as a row of the content instead. The padding below the text keeps the
+// content clear of it on both screens.
+class DialogCaption: public Component {
+  std::string text;
+
+public:
+  void set_text(std::string text) {
+    if (this->text == text) {
+      return;
+    }
+    this->text = std::move(text);
+    update_size();
+    revalidate();
+    repaint();
+  }
+
+  void paint(Graphics &g) override {
+    g.draw_string(this->text, 0, 0);
+  }
+
+  void update_ui() override {
+    Component::update_ui();
+    laf::LookAndFeel::install_colors(this, "Dialog.BackgroundColor", "Dialog.ForegroundColor");
+  }
+
+protected:
+  explicit DialogCaption(std::string text = "") :
+      text(std::move(text)) {
+    update_size();
+  }
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T>)
+  friend auto make_component(Args&&...);
+
+private:
+  void update_size() {
+    auto metrics = screen.get_text_metrics();
+    auto padding = std::max(1, metrics->get_char_width('M') / 2);
+    set_preferred_size(Dimension { metrics->get_width(this->text), metrics->get_line_height() + padding });
+  }
+};
 
 Dialog::Dialog(std::shared_ptr<Dialog> const &owner) :
     Dialog(std::static_pointer_cast<Window>(owner)) {
@@ -50,6 +106,22 @@ void Dialog::init() {
   // keyboard belongs to the dialog the moment it opens (its default button,
   // its Escape), while a plain window with nothing to focus is not.
   set_focusable_window_state(true);
+
+  // Escape dismisses a standard button set with its cancel-like choice (Cancel
+  // when it has one, else No). A dialog without the set leaves Escape alone:
+  // its program decides what closing means.
+  add_listener([this](KeyEvent &e) {
+    if (e.id != KeyEvent::KEY_PRESSED or e.get_key_code() != KeyEvent::VK_ESCAPE or this->button_set == ButtonSet::NONE) {
+      return;
+    }
+    auto cancel = get_button(StandardButton::CANCEL) ? StandardButton::CANCEL
+        : get_button(StandardButton::NO) ? StandardButton::NO
+                                         : StandardButton::NONE;
+    if (cancel != StandardButton::NONE) {
+      finish(cancel);
+      e.consume();
+    }
+  });
 }
 
 std::shared_ptr<laf::ComponentUI> Dialog::create_ui() {
@@ -124,6 +196,7 @@ void Dialog::set_location_relative_to(std::shared_ptr<Component> const &c) {
 }
 
 void Dialog::show() {
+  this->result = StandardButton::NONE;
   if (get_width() <= 0 or get_height() <= 0) {
     // A dialog that has no size of its own packs: the dialog takes the size
     // its content asks for. A dialog the program sized (or packed) keeps the
@@ -141,6 +214,98 @@ void Dialog::show() {
     // dispatched by the pump, in order, as the running event loop would.
     screen.run_modal_event_loop(std::dynamic_pointer_cast<Window>(shared_from_this()));
   }
+}
+
+void Dialog::set_buttons(ButtonSet set) {
+  auto content = get_content_pane();
+  if (this->button_row) {
+    content->remove(this->button_row);
+    this->button_row.reset();
+    this->buttons.clear();
+    get_root_pane()->set_default_dutton({ });
+  }
+  this->button_set = set;
+  if (set == ButtonSet::NONE) {
+    revalidate();
+    return;
+  }
+
+  // The row's gap is a unit-less theme value, so the same theme text spaces
+  // the buttons by the same number of cells on either backend.
+  auto cell = screen.get_text_metrics()->get_char_width('M');
+  auto gap = spacing_units(laf::LookAndFeel::get<std::string>(this, "Dialog.ButtonGap", "MEDIUM"), cell);
+  auto row = make_component<Panel>();
+  row->set_layout(std::make_shared<FlowLayout>(FlowLayout::RIGHT, gap, 0));
+
+  auto add = [&](StandardButton standard, std::string const &text, bool is_default) {
+    auto button = make_component<Button>(text);
+    button->add_listener([this, standard](ActionEvent &) {
+      finish(standard);
+    });
+    row->add(button);
+    this->buttons.emplace_back(standard, button);
+    if (is_default) {
+      get_root_pane()->set_default_dutton(button);
+    }
+  };
+
+  switch (set) {
+  case ButtonSet::OK:
+    add(StandardButton::OK, "OK", true);
+    break;
+  case ButtonSet::OK_CANCEL:
+    add(StandardButton::OK, "OK", true);
+    add(StandardButton::CANCEL, "Cancel", false);
+    break;
+  case ButtonSet::YES_NO:
+    add(StandardButton::YES, "Yes", true);
+    add(StandardButton::NO, "No", false);
+    break;
+  case ButtonSet::YES_NO_CANCEL:
+    add(StandardButton::YES, "Yes", true);
+    add(StandardButton::NO, "No", false);
+    add(StandardButton::CANCEL, "Cancel", false);
+    break;
+  case ButtonSet::NONE:
+    break;
+  }
+
+  this->button_row = row;
+  content->add(row, BorderLayout::SOUTH);
+  revalidate();
+}
+
+std::shared_ptr<Button> Dialog::get_button(StandardButton button) const {
+  for (auto const &[standard, candidate] : this->buttons) {
+    if (standard == button) {
+      return candidate;
+    }
+  }
+  return { };
+}
+
+void Dialog::set_caption(std::string const &caption) {
+  if (this->caption == caption) {
+    return;
+  }
+  this->caption = caption;
+  if (not this->caption_row) {
+    if (caption.empty()) {
+      return;
+    }
+    auto row = make_component<DialogCaption>(caption);
+    this->caption_row = row;
+    get_content_pane()->add(row, BorderLayout::NORTH);
+  } else {
+    std::static_pointer_cast<DialogCaption>(this->caption_row)->set_text(caption);
+    this->caption_row->set_visible(not caption.empty());
+  }
+  revalidate();
+}
+
+void Dialog::finish(StandardButton button) {
+  this->result = button;
+  set_visible(false);
 }
 
 }

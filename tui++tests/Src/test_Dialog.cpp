@@ -525,6 +525,71 @@ static void test_dialog_paints_at_its_own_place() {
   drain();
 }
 
+static void test_dialog_buttons_and_caption() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 60, 16 });
+  frame->set_visible(true);
+  drain();
+
+  auto dialog = make_component<Dialog>(frame, "Dialog", Dialog::ModalityType::MODELESS);
+  dialog->set_caption("Pick a color");
+  CHECK(dialog->get_caption() == "Pick a color");
+  dialog->set_buttons(Dialog::ButtonSet::OK_CANCEL);
+  auto ok = dialog->get_button(Dialog::StandardButton::OK);
+  auto cancel = dialog->get_button(Dialog::StandardButton::CANCEL);
+  CHECK(ok and cancel);
+  CHECK(ok->get_text() == "OK" and cancel->get_text() == "Cancel");
+  CHECK(dialog->get_root_pane()->get_default_button() == ok);
+
+  // The caption is a row of the content: setting it grows the packed dialog.
+  dialog->pack();
+  auto captioned = dialog->get_height();
+  dialog->set_caption("");
+  dialog->pack();
+  CHECK(dialog->get_height() < captioned);
+  dialog->set_caption("Pick a color");
+  dialog->pack();
+
+  dialog->set_visible(true);
+  pump();
+  CHECK(dialog->get_result() == Dialog::StandardButton::NONE);
+  ok->do_click(std::chrono::milliseconds::zero());
+  pump();
+  CHECK(dialog->get_result() == Dialog::StandardButton::OK);
+  CHECK(not dialog->is_showing());
+
+  // A second show starts with no result; Escape answers Cancel.
+  dialog->set_visible(true);
+  pump();
+  CHECK(dialog->get_result() == Dialog::StandardButton::NONE);
+  CHECK(dispatch_key(dialog, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE)->consumed);
+  pump();
+  CHECK(dialog->get_result() == Dialog::StandardButton::CANCEL);
+  CHECK(not dialog->is_showing());
+
+  // Yes/No has no cancel-like button, so Escape answers No.
+  auto question = make_component<Dialog>(frame, "Question", Dialog::ModalityType::MODELESS);
+  question->set_buttons(Dialog::ButtonSet::YES_NO);
+  auto yes = question->get_button(Dialog::StandardButton::YES);
+  CHECK(yes and question->get_button(Dialog::StandardButton::NO));
+  CHECK(question->get_root_pane()->get_default_button() == yes);
+  question->pack();
+  question->set_visible(true);
+  pump();
+  CHECK(dispatch_key(question, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE)->consumed);
+  pump();
+  CHECK(question->get_result() == Dialog::StandardButton::NO);
+  CHECK(not question->is_showing());
+
+  question->dispose();
+  dialog->dispose();
+  frame->set_visible(false);
+  drain();
+}
+
 void test_Dialog() {
   std::fprintf(stderr, "test_Dialog: dialogs, modality and the modal event pump\n");
   test_dialog_show_and_pack();
@@ -533,5 +598,6 @@ void test_Dialog() {
   test_document_modality();
   test_modal_event_pump();
   test_dialog_paints_at_its_own_place();
+  test_dialog_buttons_and_caption();
   std::fprintf(stderr, "test_Dialog: ok\n");
 }

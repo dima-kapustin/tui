@@ -246,6 +246,10 @@ void TextTheme::init_component_defaults() {
   put("Dialog.BackgroundColor", control);
   put("Dialog.ForegroundColor", controlText);
   put("Dialog.Border", dialog_border);
+  // The gap between the standard buttons: a unit-less spacing scale (NARROW,
+  // MEDIUM, WIDE) resolved against the glyph cell, so the same theme value
+  // reads as cells on the text screen and as pixels on the graphic one.
+  put("Dialog.ButtonGap", std::string("MEDIUM"));
 
   // A frame's face: the surface its content sits on. Without it the frame is
   // transparent, and a shadow over cells the program never painted has no
