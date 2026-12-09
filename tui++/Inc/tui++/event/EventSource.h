@@ -71,7 +71,9 @@ public:
   }
 };
 
-template<typename Event, std::enable_if_t<has_type_enum_v<Event>, bool> = true>
+// Always nameable so process_event's is_same_v line compiles for an event
+// without a Type enum; event_listener_variant only instantiates it with one.
+template<typename Event>
 class FunctionalAdapter: public BasicFunctionalAdapter<Event> {
   std::vector<typename Event::Type> event_ids;
 
@@ -481,8 +483,10 @@ public:
 template<typename ...Events>
 using EventSource = detail::MultipleEventSource<Events...>;
 
+// Protected, not private: clang rejects a private base whose virtual
+// SingleEventSource bases the most-derived class must destroy.
 template<typename BaseEventSource, typename ...Events>
-class EventSourceExtension: public BaseEventSource, EventSource<Events...> {
+class EventSourceExtension: public BaseEventSource, protected EventSource<Events...> {
 public:
   using BaseEventSource::add_listener;
   using BaseEventSource::remove_listener;

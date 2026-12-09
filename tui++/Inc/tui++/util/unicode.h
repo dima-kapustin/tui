@@ -1450,11 +1450,16 @@ public:
 
       auto row = Row { };
       for (auto interval = intervals; interval != list.end() and interval->from <= stop; ++interval) {
-        auto from = interval->from < start ? start : interval->from;
-        auto to = interval->to > stop ? stop : interval->to;
-        for (auto cp = from; cp <= to; ++cp) {
-          auto bit = cp - start;
-          row[bit / WORD_BITS] |= uint64_t { 1 } << (bit % WORD_BITS);
+        auto from_bit = static_cast<size_t>((interval->from < start ? start : interval->from) - start);
+        auto to_bit = static_cast<size_t>((interval->to > stop ? stop : interval->to) - start);
+        // Set the interval a word at a time; a per-code-point loop exceeds
+        // clang's default constexpr step limit.
+        auto first_word = from_bit / WORD_BITS;
+        auto last_word = to_bit / WORD_BITS;
+        for (auto word = first_word; word <= last_word; ++word) {
+          auto low = word == first_word ? from_bit % WORD_BITS : 0;
+          auto high = word == last_word ? to_bit % WORD_BITS : WORD_BITS - 1;
+          row[word] |= (~uint64_t { 0 } << low) & (~uint64_t { 0 } >> (WORD_BITS - 1 - high));
         }
       }
 
