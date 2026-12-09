@@ -63,6 +63,8 @@ protected:
   // shared_from_this, which only exists once make_component took ownership.
   void init() override;
 
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
+
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);

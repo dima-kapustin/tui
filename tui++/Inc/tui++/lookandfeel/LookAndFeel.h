@@ -16,6 +16,7 @@ class Panel;
 class Border;
 class Button;
 class ComboBox;
+class ColorChooser;
 class Dialog;
 class DropDownButton;
 class Menu;
@@ -47,6 +48,7 @@ class FrameUI;
 class PanelUI;
 class ButtonUI;
 class ComboBoxUI;
+class ColorChooserUI;
 class ComboBoxPopupUI;
 class DropDownButtonUI;
 class MenuUI;
@@ -115,6 +117,7 @@ public:
   virtual std::shared_ptr<TreeTableUI> create_tree_table_ui(TreeTable *c) = 0;
   virtual std::shared_ptr<MarkdownViewUI> create_markdown_view_ui(MarkdownView *c) = 0;
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) = 0;
+  virtual std::shared_ptr<ColorChooserUI> create_color_chooser_ui(ColorChooser *c) = 0;
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
   virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) = 0;
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) = 0;
@@ -288,6 +291,9 @@ public:
   }
   static std::shared_ptr<ComboBoxUI> create_ui(ComboBox *c) {
     return get_current()->create_combo_box_ui(c);
+  }
+  static std::shared_ptr<ColorChooserUI> create_ui(ColorChooser *c) {
+    return get_current()->create_color_chooser_ui(c);
   }
   static std::shared_ptr<ScrollBarUI> create_ui(ScrollBar *c) {
     return get_current()->create_scroll_bar_ui(c);

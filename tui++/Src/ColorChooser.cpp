@@ -12,6 +12,7 @@
 #include <tui++/Window.h>
 
 #include <tui++/BoxLayout.h>
+#include <tui++/BorderLayout.h>
 #include <tui++/border/EmptyBorder.h>
 
 #include <tui++/Char.h>
@@ -19,6 +20,9 @@
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+
+#include <tui++/lookandfeel/ColorChooserUI.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <algorithm>
 #include <charconv>
@@ -164,15 +168,24 @@ private:
 
 ColorChooser::ColorChooser() = default;
 
+std::shared_ptr<laf::ComponentUI> ColorChooser::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
 void ColorChooser::init() {
   base::init();
 
-  set_layout(std::make_shared<BoxLayout>(this, BoxLayout::Y));
+  // The pane's own border and face belong to its UI delegate; the content sits
+  // inside one padded panel so the theme border wraps the padding.
+  set_layout(std::make_shared<BorderLayout>());
+  auto content = make_component<Panel>();
+  content->set_layout(std::make_shared<BoxLayout>(content.get(), BoxLayout::Y));
   auto metrics = screen.get_text_metrics();
   auto cell = metrics->get_char_width(char32_t('M'));
   auto pad = std::max(1, cell / 2);
   auto gap = std::max(1, metrics->get_line_height() / 4);
-  set_border(std::make_shared<EmptyBorder>(pad, pad, pad, pad));
+  content->set_border(std::make_shared<EmptyBorder>(pad, pad, pad, pad));
+  add(content);
 
   auto row_border = std::make_shared<EmptyBorder>(0, 0, gap, 0);
 
@@ -188,7 +201,7 @@ void ColorChooser::init() {
   preview_row->add(preview);
   hex_label = make_component<ColorTextLine>();
   preview_row->add(hex_label);
-  add(preview_row);
+  content->add(preview_row);
 
   // The three channels: a letter, a slider and a three-digit field. The
   // slider and the field edit the same value; the guard keeps their events
@@ -203,7 +216,7 @@ void ColorChooser::init() {
     row->add(slider);
     field = make_component<TextField>(3);
     row->add(field);
-    add(row);
+    content->add(row);
   };
   add_channel("R", red_field, red_slider);
   add_channel("G", green_field, green_slider);
@@ -226,7 +239,7 @@ void ColorChooser::init() {
       swatch_row->add(swatch);
       this->swatches.push_back(swatch);
     }
-    add(swatch_row);
+    content->add(swatch_row);
   }
 
   for (auto field : { red_field, green_field, blue_field }) {

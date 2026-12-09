@@ -246,6 +246,11 @@ void TextTheme::init_component_defaults() {
   put("Dialog.BackgroundColor", control);
   put("Dialog.ForegroundColor", controlText);
   put("Dialog.Border", dialog_border);
+  // The color chooser pane: an opaque face framed like a popup, so it covers
+  // the editor under its popup and reads as a view of its own in a dialog.
+  put("ColorChooser.BackgroundColor", control);
+  put("ColorChooser.ForegroundColor", controlText);
+  put("ColorChooser.Border", popup_menu_border);
   // The gap between the standard buttons: a unit-less spacing scale (NARROW,
   // MEDIUM, WIDE) resolved against the glyph cell, so the same theme value
   // reads as cells on the text screen and as pixels on the graphic one.
@@ -275,6 +280,7 @@ void TextTheme::init_component_defaults() {
   put("ComboBox.Popup.Shadow", popup_shadow);
   put("Dialog.Shadow", popup_shadow);
   put("ToolTip.Shadow", popup_shadow);
+  put("PopupWindow.Shadow", popup_shadow);
 
   // The text field's defaults: a field paints the system window colors and its
   // selection the system text-highlight pair; the margin is the one cell

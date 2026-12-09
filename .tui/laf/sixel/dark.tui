@@ -372,6 +372,15 @@ SplitPane {
     }
 }
 
+ColorChooser {
+    BackgroundColor: #303030
+    ForegroundColor: #e0e0e0
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
+}
+
 Dialog {
     ButtonGap: MEDIUM
     BackgroundColor: #303030

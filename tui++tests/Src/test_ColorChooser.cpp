@@ -55,11 +55,14 @@ void test_ColorChooser() {
   CHECK(accepts == 1);
   CHECK(changes == 1);
 
-  // The layout is preview, R, G, B, then two preset rows.
-  CHECK(chooser->get_component_count() == 6);
+  // The layout is one padded content panel with preview, R, G, B, then the
+  // two preset rows.
+  CHECK(chooser->get_component_count() == 1);
+  auto content = chooser->get_component(0);
+  CHECK(content and content->get_component_count() == 6);
 
   // A channel field edits the color; the slider follows the same value.
-  auto red_row = chooser->get_component(1);
+  auto red_row = content->get_component(1);
   auto red_field = std::dynamic_pointer_cast<TextField>(red_row->get_component(2));
   auto red_slider = std::dynamic_pointer_cast<Slider>(red_row->get_component(1));
   CHECK(red_field and red_slider);
@@ -72,7 +75,7 @@ void test_ColorChooser() {
   CHECK(red_field->get_text() == "0");
 
   // A double click on a preset picks it and accepts it in one gesture.
-  auto preset_row = chooser->get_component(4);
+  auto preset_row = content->get_component(4);
   CHECK(preset_row and preset_row->get_component_count() == 8);
   auto first = preset_row->get_component(0);
   auto changes_before = changes;

@@ -456,6 +456,9 @@ void test_example_theme_file() {
   assert(theme->contains("ComboBox.Popup.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
   assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
+  assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
+  assert(theme->get_border("ColorChooser.Border"));
   // The example does not reach into the dropdown's List child: the combo's
   // Popup block and the flat List block are enough.
   assert(not theme->contains("ComboBox.Popup.List.SelectionBackgroundColor"));
@@ -487,6 +490,9 @@ void test_example_sixel_theme_file() {
     assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
     assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
+    assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
+    assert(theme->get_border("ColorChooser.Border"));
     assert(theme->get<int>("MarkdownView.Heading1.Font.Size") == 32);
     assert(theme->get<Font>("MarkdownView.Heading1.Font").get_size() == 32);
     auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
@@ -514,6 +520,9 @@ void test_example_sixel_theme_file() {
 void test_theme_text_install() {
   auto laf = screen.get_look_and_feel();
   assert(laf->load_theme({ }));
+  // The generic popup window shades like the other floating windows; the
+  // color chooser's popup relies on it.
+  assert(laf::LookAndFeel::get<std::optional<Shadow>>("PopupWindow.Shadow"));
 
   laf->load_theme_text(R"(
 Button {
