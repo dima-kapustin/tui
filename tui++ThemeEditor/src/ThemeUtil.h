@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tui++/Color.h>
+#include <tui++/theme/BorderType.h>
 
 #include <array>
 #include <cctype>
@@ -70,12 +71,28 @@ inline bool is_identifier(std::string_view text) {
   return true;
 }
 
+inline std::string trim_text(std::string text) {
+  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.front()))) {
+    text.erase(text.begin());
+  }
+  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.back()))) {
+    text.pop_back();
+  }
+  return text;
+}
+
 // A block that holds the fields of one structured value, not a component of
 // its own. Its rows preview the component that owns it.
 inline bool is_value_block(std::string_view name) {
   return name == "Font" or name == "Margin" or name == "Insets" or name == "Shadow" or
       name == "Border" or name == "Grid" or name == "Vertical" or name == "Horizontal" or
       name == "Offset" or name == "QuoteBar" or name == "Divider";
+}
+
+// A name the parser would read as a type or class, not as a declaration's own
+// name.
+inline bool is_reserved_declaration_name(std::string_view name) {
+  return tui::theme::is_border_type(name) or is_value_block(name) or name == "Color";
 }
 
 // The components whose blocks the themes style. A component on this list

@@ -321,8 +321,11 @@ tui::CellValue const *ThemeTreeModel::get_value_at(std::shared_ptr<tui::TreeNode
 
 bool ThemeTreeModel::is_cell_editable(std::shared_ptr<tui::TreeNode> const &node, size_t column) const {
   auto item = std::dynamic_pointer_cast<ThemeItemNode>(node);
-  if (not item or column != 1) {
+  if (not item or (column != 0 and column != 1)) {
     return false;
+  }
+  if (column == 0) {
+    return item->is_renamable_global();
   }
   return item->is_base_editable() or (item->is_property() and not item->inherited);
 }
@@ -510,7 +513,7 @@ std::optional<tui::Color> ThemeTreeModel::declared_color(std::string_view name) 
 
 void ThemeTreeModel::value_changed(std::shared_ptr<tui::TreeNode> const &node, size_t column, tui::CellValue value) {
   auto item = std::dynamic_pointer_cast<ThemeItemNode>(node);
-  if (not item or column != 1 or not item->source) {
+  if (not item or not item->source) {
     return;
   }
 
@@ -521,6 +524,45 @@ void ThemeTreeModel::value_changed(std::shared_ptr<tui::TreeNode> const &node, s
     text = *flag ? "true" : "false";
   } else {
     tui::format_cell_value(value, text);
+  }
+
+  if (column == 0) {
+    if (not item->is_renamable_global()) {
+      return;
+    }
+    auto name = trim(text);
+    if (name == item->name or not is_identifier(name) or is_reserved_declaration_name(name)) {
+      refresh();
+      return;
+    }
+    // Naming an unnamed default keeps its type in the header: Font { becomes
+    // Body: Font {.
+    if (item->source->is_block() and item->source->get_base().empty() and
+        (item->name == "Font" or item->name == "Shadow")) {
+      this->document->set_base(item->source, item->name);
+    }
+    if (not this->document->rename_declaration(item->source, name)) {
+      refresh();
+      return;
+    }
+    // The document renamed its block or property and every reference; the view
+    // nodes mirror the document paths, which the rename moved.
+    auto update = [](ThemeItemNode &current, auto &self) -> void {
+      if (current.source) {
+        current.name = current.source->get_name();
+        current.path = current.source->get_path();
+      }
+      for (auto const &child : current.children) {
+        self(*child, self);
+      }
+    };
+    update(*item, update);
+    refresh();
+    fire_event<tui::ChangeEvent>(shared_from_this());
+    return;
+  }
+  if (column != 1) {
+    return;
   }
 
   if (item->is_property()) {

@@ -92,6 +92,24 @@ public:
         (this->is_component_block() or this->is_border_block() or this->is_shadow_block());
   }
 
+  // A root declaration (`Thin: LineBorder`, `Accent: Color #...`) or one of
+  // the two unnamed defaults (`Font { }`, `Shadow { }`): a row whose name the
+  // tree edits in place.
+  bool is_renamable_global() const {
+    if (not this->source or this->is_root() or this->is_global()) {
+      return false;
+    }
+    auto parent = std::dynamic_pointer_cast<tui::ThemeDocument::Node>(this->source->get_parent());
+    if (not parent or not parent->is_root()) {
+      return false;
+    }
+    if (this->source->is_declaration()) {
+      return true;
+    }
+    return this->source->is_block() and this->source->get_base().empty() and
+        (this->name == "Font" or this->name == "Shadow");
+  }
+
   std::string raw_value() const;
 
   std::string const &base() const;
