@@ -55,10 +55,6 @@ MenuItem {
     ForegroundColor: #000000
     SelectionBackgroundColor: #000080
     SelectionForegroundColor: #ffffff
-    Border {
-        Stroke: LIGHT
-        Color: #000000
-    }
     Margin {
         Top: 2
         Left: 16

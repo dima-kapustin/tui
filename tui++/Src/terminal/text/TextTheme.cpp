@@ -32,9 +32,11 @@ void TextTheme::init() {
   put("Font", Font { });
 
   // Menu label margins, in cells: "MenuItem.Margin" and "Menu.Margin". The
-  // graphic theme overrides them in pixels.
+  // graphic theme overrides them in pixels. The separator's side insets align
+  // its rule with the item text column.
   put("MenuItem.Margin", make_resource<Insets>(0, 1, 0, 1));
   put("Menu.Margin", make_resource<Insets>(0, 1, 0, 1));
+  put("PopupMenuSeparator.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   init_system_color_defaults();
   init_component_defaults();

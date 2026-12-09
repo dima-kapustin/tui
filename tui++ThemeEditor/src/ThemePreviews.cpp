@@ -224,7 +224,15 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
   if (name == "PopupMenu") {
     auto menu = make_component<PopupMenu>();
     menu->add("One");
+    menu->add_separator();
     menu->add("Two");
+    return menu;
+  }
+  if (name == "PopupMenuSeparator") {
+    // The separator is a row of a popup menu; the sample is the menu it is
+    // painted in, so the margin and the rule show in their real surroundings.
+    auto menu = make_component<PopupMenu>();
+    menu->add_separator();
     return menu;
   }
   if (name == "Tree") {

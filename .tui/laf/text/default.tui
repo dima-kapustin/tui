@@ -58,10 +58,15 @@ MenuItem {
     ForegroundColor: #000000
     SelectionBackgroundColor: #000080
     SelectionForegroundColor: #ffffff
-    Border {
-        Stroke: LIGHT
-        Color: #000000
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
     }
+}
+
+PopupMenuSeparator {
     Margin {
         Top: 0
         Left: 1

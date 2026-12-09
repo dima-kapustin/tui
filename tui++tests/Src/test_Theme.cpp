@@ -440,7 +440,8 @@ void test_example_theme_file() {
   auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
   assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
   assert(theme->get_border("MenuBar.Border"));
-  assert(theme->get_border("MenuItem.Border"));
+  assert(not theme->get_border("MenuItem.Border"));
+  assert((theme->get<Insets>("PopupMenuSeparator.Margin") == Insets { 0, 1, 0, 1 }));
   auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
   assert(tool_tip_shadow and tool_tip_shadow->opacity == 0.5 and tool_tip_shadow->offset == (Point { 2, 1 }));
   auto popup_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Popup.Border"));
@@ -489,7 +490,8 @@ void test_example_sixel_theme_file() {
     auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
     assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
     assert(theme->get_border("MenuBar.Border"));
-    assert(theme->get_border("MenuItem.Border"));
+    assert(not theme->get_border("MenuItem.Border"));
+    assert((theme->get<Insets>("PopupMenuSeparator.Margin") == Insets { 2, 2, 2, 2 }));
     auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
     assert(tool_tip_shadow and tool_tip_shadow->offset == (Point { 8, 6 }));
     assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
