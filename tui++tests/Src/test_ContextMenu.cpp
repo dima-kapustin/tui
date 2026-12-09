@@ -378,11 +378,43 @@ static void test_inherited_popup_menu() {
   drain();
 }
 
+static void test_popup_fits_screen() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 80, 24 });
+  auto panel = make_component<Panel>();
+  auto menu = make_component<PopupMenu>();
+  for (auto row = 0; row != 8; ++row) {
+    menu->add("Row " + std::to_string(row));
+  }
+  panel->set_component_popup_menu(menu);
+  frame->add(panel);
+  frame->set_visible(true);
+  drain();
+
+  // A context menu opened in the last rows of the screen has no room below:
+  // the popup moves up so its bottom stays on the screen instead of losing
+  // its last rows off the edge.
+  right_press(frame, 1, frame->get_height() - 2);
+  CHECK(menu->is_popup_showing());
+  auto popup_window = menu->get_containing_window();
+  CHECK(popup_window != nullptr);
+  CHECK(popup_window->get_y() >= 0);
+  CHECK(popup_window->get_y() + popup_window->get_height() <= screen.get_height());
+
+  menu->set_visible(false);
+  frame->set_visible(false);
+  drain();
+}
+
 void test_ContextMenu() {
   std::fprintf(stderr, "test_ContextMenu: component context menus and the standard text popup\n");
   test_standard_text_popup();
   test_standard_text_area_popup();
   test_popup_trigger_key_and_custom_menu();
   test_inherited_popup_menu();
+  test_popup_fits_screen();
   std::fprintf(stderr, "test_ContextMenu: ok\n");
 }

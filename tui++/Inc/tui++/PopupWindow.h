@@ -53,9 +53,16 @@ protected:
   void show() override {
     pack();
     if (get_width() and get_height()) {
+      fit_to_screen();
       base::show();
     }
   }
+
+private:
+  // Moves the popup so its whole box stays on the screen. A context menu
+  // opened near the bottom edge moves up instead of losing its last rows off
+  // the screen; the anchor corner is kept while it fits.
+  void fit_to_screen();
 };
 
 }

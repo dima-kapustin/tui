@@ -1,6 +1,17 @@
 #include <tui++/PopupWindow.h>
+#include <tui++/Screen.h>
+
+#include <algorithm>
 
 namespace tui {
+
+void PopupWindow::fit_to_screen() {
+  auto area = screen.get_size();
+  auto location = get_location();
+  location.x = std::clamp(location.x, 0, std::max(0, area.width - get_width()));
+  location.y = std::clamp(location.y, 0, std::max(0, area.height - get_height()));
+  set_location(location.x, location.y);
+}
 
 void PopupWindow::reanchor() {
   if (not is_showing()) {
@@ -30,6 +41,7 @@ void PopupWindow::reanchor() {
   // A popup is sized to its contents (PopupWindow::show packs it), and the
   // items may have changed size even with the anchor standing still.
   pack();
+  fit_to_screen();
 }
 
 }
