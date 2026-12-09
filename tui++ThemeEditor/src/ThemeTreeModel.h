@@ -75,8 +75,21 @@ public:
     return this->is_block() and not this->declaration and not this->value_block;
   }
 
+  // A border or shadow value block: the inline `Border { ... }` / `Shadow { ... }`
+  // under a component, or a top-level declaration of either.
+  bool is_border_block() const {
+    return this->is_block() and this->source and
+        (this->name == "Border" or this->source->declaration_type() == "Border");
+  }
+
+  bool is_shadow_block() const {
+    return this->is_block() and this->source and
+        (this->name == "Shadow" or this->source->declaration_type() == "Shadow");
+  }
+
   bool is_base_editable() const {
-    return this->is_component_block() and this->source != nullptr;
+    return this->source != nullptr and
+        (this->is_component_block() or this->is_border_block() or this->is_shadow_block());
   }
 
   std::string raw_value() const;
@@ -104,9 +117,10 @@ public:
 
   void value_changed(std::shared_ptr<tui::TreeNode> const &node, size_t column, tui::CellValue value) override;
 
-  // The descriptors a block's `: Name` suffix may name, in display order:
-  // sibling blocks first, then the unshadowed root blocks. The current base is
-  // kept even when it is missing or a cycle.
+  // The descriptors a block's `: Name` suffix may name, in display order. A
+  // component gets sibling blocks first, then the unshadowed root blocks; a
+  // border or shadow block gets its class names and the declarations of its
+  // kind. The current base is kept even when it is missing or a cycle.
   std::vector<std::string> base_candidates(std::shared_ptr<ThemeItemNode> const &node) const;
 
   // The names of the top-level declarations of `type`, in file order: a block
@@ -131,7 +145,9 @@ private:
   bool show_inherited = false;
 
   std::shared_ptr<ThemeItemNode> build(tui::ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent);
+  bool is_preceding(ThemeItemNode const &node, std::string_view candidate) const;
   void build_children(ThemeItemNode &node);
+  void rebuild_children(ThemeItemNode &node);
   void build_inherited(ThemeItemNode &node);
   void collect_effective(std::string const &block_path, std::string const &prefix, std::map<std::string, tui::ThemeDocument::NodePtr> &out, std::unordered_set<std::string> &visiting) const;
   bool is_cleared(std::string const &path) const;

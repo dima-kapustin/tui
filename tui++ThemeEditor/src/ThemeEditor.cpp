@@ -414,6 +414,16 @@ void ThemeEditor::build_menu() {
       app->remove_block_from_selected("Border");
     }
   });
+  add_item(edit_menu, "Add Shadow", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->add_block_to_selected("Shadow");
+    }
+  });
+  add_item(edit_menu, "Remove Shadow", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->remove_block_from_selected("Shadow");
+    }
+  });
   add_item(edit_menu, "Add Insets", [weak = weak_from_this()] {
     if (auto app = weak.lock()) {
       app->add_block_to_selected("Margin");
@@ -771,7 +781,7 @@ void ThemeEditor::add_block_to_selected(std::string name) {
     refresh_status();
     return;
   }
-  auto block = this->document->add_block(component->source, name);
+  auto block = this->document->add_block(component->source, name, name == "Border" ? "LineBorder" : "");
   if (not block) {
     this->message = "Could not add " + name;
     refresh_status();
@@ -781,6 +791,14 @@ void ThemeEditor::add_block_to_selected(std::string name) {
     auto color = laf::LookAndFeel::get<Color>(component->path + ".ForegroundColor", Color { 0, 0, 0 });
     this->document->add_property(block, "Stroke", "LIGHT");
     this->document->add_property(block, "Color", color_hex(color));
+  } else if (name == "Shadow") {
+    this->document->add_property(block, "Color", "#000000");
+    this->document->add_property(block, "Opacity", "0.5");
+    if (auto offset = this->document->add_block(block, "Offset")) {
+      this->document->add_property(offset, "X", "2");
+      this->document->add_property(offset, "Y", "1");
+    }
+    this->document->add_property(block, "Spread", "0");
   } else {
     for (auto field : { "Top", "Left", "Bottom", "Right" }) {
       this->document->add_property(block, field, "0");

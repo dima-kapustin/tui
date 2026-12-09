@@ -126,6 +126,23 @@ bool declares(std::vector<std::string> const &declarations, std::string const &v
   return std::find(declarations.begin(), declarations.end(), value) != declarations.end();
 }
 
+// A named value's items: the value written out (or `(literal)` when the cell
+// names a declaration or none), `(none)`, then every declaration it may name.
+std::vector<ComboBoxCellEditor::Item> named_reference_items(std::string const &raw, std::vector<std::string> const &declarations) {
+  auto items = std::vector<ComboBoxCellEditor::Item> { };
+  auto literal = raw.empty() or raw == "none" or declares(declarations, raw);
+  if (literal) {
+    items.push_back({ "(literal)", tui::CellValue() });
+  } else {
+    items.push_back({ raw, tui::CellValue(raw) });
+  }
+  items.push_back({ "(none)", tui::CellValue("none") });
+  for (auto const &name : declarations) {
+    items.push_back({ name, tui::CellValue(name) });
+  }
+  return items;
+}
+
 }
 
 void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t column) {
@@ -143,7 +160,11 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
 
   if (node->is_base_editable() and model) {
     auto candidates = model->base_candidates(node);
-    auto items = std::vector<ComboBoxCellEditor::Item> { { ": (none)", tui::CellValue(": (none)") } };
+    auto items = std::vector<ComboBoxCellEditor::Item> { };
+    // A declaration's suffix is its value type, so it always keeps a base.
+    if (not node->declaration) {
+      items.push_back({ ": (none)", tui::CellValue(": (none)") });
+    }
     for (auto const &candidate : candidates) {
       auto text = ": " + candidate;
       items.push_back({ text, tui::CellValue(text) });
@@ -166,7 +187,15 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
           declaration_items(raw, colors),
           [row, column, initial](tui::Table &table) { pick_color(table, row, column, { }, initial); });
     };
-    if (is_hex_color(raw)) {
+    if (model and (node->name == "Border" or node->name == "Shadow")) {
+      auto declarations = model->declarations(node->name);
+      inner = std::make_shared<LiteralChoiceCellEditor>(
+          named_reference_items(raw, declarations),
+          [row, column](tui::Table &table) {
+            auto text = std::make_shared<TableCellEditor>();
+            text->start_editing(table, row, column);
+          });
+    } else if (is_hex_color(raw)) {
       if (colors.empty()) {
         pick_color(table, row, column, { }, parse_hex_color(raw));
         return;
