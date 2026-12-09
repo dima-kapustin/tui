@@ -28,6 +28,10 @@ Shadow {
 Frame {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0
+    Border {
+        Stroke: DOUBLE
+        Color: #606060
+    }
 }
 
 Panel {
@@ -37,6 +41,10 @@ Panel {
 MenuBar {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
 }
 
 MenuItem {
@@ -44,6 +52,10 @@ MenuItem {
     ForegroundColor: #e0e0e0
     SelectionBackgroundColor: #3a5a8a
     SelectionForegroundColor: #ffffff
+    Border {
+        Stroke: LIGHT
+        Color: #606060
+    }
     Margin {
         Top: 2
         Left: 16

@@ -370,6 +370,10 @@ void test_example_theme_file() {
   assert((theme->get<Insets>("ToolTip.Margin") == Insets { 0, 1, 0, 1 }));
   assert((theme->get<std::optional<Color>>("ToolTip.BackgroundColor") == Color { 0xE0, 0xE0, 0x00 }));
   assert((theme->get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
+  assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
+  assert(theme->get_border("MenuBar.Border"));
+  assert(theme->get_border("MenuItem.Border"));
   auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
   assert(tool_tip_shadow and tool_tip_shadow->opacity == 0.5 and tool_tip_shadow->offset == (Point { 2, 1 }));
   auto popup_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Popup.Border"));
@@ -415,6 +419,10 @@ void test_example_sixel_theme_file() {
     assert(theme->get_border("ToolTip.Border"));
     assert((theme->get<Insets>("ToolTip.Margin") == Insets { 2, 4, 2, 4 }));
     assert(theme->get<std::optional<Color>>("Frame.BackgroundColor"));
+    auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
+    assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
+    assert(theme->get_border("MenuBar.Border"));
+    assert(theme->get_border("MenuItem.Border"));
     auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
     assert(tool_tip_shadow and tool_tip_shadow->offset == (Point { 8, 6 }));
     assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
@@ -540,6 +548,23 @@ void test_theme_switch_on_a_frame() {
   assert(laf->load_theme({ }));
 }
 
+void test_none_border_and_margin() {
+  // `none` is the explicit "no object": the theme builds neither a Border nor
+  // an Insets for the component, and the built-in defaults stay cleared.
+  auto laf = screen.get_look_and_feel();
+  laf->load_theme_text(
+      "Button {\n"
+      "    Border: none\n"
+      "    Margin: none\n"
+      "}\n");
+  assert(not laf::LookAndFeel::get_border("Button.Border"));
+  assert(not laf::LookAndFeel::get<std::optional<Insets>>("Button.Margin"));
+  auto button = make_component<Button>("Button");
+  assert(not button->get_border());
+  assert(not button->get_margin());
+  assert(laf->load_theme({ }));
+}
+
 }
 
 void test_Theme() {
@@ -550,6 +575,7 @@ void test_Theme() {
   test_nested_markdown_table();
   test_inheritance();
   test_declarations();
+  test_none_border_and_margin();
   test_stroke_none();
   test_example_theme_file();
   test_example_sixel_theme_file();

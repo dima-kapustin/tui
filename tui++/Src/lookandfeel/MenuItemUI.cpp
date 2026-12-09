@@ -434,7 +434,9 @@ std::optional<Dimension> MenuItemUI::get_preferred_size(std::shared_ptr<const Co
   if (is_submenu_row(this->menu_item)) {
     width += submenu_arrow_width(metrics.get());
   }
-  return Dimension { width + margin.left + margin.right, metrics->get_line_height() };
+  auto insets = this->menu_item->get_insets();
+  return Dimension { width + margin.left + margin.right + insets.left + insets.right,
+                     metrics->get_line_height() + insets.top + insets.bottom };
 }
 
 void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
@@ -457,17 +459,24 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   auto metrics = screen.get_text_metrics();
   auto label = displayed_text(*this->menu_item, this->menu_item->get_text());
 
+  // The row's border insets stand outside the margin; every cell the item
+  // draws sits inside both.
+  auto insets = this->menu_item->get_insets();
+  auto left = insets.left + margin.left;
+  auto top = insets.top + margin.top;
+  auto right = margin.right + insets.right;
+
   // A popup that holds a check/radio item gives every row an indicator
   // column in front of the label, so all labels (and the selected check
   // marks) line up.
   auto indicator = menu_item_indicator(this->menu_item);
   auto column = menu_check_column(this->menu_item);
-  auto label_x = margin.left + (column ? indicator_column_width(*metrics) : 0);
+  auto label_x = left + (column ? indicator_column_width(*metrics) : 0);
   if (indicator != IndicatorKind::NONE) {
-    paint_indicator(g, *metrics, indicator, margin.left, margin.top, this->menu_item->is_selected());
+    paint_indicator(g, *metrics, indicator, left, top, this->menu_item->is_selected());
   }
 
-  g.draw_string(label, label_x, margin.top);
+  g.draw_string(label, label_x, top);
 
   // The mnemonic letter marks the key that selects the item once the menu
   // bar is on the keyboard: Alt+mnemonic opens a top-level menu, a plain
@@ -476,8 +485,8 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   // the terminal renders a thin underline, and SGR 1;4 is understood
   // everywhere.
   if (auto cell = mnemonic_cell(this->menu_item, screen.get_text_metrics().get(), label_x);
-      cell and cell->first >= label_x and cell->first < this->menu_item->get_width() - margin.right) {
-    g.draw_char(cell->second, cell->first, margin.top, Attribute::BOLD | Attribute::UNDERLINE);
+      cell and cell->first >= label_x and cell->first < this->menu_item->get_width() - right) {
+    g.draw_char(cell->second, cell->first, top, Attribute::BOLD | Attribute::UNDERLINE);
   }
 
   // The accelerator ("Ctrl+Z") is right-aligned in the row. The rows of a
@@ -486,12 +495,12 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   if (accelerator and this->menu_item->get_width() > 0) {
     auto metrics = screen.get_text_metrics();
     auto text = to_string(accelerator.value());
-    auto x = this->menu_item->get_width() - margin.right - metrics->get_width(text);
+    auto x = this->menu_item->get_width() - right - metrics->get_width(text);
     // Never draw the accelerator over the title (a row that narrow would
     // only happen with a manual size; the layout reserves the room).
     auto title_width = label.empty() ? 0 : metrics->get_width(label);
     if (x >= label_x + title_width) {
-      g.draw_string(text, x, margin.top);
+      g.draw_string(text, x, top);
     }
   }
 
@@ -500,10 +509,10 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   if (is_submenu_row(this->menu_item) and this->menu_item->get_width() > 0) {
     auto arrow = submenu_arrow();
     auto arrow_w = metrics->get_char_width(arrow.get_code());
-    auto x = this->menu_item->get_width() - margin.right - arrow_w;
+    auto x = this->menu_item->get_width() - right - arrow_w;
     auto title_width = label.empty() ? 0 : metrics->get_width(label);
     if (x >= label_x + title_width) {
-      g.draw_char(arrow, x, margin.top);
+      g.draw_char(arrow, x, top);
     }
   }
 }

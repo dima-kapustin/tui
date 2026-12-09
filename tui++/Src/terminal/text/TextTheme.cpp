@@ -250,6 +250,12 @@ void TextTheme::init_component_defaults() {
   // color to blend against when the terminal does not report its own.
   put("Frame.BackgroundColor", control);
   put("Frame.ForegroundColor", controlText);
+  // The built-in frame edge is a double line; a theme that names a
+  // Frame.Border replaces it. The factory returns shared_ptr<Border> because
+  // Theme::get_lazy looks the value up by that exact type.
+  put("Frame.Border", BorderFactory { [this] {
+    return make_shared_resource<LineBorder>(Stroke::DOUBLE, Color { 0, 255, 255 }, Color { 0, 0, 255 });
+  } });
 
   // Drop shadows (see Shadow): the floating windows -- a popup menu (a menu
   // bar's dropdown and every submenu), a combo box dropdown, a dialog and a

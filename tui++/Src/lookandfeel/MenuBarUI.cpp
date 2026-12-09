@@ -21,6 +21,7 @@ void MenuBarUI::install_defaults() {
   // theme keys, overridable per component.
   this->menu_bar->set_opaque(true);
   LookAndFeel::install_colors(this->menu_bar, "MenuBar.BackgroundColor", "MenuBar.ForegroundColor");
+  LookAndFeel::install_border(this->menu_bar, "MenuBar.Border");
 }
 
 void MenuBarUI::install_listeners() {
