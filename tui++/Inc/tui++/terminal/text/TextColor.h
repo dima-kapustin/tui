@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <variant>
 
+#include <tui++/Palette.h>
+
 namespace tui {
 namespace detail {
 struct Palette16Color;
@@ -231,43 +233,8 @@ constexpr Palette256Color to_palette256(TrueColor const &rgb) {
 }
 
 constexpr TrueColor to_rgb(Palette256Color const &color) {
-  constexpr auto lut = [] {
-    std::array<TrueColor, 256> result { };
-    result[0] = { 0, 0, 0 }; // Black
-    result[1] = { 128, 0, 0 }; // Red
-    result[2] = { 0, 128, 0 }; // Green
-    result[3] = { 128, 128, 0 }; // Yellow
-    result[4] = { 0, 0, 128 }; // Blue
-    result[5] = { 128, 0, 128 }; // Magenta
-    result[6] = { 0, 128, 128 }; // Cyan
-    result[7] = { 192, 192, 192 }; // GrayLight
-    result[8] = { 128, 128, 128 }; // GrayDark
-    result[9] = { 255, 0, 0 }; // RedLight
-    result[10] = { 0, 255, 0 }; // GreenLight
-    result[11] = { 255, 255, 0 }; // YellowLight
-    result[12] = { 0, 0, 255 }; // BlueLight
-    result[13] = { 255, 0, 255 }; // MagentaLight
-    result[14] = { 0, 255, 255 }; // CyanLight
-    result[15] = { 255, 255, 255 }; // White
-
-    for (auto i = 0U; i < 6U; ++i) {
-      auto r = uint8_t(i ? 55U + i * 40U : 0U);
-      for (auto j = 0U; j < 6U; ++j) {
-        auto g = uint8_t(j ? 55U + j * 40U : 0U);
-        for (auto k = 0U; k < 6U; ++k) {
-          auto b = uint8_t(k ? 55U + k * 40U : 0U);
-          result[16U + (i * 6U + j) * 6U + k] = { r, g, b };
-        }
-      }
-    }
-    for (auto i = 0U; i < 24U; ++i) {
-      auto l = uint8_t(i * 10U + 8U);
-      result[232U + i] = { l, l, l };
-    }
-    return result;
-  }();
-
-  return lut[color.index];
+  auto rgb = palette::XTERM256[color.index];
+  return { rgb.red(), rgb.green(), rgb.blue() };
 }
 
 constexpr Palette16Color::operator Palette256Color() const {
