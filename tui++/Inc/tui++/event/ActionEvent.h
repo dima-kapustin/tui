@@ -22,7 +22,7 @@ struct ActionEvent: public Event {
   using Modifiers = InputEvent::Modifiers;
 
 public:
-  ActionEvent(const std::shared_ptr<Object> &source, const ActionKey &action_command, const Modifiers &modifiers, EventClock::time_point when = std::chrono::utc_clock::now()) :
+  ActionEvent(const std::shared_ptr<Object> &source, const ActionKey &action_command, const Modifiers &modifiers, EventClock::time_point when = EventClock::now()) :
       Event(source, event_id_v<EventType::ACTION>, when), action_command(action_command), modifiers(modifiers) {
   }
 

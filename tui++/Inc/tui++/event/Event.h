@@ -11,7 +11,7 @@ class Object;
 class Screen;
 class KeyboardFocusManager;
 
-using EventClock = std::chrono::utc_clock;
+using EventClock = std::chrono::system_clock;
 
 class Event {
   struct {
