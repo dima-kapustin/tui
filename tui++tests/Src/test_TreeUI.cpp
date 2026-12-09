@@ -21,9 +21,13 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 using namespace tui;
 
@@ -35,8 +39,129 @@ using namespace tui;
     }                                                                                                                  \
   } while (0)
 
+// Captures the guide primitives instead of painting them, so a tall row's
+// glyphs and pixel lines can be checked line by line.
+class GuideRecorder: public Graphics {
+public:
+  std::set<std::pair<int, int>> glyphs;
+  std::vector<std::tuple<int, int, int>> lines;
+
+  std::unique_ptr<Graphics> create(int, int, int, int) override {
+    return { };
+  }
+  void clip_rect(int, int, int, int) override {
+  }
+  void draw_char(Char const &c, int x, int y, std::optional<Attributes> const &) override {
+    if (c.get_code() == Symbols::VERTICAL_LIGHT.get_code()) {
+      this->glyphs.emplace(x, y);
+    }
+  }
+  void draw_hline(int, int, int, std::optional<Attributes> const &) override {
+  }
+  void draw_rect(int, int, int, int) override {
+  }
+  void draw_rounded_rect(int, int, int, int) override {
+  }
+  void draw_string(std::string_view, int, int, std::optional<Attributes> const &) override {
+  }
+  void draw_vline(int x, int y, int length, std::optional<Attributes> const &) override {
+    this->lines.emplace_back(x, y, length);
+  }
+  void fill_rect(int, int, int, int) override {
+  }
+  void blend_rect(int, int, int, int, Color const &, double) override {
+  }
+  Rectangle get_clip_rect() const override {
+    return { };
+  }
+  void set_clip_rect(Rectangle const &) override {
+  }
+  bool hit_clip_rect(int, int, int, int) const override {
+    return true;
+  }
+  std::optional<Color> const &get_foreground_color() const override {
+    return this->color;
+  }
+  void set_foreground_color(std::optional<Color> const &value) override {
+    this->color = value;
+  }
+  std::optional<Color> const &get_background_color() const override {
+    return this->color;
+  }
+  void set_background_color(std::optional<Color> const &) override {
+  }
+  Font get_font() const override {
+    return { };
+  }
+  void set_font(Font const &) override {
+  }
+  Stroke get_stroke() const override {
+    return Stroke::LIGHT;
+  }
+  void set_stroke(Stroke) override {
+  }
+  void translate(int, int) override {
+  }
+
+private:
+  std::optional<Color> color;
+};
+
+bool has_line(GuideRecorder const &recorder, int x, int y, int length) {
+  for (auto const &[line_x, line_y, line_length] : recorder.lines) {
+    if (line_x == x and line_y == y and line_length == length) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void test_tall_row_guides() {
+  // A tall row keeps its guides live on every line, not only on the first:
+  //   - a node with a next sibling keeps its elbow vertical down the row,
+  //   - an expanded node's child column starts below the handle line,
+  //   - a descendant's ancestor column spans the whole row.
+  auto root = make_tree_node("root");
+  auto branch = make_tree_node("branch");
+  auto leaf = make_tree_node("leaf");
+  branch->add(leaf);
+  root->add(branch);
+  root->add(make_tree_node("sibling"));
+
+  auto const indent = 2;
+  auto const cell = 1;
+  auto const line = 1;
+  auto const height = 3 * line;
+  auto const bounds = Rectangle { 0, 0, 20, height };
+
+  auto expanded = GuideRecorder { };
+  laf::paint_tree_guides(expanded, branch, 1, bounds, indent, cell, line, true);
+  for (auto y = line; y < height; ++y) {
+    CHECK((expanded.glyphs.contains({ 0, y })));
+    CHECK((expanded.glyphs.contains({ indent, y })));
+  }
+  CHECK(not(expanded.glyphs.contains({ indent, 0 })));
+
+  auto descendant = GuideRecorder { };
+  laf::paint_tree_guides(descendant, leaf, 2, bounds, indent, cell, line, false);
+  for (auto y = 0; y < height; ++y) {
+    CHECK((descendant.glyphs.contains({ 0, y })));
+  }
+  CHECK(not(descendant.glyphs.contains({ indent, 1 })));
+
+  auto sixel = GuideRecorder { };
+  laf::paint_sixel_tree_guides(sixel, branch, 1, bounds, indent, cell, height, line, true);
+  CHECK(has_line(sixel, 0, 0, height));
+  CHECK(has_line(sixel, indent, line, height - line));
+
+  auto sixel_descendant = GuideRecorder { };
+  laf::paint_sixel_tree_guides(sixel_descendant, leaf, 2, bounds, indent, cell, height, line, false);
+  CHECK(has_line(sixel_descendant, 0, 0, height));
+}
+
 void test_TreeUI() {
   terminal.set_type("text");
+  test_tall_row_guides();
 
   auto theme = laf::LookAndFeel::get_current_theme();
   auto background = theme->get<std::optional<Color>>("Tree.BackgroundColor");
