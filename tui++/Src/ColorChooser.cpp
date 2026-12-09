@@ -1,6 +1,8 @@
 #include <tui++/ColorChooser.h>
 
+#include <tui++/ComboBox.h>
 #include <tui++/Dialog.h>
+#include <tui++/FlowLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
 #include <tui++/Panel.h>
@@ -13,11 +15,13 @@
 
 #include <tui++/BoxLayout.h>
 #include <tui++/BorderLayout.h>
+#include <tui++/ColumnLayout.h>
 #include <tui++/border/EmptyBorder.h>
 
 #include <tui++/Char.h>
 
 #include <tui++/event/ActionEvent.h>
+#include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 
@@ -28,10 +32,19 @@
 #include <charconv>
 #include <cstdint>
 #include <cstdio>
+#include <string_view>
+#include <utility>
 
 namespace tui {
 
 namespace {
+
+// The content column's width in cells: eight 2-cell swatches and the seven
+// gaps between them, with the flow layout's two outer gaps on top.
+constexpr auto COLUMN_CELLS = 25;
+
+// The swatch grid fits this many 2-cell swatches in one COLUMN_CELLS row.
+constexpr auto SWATCHES_PER_ROW = 8;
 
 // Parses one R/G/B field into `value`, clamped to 0..255. A field that is
 // empty or not a whole number is invalid, so get_color falls back to the last
@@ -47,14 +60,91 @@ bool parse_channel(std::string const &text, int &value) {
   return true;
 }
 
+int hex_digit(char c) {
+  if (c >= '0' and c <= '9') {
+    return c - '0';
+  } else if (c >= 'a' and c <= 'f') {
+    return c - 'a' + 10;
+  } else if (c >= 'A' and c <= 'F') {
+    return c - 'A' + 10;
+  }
+  return -1;
+}
+
+// Parses #RRGGBB or the short #RGB form (the leading # is optional) into
+// `color`. The short form repeats each digit, so #F0A means #FF00AA.
+bool parse_hex(std::string_view text, Color &color) {
+  if (not text.empty() and text.front() == '#') {
+    text.remove_prefix(1);
+  }
+  if (text.size() != 3 and text.size() != 6) {
+    return false;
+  }
+
+  int digits[6];
+  for (auto i = 0U; i != text.size(); ++i) {
+    digits[i] = hex_digit(text[i]);
+    if (digits[i] < 0) {
+      return false;
+    }
+  }
+  if (text.size() == 3) {
+    color = Color { digits[0] * 17, digits[1] * 17, digits[2] * 17 };
+  } else {
+    color = Color { digits[0] * 16 + digits[1], digits[2] * 16 + digits[3], digits[4] * 16 + digits[5] };
+  }
+  return true;
+}
+
+std::string format_hex(Color const &color) {
+  char text[8];
+  std::snprintf(text, sizeof(text), "#%02X%02X%02X", int(color.red()), int(color.green()), int(color.blue()));
+  return text;
+}
+
+// Pins a fixed-size child (a letter label, a number field, the hex field) to
+// its preferred size: the row keeps the child at that width, and the aligned
+// cross axis reads the minimum to keep the full line height instead of half
+// the maximum.
+void lock_size(std::shared_ptr<Component> const &c) {
+  auto size = c->get_preferred_size();
+  c->set_minimum_size(size);
+  c->set_maximum_size(size);
+}
+
+std::vector<ColorPalette> default_palettes() {
+  auto basic = ColorPalette { "Basic", {
+    BLACK_COLOR, RED_COLOR, GREEN_COLOR, YELLOW_COLOR,
+    BLUE_COLOR, MAGENTA_COLOR, CYAN_COLOR, GRAY_COLOR,
+    DARK_GRAY_COLOR, LIGHT_GRAY_COLOR, LIGHT_RED_COLOR, LIGHT_GREEN_COLOR,
+    LIGHT_YELLOW_COLOR, LIGHT_BLUE_COLOR, LIGHT_MAGENTA_COLOR, LIGHT_CYAN_COLOR,
+  } };
+  auto pastel = ColorPalette { "Pastel", {
+    Color { 255, 179, 186 }, Color { 255, 223, 186 }, Color { 255, 255, 186 }, Color { 186, 255, 201 },
+    Color { 186, 225, 255 }, Color { 224, 186, 255 }, Color { 255, 186, 224 }, Color { 230, 230, 230 },
+    Color { 255, 138, 128 }, Color { 255, 204, 102 }, Color { 236, 255, 128 }, Color { 128, 255, 153 },
+    Color { 128, 212, 255 }, Color { 196, 153, 255 }, Color { 255, 153, 204 }, Color { 200, 200, 200 },
+  } };
+  auto grayscale = ColorPalette { "Grayscale", { } };
+  for (auto i = 0; i != 16; ++i) {
+    auto level = i * 17;
+    grayscale.colors.emplace_back(level, level, level);
+  }
+  return { std::move(basic), std::move(pastel), std::move(grayscale) };
+}
+
 // Closes the chooser's popup when Escape or a press outside of it arrives
 // while it is up. The screen-level listener exists only for the popup's pump.
 class PopupDismissObserver final: public EventListener<Event> {
   std::weak_ptr<Window> window;
+  // The palette combo's dropdown is a popup window of its own, owned by the
+  // chooser's window; Escape must dismiss that dropdown, not the chooser under
+  // it.
+  std::weak_ptr<ComboBox> nested_popup;
 
 public:
-  explicit PopupDismissObserver(std::weak_ptr<Window> const &window) :
-      window(window) {
+  PopupDismissObserver(std::weak_ptr<Window> const &window, std::weak_ptr<ComboBox> const &nested_popup) :
+      window(window), nested_popup(nested_popup) {
   }
 
   void event_dispatched(Event &e) override {
@@ -63,11 +153,18 @@ public:
       return;
     }
     if (e.id == KeyEvent::KEY_PRESSED and static_cast<KeyEvent &>(e).get_key_code() == KeyEvent::VK_ESCAPE) {
+      if (auto combo = this->nested_popup.lock(); combo and combo->is_popup_visible()) {
+        return;
+      }
       window->set_visible(false);
       e.consume();
     } else if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      if (auto source = std::dynamic_pointer_cast<Component>(e.source); source and (source == window or source->get_containing_window() == window)) {
-        return;
+      if (auto source = std::dynamic_pointer_cast<Component>(e.source)) {
+        for (auto current = source->get_containing_window(); current; current = current->get_owner()) {
+          if (current == window) {
+            return;
+          }
+        }
       }
       window->set_visible(false);
     }
@@ -175,46 +272,52 @@ std::shared_ptr<laf::ComponentUI> ColorChooser::create_ui() {
 void ColorChooser::init() {
   base::init();
 
+  if (this->palettes.empty()) {
+    this->palettes = default_palettes();
+  }
+
   // The pane's own border and face belong to its UI delegate; the content sits
   // inside one padded panel so the theme border wraps the padding.
-  set_layout(std::make_shared<BorderLayout>());
-  auto content = make_component<Panel>();
-  content->set_layout(std::make_shared<BoxLayout>(content.get(), BoxLayout::Y));
   auto metrics = screen.get_text_metrics();
   auto cell = metrics->get_char_width(char32_t('M'));
+  auto line = metrics->get_line_height();
   auto pad = std::max(1, cell / 2);
-  auto gap = std::max(1, metrics->get_line_height() / 4);
+  auto gap = std::max(1, line / 4);
+  set_layout(std::make_shared<BorderLayout>());
+  auto content = make_component<Panel>();
+  content->set_layout(std::make_shared<ColumnLayout>(gap));
   content->set_border(std::make_shared<EmptyBorder>(pad, pad, pad, pad));
   add(content);
 
-  auto row_border = std::make_shared<EmptyBorder>(0, 0, gap, 0);
-
-  // The preview: a larger swatch and the hex spelling of the same color. A
-  // double click accepts it, like a preset.
-  auto preview_row = make_component<Panel>();
-  preview_row->set_layout(std::make_shared<BoxLayout>(preview_row.get(), BoxLayout::X));
-  preview_row->set_border(row_border);
+  // The preview fills the column; a double click accepts it, like a swatch.
   preview = make_component<ColorSwatch>(this->color, [this](Color picked, bool accepted) {
     on_swatch_pressed(picked, accepted);
   });
-  preview->set_preferred_size(Dimension { 16 * cell, 2 * metrics->get_line_height() });
-  preview_row->add(preview);
-  hex_label = make_component<ColorTextLine>();
-  preview_row->add(hex_label);
-  content->add(preview_row);
+  preview->set_preferred_size(Dimension { COLUMN_CELLS * cell, 2 * line });
+  content->add(preview);
+
+  // The hex spelling sits under the preview and is editable in place: both
+  // #RRGGBB and the short #RGB form are accepted.
+  hex_field = make_component<TextField>(7);
+  lock_size(hex_field);
+  content->add(hex_field);
 
   // The three channels: a letter, a slider and a three-digit field. The
   // slider and the field edit the same value; the guard keeps their events
-  // from bouncing.
+  // from bouncing. The fixed children and the slider's width add up to the
+  // column's, so the slider fills the space between the letter and the field.
   auto add_channel = [&](std::string const &label, std::shared_ptr<TextField> &field, std::shared_ptr<Slider> &slider) {
     auto row = make_component<Panel>();
     row->set_layout(std::make_shared<BoxLayout>(row.get(), BoxLayout::X));
-    row->set_border(row_border);
-    row->add(make_component<ColorTextLine>(label));
-    slider = make_component<Slider>(0, 255);
-    slider->set_preferred_size(Dimension { 12 * cell, metrics->get_line_height() });
-    row->add(slider);
+    auto letter = make_component<ColorTextLine>(label);
+    lock_size(letter);
     field = make_component<TextField>(3);
+    lock_size(field);
+    slider = make_component<Slider>(0, 255);
+    // The slider takes the column width the two fixed children leave.
+    slider->set_preferred_size(Dimension { COLUMN_CELLS * cell - letter->get_preferred_size().width - field->get_preferred_size().width, line });
+    row->add(letter);
+    row->add(slider);
     row->add(field);
     content->add(row);
   };
@@ -222,25 +325,23 @@ void ColorChooser::init() {
   add_channel("G", green_field, green_slider);
   add_channel("B", blue_field, blue_slider);
 
-  // The preset grid: two rows of eight swatches over the common colors.
-  constexpr Color presets[] = {
-    BLACK_COLOR, RED_COLOR, GREEN_COLOR, YELLOW_COLOR,
-    BLUE_COLOR, MAGENTA_COLOR, CYAN_COLOR, GRAY_COLOR,
-    DARK_GRAY_COLOR, LIGHT_GRAY_COLOR, LIGHT_RED_COLOR, LIGHT_GREEN_COLOR,
-    LIGHT_YELLOW_COLOR, LIGHT_BLUE_COLOR, LIGHT_MAGENTA_COLOR, LIGHT_CYAN_COLOR,
-  };
-  for (auto row = 0; row != 2; ++row) {
-    auto swatch_row = make_component<Panel>();
-    swatch_row->set_layout(std::make_shared<BoxLayout>(swatch_row.get(), BoxLayout::X));
-    for (auto column = 0; column != 8; ++column) {
-      auto swatch = make_component<ColorSwatch>(presets[row * 8 + column], [this](Color picked, bool accepted) {
-        on_swatch_pressed(picked, accepted);
-      });
-      swatch_row->add(swatch);
-      this->swatches.push_back(swatch);
-    }
-    content->add(swatch_row);
+  // The palette combo, then the selected palette's grid. The grid wraps as
+  // many 2-cell swatches per row as the column holds.
+  palette_combo = make_component<ComboBox>();
+  for (auto &&palette : this->palettes) {
+    palette_combo->add_item(palette.name);
   }
+  palette_combo->set_selected_index(0);
+  palette_combo->add_listener([this](ActionEvent &) {
+    on_palette_changed();
+  });
+  pin_palette_width();
+  content->add(palette_combo);
+
+  // The grid's flow layout wraps and centres its swatches inside the column.
+  swatch_grid = make_component<Panel>();
+  swatch_grid->set_layout(std::make_shared<FlowLayout>(FlowLayout::CENTER, cell, 0));
+  content->add(swatch_grid);
 
   for (auto field : { red_field, green_field, blue_field }) {
     field->add_listener([this](ChangeEvent &) {
@@ -252,9 +353,21 @@ void ColorChooser::init() {
       on_sliders_changed();
     });
   }
+  hex_field->add_listener([this](ChangeEvent &) {
+    on_hex_changed();
+  });
+  hex_field->add_listener([this](ActionEvent &) {
+    update_preview();
+  });
+  hex_field->add_listener([this](FocusEvent &e) {
+    if (e.id == FocusEvent::FOCUS_LOST) {
+      update_preview();
+    }
+  });
 
   update_controls();
   update_preview();
+  rebuild_swatches();
 }
 
 Color ColorChooser::get_color() const {
@@ -293,9 +406,115 @@ void ColorChooser::update_controls() {
 
 void ColorChooser::update_preview() {
   preview->set_color(color);
-  char hex[8];
-  std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", int(color.red()), int(color.green()), int(color.blue()));
-  hex_label->set_text(hex);
+
+  // The field owns the spelling while the user types; the chooser rewrites it
+  // only when the color changed from elsewhere -- or on Enter and on leaving
+  // the field, which commit an unfinished spelling.
+  auto text = format_hex(color);
+  if (hex_field->get_text() != text) {
+    auto was_updating = updating;
+    updating = true;
+    hex_field->set_text(text);
+    updating = was_updating;
+  }
+}
+
+void ColorChooser::on_hex_changed() {
+  if (updating) {
+    return;
+  }
+  auto picked = color;
+  if (not parse_hex(hex_field->get_text(), picked)) {
+    return;
+  }
+  if (picked == color) {
+    return;
+  }
+  color = picked;
+  update_controls();
+  preview->set_color(color);
+  fire_event<ChangeEvent>(shared_from_this());
+}
+
+void ColorChooser::on_palette_changed() {
+  if (updating) {
+    return;
+  }
+  if (auto index = palette_combo->get_selected_index(); index and *index != palette_index and *index < palettes.size()) {
+    palette_index = *index;
+    rebuild_swatches();
+  }
+}
+
+std::vector<ColorPalette> const& ColorChooser::get_palettes() const {
+  return this->palettes;
+}
+
+void ColorChooser::set_palettes(std::vector<ColorPalette> palettes) {
+  this->palettes = std::move(palettes);
+  if (this->palettes.empty()) {
+    this->palettes = default_palettes();
+  }
+  this->palette_index = 0;
+
+  updating = true;
+  palette_combo->remove_all_items();
+  for (auto &&palette : this->palettes) {
+    palette_combo->add_item(palette.name);
+  }
+  palette_combo->set_selected_index(0);
+  updating = false;
+  pin_palette_width();
+
+  rebuild_swatches();
+}
+
+std::size_t ColorChooser::get_palette_index() const {
+  return this->palette_index;
+}
+
+void ColorChooser::pin_palette_width() {
+  auto cell = screen.get_text_metrics()->get_char_width(char32_t('M'));
+  palette_combo->set_preferred_size(Dimension { COLUMN_CELLS * cell, palette_combo->get_preferred_size().height });
+}
+
+void ColorChooser::set_palette_index(std::size_t index) {
+  if (index >= palettes.size() or index == palette_index) {
+    return;
+  }
+  palette_index = index;
+
+  updating = true;
+  palette_combo->set_selected_index(index);
+  updating = false;
+
+  rebuild_swatches();
+}
+
+void ColorChooser::rebuild_swatches() {
+  this->swatches.clear();
+  while (swatch_grid->get_component_count() != 0) {
+    swatch_grid->remove(std::size_t { 0 });
+  }
+
+  auto metrics = screen.get_text_metrics();
+  auto cell = metrics->get_char_width(char32_t('M'));
+  auto line = metrics->get_line_height();
+  auto colors = palettes.empty() ? 0 : palettes[palette_index].colors.size();
+  auto rows = (colors + SWATCHES_PER_ROW - 1) / SWATCHES_PER_ROW;
+  swatch_grid->set_preferred_size(Dimension { COLUMN_CELLS * cell, int(rows) * line });
+  swatch_grid->invalidate();
+
+  if (palettes.empty()) {
+    return;
+  }
+  for (auto &&color : palettes[palette_index].colors) {
+    auto swatch = make_component<ColorSwatch>(color, [this](Color picked, bool accepted) {
+      on_swatch_pressed(picked, accepted);
+    });
+    swatch_grid->add(swatch);
+    this->swatches.push_back(swatch);
+  }
 }
 
 void ColorChooser::on_fields_changed() {
@@ -403,7 +622,7 @@ std::optional<Color> ColorChooser::show_popup(std::shared_ptr<Component> const &
     }
   });
 
-  auto dismiss = std::make_shared<PopupDismissObserver>(window);
+  auto dismiss = std::make_shared<PopupDismissObserver>(window, chooser->palette_combo);
   screen.add_listener(EventType::KEY | EventType::MOUSE_PRESS, dismiss);
   popup.show();
   if (window->is_showing()) {

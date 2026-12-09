@@ -7,6 +7,7 @@
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/ChangeEvent.h>
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -14,17 +15,30 @@
 
 namespace tui {
 
+class ComboBox;
 class Component;
 class Frame;
+class Panel;
 class Slider;
 class TextField;
 class ColorSwatch;
-class ColorTextLine;
 
-// A terminal color picker pane: a preview with its hex, one R/G/B row of a
-// slider and a number field each, and a preset swatch grid. The pane is a
-// Panel, so a program can embed it, or use show_dialog/show_popup for the two
-// usual hosts.
+// One named set of swatch colors the chooser can show.
+struct ColorPalette {
+  std::string name;
+  std::vector<Color> colors;
+};
+
+// A terminal color picker pane: a full-width preview with an editable hex
+// field under it, one R/G/B row of a slider and a number field each, a palette
+// combo and the selected palette's swatch grid. The pane is a Panel, so a
+// program can embed it, or use show_dialog/show_popup for the two usual
+// hosts.
+//
+// The hex field accepts #RRGGBB and the short #RGB spelling; it always shows
+// the canonical #RRGGBB form once the edit is committed (Enter or leaving the
+// field). The palettes default to Basic, Pastel and Grayscale; set_palettes
+// replaces them.
 //
 // A double-click on a swatch sets the color and fires ACCEPT_COMMAND; so does
 // accept(), for a host's own OK button. The two hosts close on that event.
@@ -41,6 +55,19 @@ public:
   // Moves the preview, the fields and the sliders to `color`; fires a
   // ChangeEvent when the color actually changes.
   void set_color(Color const &color);
+
+  // The palettes the swatch grid offers, in combo order. The first one is
+  // shown until set_palette_index asks for another.
+  std::vector<ColorPalette> const& get_palettes() const;
+
+  // Replaces the palettes and returns to the first one. An empty list falls
+  // back to the built-in palettes, so the grid is never left blank.
+  void set_palettes(std::vector<ColorPalette> palettes);
+
+  std::size_t get_palette_index() const;
+
+  // Shows another palette's swatches; an out-of-range index is ignored.
+  void set_palette_index(std::size_t index);
 
   // Fires ACCEPT_COMMAND with the current color. A host closes on it; a pane
   // embedded in a larger form can ignore it and read get_color() itself.
@@ -74,7 +101,16 @@ private:
   void update_preview();
   void on_fields_changed();
   void on_sliders_changed();
+  void on_hex_changed();
+  void on_palette_changed();
   void on_swatch_pressed(Color color, bool accepted);
+
+  // Drops the grid's swatches and populates it from the current palette.
+  void rebuild_swatches();
+
+  // Holds the palette combo at the column's width: its own preferred width
+  // follows the palette names, which would otherwise widen the whole pane.
+  void pin_palette_width();
 
   Color color { 255, 255, 255 };
 
@@ -89,8 +125,12 @@ private:
   std::shared_ptr<Slider> green_slider;
   std::shared_ptr<Slider> blue_slider;
   std::shared_ptr<ColorSwatch> preview;
-  std::shared_ptr<ColorTextLine> hex_label;
+  std::shared_ptr<TextField> hex_field;
+  std::shared_ptr<ComboBox> palette_combo;
+  std::shared_ptr<Panel> swatch_grid;
   std::vector<std::shared_ptr<ColorSwatch>> swatches;
+  std::vector<ColorPalette> palettes;
+  std::size_t palette_index = 0;
 };
 
 }
