@@ -418,16 +418,23 @@ std::vector<std::string> ThemeTreeModel::base_candidates(std::shared_ptr<ThemeIt
   }
 
   auto parent = node->parent.lock();
+  // A known component inherits only from its own superclass (see
+  // component_base); a component the themes do not know is left unfiltered.
+  auto known = editor::is_known_component(node->name);
+  auto mapped = editor::component_base(node->name);
+  auto allowed = [known, mapped](std::string const &descriptor) {
+    return not known or (mapped and descriptor == *mapped);
+  };
   if (parent) {
     for (auto const &sibling : parent->children) {
-      if (sibling != node and sibling->is_component_block()) {
+      if (sibling != node and sibling->is_component_block() and allowed(sibling->name)) {
         add(sibling->name, false);
       }
     }
   }
 
   for (auto const &candidate : this->root->children) {
-    if (candidate == node or not candidate->is_component_block()) {
+    if (candidate == node or not candidate->is_component_block() or not allowed(candidate->name)) {
       continue;
     }
     auto shadowed = false;
