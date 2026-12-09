@@ -12,6 +12,7 @@
 #include <tui++/MenuBar.h>
 #include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
+#include <tui++/PopupMenu.h>
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
 
@@ -309,6 +310,16 @@ void test_Menu() {
   CHECK(sixel_margin.left == 16 and sixel_margin.right == 16);
   auto text_margin = laf::LookAndFeel::get_current_theme()->get<Insets>("Menu.Margin");
   CHECK(text_margin.left == 1 and text_margin.right == 1);
+
+  // A separator row keeps the item line height plus the theme's vertical
+  // margins; the horizontal margins inset the rule only.
+  auto old_separator_margin = laf::LookAndFeel::get<Insets>("PopupMenuSeparator.Margin");
+  laf::LookAndFeel::put("PopupMenuSeparator.Margin", Insets { 3, 1, 5, 1 });
+  auto sized_menu = make_component<PopupMenu>();
+  sized_menu->add_separator();
+  auto separator = sized_menu->get_components().front();
+  CHECK(separator->get_preferred_size().height == screen.get_text_metrics()->get_line_height() + 8);
+  laf::LookAndFeel::put("PopupMenuSeparator.Margin", old_separator_margin);
 }
 
 // Posts one key event to `frame` and dispatches it through the window's

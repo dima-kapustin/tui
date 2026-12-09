@@ -13,10 +13,12 @@ namespace tui::laf {
 
 std::optional<Dimension> PopupMenuSeparatorUI::get_preferred_size(std::shared_ptr<const Component> const &c) const {
   // A separator row is as tall as a menu item row (one cell on the text
-  // screen, the pixel line height on the graphic screen) and never widens the
-  // popup: the horizontal cross-axis distribution stretches it to the popup's
-  // full width, so its preferred width stays zero.
-  return Dimension { 0, screen.get_text_metrics()->get_line_height() };
+  // screen, the pixel line height on the graphic screen) plus the vertical
+  // margins the theme gives it, and never widens the popup: the horizontal
+  // cross-axis distribution stretches it to the popup's full width, so its
+  // preferred width stays zero.
+  auto margin = LookAndFeel::get<Insets>("PopupMenuSeparator.Margin");
+  return Dimension { 0, screen.get_text_metrics()->get_line_height() + margin.top + margin.bottom };
 }
 
 void PopupMenuSeparatorUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
@@ -49,14 +51,16 @@ void PopupMenuSeparatorUI::paint(Graphics &g, std::shared_ptr<const Component> c
   g.set_foreground_color(line_color);
 
   // Inset the rule by the row's margins (aligned with the item text column).
+  // The vertical margins are space above and below the rule inside the row.
   auto margin = LookAndFeel::get<Insets>("PopupMenuSeparator.Margin");
-  if (c->get_width() <= margin.left + margin.right or c->get_height() <= 0) {
+  if (c->get_width() <= margin.left + margin.right or c->get_height() <= margin.top + margin.bottom) {
     return;
   }
   // The graphics draw the line around the requested row (the text screen
   // centers its box-drawing glyph in the cell, the graphic screen centers
-  // its stroke), so the middle of the row reads as a centered rule.
-  g.draw_hline(margin.left, c->get_height() / 2, c->get_width() - margin.left - margin.right);
+  // its stroke), so the middle of the content area reads as a centered rule.
+  auto content = c->get_height() - margin.top - margin.bottom;
+  g.draw_hline(margin.left, margin.top + content / 2, c->get_width() - margin.left - margin.right);
 }
 
 }
