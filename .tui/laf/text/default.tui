@@ -47,10 +47,6 @@ Frame {
 MenuBar {
     BackgroundColor: #c0c0c0
     ForegroundColor: #000000
-    Border {
-        Stroke: LIGHT
-        Color: #000000
-    }
 }
 
 MenuItem {

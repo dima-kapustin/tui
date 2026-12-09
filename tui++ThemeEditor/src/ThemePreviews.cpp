@@ -216,9 +216,17 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
   }
   if (name == "MenuBar") {
     auto bar = make_component<MenuBar>();
-    auto menu = make_component<Menu>("File");
-    menu->add("Open");
-    bar->add(menu);
+    auto add_menu = [&bar](std::string text, std::initializer_list<char const *> items) {
+      auto menu = make_component<Menu>(std::move(text));
+      for (auto item : items) {
+        menu->add(item);
+      }
+      bar->add(menu);
+    };
+    add_menu("File", { "New", "Open", "Save" });
+    add_menu("Edit", { "Cut", "Copy", "Paste" });
+    add_menu("View", { "Zoom In", "Zoom Out" });
+    add_menu("Help", { "About" });
     return bar;
   }
   if (name == "PopupMenu") {

@@ -41,10 +41,6 @@ Panel {
 MenuBar {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0
-    Border {
-        Stroke: LIGHT
-        Color: #606060
-    }
 }
 
 MenuItem {
