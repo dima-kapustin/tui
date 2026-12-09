@@ -332,7 +332,8 @@ void ThemeEditor::build_ui() {
   this->table->set_name("theme tree table");
   auto value_renderer = std::make_shared<ThemeValueCellRenderer>();
   auto value_editor = std::make_shared<ThemeValueCellEditor>();
-  auto name_renderer = std::make_shared<ThemeNameCellRenderer>();
+  this->row_hover = std::make_shared<ThemeRowHover>();
+  auto name_renderer = std::make_shared<ThemeNameCellRenderer>(this->row_hover);
   auto preview_renderer = std::make_shared<ThemePreviewRenderer>(this->previews);
   // The preview column has the only weight: it takes the width the object and
   // value columns leave, and Table re-runs the fit whenever the layout gives
@@ -373,22 +374,29 @@ void ThemeEditor::build_ui() {
   });
   this->table->add_listener([weak = weak_from_this()](MouseMoveEvent &e) {
     if (auto app = weak.lock()) {
+      app->update_row_hover(e.x, e.y);
       app->forward_preview_mouse(e);
     }
   });
   this->table->add_listener([weak = weak_from_this()](MousePressEvent &e) {
     if (auto app = weak.lock()) {
+      app->update_row_hover(e.x, e.y);
       app->forward_preview_mouse(e);
     }
   });
   this->table->add_listener([weak = weak_from_this()](MouseClickEvent &e) {
-    if (auto app = weak.lock()) {
+    if (auto app = weak.lock(); app and not app->handle_row_action(e.x, e.y)) {
       app->forward_preview_mouse(e);
     }
   });
   this->table->add_listener([weak = weak_from_this()](MouseOverEvent &e) {
-    if (auto app = weak.lock(); app and e.id == MouseOverEvent::MOUSE_EXITED) {
-      app->clear_preview_hover();
+    if (auto app = weak.lock()) {
+      if (e.id == MouseOverEvent::MOUSE_EXITED) {
+        app->clear_preview_hover();
+        app->set_row_hover(-1);
+      } else {
+        app->update_row_hover(e.x, e.y);
+      }
     }
   });
 
@@ -633,6 +641,10 @@ void ThemeEditor::load_theme(std::string name) {
 }
 
 void ThemeEditor::install_model() {
+  if (this->row_hover) {
+    this->row_hover->row = -1;
+    this->row_hover->buttons.clear();
+  }
   auto expanded = std::unordered_set<std::string> { };
   auto had_model = bool(this->model);
   if (this->model) {
@@ -1154,6 +1166,89 @@ void ThemeEditor::rebuild_context_menu(int x, int y) {
         }
       });
     }
+  }
+}
+
+void ThemeEditor::update_row_hover(int x, int y) {
+  set_row_hover(this->table ? this->table->get_row_at(y) : -1);
+}
+
+void ThemeEditor::set_row_hover(int row) {
+  if (not this->row_hover or row == this->row_hover->row) {
+    return;
+  }
+  auto repaint_row = [this](int target) {
+    if (not this->table or target < 0) {
+      return;
+    }
+    auto bounds = this->table->get_cell_bounds(size_t(target), this->table->get_tree_column());
+    if (not bounds.empty()) {
+      this->table->repaint(bounds);
+    }
+  };
+  auto old = std::exchange(this->row_hover->row, row);
+  repaint_row(old);
+  this->row_hover->buttons.clear();
+  if (row >= 0) {
+    auto item = std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(size_t(row)));
+    this->row_hover->buttons = row_actions(item.get());
+  }
+  repaint_row(row);
+}
+
+bool ThemeEditor::handle_row_action(int x, int y) {
+  if (not this->table) {
+    return false;
+  }
+  auto row = this->table->get_row_at(y);
+  auto column = this->table->get_column_at(x);
+  if (row < 0 or column != int(this->table->get_tree_column())) {
+    return false;
+  }
+  auto item = std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(size_t(row)));
+  auto buttons = row_actions(item.get());
+  if (buttons.empty()) {
+    return false;
+  }
+  auto bounds = this->table->get_cell_bounds(size_t(row), size_t(column));
+  auto unit = std::max(1, this->table->get_cell_width());
+  auto start = row_action_start(bounds.width, unit, buttons.size());
+  auto relative = x - bounds.x - start;
+  if (start < 0 or relative < 0) {
+    return false;
+  }
+  auto slot = size_t(relative / (2 * unit));
+  if (slot >= buttons.size() or relative % (2 * unit) >= unit) {
+    return false;
+  }
+  this->table->select_cell(size_t(row), size_t(column));
+  perform_row_action(buttons[slot].action);
+  return true;
+}
+
+void ThemeEditor::perform_row_action(RowAction action) {
+  switch (action) {
+  case RowAction::ADD_PROPERTY:
+    add_selected_property();
+    break;
+  case RowAction::RENAME:
+    rename_declaration();
+    break;
+  case RowAction::REMOVE_DECLARATION:
+    remove_declaration();
+    break;
+  case RowAction::REVERT_PROPERTY:
+    revert_selected();
+    break;
+  case RowAction::REMOVE_BORDER:
+    remove_block_from_selected("Border");
+    break;
+  case RowAction::REMOVE_SHADOW:
+    remove_block_from_selected("Shadow");
+    break;
+  case RowAction::REMOVE_INSETS:
+    remove_block_from_selected("Margin");
+    break;
   }
 }
 

@@ -145,6 +145,37 @@ std::vector<ComboBoxCellEditor::Item> named_reference_items(std::string const &r
 
 }
 
+std::vector<RowActionButton> row_actions(ThemeItemNode const *item) {
+  auto actions = std::vector<RowActionButton> { };
+  if (not item or item->is_root()) {
+    return actions;
+  }
+  // Every row belongs to a block (or the root) a property can be added to.
+  if (item->is_global() or item->is_block() or item->is_property()) {
+    actions.push_back({ RowAction::ADD_PROPERTY, tui::Char { U'+' } });
+  }
+  if (item->is_renamable_global()) {
+    actions.push_back({ RowAction::RENAME, tui::Char { U'R' } });
+  }
+  if (item->declaration) {
+    actions.push_back({ RowAction::REMOVE_DECLARATION, tui::Char { U'-' } });
+  } else if (item->is_property() and not item->inherited) {
+    actions.push_back({ RowAction::REVERT_PROPERTY, tui::Char { U'-' } });
+  } else if (item->is_block()) {
+    auto parent = item->parent.lock();
+    if (parent and parent->is_component_block()) {
+      if (item->name == "Border") {
+        actions.push_back({ RowAction::REMOVE_BORDER, tui::Char { U'-' } });
+      } else if (item->name == "Shadow") {
+        actions.push_back({ RowAction::REMOVE_SHADOW, tui::Char { U'-' } });
+      } else if (item->name == "Margin" or item->name == "Insets") {
+        actions.push_back({ RowAction::REMOVE_INSETS, tui::Char { U'-' } });
+      }
+    }
+  }
+  return actions;
+}
+
 void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t column) {
   auto tree = dynamic_cast<TreeTable *>(&table);
   if (not tree or column != 1) {
@@ -260,6 +291,22 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
 void ThemeNameCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
   dim_inherited(g, context);
   TableCellRenderer::paint_cell(g, context);
+  if (not this->hover or this->hover->row != int(context.row) or this->hover->buttons.empty()) {
+    return;
+  }
+  auto unit = std::max(1, context.table.get_cell_width());
+  auto count = this->hover->buttons.size();
+  auto start = row_action_start(context.cell_bounds.width, unit, count);
+  if (start < 0) {
+    return;
+  }
+  auto right = row_action_right(context.cell_bounds.width, unit);
+  // Cover the name's tail under the glyphs; the cell's own background and
+  // foreground already reflect the row's selection and inheritance.
+  g.fill_rect(start, 0, right + unit - start, context.cell_bounds.height);
+  for (auto index = size_t { 0 }; index != count; ++index) {
+    g.draw_string(std::string(std::string_view(this->hover->buttons[index].glyph)), start + int(index) * 2 * unit, 0);
+  }
 }
 
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ThemeActions.h"
+
 #include <tui++/Frame.h>
 #include <tui++/Rectangle.h>
 #include <tui++/theme/ThemeDocument.h>
@@ -21,6 +23,7 @@ namespace editor {
 class PreviewRegistry;
 class StatusLine;
 class ThemeItemNode;
+class ThemeRowHover;
 class ThemeTreeModel;
 
 class ThemeEditor: public std::enable_shared_from_this<ThemeEditor> {
@@ -62,6 +65,10 @@ private:
   void remove_declaration();
   void rename_declaration();
   void rebuild_context_menu(int x, int y);
+  void update_row_hover(int x, int y);
+  void set_row_hover(int row);
+  bool handle_row_action(int x, int y);
+  void perform_row_action(RowAction action);
   std::vector<std::string> declaration_references(std::string const &name) const;
   std::shared_ptr<ThemeItemNode> selected_item() const;
   std::shared_ptr<ThemeItemNode> selected_component() const;
@@ -83,6 +90,7 @@ private:
   std::shared_ptr<tui::TreeTable> table;
   std::shared_ptr<tui::PopupMenu> context_menu;
   std::shared_ptr<ThemeTreeModel> model;
+  std::shared_ptr<ThemeRowHover> row_hover;
   std::shared_ptr<PreviewRegistry> previews;
   std::shared_ptr<tui::ThemeDocument> document;
   std::shared_ptr<StatusLine> status;
