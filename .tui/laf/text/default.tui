@@ -14,9 +14,12 @@
 //   - Grid { Vertical { Stroke, Color } Horizontal { Stroke, Color } }.
 // A top-level `Name: Type { ... }` declares a value other values may name
 // (`MyFont: Font { ... }`), and `Name: Color #RRGGBB` declares a color. A
-// block may inherit another (`DropDownButton: Button { ... }`): it keeps what
-// it sets and copies the rest from the base. `Key: none` clears a value, and a
-// border or a grid line with `Stroke: NONE` is not drawn.
+// border names its class (`Name: BevelBorder { ... }`; LineBorder, BevelBorder
+// or EtchedBorder), and a declaration may alias an earlier one
+// (`MyThin: MyBorder { ... }`). A block may inherit another
+// (`DropDownButton: Button { ... }`): it keeps what it sets and copies the rest
+// from the base. `Key: none` clears a value, and a border or a grid line with
+// `Stroke: NONE` is not drawn.
 // Other values: #RRGGBB colors, integers, decimals, booleans and strings.
 // `Border.Stroke` is LIGHT, HEAVY, DOUBLE, DASHED or BOLD. `#` or `//` starts
 // a comment; an unparsed value is skipped. Composite built-in borders (a

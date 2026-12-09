@@ -110,8 +110,8 @@ public:
   std::vector<std::string> base_candidates(std::shared_ptr<ThemeItemNode> const &node) const;
 
   // The names of the top-level declarations of `type`, in file order: a block
-  // whose `: Type` suffix names the value type, and for "Color" also the
-  // one-line `Name: Color #RRGGBB` properties.
+  // declaring that value type or a border class, an alias of one, and for
+  // "Color" also the one-line `Name: Color #RRGGBB` properties.
   std::vector<std::string> declarations(std::string_view type) const;
 
   // The color declaration `name` resolves to, following a reference to another

@@ -1,5 +1,7 @@
 #include <tui++/theme/ThemeDocument.h>
 
+#include <tui++/theme/BorderType.h>
+
 #include "ThemeSyntax.h"
 
 #include <algorithm>
@@ -14,6 +16,59 @@ using theme_syntax::trim;
 
 bool ThemeDocument::Node::theme_value_type(std::string_view text) {
   return theme_syntax::is_value_type(text);
+}
+
+std::string ThemeDocument::Node::declaration_type() const {
+  auto owner = this->parent.lock();
+  if (this->kind != Kind::BLOCK or not owner or not owner->is_root()) {
+    return { };
+  }
+  // The root children are in file order, and the parser resolves a name only
+  // after its declaration: an alias may name a preceding declaration only.
+  auto self_index = size_t(-1);
+  for (auto index = size_t { 0 }; index != owner->get_child_count(); ++index) {
+    if (owner->get_child(index).get() == this) {
+      self_index = index;
+      break;
+    }
+  }
+  if (self_index == size_t(-1)) {
+    return { };
+  }
+  auto limit = self_index;
+  auto name = this->base;
+  for (auto guard = size_t { 0 }; guard != 64 and not name.empty(); ++guard) {
+    if (theme_value_type(name)) {
+      return name;
+    }
+    if (tui::theme::is_border_type(name)) {
+      return "Border";
+    }
+    auto found = std::shared_ptr<Node> { };
+    auto found_index = size_t(-1);
+    for (auto index = size_t { 0 }; index != limit; ++index) {
+      auto child = std::dynamic_pointer_cast<Node>(owner->get_child(index));
+      if (not child or child->name != name) {
+        continue;
+      }
+      if (child->kind == Kind::BLOCK) {
+        found = std::move(child);
+        found_index = index;
+        break;
+      }
+      // A one-line `Name: Color #RRGGBB` declaration is a property.
+      if (child->kind == Kind::PROPERTY and std::string_view(child->value).starts_with("Color ")) {
+        return "Color";
+      }
+      break;
+    }
+    if (found_index == size_t(-1)) {
+      return { };
+    }
+    limit = found_index;
+    name = found->base;
+  }
+  return { };
 }
 
 std::shared_ptr<TreeNode> ThemeDocument::Node::get_parent() const {

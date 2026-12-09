@@ -25,6 +25,8 @@
 #include <tui++/Theme.h>
 #include <tui++/ToggleButton.h>
 #include <tui++/ToolTipManager.h>
+#include <tui++/border/BevelBorder.h>
+#include <tui++/border/EtchedBorder.h>
 #include <tui++/border/LineBorder.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
@@ -318,6 +320,71 @@ TextArea {
   assert(font.get_style() == Font::BOLD);
 }
 
+void test_border_types() {
+  auto theme = std::make_shared<TextTheme>();
+  theme->load_text(R"(
+Thin: LineBorder {
+    Stroke: DOUBLE
+    Color: #112233
+}
+Raised: BevelBorder {
+    BevelType: RAISED
+    HighlightColor: #ffffff
+    ShadowColor: #808080
+}
+Sunken: EtchedBorder {
+    EtchType: LOWERED
+    HighlightColor: #ffffff
+    ShadowColor: #000000
+}
+Alias: Thin {
+    Stroke: DASHED
+}
+Button {
+    Border: Raised
+}
+Panel {
+    Border: Sunken
+}
+Frame {
+    Border: Thin
+}
+Dialog {
+    Border: Alias
+}
+ToolTip {
+    Border: BevelBorder {
+        BevelType: LOWERED
+    }
+}
+ComboBox {
+    Border: Thin {
+        Stroke: HEAVY
+    }
+}
+)");
+
+  // A declaration names its class in the header; a reference composes it.
+  assert(std::dynamic_pointer_cast<BevelBorder>(theme->get_border("Button.Border")));
+  assert(std::dynamic_pointer_cast<EtchedBorder>(theme->get_border("Panel.Border")));
+  auto thin = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
+  assert(thin and thin->get_stroke() == Stroke::DOUBLE);
+  assert(thin->get_line_color() and *thin->get_line_color() == (Color { 0x11, 0x22, 0x33 }));
+
+  // An alias copies the class and the fields; its own fields override.
+  auto alias = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Dialog.Border"));
+  assert(alias and alias->get_stroke() == Stroke::DASHED);
+  assert(alias->get_line_color() and *alias->get_line_color() == (Color { 0x11, 0x22, 0x33 }));
+
+  // An inline block names its class in the header.
+  assert(std::dynamic_pointer_cast<BevelBorder>(theme->get_border("ToolTip.Border")));
+
+  // A block may inherit a named border and override one field.
+  auto overridden = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Border"));
+  assert(overridden and overridden->get_stroke() == Stroke::HEAVY);
+  assert(overridden->get_line_color() and *overridden->get_line_color() == (Color { 0x11, 0x22, 0x33 }));
+}
+
 void test_stroke_none() {
   auto theme = std::make_shared<TextTheme>();
   theme->load_text(R"(
@@ -575,6 +642,7 @@ void test_Theme() {
   test_nested_markdown_table();
   test_inheritance();
   test_declarations();
+  test_border_types();
   test_none_border_and_margin();
   test_stroke_none();
   test_example_theme_file();

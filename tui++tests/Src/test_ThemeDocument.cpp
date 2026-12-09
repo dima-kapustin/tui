@@ -73,6 +73,54 @@ MyFont: Font {
   assert(declared_font->get_base() == "Font");
 }
 
+void test_declaration_types() {
+  auto document = ThemeDocument { };
+  document.load_text(R"(
+Thin: LineBorder {
+    Stroke: LIGHT
+}
+Alias: Thin {
+    Stroke: DOUBLE
+}
+Pair: Alias {
+}
+MyFont: Font {
+    Family: "Monospaced"
+}
+MyColor: Color #010203
+ColorAlias: MyColor {
+}
+FontAlias: MyFont {
+    Size: 12
+}
+Forward: Later {
+}
+Later: LineBorder {
+}
+Derived: Button {
+}
+CycleA: CycleB {
+}
+CycleB: CycleA {
+}
+)");
+  auto type_of = [&document](std::string_view path) {
+    auto node = document.find(path);
+    return node ? node->declaration_type() : std::string { };
+  };
+  assert(type_of("Thin") == "Border");
+  assert(type_of("Alias") == "Border");
+  assert(type_of("Pair") == "Border");
+  assert(type_of("MyFont") == "Font");
+  assert(type_of("ColorAlias") == "Color");
+  assert(type_of("FontAlias") == "Font");
+  assert(type_of("Forward").empty());
+  assert(type_of("Later") == "Border");
+  assert(type_of("Derived").empty());
+  assert(type_of("CycleA").empty());
+  assert(type_of("CycleB").empty());
+}
+
 void test_round_trip_files() {
   for (auto &&backend : { "text", "sixel" }) {
     for (auto &&name : { "default", "dark" }) {
@@ -228,6 +276,7 @@ ComboBox {
 void test_ThemeDocument() {
   std::fprintf(stderr, "test_ThemeDocument: parse tree, round-trip and line edits\n");
   test_parse_tree();
+  test_declaration_types();
   test_round_trip_files();
   test_edit_rewrites_only_the_line();
   test_base_editing();

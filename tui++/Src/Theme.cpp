@@ -7,7 +7,10 @@
 #include <tui++/Point.h>
 #include <tui++/Shadow.h>
 #include <tui++/Stroke.h>
+#include <tui++/border/BevelBorder.h>
+#include <tui++/border/EtchedBorder.h>
 #include <tui++/border/LineBorder.h>
+#include <tui++/theme/BorderType.h>
 
 #include <cctype>
 #include <fstream>
@@ -146,7 +149,39 @@ void Theme::load_text(std::string_view text) {
           // symbol table says which value to compose when the name is used.
           // A color is one scalar and keeps it under Value.
           auto key = *type == Symbol::Type::COLOR ? std::string(name) + ".Value" : std::string(name);
+          // A concrete border class is part of the value: an inheriting block
+          // copies the field and builds the same subclass.
+          if (tui::theme::is_border_type(type_name)) {
+            put(key + ".Type", std::string(type_name));
+          }
           symbols.insert_or_assign(std::string(name), Symbol { *type, std::move(key) });
+          scopes.emplace_back(name);
+          continue;
+        }
+        if (scopes.empty()) {
+          if (auto symbol = symbols.find(std::string(type_name)); symbol != symbols.end()) {
+            // A top-level alias of a declared value: same type, and the fields
+            // are copied now so a later reference resolves in this pass.
+            auto key = symbol->second.type == Symbol::Type::COLOR
+                ? std::string(name) + ".Value"
+                : std::string(name);
+            if (symbol->second.type == Symbol::Type::COLOR) {
+              if (auto color = get<std::optional<Color>>(symbol->second.key)) {
+                put(key, *color);
+              }
+            } else {
+              copy_block(symbol->second.key, key);
+            }
+            symbols.insert_or_assign(std::string(name), Symbol { symbol->second.type, std::move(key) });
+            scopes.emplace_back(name);
+            continue;
+          }
+        }
+        if (name == "Border" and tui::theme::is_border_type(type_name)) {
+          // An inline border block names its class in its header:
+          // Border: BevelBorder { ... }. The field carries the class into an
+          // inheriting block's copy.
+          put(qualify(scopes, name) + ".Type", std::string(type_name));
           scopes.emplace_back(name);
           continue;
         }
@@ -200,22 +235,55 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
   if (is_none(key)) {
     return { };
   }
-  // A border block spells its line out: Border { Stroke: LIGHT Color:
-  // #000000 }. `Stroke: NONE` (or `none`) removes the border entirely.
+  // A border block names its class in the header: Border: BevelBorder { ... }.
+  // A block without a class (a legacy `Border { ... }`) is a line border.
   if (has_fields(key)) {
-    auto stroke = Stroke::LIGHT;
-    auto stroke_key = field(key, "Stroke");
-    if (is_none(stroke_key)) {
+    auto type_name = get<std::string>(field(key, "Type"), "");
+    auto type = type_name.empty() ? tui::theme::border_type("LineBorder") : tui::theme::border_type(type_name);
+    if (not type) {
       return { };
     }
-    auto stroke_name = get<std::string>(stroke_key, "");
-    if (stroke_name == "NONE") {
-      return { };
+    switch (type->kind) {
+      case tui::theme::BorderKind::LINE: {
+        auto stroke = Stroke::LIGHT;
+        auto stroke_key = field(key, "Stroke");
+        if (is_none(stroke_key)) {
+          return { };
+        }
+        auto stroke_name = get<std::string>(stroke_key, "");
+        if (stroke_name == "NONE") {
+          return { };
+        }
+        if (not stroke_name.empty() and not parse_stroke(stroke_name, stroke)) {
+          return { };
+        }
+        return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")));
+      }
+      case tui::theme::BorderKind::BEVEL: {
+        auto bevel_type = BevelBorder::RAISED;
+        auto bevel_name = get<std::string>(field(key, "BevelType"), std::string(tui::theme::border_field_default(*type, "BevelType")));
+        if (bevel_name == "LOWERED") {
+          bevel_type = BevelBorder::LOWERED;
+        } else if (bevel_name != "RAISED") {
+          return { };
+        }
+        auto highlight = get<std::optional<Color>>(field(key, "HighlightColor"));
+        auto shadow = get<std::optional<Color>>(field(key, "ShadowColor"));
+        auto highlight_outer = highlight.transform([](Color const &color) { return color.brighter(); });
+        auto shadow_inner = shadow.transform([](Color const &color) { return color.brighter(); });
+        return make_shared_resource<BevelBorder>(bevel_type, highlight_outer, highlight, shadow, shadow_inner);
+      }
+      case tui::theme::BorderKind::ETCHED: {
+        auto etch_type = EtchedBorder::LOWERED;
+        auto etch_name = get<std::string>(field(key, "EtchType"), std::string(tui::theme::border_field_default(*type, "EtchType")));
+        if (etch_name == "RAISED") {
+          etch_type = EtchedBorder::RAISED;
+        } else if (etch_name != "LOWERED") {
+          return { };
+        }
+        return make_shared_resource<EtchedBorder>(etch_type, get<std::optional<Color>>(field(key, "HighlightColor")), get<std::optional<Color>>(field(key, "ShadowColor")));
+      }
     }
-    if (not stroke_name.empty() and not parse_stroke(stroke_name, stroke)) {
-      return { };
-    }
-    return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")));
   }
   return get_lazy<Border>(key);
 }
@@ -291,6 +359,9 @@ std::optional<Theme::Symbol::Type> Theme::symbol_type(std::string_view name) {
   }
   if (name == "Color") {
     return Symbol::Type::COLOR;
+  }
+  if (tui::theme::is_border_type(name)) {
+    return Symbol::Type::BORDER;
   }
   return std::nullopt;
 }

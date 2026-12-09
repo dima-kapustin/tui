@@ -148,11 +148,16 @@ public:
       return this->rendered;
     }
 
-    // A top-level block whose `: Name` suffix is a value type, not a base:
-    // `MyFont: Font { ... }`, `MyBorder: Border { ... }`.
+    // The generic value type this block declares (`Border`, `Font`, ...), or
+    // empty when it declares no value. An alias follows the declaration it
+    // names: `MyBorder2: MyBorder { ... }` declares a border when MyBorder
+    // does. A concrete border class (`MyBorder: BevelBorder`) declares a
+    // Border.
+    std::string declaration_type() const;
+
+    // A top-level block declaring a value a name may be used for.
     bool is_declaration() const {
-      auto owner = this->parent.lock();
-      return this->kind == Kind::BLOCK and owner and owner->is_root() and theme_value_type(this->base);
+      return not declaration_type().empty();
     }
 
     std::shared_ptr<TreeNode> get_parent() const override;

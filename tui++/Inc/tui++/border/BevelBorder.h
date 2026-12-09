@@ -20,8 +20,8 @@ public:
       bevel_type(bevel_type) {
   }
 
-  BevelBorder(BevelType bevel_type, Color highlight_color, Color shadow_color) {
-    BevelBorder(bevel_type, highlight_color.brighter(), highlight_color, shadow_color, shadow_color.brighter());
+  BevelBorder(BevelType bevel_type, Color highlight_color, Color shadow_color) :
+      BevelBorder(bevel_type, highlight_color.brighter(), highlight_color, shadow_color, shadow_color.brighter()) {
   }
 
   BevelBorder(BevelType bevel_type, std::optional<Color> highlight_outer_color, std::optional<Color> highlight_inner_color, std::optional<Color> shadow_outer_color, std::optional<Color> shadow_inner_color) :

@@ -177,7 +177,9 @@ public:
   // A block may inherit another (`DropDownButton: Button { ... }`): a property
   // the derived block does not set is copied from the base. A top-level value
   // type (`MyFont: Font { ... }`, `MyColor: Color #RRGGBB`) declares a name
-  // that later values may use.
+  // that later values may use. A border names its class
+  // (`MyThin: LineBorder { ... }`), and a declaration may alias an earlier one
+  // (`MyThinner: MyThin { ... }`).
   //
   // Scalar values are colors (`#RRGGBB`), booleans, integers and decimals; a
   // line starting with `#` or `//` is a comment, and an unparsed value is

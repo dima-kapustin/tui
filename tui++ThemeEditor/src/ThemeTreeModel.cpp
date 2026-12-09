@@ -345,7 +345,7 @@ std::vector<std::string> ThemeTreeModel::declarations(std::string_view type) con
     if (not node) {
       continue;
     }
-    if (node->is_block() and node->is_declaration() and node->get_base() == type) {
+    if (node->is_block() and node->declaration_type() == std::string(type)) {
       result.push_back(node->get_name());
     } else if (type == "Color" and node->is_property() and std::string_view(node->get_value()).starts_with("Color ")) {
       result.push_back(node->get_name());
