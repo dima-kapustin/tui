@@ -34,6 +34,11 @@ protected:
   std::shared_ptr<Component> create_component() override;
   void prepare_component(CellValue const &value, std::string_view text) override;
   CellValue get_value() const override;
+  // Called with the picked item's index before the standard commit. A
+  // subclass that returns true handled the pick itself (it opened another
+  // editor, for example) and the combo does not commit it.
+  virtual bool pick_handled(size_t index);
+
   void editor_started() override;
   bool handle_escape() override;
   bool is_popup_open() const override;

@@ -19,10 +19,13 @@
 #include <tui++/event/FocusEvent.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace editor {
 
@@ -57,23 +60,70 @@ void dim_inherited(tui::Graphics &g, tui::TableCellContext const &context) {
   g.set_foreground_color(color);
 }
 
-// A color cell opens the chooser on the edit gesture (double click or F2). The
-// cell has no editor component of its own: the pick writes the new text back
-// through the table and the next paint shows the swatch.
-void pick_color(tui::Table &table, size_t row, size_t column, std::string const &raw) {
+// Opens the color chooser for a color cell. The cell has no editor component of
+// its own: the pick writes the new text back through the table and the next
+// paint shows the swatch. `prefix` stays in front of the written literal, so a
+// one-line `Name: Color #RRGGBB` declaration keeps its type.
+void pick_color(tui::Table &table, size_t row, size_t column, std::string_view prefix, tui::Color initial) {
   auto frame = find_frame(&table);
   if (not frame) {
     return;
   }
-  auto prefix = raw.starts_with("Color ") ? std::string("Color ") : std::string { };
-  auto text = std::string_view(raw).substr(prefix.size());
-  auto picked = tui::ColorChooser::show_dialog(frame, "Color", parse_hex_color(text));
+  auto picked = tui::ColorChooser::show_dialog(frame, "Color", initial);
   if (not picked) {
     table.request_focus(tui::FocusEvent::Cause::ACTIVATION);
     return;
   }
-  table.value_changed(row, column, tui::CellValue(prefix + color_hex(*picked)));
+  table.value_changed(row, column, tui::CellValue(std::string(prefix) + color_hex(*picked)));
   table.request_focus(tui::FocusEvent::Cause::ACTIVATION);
+}
+
+// A combo whose first item leaves the declaration list: choosing it opens the
+// cell's ordinary editor for a value written out on the row itself instead of
+// committing that item.
+class LiteralChoiceCellEditor: public tui::ComboBoxCellEditor {
+public:
+  LiteralChoiceCellEditor(std::vector<Item> items, std::function<void(tui::Table &)> open_literal) :
+      ComboBoxCellEditor(std::move(items)),
+      open_literal(std::move(open_literal)) {
+  }
+
+protected:
+  bool pick_handled(size_t index) override {
+    if (index != 0) {
+      return false;
+    }
+    // stop_editing drops the table's reference to this editor, so the call
+    // below has to keep it alive.
+    auto self = shared_from_this();
+    if (auto table = get_table()) {
+      table->stop_editing(false);
+      this->open_literal(*table);
+    }
+    return true;
+  }
+
+private:
+  std::function<void(tui::Table &)> open_literal;
+};
+
+// The first item is the cell's own literal value (or `(literal)` when the cell
+// names a declaration); the rest are the declarations the value may name.
+std::vector<ComboBoxCellEditor::Item> declaration_items(std::string const &raw, std::vector<std::string> const &declarations) {
+  auto items = std::vector<ComboBoxCellEditor::Item> { };
+  if (is_hex_color(raw)) {
+    items.push_back({ raw, tui::CellValue(raw) });
+  } else {
+    items.push_back({ "(literal)", tui::CellValue() });
+  }
+  for (auto const &name : declarations) {
+    items.push_back({ name, tui::CellValue(name) });
+  }
+  return items;
+}
+
+bool declares(std::vector<std::string> const &declarations, std::string const &value) {
+  return std::find(declarations.begin(), declarations.end(), value) != declarations.end();
 }
 
 }
@@ -101,9 +151,36 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
     inner = std::make_shared<ComboBoxCellEditor>(std::move(items));
   } else if (node->is_property()) {
     auto raw = node->raw_value();
-    if (is_hex_color(raw) or (raw.starts_with("Color ") and is_hex_color(std::string_view(raw).substr(6)))) {
-      pick_color(table, row, column, raw);
+    // A one-line color declaration keeps its `Color ` prefix; the chooser
+    // edits the value behind it rather than replacing the declaration.
+    if (raw.starts_with("Color ") and is_hex_color(std::string_view(raw).substr(6))) {
+      pick_color(table, row, column, "Color ", parse_hex_color(std::string_view(raw).substr(6)));
       return;
+    }
+
+    auto colors = model ? model->declarations("Color") : std::vector<std::string> { };
+    auto fonts = model ? model->declarations("Font") : std::vector<std::string> { };
+    auto color_editor = [&](std::optional<tui::Color> seed) {
+      auto initial = seed.value_or(tui::Color { 255, 255, 255 });
+      return std::make_shared<LiteralChoiceCellEditor>(
+          declaration_items(raw, colors),
+          [row, column, initial](tui::Table &table) { pick_color(table, row, column, { }, initial); });
+    };
+    if (is_hex_color(raw)) {
+      if (colors.empty()) {
+        pick_color(table, row, column, { }, parse_hex_color(raw));
+        return;
+      }
+      inner = color_editor(parse_hex_color(raw));
+    } else if (declares(colors, raw)) {
+      inner = color_editor(model->declared_color(raw));
+    } else if (declares(fonts, raw)) {
+      inner = std::make_shared<LiteralChoiceCellEditor>(
+          declaration_items(raw, fonts),
+          [row, column](tui::Table &table) {
+            auto text = std::make_shared<TableCellEditor>();
+            text->start_editing(table, row, column);
+          });
     } else if (is_bool_value(raw)) {
       inner = std::make_shared<CheckBoxCellEditor>();
     } else if (is_enum_key(node->name)) {

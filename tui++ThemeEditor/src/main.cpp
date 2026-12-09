@@ -10,7 +10,8 @@
 // A block row's value cell shows `: Name` for its inheritance suffix (or
 // `: (none)`); a declaration shows `: Font`/`: Color`. Double-click/F2 opens
 // the editor for the cell, Enter commits, Escape cancels. A color cell opens
-// the color chooser on that same double click. File > Open lists the themes of
+// the color chooser, or a list of the file's declared colors when it has any;
+// the first item opens the chooser. File > Open lists the themes of
 // both backends; Save writes only the edited lines. Look and Feel switches the
 // terminal backend live.
 //
@@ -50,8 +51,9 @@ int usage(char const *program) {
                "The Object column is the theme file tree, Value edits it, and Preview\n"
                "paints a live sample. A block's value cell shows its ': Name' suffix;\n"
                "': (none)' adds no inheritance. Double-click/F2 edits a value; a color\n"
-               "cell opens the color chooser at once. File > Open, Save and Reload; Look\n"
-               "and Feel switches the backend; Ctrl+C or File > Exit quits.\n",
+               "cell opens the chooser, or the file's declared colors it may name.\n"
+               "File > Open, Save and Reload; Look and Feel switches the backend;\n"
+               "Ctrl+C or File > Exit quits.\n",
                program);
   return 1;
 }

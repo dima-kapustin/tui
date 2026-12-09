@@ -1,13 +1,16 @@
 #pragma once
 
 #include <tui++/CellValue.h>
+#include <tui++/Color.h>
 #include <tui++/theme/ThemeDocument.h>
 #include <tui++/table/TreeTableModel.h>
 #include <tui++/tree/TreeNode.h>
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -105,6 +108,15 @@ public:
   // sibling blocks first, then the unshadowed root blocks. The current base is
   // kept even when it is missing or a cycle.
   std::vector<std::string> base_candidates(std::shared_ptr<ThemeItemNode> const &node) const;
+
+  // The names of the top-level declarations of `type`, in file order: a block
+  // whose `: Type` suffix names the value type, and for "Color" also the
+  // one-line `Name: Color #RRGGBB` properties.
+  std::vector<std::string> declarations(std::string_view type) const;
+
+  // The color declaration `name` resolves to, following a reference to another
+  // color declaration; empty when `name` declares no color.
+  std::optional<tui::Color> declared_color(std::string_view name) const;
 
   // Refreshes every row's cached values; called after a document edit.
   void refresh();

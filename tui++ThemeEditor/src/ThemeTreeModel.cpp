@@ -337,6 +337,57 @@ std::vector<std::string> ThemeTreeModel::base_candidates(std::shared_ptr<ThemeIt
   return result;
 }
 
+std::vector<std::string> ThemeTreeModel::declarations(std::string_view type) const {
+  auto result = std::vector<std::string> { };
+  auto root = this->document->get_root();
+  for (auto index = size_t { 0 }; root and index != root->get_child_count(); ++index) {
+    auto node = std::dynamic_pointer_cast<tui::ThemeDocument::Node>(root->get_child(index));
+    if (not node) {
+      continue;
+    }
+    if (node->is_block() and node->is_declaration() and node->get_base() == type) {
+      result.push_back(node->get_name());
+    } else if (type == "Color" and node->is_property() and std::string_view(node->get_value()).starts_with("Color ")) {
+      result.push_back(node->get_name());
+    }
+  }
+  return result;
+}
+
+std::optional<tui::Color> ThemeTreeModel::declared_color(std::string_view name) const {
+  auto path = std::string(name);
+  for (auto guard = size_t { 0 }; guard != 64; ++guard) {
+    auto node = this->document->find(path);
+    if (not node) {
+      return std::nullopt;
+    }
+    auto value = std::string { };
+    if (node->is_property()) {
+      value = node->get_value();
+      if (std::string_view(value).starts_with("Color ")) {
+        value.erase(0, 6);
+      }
+    } else if (node->is_declaration() and node->get_base() == "Color") {
+      auto inner = this->document->find(path + ".Value");
+      if (not inner or not inner->is_property()) {
+        return std::nullopt;
+      }
+      value = inner->get_value();
+    } else {
+      return std::nullopt;
+    }
+    if (is_hex_color(value)) {
+      return parse_hex_color(value);
+    }
+    // The declaration names another one; resolve that the same way.
+    if (value.empty() or value == path) {
+      return std::nullopt;
+    }
+    path = std::move(value);
+  }
+  return std::nullopt;
+}
+
 void ThemeTreeModel::value_changed(std::shared_ptr<tui::TreeNode> const &node, size_t column, tui::CellValue value) {
   auto item = std::dynamic_pointer_cast<ThemeItemNode>(node);
   if (not item or column != 1 or not item->source) {

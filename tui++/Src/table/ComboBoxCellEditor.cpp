@@ -26,11 +26,16 @@ std::shared_ptr<Component> ComboBoxCellEditor::create_component() {
   }
   this->combo = combo;
 
-  auto weak_editor = weak_from_this();
+  auto weak_editor = std::weak_ptr<ComboBoxCellEditor> {
+      std::static_pointer_cast<ComboBoxCellEditor>(shared_from_this()) };
   // A pick or an Enter commit fires the combo's ActionEvent; that is the one
   // gesture that writes the selected item's value back.
   combo->add_listener([weak_editor](ActionEvent &) {
     if (auto editor = weak_editor.lock()) {
+      auto index = editor->combo ? editor->combo->get_selected_index() : std::nullopt;
+      if (index and editor->pick_handled(*index)) {
+        return;
+      }
       editor->commit_edit();
     }
   });
@@ -62,6 +67,10 @@ void ComboBoxCellEditor::editor_started() {
   if (this->combo and this->combo->is_showing()) {
     this->combo->set_popup_visible(true);
   }
+}
+
+bool ComboBoxCellEditor::pick_handled(size_t) {
+  return false;
 }
 
 bool ComboBoxCellEditor::handle_escape() {
