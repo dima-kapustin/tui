@@ -16,6 +16,12 @@
 // both backends; Save writes only the edited lines. Look and Feel switches the
 // terminal backend live.
 //
+// Hovering a row draws its actions at the right of the Object column: '+' adds
+// a property, 'R' renames a declaration, '-' removes the declaration, reverts
+// the property or removes an inline border/shadow/insets. Double-click/F2 on a
+// declaration's name edits the name in place and rewrites its references. A
+// color declaration listed in the Global group renames the same way.
+//
 // The theme files sit at .tui/laf/<backend>/<name>.tui above the working
 // directory; the editor finds the nearest one the way the other demos do.
 // Without a theme name the "default" theme opens. File > Reload discards
@@ -50,10 +56,12 @@ int usage(char const *program) {
                "  --log-events  write the event/resize/graphics history to stderr\n"
                "\n"
                "The Object column is the theme file tree, Value edits it, and Preview\n"
-               "merges a component's rows and paints its live sample in them. A block's\n"
-               "value cell shows its ': Name' suffix; ': (none)' adds no inheritance.\n"
-               "Double-click/F2 edits a value; a color cell opens the chooser, or the\n"
-               "file's declared colors it may name. File > Open, Save and Reload; Look\n"
+               "merges a component's rows and paints its live sample in them. Hover a row\n"
+               "for its actions: '+' adds a property, 'R' renames a declaration, '-'\n"
+               "removes it or reverts the property. A block's value cell shows its\n"
+               "': Name' suffix; ': (none)' adds no inheritance. Double-click/F2 edits a\n"
+               "value, or the name of a declaration. A color cell opens the chooser, or\n"
+               "the file's declared colors it may name. File > Open, Save and Reload; Look\n"
                "and Feel switches the backend; Ctrl+C or File > Exit quits.\n",
                program);
   return 1;
