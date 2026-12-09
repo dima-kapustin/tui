@@ -21,7 +21,9 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
 
 add_executable(${PROJECT_NAME}
     ${SOURCES}
+    ../src/ThemeEditor.cpp
     ../src/ThemeEditors.cpp
+    ../src/ThemePreviews.cpp
     ../src/ThemeTreeModel.cpp
 )
 

@@ -8,12 +8,14 @@
 #include <cstdio>
 
 void test_EditorModel();
+void test_RowActionClicks();
 
 int main() {
   setvbuf(stderr, nullptr, _IONBF, 0);
   setvbuf(stdout, nullptr, _IONBF, 0);
 
   test_EditorModel();
+  test_RowActionClicks();
 
   std::fprintf(stderr, "ThemeEditorTests: ok\n");
   return 0;
