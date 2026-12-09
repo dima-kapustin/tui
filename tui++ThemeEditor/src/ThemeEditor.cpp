@@ -18,6 +18,7 @@
 #include <tui++/MenuBar.h>
 #include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
+#include <tui++/PopupMenu.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/Table.h>
@@ -36,6 +37,7 @@
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/theme/BorderType.h>
 
 #include <algorithm>
 #include <cctype>
@@ -155,6 +157,68 @@ std::optional<std::string> prompt_text(std::shared_ptr<Frame> const &owner, std:
   dialog->set_location_relative_to(owner);
   dialog->set_visible(true);
   return *result;
+}
+
+// A modal yes/no prompt: `accept_text` closes it with true, Cancel, Escape
+// and closing the window with false.
+bool confirm(std::shared_ptr<Frame> const &owner, std::string const &title, std::string const &accept_text) {
+  auto dialog = make_component<Dialog>(owner, title, Dialog::ModalityType::APPLICATION_MODAL);
+  auto buttons = make_component<Panel>();
+  buttons->set_layout(std::make_shared<BoxLayout>(buttons.get(), BoxLayout::X));
+  auto accept = make_component<Button>(accept_text);
+  auto cancel = make_component<Button>("Cancel");
+  buttons->add(accept);
+  buttons->add(cancel);
+  dialog->add(buttons);
+  dialog->get_root_pane()->set_default_dutton(cancel);
+
+  auto result = std::make_shared<bool>(false);
+  auto weak_dialog = std::weak_ptr<Dialog> { dialog };
+  accept->add_listener([result, weak_dialog](ActionEvent &) {
+    *result = true;
+    if (auto dialog = weak_dialog.lock()) {
+      dialog->set_visible(false);
+    }
+  });
+  cancel->add_listener([weak_dialog](ActionEvent &) {
+    if (auto dialog = weak_dialog.lock()) {
+      dialog->set_visible(false);
+    }
+  });
+  dialog->add_listener([weak_dialog](KeyEvent &e) {
+    if (e.id == KeyEvent::KEY_PRESSED and e.get_key_code() == KeyEvent::VK_ESCAPE) {
+      if (auto dialog = weak_dialog.lock()) {
+        dialog->set_visible(false);
+      }
+      e.consume();
+    }
+  });
+
+  dialog->pack();
+  dialog->set_location_relative_to(owner);
+  dialog->set_visible(true);
+  return *result;
+}
+
+// The fields a new value block starts with. A border's color follows the
+// component that owns it, or is black for a global declaration.
+void add_value_defaults(ThemeDocument &document, std::shared_ptr<ThemeDocument::Node> const &block, std::string const &name, std::string const &border_color) {
+  if (name == "Border") {
+    document.add_property(block, "Stroke", "LIGHT");
+    document.add_property(block, "Color", border_color);
+  } else if (name == "Shadow") {
+    document.add_property(block, "Color", "#000000");
+    document.add_property(block, "Opacity", "0.5");
+    if (auto offset = document.add_block(block, "Offset")) {
+      document.add_property(offset, "X", "2");
+      document.add_property(offset, "Y", "1");
+    }
+    document.add_property(block, "Spread", "0");
+  } else {
+    for (auto field : { "Top", "Left", "Bottom", "Right" }) {
+      document.add_property(block, field, "0");
+    }
+  }
 }
 
 // The deepest child of a detached sample under `point`, with `point` converted
@@ -329,6 +393,16 @@ void ThemeEditor::build_ui() {
     }
   });
 
+  // The table's context menu is rebuilt for the row under each popup trigger;
+  // the Edit menu stays as the keyboard fallback.
+  this->context_menu = make_component<PopupMenu>();
+  this->table->set_component_popup_menu(this->context_menu);
+  this->table->add_listener([weak = weak_from_this()](MousePressEvent &e) {
+    if (auto app = weak.lock(); app and e.id == MousePressEvent::MOUSE_PRESSED and e.is_popup_trigger) {
+      app->rebuild_context_menu(e.x, e.y);
+    }
+  });
+
   build_menu();
   this->frame->set_visible(true);
 }
@@ -432,6 +506,22 @@ void ThemeEditor::build_menu() {
   add_item(edit_menu, "Remove Insets", [weak = weak_from_this()] {
     if (auto app = weak.lock()) {
       app->remove_block_from_selected("Margin");
+    }
+  });
+  edit_menu->add_separator();
+  add_item(edit_menu, "Add Border Declaration...", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->add_declaration("Border");
+    }
+  });
+  add_item(edit_menu, "Add Shadow Declaration...", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->add_declaration("Shadow");
+    }
+  });
+  add_item(edit_menu, "Remove Declaration", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->remove_declaration();
     }
   });
 
@@ -755,9 +845,13 @@ void ThemeEditor::add_selected_property() {
   apply_structural_change("Added " + added->get_path());
 }
 
-std::shared_ptr<ThemeItemNode> ThemeEditor::selected_component() const {
+std::shared_ptr<ThemeItemNode> ThemeEditor::selected_item() const {
   auto selected = this->table ? this->table->get_selection_model()->get_selected_cell() : std::nullopt;
-  auto node = selected ? std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(selected->row)) : nullptr;
+  return selected ? std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(selected->row)) : nullptr;
+}
+
+std::shared_ptr<ThemeItemNode> ThemeEditor::selected_component() const {
+  auto node = selected_item();
   while (node and not node->is_component_block()) {
     node = node->parent.lock();
   }
@@ -787,23 +881,10 @@ void ThemeEditor::add_block_to_selected(std::string name) {
     refresh_status();
     return;
   }
-  if (name == "Border") {
-    auto color = laf::LookAndFeel::get<Color>(component->path + ".ForegroundColor", Color { 0, 0, 0 });
-    this->document->add_property(block, "Stroke", "LIGHT");
-    this->document->add_property(block, "Color", color_hex(color));
-  } else if (name == "Shadow") {
-    this->document->add_property(block, "Color", "#000000");
-    this->document->add_property(block, "Opacity", "0.5");
-    if (auto offset = this->document->add_block(block, "Offset")) {
-      this->document->add_property(offset, "X", "2");
-      this->document->add_property(offset, "Y", "1");
-    }
-    this->document->add_property(block, "Spread", "0");
-  } else {
-    for (auto field : { "Top", "Left", "Bottom", "Right" }) {
-      this->document->add_property(block, field, "0");
-    }
-  }
+  auto color = name == "Border"
+      ? color_hex(laf::LookAndFeel::get<Color>(component->path + ".ForegroundColor", Color { 0, 0, 0 }))
+      : std::string { };
+  add_value_defaults(*this->document, block, name, color);
   apply_structural_change("Added " + name + " to " + component->name);
 }
 
@@ -839,6 +920,216 @@ void ThemeEditor::remove_block_from_selected(std::string name) {
     return;
   }
   apply_structural_change("Removed " + name + " from " + component->name);
+}
+
+void ThemeEditor::add_declaration(std::string kind) {
+  auto text = prompt_text(this->frame, "Add " + kind + " Declaration", "");
+  if (not text) {
+    return;
+  }
+  auto name = *text;
+  while (not name.empty() and std::isspace(static_cast<unsigned char>(name.front()))) {
+    name.erase(name.begin());
+  }
+  while (not name.empty() and std::isspace(static_cast<unsigned char>(name.back()))) {
+    name.pop_back();
+  }
+  // A class name, a value type or an existing block is not a free name; the
+  // parser reads the first two as a type, not as a declaration.
+  if (not is_identifier(name) or tui::theme::is_border_type(name) or is_value_block(name) or name == "Color") {
+    this->message = "Not a free declaration name: " + name;
+    refresh_status();
+    return;
+  }
+  if (this->document->find(name)) {
+    this->message = name + " already exists";
+    refresh_status();
+    return;
+  }
+
+  // Declarations are read before the components that use them: insert above
+  // the first component, after the global defaults and declarations.
+  auto root = this->document->get_root();
+  auto index = root->get_child_count();
+  for (auto i = size_t { 0 }; i != root->get_child_count(); ++i) {
+    auto child = std::dynamic_pointer_cast<ThemeDocument::Node>(root->get_child(i));
+    if (not child) {
+      continue;
+    }
+    auto global = child->is_property() or child->get_name() == "Font" or child->get_name() == "Shadow" or child->is_declaration();
+    if (not global) {
+      index = i;
+      break;
+    }
+  }
+
+  auto block = this->document->insert_block(root, index, name, kind == "Border" ? "LineBorder" : "Shadow");
+  if (not block) {
+    this->message = "Could not add " + kind + " declaration " + name;
+    refresh_status();
+    return;
+  }
+  add_value_defaults(*this->document, block, kind, "#000000");
+  apply_structural_change("Added " + kind + " declaration " + name);
+}
+
+std::vector<std::string> ThemeEditor::declaration_references(std::string const &name) const {
+  auto result = std::vector<std::string> { };
+  if (not this->document) {
+    return result;
+  }
+  auto visit = [&](ThemeDocument::NodePtr const &node, auto &self) -> void {
+    if (node->is_block() and node->get_base() == name) {
+      result.push_back(node->get_path());
+    } else if (node->is_property() and (node->get_name() == "Border" or node->get_name() == "Shadow") and node->get_value() == name) {
+      result.push_back(node->get_path());
+    }
+    for (auto i = size_t { 0 }; i != node->get_child_count(); ++i) {
+      if (auto child = std::dynamic_pointer_cast<ThemeDocument::Node>(node->get_child(i))) {
+        self(child, self);
+      }
+    }
+  };
+  visit(this->document->get_root(), visit);
+  return result;
+}
+
+void ThemeEditor::remove_declaration() {
+  auto item = selected_item();
+  if (not item or not item->declaration or not item->source or not item->source->is_block()) {
+    this->message = "Select a declaration";
+    refresh_status();
+    return;
+  }
+  auto name = item->name;
+  auto type = item->source->declaration_type();
+  auto noun = type.empty() ? std::string("value") : type;
+  auto references = declaration_references(name);
+  if (not references.empty()) {
+    auto prompt = "Remove " + noun + " " + name + "? " + std::to_string(references.size()) +
+        (references.size() == 1 ? " reference still names it." : " references still name it.");
+    if (not confirm(this->frame, prompt, "Remove")) {
+      return;
+    }
+  }
+  if (not this->document->remove_block(item->source)) {
+    this->message = "Could not remove " + name;
+    refresh_status();
+    return;
+  }
+  apply_structural_change("Removed " + noun + " declaration " + name);
+}
+
+void ThemeEditor::rebuild_context_menu(int x, int y) {
+  if (not this->context_menu or not this->table) {
+    return;
+  }
+  while (this->context_menu->get_component_count() != 0) {
+    this->context_menu->remove(size_t { 0 });
+  }
+  auto add = [this](std::string text, std::function<void()> action) {
+    auto item = this->context_menu->add(std::move(text));
+    item->add_listener([action = std::move(action)](ActionEvent &) {
+      action();
+    });
+  };
+
+  auto row = this->table->get_row_at(y);
+  if (row >= 0) {
+    this->table->select_cell(size_t(row), size_t(std::max(0, this->table->get_column_at(x))));
+  }
+  auto item = row >= 0 ? std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(size_t(row))) : nullptr;
+  auto weak = weak_from_this();
+  add("Add Border Declaration...", [weak] {
+    if (auto app = weak.lock()) {
+      app->add_declaration("Border");
+    }
+  });
+  add("Add Shadow Declaration...", [weak] {
+    if (auto app = weak.lock()) {
+      app->add_declaration("Shadow");
+    }
+  });
+  if (not item or item->is_root()) {
+    return;
+  }
+
+  // The Global group's descendants are value defaults and declarations, not
+  // components: only the declaration actions apply to them.
+  auto global = false;
+  for (auto node = item; node; node = node->parent.lock()) {
+    global = global or node->is_global();
+  }
+  if (global) {
+    if (item->declaration) {
+      this->context_menu->add_separator();
+      add("Remove Declaration", [weak] {
+        if (auto app = weak.lock()) {
+          app->remove_declaration();
+        }
+      });
+    }
+    return;
+  }
+  this->context_menu->add_separator();
+
+  add("Add Border", [weak] {
+    if (auto app = weak.lock()) {
+      app->add_block_to_selected("Border");
+    }
+  });
+  add("Remove Border", [weak] {
+    if (auto app = weak.lock()) {
+      app->remove_block_from_selected("Border");
+    }
+  });
+  add("Add Shadow", [weak] {
+    if (auto app = weak.lock()) {
+      app->add_block_to_selected("Shadow");
+    }
+  });
+  add("Remove Shadow", [weak] {
+    if (auto app = weak.lock()) {
+      app->remove_block_from_selected("Shadow");
+    }
+  });
+  add("Add Insets", [weak] {
+    if (auto app = weak.lock()) {
+      app->add_block_to_selected("Margin");
+    }
+  });
+  add("Remove Insets", [weak] {
+    if (auto app = weak.lock()) {
+      app->remove_block_from_selected("Margin");
+    }
+  });
+  add("Add Property...", [weak] {
+    if (auto app = weak.lock()) {
+      app->add_selected_property();
+    }
+  });
+
+  if (item->is_property()) {
+    this->context_menu->add_separator();
+    if (item->inherited) {
+      add("Override Inherited", [weak] {
+        if (auto app = weak.lock()) {
+          app->override_selected();
+        }
+      });
+    } else {
+      add("Revert to Inherited", [weak] {
+        if (auto app = weak.lock()) {
+          app->revert_selected();
+        }
+      });
+      add("Clear Value", [weak] {
+        if (auto app = weak.lock()) {
+          app->clear_selected();
+        }
+      });
+    }
+  }
 }
 
 void ThemeEditor::forward_preview_mouse(MouseEvent &e) {
@@ -921,45 +1212,7 @@ void ThemeEditor::clear_preview_hover() {
 }
 
 bool ThemeEditor::confirm_discard() {
-  if (not this->dirty) {
-    return true;
-  }
-  auto dialog = make_component<Dialog>(this->frame, "Discard unsaved changes?", Dialog::ModalityType::APPLICATION_MODAL);
-  auto buttons = make_component<Panel>();
-  buttons->set_layout(std::make_shared<BoxLayout>(buttons.get(), BoxLayout::X));
-  auto discard = make_component<Button>("Discard");
-  auto cancel = make_component<Button>("Cancel");
-  buttons->add(discard);
-  buttons->add(cancel);
-  dialog->add(buttons);
-  dialog->get_root_pane()->set_default_dutton(cancel);
-
-  auto result = std::make_shared<bool>(false);
-  auto weak_dialog = std::weak_ptr<Dialog> { dialog };
-  discard->add_listener([result, weak_dialog](ActionEvent &) {
-    *result = true;
-    if (auto dialog = weak_dialog.lock()) {
-      dialog->set_visible(false);
-    }
-  });
-  cancel->add_listener([weak_dialog](ActionEvent &) {
-    if (auto dialog = weak_dialog.lock()) {
-      dialog->set_visible(false);
-    }
-  });
-  dialog->add_listener([weak_dialog](KeyEvent &e) {
-    if (e.id == KeyEvent::KEY_PRESSED and e.get_key_code() == KeyEvent::VK_ESCAPE) {
-      if (auto dialog = weak_dialog.lock()) {
-        dialog->set_visible(false);
-      }
-      e.consume();
-    }
-  });
-
-  dialog->pack();
-  dialog->set_location_relative_to(this->frame);
-  dialog->set_visible(true);
-  return *result;
+  return not this->dirty or confirm(this->frame, "Discard unsaved changes?", "Discard");
 }
 
 void ThemeEditor::apply_theme() {

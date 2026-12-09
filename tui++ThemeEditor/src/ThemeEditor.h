@@ -6,11 +6,13 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace tui {
 class ButtonGroup;
 class Component;
 class MouseEvent;
+class PopupMenu;
 class TreeTable;
 }
 
@@ -56,6 +58,11 @@ private:
   void add_selected_property();
   void add_block_to_selected(std::string name);
   void remove_block_from_selected(std::string name);
+  void add_declaration(std::string kind);
+  void remove_declaration();
+  void rebuild_context_menu(int x, int y);
+  std::vector<std::string> declaration_references(std::string const &name) const;
+  std::shared_ptr<ThemeItemNode> selected_item() const;
   std::shared_ptr<ThemeItemNode> selected_component() const;
   void forward_preview_mouse(tui::MouseEvent &e);
   void clear_preview_hover();
@@ -73,6 +80,7 @@ private:
   std::shared_ptr<std::string> requested_backend;
   std::shared_ptr<tui::Frame> frame;
   std::shared_ptr<tui::TreeTable> table;
+  std::shared_ptr<tui::PopupMenu> context_menu;
   std::shared_ptr<ThemeTreeModel> model;
   std::shared_ptr<PreviewRegistry> previews;
   std::shared_ptr<tui::ThemeDocument> document;

@@ -246,6 +246,34 @@ void test_block_none() {
   assert(document2.text().find("Margin {") != std::string::npos);
 }
 
+void test_insert_block() {
+  auto document = ThemeDocument { };
+  document.load_text("Font {\n}\nThin: LineBorder {\n}\nFrame {\n}\n");
+  auto root = document.get_root();
+
+  // Inserted ahead of the first component, at the top level: no indentation,
+  // and the component follows the declaration.
+  auto added = document.insert_block(root, 2, "MyThin", "LineBorder");
+  assert(added and added->get_path() == "MyThin");
+  assert(document.add_property(added, "Stroke", "DOUBLE"));
+  assert(document.text() ==
+      "Font {\n}\nThin: LineBorder {\n}\nMyThin: LineBorder {\n    Stroke: DOUBLE\n}\nFrame {\n}\n");
+
+  // Two insertions at the same index keep the document's child order: the
+  // later insertion renders first, because it is the earlier sibling.
+  auto first = document.insert_block(root, 2, "Alpha", "LineBorder");
+  auto second = document.insert_block(root, 2, "Beta", "LineBorder");
+  assert(first and second);
+  auto text = document.text();
+  assert(text.find("Beta: LineBorder {\n}\nAlpha: LineBorder {\n}\nMyThin: LineBorder {\n    Stroke: DOUBLE\n}\nFrame {") != std::string::npos);
+
+  // An insertion that names no sibling appends to the file.
+  auto last = document.insert_block(root, root->get_child_count(), "Last", "LineBorder");
+  assert(last);
+  auto appended = document.text();
+  assert(appended.ends_with("Frame {\n}\nLast: LineBorder {\n}\n"));
+}
+
 void test_base_resolution() {
   auto document = ThemeDocument { };
   document.load_text(R"(
@@ -282,6 +310,7 @@ void test_ThemeDocument() {
   test_base_editing();
   test_add_remove_property();
   test_add_remove_block();
+  test_insert_block();
   test_block_none();
   test_base_resolution();
 }

@@ -362,10 +362,17 @@ ThemeDocument::NodePtr ThemeDocument::add_property(NodePtr const &block, std::st
 }
 
 ThemeDocument::NodePtr ThemeDocument::add_block(NodePtr const &block, std::string_view name, std::string_view base) {
-  if (not block or not block->is_block() or not is_identifier(name)) {
+  if (not block) {
     return { };
   }
-  auto path = block->path.empty() ? std::string(name) : block->path + "." + std::string(name);
+  return insert_block(block, block->get_child_count(), name, base);
+}
+
+ThemeDocument::NodePtr ThemeDocument::insert_block(NodePtr const &parent, size_t index, std::string_view name, std::string_view base) {
+  if (not parent or (not parent->is_block() and not parent->is_root()) or not is_identifier(name)) {
+    return { };
+  }
+  auto path = parent->path.empty() ? std::string(name) : parent->path + "." + std::string(name);
   if (auto existing = find(path)) {
     if (existing->is_block()) {
       return existing;
@@ -381,15 +388,45 @@ ThemeDocument::NodePtr ThemeDocument::add_block(NodePtr const &block, std::strin
   node->name = std::string(name);
   node->path = std::move(path);
   node->base = std::string(trim(base));
-  node->indent = block->indent + "    ";
-  node->parent = block;
-  block->children.push_back(node);
+  node->indent = parent->is_root() ? std::string { } : parent->indent + "    ";
+  node->parent = parent;
+  index = std::min(index, parent->children.size());
+  parent->children.insert(parent->children.begin() + std::ptrdiff_t(index), node);
 
   // A block added to a real block is an insertion of its own; one added to an
   // inserted block is rendered by that ancestor's insertion.
-  if (not is_inserted(*block)) {
-    auto at = block->end_line == Node::no_line ? this->lines.size() : block->end_line;
-    this->insertions[at].push_back(Insertion { node.get() });
+  if (not is_inserted(*parent)) {
+    auto at = parent->end_line == Node::no_line ? this->lines.size() : parent->end_line;
+    if (parent->is_root()) {
+      // A declaration must be read before the components that use it: render
+      // it before the sibling the index names, at the end when it names none.
+      // Siblings inserted earlier have no line yet; the first real one after
+      // the index carries the line they all render at.
+      at = this->lines.size();
+      for (auto next = index + 1; next < parent->children.size(); ++next) {
+        if (parent->children[next]->has_line()) {
+          at = parent->children[next]->get_line();
+          break;
+        }
+      }
+      // A file that ends with a newline has an empty last line: insert before
+      // it, so the result still ends with one.
+      if (at == this->lines.size() and not this->lines.empty() and this->lines.back().empty()) {
+        --at;
+      }
+    }
+    auto &inserted = this->insertions[at];
+    auto position = inserted.end();
+    for (auto it = inserted.begin(); it != inserted.end(); ++it) {
+      auto sibling = std::find_if(parent->children.begin(), parent->children.end(), [owner = it->owner](NodePtr const &child) {
+        return child.get() == owner;
+      });
+      if (sibling != parent->children.end() and size_t(sibling - parent->children.begin()) > index) {
+        position = it;
+        break;
+      }
+    }
+    inserted.insert(position, Insertion { node.get() });
   }
   return node;
 }

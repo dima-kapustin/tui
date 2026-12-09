@@ -64,6 +64,12 @@ public:
   // rendered with the block. An existing block at the same path is returned.
   NodePtr add_block(NodePtr const &block, std::string_view name, std::string_view base = { });
 
+  // Inserts a block as the `index`-th child of `parent` and returns the new
+  // node. An insertion under the root renders before the child the index names,
+  // so a declaration can be placed ahead of the components that use it; an
+  // existing block at the same path is returned.
+  NodePtr insert_block(NodePtr const &parent, size_t index, std::string_view name, std::string_view base = { });
+
   // Removes a property line (or the line an add_property created).
   bool remove_property(NodePtr const &property);
 
