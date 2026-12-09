@@ -45,6 +45,7 @@ class GuideRecorder: public Graphics {
 public:
   std::set<std::pair<int, int>> glyphs;
   std::vector<std::tuple<int, int, int>> lines;
+  std::vector<std::tuple<int, int, int>> rules;
 
   std::unique_ptr<Graphics> create(int, int, int, int) override {
     return { };
@@ -56,7 +57,8 @@ public:
       this->glyphs.emplace(x, y);
     }
   }
-  void draw_hline(int, int, int, std::optional<Attributes> const &) override {
+  void draw_hline(int x, int y, int length, std::optional<Attributes> const &) override {
+    this->rules.emplace_back(x, y, length);
   }
   void draw_rect(int, int, int, int) override {
   }
@@ -116,6 +118,15 @@ bool has_line(GuideRecorder const &recorder, int x, int y, int length) {
   return false;
 }
 
+bool has_rule(GuideRecorder const &recorder, int x, int y, int length) {
+  for (auto const &[rule_x, rule_y, rule_length] : recorder.rules) {
+    if (rule_x == x and rule_y == y and rule_length == length) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void test_tall_row_guides() {
   // A tall row keeps its guides live on every line, not only on the first:
   //   - a node with a next sibling keeps its elbow vertical down the row,
@@ -130,13 +141,13 @@ void test_tall_row_guides() {
 
   auto const indent = 2;
   auto const cell = 1;
-  auto const line = 1;
+  auto const line = 2;
   auto const height = 3 * line;
   auto const bounds = Rectangle { 0, 0, 20, height };
 
   auto expanded = GuideRecorder { };
   laf::paint_tree_guides(expanded, branch, 1, bounds, indent, cell, line, true);
-  for (auto y = line; y < height; ++y) {
+  for (auto y = line; y < height; y += line) {
     CHECK((expanded.glyphs.contains({ 0, y })));
     CHECK((expanded.glyphs.contains({ indent, y })));
   }
@@ -144,19 +155,25 @@ void test_tall_row_guides() {
 
   auto descendant = GuideRecorder { };
   laf::paint_tree_guides(descendant, leaf, 2, bounds, indent, cell, line, false);
-  for (auto y = 0; y < height; ++y) {
+  for (auto y = 0; y < height; y += line) {
     CHECK((descendant.glyphs.contains({ 0, y })));
   }
-  CHECK(not(descendant.glyphs.contains({ indent, 1 })));
+  CHECK(not(descendant.glyphs.contains({ indent, line })));
 
+  // The elbow sits on the handle line, not the row's middle: a tall row's
+  // name and handle stay at the top, so a mid-row elbow would read as the
+  // next row's guide.
   auto sixel = GuideRecorder { };
   laf::paint_sixel_tree_guides(sixel, branch, 1, bounds, indent, cell, height, line, true);
   CHECK(has_line(sixel, 0, 0, height));
   CHECK(has_line(sixel, indent, line, height - line));
+  CHECK(has_rule(sixel, 0, line / 2, indent));
 
   auto sixel_descendant = GuideRecorder { };
   laf::paint_sixel_tree_guides(sixel_descendant, leaf, 2, bounds, indent, cell, height, line, false);
   CHECK(has_line(sixel_descendant, 0, 0, height));
+  CHECK(has_line(sixel_descendant, indent, 0, line / 2));
+  CHECK(has_rule(sixel_descendant, indent, line / 2, indent));
 }
 
 void test_TreeUI() {

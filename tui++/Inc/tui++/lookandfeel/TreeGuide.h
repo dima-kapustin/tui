@@ -79,12 +79,14 @@ inline void paint_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node
 }
 
 // The sixel backend's guides: pixel lines through the middle of the indent
-// cells. A last sibling's elbow stops at the row's middle; a continuing one
+// cells. A last sibling's elbow stops at the elbow line; a continuing one
 // keeps the vertical line down to the next row. `row_height` is the whole tall
-// row (or tree-table cell), so the verticals span it. An expanded node draws
-// the line to its children from below the handle line down to the row's end.
+// row (or tree-table cell), so the verticals span it. The elbow sits on the
+// handle line, not the row's middle: a tall row's name and handle stay at the
+// top, and a mid-row elbow would read as the next row's guide.
 inline void paint_sixel_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const &node, size_t depth, Rectangle const &row_bounds, int indent, int cell_width, int row_height, int line_height, bool expanded) {
   auto path = tree_path(node, depth);
+  line_height = std::max(1, line_height);
   for (auto k = size_t { 0 }; k + 1 < depth; ++k) {
     if (k + 1 < path.size() and has_next_sibling(path[k + 1])) {
       g.draw_vline(int(k) * indent + cell_width / 2, row_bounds.y, row_height);
@@ -95,10 +97,10 @@ inline void paint_sixel_tree_guides(Graphics &g, std::shared_ptr<TreeNode> const
   }
   if (depth > 0) {
     auto x = int(depth - 1) * indent + cell_width / 2;
-    auto mid_y = row_bounds.y + row_height / 2;
+    auto elbow_y = row_bounds.y + std::min(line_height, row_height) / 2;
     auto handle_center = int(depth) * indent + cell_width / 2;
-    g.draw_vline(x, row_bounds.y, has_next_sibling(node) ? row_height : std::max(1, row_height / 2));
-    g.draw_hline(x, mid_y, handle_center - x);
+    g.draw_vline(x, row_bounds.y, has_next_sibling(node) ? row_height : std::max(1, elbow_y - row_bounds.y));
+    g.draw_hline(x, elbow_y, handle_center - x);
   }
 }
 
