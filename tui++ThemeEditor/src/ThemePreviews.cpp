@@ -212,6 +212,12 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
   if (name == "MarkdownView") {
     auto view = make_component<MarkdownView>();
     view->set_markdown("## Heading\n\nBody text with `code`.\n");
+    // A document view has no intrinsic width (it wraps to what it is given)
+    // and no measured height before its first paint; start it at a size that
+    // shows the document instead of the one cell a zero preference allows.
+    if (auto metrics = screen.get_text_metrics()) {
+      view->set_preferred_size(Dimension { 40 * metrics->get_char_width(U'M'), 10 * metrics->get_line_height() });
+    }
     return view;
   }
   if (name == "MenuBar") {
@@ -299,7 +305,11 @@ bool PreviewRegistry::fills(std::string const &target) {
 Rectangle PreviewRegistry::place(std::string const &target, Rectangle const &cell, HorizontalAlignment horizontal, VerticalAlignment vertical) {
   auto sample = get(target);
   auto preferred = sample ? sample->get_preferred_size() : Dimension { 1, 1 };
-  auto width = fills(target) ? cell.width : std::min(cell.width, std::max(1, preferred.width));
+  // A document view re-wraps to the width it is given and reports no intrinsic
+  // width before its first paint: it takes the cell's width instead of
+  // collapsing to one column, and follows the column when the window resizes.
+  auto stretches_width = dynamic_cast<MarkdownView *>(sample.get()) != nullptr;
+  auto width = fills(target) or stretches_width ? cell.width : std::min(cell.width, std::max(1, preferred.width));
   auto height = fills(target) ? cell.height : std::min(cell.height, std::max(1, preferred.height));
   width = std::max(1, width);
   height = std::max(1, height);
