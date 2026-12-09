@@ -38,3 +38,6 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 
 #install ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+
+# The model tests compile the tree model and the row actions without the UI.
+add_subdirectory(tests)
