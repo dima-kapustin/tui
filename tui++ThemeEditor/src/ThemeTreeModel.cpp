@@ -107,6 +107,13 @@ std::string ThemeItemNode::preview_target() const {
 }
 
 void ThemeItemNode::refresh_values() {
+  if (this->source) {
+    // The cached role follows the document: naming the Font/Shadow default
+    // turns it into a declaration, and a rename can change the name-based
+    // value-block classification.
+    this->declaration = this->source->is_declaration();
+    this->value_block = this->source->is_block() and editor::is_value_block(this->name);
+  }
   this->name_value = tui::CellValue(this->name);
 
   if (this->is_property()) {
