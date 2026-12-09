@@ -10,6 +10,7 @@
 #include <tui++/CheckBoxMenuItem.h>
 #include <tui++/ComboBox.h>
 #include <tui++/ComboBoxPopup.h>
+#include <tui++/Viewport.h>
 #include <tui++/DropDownButton.h>
 #include <tui++/List.h>
 #include <tui++/DefaultComboBoxModel.h>
@@ -807,6 +808,14 @@ static void test_combo_dropdown() {
     CHECK(window->get_location().x == at.x);
     CHECK(window->get_size().width == city->get_width());
     CHECK(window->get_location().x + window->get_size().width == at.x + city->get_width());
+
+    // The rows fill the dropdown: a popup wider than the items (the arrow and
+    // margin make it so) leaves no unpainted strip beside the highlighted row.
+    auto popup = std::dynamic_pointer_cast<ComboBox::Popup>(window->get_content_pane()->get_component(0));
+    CHECK(popup and popup->get_list());
+    auto list = popup->get_list();
+    CHECK(list->get_viewport());
+    CHECK(list->get_width() == list->get_viewport()->get_width());
 
     auto size_window = dropdown_window(size);
     CHECK(not size_window); // only one dropdown on the screen

@@ -121,9 +121,8 @@ public:
   Dimension get_preferred_scrollable_viewport_size() const override;
   int get_scrollable_unit_increment(Rectangle const &visible_rect, Orientation orientation) const override;
   int get_scrollable_block_increment(Rectangle const &visible_rect, Orientation orientation) const override;
-  bool get_scrollable_tracks_viewport_width() const override {
-    return false;
-  }
+  bool get_scrollable_tracks_viewport_width() const override;
+  bool get_scrollable_tracks_viewport_width(int available_width) const override;
   bool get_scrollable_tracks_viewport_height() const override {
     return false;
   }

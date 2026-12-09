@@ -220,6 +220,21 @@ int List::get_scrollable_block_increment(Rectangle const &visible_rect, Orientat
   return std::max(1, length - unit);
 }
 
+bool List::get_scrollable_tracks_viewport_width() const {
+  // The list fills the viewport while its rows fit; a wider content keeps its
+  // natural width, so the pane grows a horizontal bar.
+  if (auto viewport = get_viewport()) {
+    return get_scrollable_tracks_viewport_width(viewport->get_width());
+  }
+  return false;
+}
+
+bool List::get_scrollable_tracks_viewport_width(int available_width) const {
+  // The layout pass's width, not the viewport's current (still zero on the
+  // first pass) width: the list fills the viewport from its first paint.
+  return get_preferred_size().width <= available_width;
+}
+
 // ---- state ----
 
 void List::model_changed() {
