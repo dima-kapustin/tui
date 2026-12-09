@@ -437,5 +437,46 @@ void test_TreeTable() {
   }
   CHECK(verticals >= size_t(long_bounds.height));
 
+  // ---- moving the selection off a subtree block clears the whole block ----
   frame->set_visible(false);
+  auto block_root = make_tree_table_node("root");
+  auto block_branch = make_tree_table_node("branch");
+  block_branch->add(make_tree_table_node("one"));
+  block_branch->add(make_tree_table_node("two"));
+  block_root->add(block_branch);
+  block_root->add(make_tree_table_node("tail"));
+  auto block_frame = make_component<Frame>();
+  block_frame->set_size(screen.get_size());
+  auto block_pane = make_component<ScrollPane>();
+  block_frame->add(block_pane);
+  auto block_table = make_component<TreeTable>();
+  block_pane->set_viewport_view(block_table);
+  block_table->set_column_model(columns);
+  block_table->set_tree_table_model(std::make_shared<DefaultTreeTableModel>(block_root));
+  block_table->set_expanded(block_branch, true);
+  block_table->set_subtree_span(block_branch, 1, HorizontalAlignment::LEFT, VerticalAlignment::CENTER);
+  block_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+
+  auto block_row = size_t(block_table->get_row_for_node(block_branch));
+  auto block = block_table->get_cell_span(block_row, 1);
+  CHECK(block.rows > 1);
+  block_table->select_cell(block_row, 0);
+  screen.repaint_damaged();
+
+  auto stale_capture = std::ostringstream { };
+  auto *stale_old_cout = std::cout.rdbuf(stale_capture.rdbuf());
+  block_table->select_cell(size_t(block_table->get_row_for_node(block_root)), 0);
+  screen.repaint_damaged();
+  std::cout.rdbuf(stale_old_cout);
+
+  // The block's bottom row is damaged and emitted: only the anchor's row band
+  // was repainted before, leaving that row in the old selection color.
+  auto last_row = block_row + block.rows - 1;
+  auto last_point = convert_point_to_screen(0, block_table->get_row_y(last_row), block_table);
+  auto cup = "\x1b[" + std::to_string(last_point.y + 1) + ";";
+  CHECK(stale_capture.str().find(cup) != std::string::npos);
+  block_table->clear_subtree_spans();
+  block_frame->set_visible(false);
 }

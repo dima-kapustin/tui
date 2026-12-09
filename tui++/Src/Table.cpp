@@ -1472,6 +1472,18 @@ void Table::repaint_cell(std::optional<TableCell> const &cell) {
   }
   if (this->row_selection) {
     repaint(get_row_bounds(row));
+    // A subtree block anchored on this row can extend past the row band; the
+    // row's selection face fills the whole block, so the block's last rows
+    // must be repainted too or they keep the old selection color.
+    for (auto index = size_t { 0 }; index != get_span_count(); ++index) {
+      auto span = get_span_at(index);
+      if (span.row != row) {
+        continue;
+      }
+      if (auto bounds = get_cell_bounds(span.row, span.column); not bounds.empty()) {
+        repaint(bounds);
+      }
+    }
     return;
   }
   auto bounds = get_cell_bounds(row, column);
