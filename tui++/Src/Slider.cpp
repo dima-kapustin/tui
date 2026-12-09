@@ -136,7 +136,10 @@ Rectangle Slider::get_thumb_rect() const {
   auto span = std::max(1, get_width() - thumb);
   auto range = this->model->get_maximum_value() - this->model->get_minimum();
   auto origin = this->model->get_value() - this->model->get_minimum();
-  auto offset = range > 0 ? int((std::int64_t(origin) * span) / range) : 0;
+  // Round like set_value_from_pointer: with a floor here and a round there a
+  // one-cell pointer step can move the thumb two cells, because the two round
+  // trips disagree on the boundary cells.
+  auto offset = range > 0 ? int((std::int64_t(origin) * span + range / 2) / range) : 0;
   return { offset, 0, thumb, get_height() };
 }
 

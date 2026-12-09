@@ -103,6 +103,33 @@ void test_Slider() {
   drain();
   CHECK(slider->get_value() == 255);
 
+  // A cell-by-cell drag moves the thumb by at most one cell: the pointer's
+  // value and the thumb's offset round the same way, so the round trip cannot
+  // skip a cell at a boundary.
+  {
+    auto left = Point { origin.x, middle.y };
+    screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON,
+                                 InputEvent::LEFT_BUTTON_DOWN, left.x, left.y, false);
+    frame->dispatch_event(*screen.get_event_queue().pop());
+    drain();
+    auto previous = slider->get_thumb_rect().x;
+    CHECK(previous == 0);
+    for (auto x = 1; x < width; ++x) {
+      screen.post<MouseDragEvent>(frame, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, origin.x + x, middle.y);
+      frame->dispatch_event(*screen.get_event_queue().pop());
+      drain();
+      auto offset = slider->get_thumb_rect().x;
+      CHECK(offset >= previous);
+      CHECK(offset - previous <= 1);
+      previous = offset;
+    }
+    CHECK(previous == slider->get_width() - 1);
+    screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON,
+                                 InputEvent::NO_MODIFIERS, origin.x + width - 1, middle.y, false);
+    frame->dispatch_event(*screen.get_event_queue().pop());
+    drain();
+  }
+
   frame->set_visible(false);
   drain();
 }
