@@ -28,7 +28,8 @@ struct RowActionButton {
   tui::Char glyph;
 };
 
-// The actions offered on `item`'s row, in draw order (left to right).
+// The actions offered on `item`'s row, in draw order (left to right). The add
+// action is last so it keeps a fixed position; nearly every row offers it.
 std::vector<RowActionButton> row_actions(ThemeItemNode const *item);
 
 // The tree-column overlay layout: one cell of padding and the column's

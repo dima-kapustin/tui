@@ -150,10 +150,6 @@ std::vector<RowActionButton> row_actions(ThemeItemNode const *item) {
   if (not item or item->is_root()) {
     return actions;
   }
-  // Every row belongs to a block (or the root) a property can be added to.
-  if (item->is_global() or item->is_block() or item->is_property()) {
-    actions.push_back({ RowAction::ADD_PROPERTY, tui::Char { U'+' } });
-  }
   if (item->is_renamable_global()) {
     actions.push_back({ RowAction::RENAME, tui::Char { U'R' } });
   }
@@ -172,6 +168,11 @@ std::vector<RowActionButton> row_actions(ThemeItemNode const *item) {
         actions.push_back({ RowAction::REMOVE_INSETS, tui::Char { U'-' } });
       }
     }
+  }
+  // The add action applies to almost every row, so it stays rightmost and
+  // keeps its position while the other actions come and go.
+  if (item->is_global() or item->is_block() or item->is_property()) {
+    actions.push_back({ RowAction::ADD_PROPERTY, tui::Char { U'+' } });
   }
   return actions;
 }
