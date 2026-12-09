@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tui++/Frame.h>
+#include <tui++/Rectangle.h>
 #include <tui++/theme/ThemeDocument.h>
 
 #include <memory>
@@ -8,6 +9,8 @@
 
 namespace tui {
 class ButtonGroup;
+class Component;
+class MouseEvent;
 class TreeTable;
 }
 
@@ -15,6 +18,7 @@ namespace editor {
 
 class PreviewRegistry;
 class StatusLine;
+class ThemeItemNode;
 class ThemeTreeModel;
 
 class ThemeEditor: public std::enable_shared_from_this<ThemeEditor> {
@@ -49,6 +53,12 @@ private:
   void revert_selected();
   void clear_selected();
   bool confirm_discard();
+  void add_selected_property();
+  void add_block_to_selected(std::string name);
+  void remove_block_from_selected(std::string name);
+  std::shared_ptr<ThemeItemNode> selected_component() const;
+  void forward_preview_mouse(tui::MouseEvent &e);
+  void clear_preview_hover();
   void apply_structural_change(std::string message);
   std::string status_text() const;
   bool load_document(std::string name);
@@ -68,6 +78,8 @@ private:
   std::shared_ptr<tui::ThemeDocument> document;
   std::shared_ptr<StatusLine> status;
   std::shared_ptr<tui::ButtonGroup> laf_group;
+  std::weak_ptr<tui::Component> preview_hover;
+  tui::Rectangle preview_hover_cell;
 };
 
 }

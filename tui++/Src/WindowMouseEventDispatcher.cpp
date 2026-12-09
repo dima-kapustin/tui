@@ -243,7 +243,10 @@ void WindowMouseEventDispatcher::event_dispatched(Event &e) {
   // event source to that component. Convert to this window's space here so the
   // enter/exit hit-test runs against this window's own components.
   auto source = std::dynamic_pointer_cast<Component>(e.source);
-  if (not source) {
+  if (not source or not source->get_containing_window()) {
+    // A component painted offscreen (a sample in the theme editor) has no
+    // window to convert its coordinates against; a pointer move it reports is
+    // not a move of the real terminal pointer.
     return;
   }
 
