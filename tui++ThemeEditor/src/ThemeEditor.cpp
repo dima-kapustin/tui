@@ -200,6 +200,22 @@ bool confirm(std::shared_ptr<Frame> const &owner, std::string const &title, std:
   return *result;
 }
 
+// A name the parser would read as a type or class, not as a declaration's
+// own name.
+bool is_reserved_declaration_name(std::string const &name) {
+  return tui::theme::is_border_type(name) or is_value_block(name) or name == "Color";
+}
+
+std::string trim_text(std::string text) {
+  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.front()))) {
+    text.erase(text.begin());
+  }
+  while (not text.empty() and std::isspace(static_cast<unsigned char>(text.back()))) {
+    text.pop_back();
+  }
+  return text;
+}
+
 // The fields a new value block starts with. A border's color follows the
 // component that owns it, or is black for a global declaration.
 void add_value_defaults(ThemeDocument &document, std::shared_ptr<ThemeDocument::Node> const &block, std::string const &name, std::string const &border_color) {
@@ -522,6 +538,11 @@ void ThemeEditor::build_menu() {
   add_item(edit_menu, "Remove Declaration", [weak = weak_from_this()] {
     if (auto app = weak.lock()) {
       app->remove_declaration();
+    }
+  });
+  add_item(edit_menu, "Rename Global...", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->rename_declaration();
     }
   });
 
@@ -927,16 +948,10 @@ void ThemeEditor::add_declaration(std::string kind) {
   if (not text) {
     return;
   }
-  auto name = *text;
-  while (not name.empty() and std::isspace(static_cast<unsigned char>(name.front()))) {
-    name.erase(name.begin());
-  }
-  while (not name.empty() and std::isspace(static_cast<unsigned char>(name.back()))) {
-    name.pop_back();
-  }
+  auto name = trim_text(*text);
   // A class name, a value type or an existing block is not a free name; the
   // parser reads the first two as a type, not as a declaration.
-  if (not is_identifier(name) or tui::theme::is_border_type(name) or is_value_block(name) or name == "Color") {
+  if (not is_identifier(name) or is_reserved_declaration_name(name)) {
     this->message = "Not a free declaration name: " + name;
     refresh_status();
     return;
@@ -996,7 +1011,7 @@ std::vector<std::string> ThemeEditor::declaration_references(std::string const &
 
 void ThemeEditor::remove_declaration() {
   auto item = selected_item();
-  if (not item or not item->declaration or not item->source or not item->source->is_block()) {
+  if (not item or not item->declaration or not item->source) {
     this->message = "Select a declaration";
     refresh_status();
     return;
@@ -1012,12 +1027,82 @@ void ThemeEditor::remove_declaration() {
       return;
     }
   }
-  if (not this->document->remove_block(item->source)) {
+  auto removed = item->source->is_block()
+      ? this->document->remove_block(item->source)
+      : this->document->remove_property(item->source);
+  if (not removed) {
     this->message = "Could not remove " + name;
     refresh_status();
     return;
   }
   apply_structural_change("Removed " + noun + " declaration " + name);
+}
+
+void ThemeEditor::rename_declaration() {
+  auto item = selected_item();
+  auto source = item ? item->source : nullptr;
+  if (not item or not source or (not source->is_block() and not source->is_property())) {
+    this->message = "Select a global declaration";
+    refresh_status();
+    return;
+  }
+  auto parent = std::dynamic_pointer_cast<ThemeDocument::Node>(source->get_parent());
+  // The fixed `Font { ... }` and `Shadow { ... }` defaults have no header type
+  // yet; naming one turns it into a declaration of that type.
+  auto unnamed_default = source->is_block() and source->get_base().empty() and
+      (source->get_name() == "Font" or source->get_name() == "Shadow");
+  if (not parent or not parent->is_root() or (not source->is_declaration() and not unnamed_default)) {
+    this->message = "Select a global declaration";
+    refresh_status();
+    return;
+  }
+
+  auto old_name = source->get_name();
+  auto text = prompt_text(this->frame, "Rename Global", old_name);
+  if (not text) {
+    return;
+  }
+  auto name = trim_text(*text);
+  if (name == old_name) {
+    return;
+  }
+  if (not is_identifier(name) or is_reserved_declaration_name(name)) {
+    this->message = "Not a free declaration name: " + name;
+    refresh_status();
+    return;
+  }
+  if (this->document->find(name)) {
+    this->message = name + " already exists";
+    refresh_status();
+    return;
+  }
+
+  if (unnamed_default) {
+    this->document->set_base(source, old_name);
+  }
+  if (not this->document->rename_declaration(source, name)) {
+    this->message = "Could not rename " + old_name;
+    refresh_status();
+    return;
+  }
+  apply_structural_change("Renamed " + old_name + " to " + name);
+
+  auto find = [](std::shared_ptr<ThemeItemNode> const &node, std::string const &path, auto &self) -> std::shared_ptr<ThemeItemNode> {
+    if (node->path == path) {
+      return node;
+    }
+    for (auto const &child : node->children) {
+      if (auto found = self(child, path, self)) {
+        return found;
+      }
+    }
+    return { };
+  };
+  if (auto node = find(this->model->get_root_item(), name, find)) {
+    if (auto row = this->table->get_row_for_node(node); row >= 0) {
+      this->table->select_cell(size_t(row), 0);
+    }
+  }
 }
 
 void ThemeEditor::rebuild_context_menu(int x, int y) {
@@ -1061,13 +1146,24 @@ void ThemeEditor::rebuild_context_menu(int x, int y) {
     global = global or node->is_global();
   }
   if (global) {
-    if (item->declaration) {
+    // The fixed `Font` and `Shadow` defaults have no name of their own yet;
+    // naming one turns it into a declaration of its type.
+    auto unnamed_default = item->is_block() and item->source and item->source->get_base().empty() and
+        (item->name == "Font" or item->name == "Shadow");
+    if (item->declaration or unnamed_default) {
       this->context_menu->add_separator();
-      add("Remove Declaration", [weak] {
+      add("Rename Global...", [weak] {
         if (auto app = weak.lock()) {
-          app->remove_declaration();
+          app->rename_declaration();
         }
       });
+      if (item->declaration) {
+        add("Remove Declaration", [weak] {
+          if (auto app = weak.lock()) {
+            app->remove_declaration();
+          }
+        });
+      }
     }
     return;
   }

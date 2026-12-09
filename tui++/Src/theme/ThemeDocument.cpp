@@ -332,6 +332,64 @@ void ThemeDocument::set_base(NodePtr const &node, std::string_view base) {
   }
 }
 
+bool ThemeDocument::rename_declaration(NodePtr const &node, std::string_view new_name) {
+  if (not node or (not node->is_block() and not node->is_property()) or not is_identifier(new_name)) {
+    return false;
+  }
+  auto parent = node->parent.lock();
+  if (not parent or not parent->is_root()) {
+    return false;
+  }
+  auto name = std::string(trim(new_name));
+  auto old_name = node->name;
+  if (name == old_name) {
+    return true;
+  }
+  if (find(name)) {
+    return false;
+  }
+
+  auto repath = [](Node &current, std::string const &path, auto &self) -> void {
+    current.path = path;
+    for (auto const &child : current.children) {
+      if (auto child_node = std::dynamic_pointer_cast<Node>(child)) {
+        self(*child_node, path + "." + child_node->name, self);
+      }
+    }
+  };
+  node->name = name;
+  repath(*node, name, repath);
+  if (node->has_line()) {
+    mark_dirty(*node);
+  }
+
+  // References are bare names: a header that inherits the declaration
+  // (`Alias: Thin`, `Border: Thin { ... }`) and a property value that names it
+  // as a whole (`Border: Thin`, `BackgroundColor: Accent`).
+  auto rewrite = [&](NodePtr const &current, auto &self) -> void {
+    if (current != node) {
+      if (current->is_block() and current->base == old_name) {
+        current->base = name;
+        if (current->has_line()) {
+          mark_dirty(*current);
+        }
+      } else if (current->is_property() and current->value == old_name) {
+        current->value = name;
+        if (current->has_line()) {
+          mark_dirty(*current);
+        }
+      }
+    }
+    for (auto const &child : current->children) {
+      if (auto child_node = std::dynamic_pointer_cast<Node>(child)) {
+        self(child_node, self);
+      }
+    }
+  };
+  rewrite(this->root, rewrite);
+  return true;
+}
+
 ThemeDocument::NodePtr ThemeDocument::add_property(NodePtr const &block, std::string_view name, std::string_view value) {
   if (not block or not block->is_block() or not is_identifier(name)) {
     return { };

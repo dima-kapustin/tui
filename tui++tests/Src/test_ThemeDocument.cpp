@@ -274,6 +274,52 @@ void test_insert_block() {
   assert(appended.ends_with("Frame {\n}\nLast: LineBorder {\n}\n"));
 }
 
+void test_rename_declaration() {
+  auto document = ThemeDocument { };
+  document.load_text(R"(
+Thin: LineBorder {
+    Stroke: DOUBLE
+}
+Alias: Thin {
+}
+Accent: Color #112233
+Button {
+    Border: Thin
+    BackgroundColor: Accent
+}
+)");
+
+  auto thin = document.find("Thin");
+  assert(document.rename_declaration(thin, "Thick"));
+  assert(document.find("Thick") == thin);
+  assert(document.find("Thick.Stroke"));
+  assert(not document.find("Thin"));
+  auto text = document.text();
+  assert(text.find("Thick: LineBorder") != std::string::npos);
+  assert(text.find("Alias: Thick") != std::string::npos);
+  assert(text.find("Border: Thick") != std::string::npos);
+
+  auto accent = document.find("Accent");
+  assert(document.rename_declaration(accent, "Primary"));
+  assert(not document.find("Accent"));
+  text = document.text();
+  assert(text.find("Primary: Color #112233") != std::string::npos);
+  assert(text.find("BackgroundColor: Primary") != std::string::npos);
+
+  // A taken name is refused and changes nothing.
+  assert(not document.rename_declaration(document.find("Thick"), "Primary"));
+  assert(document.find("Thick"));
+
+  // Naming the unnamed Font default keeps its type in the header.
+  auto defaults = ThemeDocument { };
+  defaults.load_text("Font {\n    Size: 16\n}\n");
+  auto font = defaults.find("Font");
+  assert(font);
+  defaults.set_base(font, "Font");
+  assert(defaults.rename_declaration(font, "Body"));
+  assert(defaults.text() == "Body: Font {\n    Size: 16\n}\n");
+}
+
 void test_base_resolution() {
   auto document = ThemeDocument { };
   document.load_text(R"(
@@ -311,6 +357,7 @@ void test_ThemeDocument() {
   test_add_remove_property();
   test_add_remove_block();
   test_insert_block();
+  test_rename_declaration();
   test_block_none();
   test_base_resolution();
 }

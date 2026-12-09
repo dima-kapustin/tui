@@ -60,6 +60,7 @@ private:
   void remove_block_from_selected(std::string name);
   void add_declaration(std::string kind);
   void remove_declaration();
+  void rename_declaration();
   void rebuild_context_menu(int x, int y);
   std::vector<std::string> declaration_references(std::string const &name) const;
   std::shared_ptr<ThemeItemNode> selected_item() const;

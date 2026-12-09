@@ -86,6 +86,13 @@ public:
   // block's header line is rewritten.
   void set_base(NodePtr const &node, std::string_view base);
 
+  // Renames a root declaration -- a named block or a one-line Color property --
+  // and every reference the document makes to it: block headers whose base
+  // names it and whole property values equal to it. A block's descendant paths
+  // follow its new name. False when `node` is not a root child, `new_name` is
+  // not an identifier, or the name is already taken.
+  bool rename_declaration(NodePtr const &node, std::string_view new_name);
+
   class Node: public TreeNode, public std::enable_shared_from_this<Node> {
   public:
     enum class Kind {
