@@ -48,25 +48,10 @@ std::string const &ThemeItemNode::base() const {
 }
 
 std::string ThemeItemNode::preview_target() const {
-  if (this->is_root()) {
-    return { };
+  if (this->is_global()) {
+    return "Global";
   }
-  auto current = this;
-  if (this->is_property()) {
-    auto parent = this->parent.lock();
-    current = parent ? parent.get() : nullptr;
-  }
-  while (current) {
-    if (current->is_global() or current->is_root() or current->declaration) {
-      return "Global";
-    }
-    if (current->is_component_block()) {
-      return current->path;
-    }
-    auto parent = current->parent.lock();
-    current = parent ? parent.get() : nullptr;
-  }
-  return "Global";
+  return this->is_component_block() ? this->path : std::string { };
 }
 
 void ThemeItemNode::refresh_values() {

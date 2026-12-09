@@ -2,6 +2,7 @@
 
 #include "ThemeTreeModel.h"
 
+#include <tui++/Border.h>
 #include <tui++/Button.h>
 #include <tui++/CheckBox.h>
 #include <tui++/ComboBox.h>
@@ -75,6 +76,13 @@ public:
   explicit GenericSample(std::string target) :
       target(std::move(target)),
       label(last_segment(this->target)) {
+    refresh_border();
+  }
+
+  // The sample paints its target's themed border itself: a generic component
+  // has no UI delegate to install one.
+  void refresh_border() {
+    set_border(laf::LookAndFeel::get_border(this->target + ".Border"));
   }
 
   void paint(Graphics &g) override {
@@ -82,8 +90,13 @@ public:
     auto foreground = text_color(this->target, laf::LookAndFeel::get<Color>("Frame.ForegroundColor", Color { 224, 224, 224 }));
     g.set_background_color(background);
     g.fill_rect(0, 0, get_width(), get_height());
+    paint_border(g);
     g.set_foreground_color(foreground);
-    g.draw_string(this->label, 1, 0);
+    auto insets = get_insets();
+    auto metrics = screen.get_text_metrics();
+    auto line = metrics ? std::max(1, metrics->get_line_height()) : 1;
+    auto content = std::max(0, get_height() - insets.top - insets.bottom);
+    g.draw_string(this->label, 1 + insets.left, insets.top + std::max(0, (content - line) / 2));
   }
 };
 
@@ -242,7 +255,10 @@ int PreviewRegistry::rows_for(std::string_view name) {
   if (name == "ScrollBar") {
     return 5;
   }
-  if (name == "TextArea" or name == "Tree" or name == "Table" or name == "PopupMenu") {
+  if (name == "PopupMenu") {
+    return 2;
+  }
+  if (name == "TextArea" or name == "Tree" or name == "Table") {
     return 3;
   }
   if (name == "MarkdownView") {
@@ -252,58 +268,67 @@ int PreviewRegistry::rows_for(std::string_view name) {
     return 3;
   }
   if (name == "Button" or name == "ToggleButton" or name == "CheckBox" or name == "RadioButton" or
-      name == "Switch" or name == "TextField" or name == "ComboBox" or name == "MenuItem" or name == "ToolTip") {
+      name == "Switch" or name == "TextField" or name == "ComboBox" or name == "MenuItem" or name == "ToolTip" or
+      name == "MenuBar") {
     return 1;
   }
   return 2;
 }
 
-int PreviewRegistry::height(std::string const &target, bool compact) const {
+int PreviewRegistry::height(std::string const &target) {
   auto metrics = screen.get_text_metrics();
   auto line = metrics ? std::max(1, metrics->get_line_height()) : 1;
-  auto rows = rows_for(last_segment(target));
-  if (compact) {
-    rows = std::min(rows, 2);
+  auto height = rows_for(last_segment(target)) * line;
+  if (auto sample = get(target)) {
+    // A border adds its own insets in screen units, and a component whose
+    // preferred height includes them (a popup menu, a tooltip) is already tall
+    // enough; the larger of the two keeps the sample from clipping.
+    if (auto border = sample->get_border()) {
+      auto insets = border->get_border_insets(*sample);
+      height = std::max(height + insets.top + insets.bottom, sample->get_preferred_size().height);
+    }
   }
-  return rows * line;
+  return height;
 }
 
 void PreviewRegistry::refresh() {
   for (auto &&[target, sample] : this->samples) {
     (void) target;
-    if (sample) {
-      laf::update_ui_tree(*sample);
-      sample->invalidate();
+    if (not sample) {
+      continue;
     }
+    if (auto generic = dynamic_cast<GenericSample *>(sample.get())) {
+      generic->refresh_border();
+    }
+    laf::update_ui_tree(*sample);
+    sample->invalidate();
   }
 }
 
 int ThemePreviewRenderer::get_preferred_height(TableCellMeasure const &measure) const {
   auto target = measure.value.get_if<std::string>();
-  if (not target or not this->registry) {
+  if (not target or target->empty() or not this->registry) {
     return 1;
   }
-  auto compact = true;
-  if (auto table = dynamic_cast<TreeTable const *>(&measure.table)) {
-    if (auto node = std::dynamic_pointer_cast<ThemeItemNode>(table->get_node_at_row(measure.row))) {
-      compact = node->is_property();
-    }
-  }
-  return this->registry->height(*target, compact);
+  return this->registry->height(*target);
 }
 
 void ThemePreviewRenderer::paint_cell(Graphics &g, TableCellContext const &context) const {
   auto target = context.value.get_if<std::string>();
-  if (not target or not this->registry) {
+  if (not target or target->empty() or not this->registry) {
     return;
   }
   auto sample = this->registry->get(*target);
   if (not sample) {
     return;
   }
-  sample->set_size(std::max(1, context.cell_bounds.width), std::max(1, context.cell_bounds.height));
+  auto height = std::min(context.cell_bounds.height, this->registry->height(*target));
+  sample->set_size(std::max(1, context.cell_bounds.width), std::max(1, height));
   sample->validate();
+  auto offset = std::max(0, (context.cell_bounds.height - height) / 2);
+  g.translate(0, offset);
   sample->paint(g);
+  g.translate(0, -offset);
 }
 
 }

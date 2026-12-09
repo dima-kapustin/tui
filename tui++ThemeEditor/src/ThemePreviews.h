@@ -22,9 +22,9 @@ class PreviewRegistry {
 public:
   std::shared_ptr<tui::Component> get(std::string const &target);
 
-  // The sample's full height, or a compact one for a property row, in screen
-  // units. The table uses it as the row's preferred height.
-  int height(std::string const &target, bool compact) const;
+  // The sample's full height in screen units, including its border. The table
+  // uses it as the row's preferred height.
+  int height(std::string const &target);
 
   void refresh();
 
