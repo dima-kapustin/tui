@@ -55,6 +55,12 @@ void test_ColorDepth() {
   CHECK(xterm.find("\x1b[48;5;17m") != std::string::npos);
   CHECK(xterm.find("\x1b[48;2;") == std::string::npos);
 
+  // 88 colors: (0, 139, 205) is cube entry 22 (16 + 1*4 + 2), emitted with
+  // the same SGR form as the 256-color palette but decoded by the 88 table.
+  auto xterm88 = paint(Terminal::ColorDepth::XTERM88, Color { 0, 139, 205 });
+  CHECK(xterm88.find("\x1b[48;5;22m") != std::string::npos);
+  CHECK(xterm88.find("\x1b[48;2;") == std::string::npos);
+
   // 16 colors: (0, 0, 128) is ANSI blue, background SGR 44.
   auto ansi = paint(Terminal::ColorDepth::ANSI16, Color { 0, 0, 128 });
   CHECK(ansi.find("\x1b[44m") != std::string::npos);

@@ -26,10 +26,12 @@ class SixelScreen;
 
 // The palette the text screen emits colors in:
 //   - ANSI16: the 16 system colors, as SGR 30-37/90-97;
+//   - XTERM88: the 88-color xterm palette, as SGR 38;5;n;
 //   - XTERM256: the 256-color xterm palette, as SGR 38;5;n;
 //   - TRUECOLOR: 24-bit RGB, as SGR 38;2;r;g;b.
 enum class ColorDepth {
   ANSI16,
+  XTERM88,
   XTERM256,
   TRUECOLOR,
 };
@@ -517,10 +519,10 @@ public:
   void set_type(std::string_view type);
 
   // The text screen's color depth: an explicit value set by set_color_depth,
-  // else TUI_COLOR_DEPTH ("16", "256", "truecolor"/"24bit"), else
+  // else TUI_COLOR_DEPTH ("16", "88", "256", "truecolor"/"24bit"), else
   // COLORTERM/WT_SESSION/TERM_PROGRAM (24-bit), else TERM ("*-256color" is
-  // 256, "*-16color"/ansi/linux is 16), else truecolor (the modern terminal
-  // default).
+  // 256, "*-88color" is 88, "*-16color"/ansi/linux is 16), else truecolor (the
+  // modern terminal default).
   ColorDepth get_color_depth() const;
 
   // Sets the depth explicitly for the rest of the process and repaints a live

@@ -204,6 +204,10 @@ static void escape_background_color(TextColor const &color) {
       terminal << "\x1b["sv << palette16_color_codes[2 * c.index + 1] << 'm';
     }
 
+    void operator()(detail::Palette88Color const &c) {
+      terminal << "\x1b[48;5;"sv << c.index << 'm';
+    }
+
     void operator()(detail::Palette256Color const &c) {
       terminal << "\x1b[48;5;"sv << c.index << 'm';
     }
@@ -223,6 +227,10 @@ static void escape_foreground_color(TextColor const &color) {
 
     void operator()(detail::Palette16Color const &c) {
       terminal << "\x1b["sv << palette16_color_codes[2 * c.index] << 'm';
+    }
+
+    void operator()(detail::Palette88Color const &c) {
+      terminal << "\x1b[38;5;"sv << c.index << 'm';
     }
 
     void operator()(detail::Palette256Color const &c) {
@@ -486,6 +494,8 @@ TextColor TextScreen::to_terminal(Color const &c) {
   switch (this->color_depth) {
   case Terminal::ColorDepth::ANSI16:
     return detail::to_palette16(rgb);
+  case Terminal::ColorDepth::XTERM88:
+    return detail::to_palette88(rgb);
   case Terminal::ColorDepth::XTERM256:
     return detail::to_palette256(rgb);
   case Terminal::ColorDepth::TRUECOLOR:

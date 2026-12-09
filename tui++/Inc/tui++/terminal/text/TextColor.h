@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <variant>
 
@@ -9,12 +10,15 @@
 namespace tui {
 namespace detail {
 struct Palette16Color;
+struct Palette88Color;
 struct Palette256Color;
 struct TrueColor;
 
 constexpr Palette16Color to_palette16(Palette256Color const&);
 constexpr Palette16Color to_palette16(TrueColor const&);
+constexpr Palette88Color to_palette88(TrueColor const&);
 constexpr Palette256Color to_palette256(TrueColor const&);
+constexpr TrueColor to_rgb(Palette88Color const&);
 constexpr TrueColor to_rgb(Palette256Color const&);
 
 struct Palette16Color {
@@ -23,6 +27,16 @@ struct Palette16Color {
   constexpr bool operator==(const Palette16Color &other) const = default;
 
   constexpr operator Palette256Color() const;
+  constexpr operator TrueColor() const;
+};
+
+struct Palette88Color {
+  uint8_t index :7;
+
+  constexpr bool operator==(const Palette88Color &other) const = default;
+
+  // Only the conversions the pipeline uses: the shading and distance code
+  // casts every alternative to TrueColor, and to_palette88 quantizes from it.
   constexpr operator TrueColor() const;
 };
 
@@ -232,9 +246,74 @@ constexpr Palette256Color to_palette256(TrueColor const &rgb) {
   return result;
 }
 
+constexpr Palette88Color to_palette88(TrueColor const &rgb) {
+  // The xterm-88color palette consists of:
+  //
+  // * [0..15]: 16 system colors, which the terminal configures; like the
+  //   256-color mapping, this function keeps indices out of that range.
+  // * [16..79]: 64 colors in a 4x4x4 cube (levels 0, 139, 205, 255).
+  // * [80..87]: 8 grayscale colors.
+  //
+  // The squared RGB distance splits into independent channel terms, so the
+  // nearest cube entry takes the nearest level in each channel. The nearest
+  // gray to the channel mean is the best of the ramp; the closer of the two
+  // wins. Both are O(1), which matters because the shadow blend converts
+  // every covered cell twice.
+  static constexpr std::array<uint8_t, 4> LEVELS = { 0, 139, 205, 255 };
+  auto nearest_level = [](uint8_t value) {
+    auto best = std::size_t { 0 };
+    auto best_distance = 256 * 256;
+    for (auto i = std::size_t { 0 }; i != LEVELS.size(); ++i) {
+      auto d = int(value) - int(LEVELS[i]);
+      if (d * d < best_distance) {
+        best_distance = d * d;
+        best = i;
+      }
+    }
+    return best;
+  };
+  auto r = nearest_level(rgb.red);
+  auto g = nearest_level(rgb.green);
+  auto b = nearest_level(rgb.blue);
+  auto cube = Palette88Color { uint8_t(16 + (r * 4 + g) * 4 + b) };
+  auto cube_rgb = palette::XTERM88[cube.index];
+  auto dr = int(rgb.red) - int(cube_rgb.red());
+  auto dg = int(rgb.green) - int(cube_rgb.green());
+  auto db = int(rgb.blue) - int(cube_rgb.blue());
+  auto cube_distance = dr * dr + dg * dg + db * db;
+
+  static constexpr std::array<uint8_t, 8> GRAYS = { 46, 92, 115, 139, 162, 185, 208, 231 };
+  auto mean = uint8_t((int(rgb.red) + int(rgb.green) + int(rgb.blue)) / 3);
+  auto gray_index = std::size_t { 0 };
+  auto gray_to_mean = 256;
+  for (auto i = std::size_t { 0 }; i != GRAYS.size(); ++i) {
+    auto d = int(mean) - int(GRAYS[i]);
+    auto distance = d < 0 ? -d : d;
+    if (distance < gray_to_mean) {
+      gray_to_mean = distance;
+      gray_index = i;
+    }
+  }
+  auto gray = int(GRAYS[gray_index]);
+  auto gr = int(rgb.red) - gray;
+  auto gg = int(rgb.green) - gray;
+  auto gb = int(rgb.blue) - gray;
+  auto gray_distance = gr * gr + gg * gg + gb * gb;
+  return gray_distance < cube_distance ? Palette88Color { uint8_t(80 + gray_index) } : cube;
+}
+
+constexpr TrueColor to_rgb(Palette88Color const &color) {
+  auto rgb = palette::XTERM88[color.index];
+  return { rgb.red(), rgb.green(), rgb.blue() };
+}
+
 constexpr TrueColor to_rgb(Palette256Color const &color) {
   auto rgb = palette::XTERM256[color.index];
   return { rgb.red(), rgb.green(), rgb.blue() };
+}
+
+constexpr Palette88Color::operator TrueColor() const {
+  return to_rgb(*this);
 }
 
 constexpr Palette16Color::operator Palette256Color() const {
@@ -267,7 +346,7 @@ constexpr TrueColor complementary(TrueColor const &rgb) {
 
 }
 
-using TextColor = std::variant<detail::DefaultColor, detail::Palette16Color, detail::Palette256Color, detail::TrueColor>;
+using TextColor = std::variant<detail::DefaultColor, detail::Palette16Color, detail::Palette88Color, detail::Palette256Color, detail::TrueColor>;
 
 /*@formatter:off*/
 constexpr TextColor BLACK                = detail::Palette16Color { 0 };
@@ -534,6 +613,13 @@ constexpr TextColor YELLOW4BIS           = detail::Palette256Color { 106 };
 template<>
 struct std::hash<tui::detail::Palette16Color> {
   std::size_t operator()(tui::detail::Palette16Color const &c) const noexcept {
+    return c.index;
+  }
+};
+
+template<>
+struct std::hash<tui::detail::Palette88Color> {
+  std::size_t operator()(tui::detail::Palette88Color const &c) const noexcept {
     return c.index;
   }
 };

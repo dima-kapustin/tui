@@ -708,6 +708,9 @@ Terminal::ColorDepth detect_color_depth() {
     if (value == "256") {
       return Terminal::ColorDepth::XTERM256;
     }
+    if (value == "88" or value == "88color") {
+      return Terminal::ColorDepth::XTERM88;
+    }
     if (value == "16" or value == "ansi") {
       return Terminal::ColorDepth::ANSI16;
     }
@@ -736,6 +739,9 @@ Terminal::ColorDepth detect_color_depth() {
     }
     if (value.find("256color") != std::string::npos) {
       return Terminal::ColorDepth::XTERM256;
+    }
+    if (value.find("88color") != std::string::npos) {
+      return Terminal::ColorDepth::XTERM88;
     }
     if (value.find("16color") != std::string::npos or value == "ansi" or value == "linux" or value.find("cygwin") != std::string::npos) {
       return Terminal::ColorDepth::ANSI16;
