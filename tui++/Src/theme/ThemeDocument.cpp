@@ -197,7 +197,12 @@ std::string ThemeDocument::text() const {
   for (auto index = size_t { 0 }; index <= this->lines.size(); ++index) {
     if (auto found = this->insertions.find(index); found != this->insertions.end()) {
       for (auto const &insertion : found->second) {
-        append(insertion.text);
+        if (not insertion.owner) {
+          continue;
+        }
+        for (auto const &line : render_node(*insertion.owner)) {
+          append(line);
+        }
       }
     }
     if (index == this->lines.size()) {
@@ -253,19 +258,23 @@ ThemeDocument::NodePtr ThemeDocument::find(std::string_view path) const {
 }
 
 void ThemeDocument::set_value(NodePtr const &node, std::string_view value) {
-  if (not node or not node->is_property() or not node->has_line()) {
+  if (not node or not node->is_property()) {
     return;
   }
   node->value = std::string(trim(value));
-  mark_dirty(*node);
+  if (node->has_line()) {
+    mark_dirty(*node);
+  }
 }
 
 void ThemeDocument::set_base(NodePtr const &node, std::string_view base) {
-  if (not node or not node->is_block() or not node->has_line()) {
+  if (not node or not node->is_block()) {
     return;
   }
   node->base = std::string(trim(base));
-  mark_dirty(*node);
+  if (node->has_line()) {
+    mark_dirty(*node);
+  }
 }
 
 ThemeDocument::NodePtr ThemeDocument::add_property(NodePtr const &block, std::string_view name, std::string_view value) {
@@ -290,9 +299,43 @@ ThemeDocument::NodePtr ThemeDocument::add_property(NodePtr const &block, std::st
   node->parent = block;
   block->children.push_back(node);
 
-  auto line = node->indent + node->name + ": " + node->value;
-  auto at = block->end_line == Node::no_line ? this->lines.size() : block->end_line;
-  this->insertions[at].push_back(Insertion { node.get(), std::move(line) });
+  if (not is_inserted(*block)) {
+    auto at = block->end_line == Node::no_line ? this->lines.size() : block->end_line;
+    this->insertions[at].push_back(Insertion { node.get() });
+  }
+  return node;
+}
+
+ThemeDocument::NodePtr ThemeDocument::add_block(NodePtr const &block, std::string_view name, std::string_view base) {
+  if (not block or not block->is_block() or not is_identifier(name)) {
+    return { };
+  }
+  auto path = block->path.empty() ? std::string(name) : block->path + "." + std::string(name);
+  if (auto existing = find(path)) {
+    if (existing->is_block()) {
+      return existing;
+    }
+    // `Name: none` is the explicit "no object"; adding the block replaces it.
+    if (not existing->is_property() or existing->get_value() != "none" or not remove_property(existing)) {
+      return { };
+    }
+  }
+
+  auto node = std::make_shared<Node>();
+  node->kind = Node::Kind::BLOCK;
+  node->name = std::string(name);
+  node->path = std::move(path);
+  node->base = std::string(trim(base));
+  node->indent = block->indent + "    ";
+  node->parent = block;
+  block->children.push_back(node);
+
+  // A block added to a real block is an insertion of its own; one added to an
+  // inserted block is rendered by that ancestor's insertion.
+  if (not is_inserted(*block)) {
+    auto at = block->end_line == Node::no_line ? this->lines.size() : block->end_line;
+    this->insertions[at].push_back(Insertion { node.get() });
+  }
   return node;
 }
 
@@ -309,30 +352,158 @@ bool ThemeDocument::remove_property(NodePtr const &property) {
     return false;
   }
 
-  auto removed = false;
   if (property->has_line()) {
     this->deleted_lines.insert(property->get_line());
-    removed = true;
-  } else {
-    for (auto entry = this->insertions.begin(); entry != this->insertions.end();) {
-      auto &lines = entry->second;
-      auto before = lines.size();
-      std::erase_if(lines, [&property](Insertion const &insertion) {
-        return insertion.owner == property.get();
-      });
-      removed = removed or lines.size() != before;
-      if (lines.empty()) {
-        entry = this->insertions.erase(entry);
-      } else {
-        ++entry;
-      }
-    }
   }
-  if (not removed) {
-    return false;
-  }
+  erase_insertions_for(*property);
   parent->children.erase(found);
   return true;
+}
+
+bool ThemeDocument::remove_block(NodePtr const &block) {
+  if (not block or not block->is_block() or block->is_root()) {
+    return false;
+  }
+  auto parent = block->parent.lock();
+  if (not parent) {
+    return false;
+  }
+  auto found = std::ranges::find(parent->children, block);
+  if (found == parent->children.end()) {
+    return false;
+  }
+
+  // A real block owns its whole line range, comments included. An inserted
+  // block owns no lines: dropping the node from the tree or removing the
+  // insertion that carries it removes it.
+  if (block->has_line()) {
+    auto last = block->end_line == Node::no_line ? block->get_line() : block->end_line;
+    for (auto line = block->get_line(); line <= last; ++line) {
+      this->deleted_lines.insert(line);
+    }
+  }
+  auto erase_tree = [this](Node const &node, auto &self) -> void {
+    erase_insertions_for(node);
+    for (auto const &child : node.children) {
+      if (child) {
+        self(*child, self);
+      }
+    }
+  };
+  erase_tree(*block, erase_tree);
+  parent->children.erase(found);
+  return true;
+}
+
+bool ThemeDocument::set_block_none(NodePtr const &block) {
+  if (not block or not block->is_block() or block->is_root()) {
+    return false;
+  }
+  auto parent = block->parent.lock();
+  if (not parent) {
+    return false;
+  }
+  auto found = std::ranges::find(parent->children, block);
+  if (found == parent->children.end()) {
+    return false;
+  }
+
+  // A file block keeps its header line as the new `Name: none` line; the
+  // fields and the closing brace after it are dropped. An added block's
+  // insertion becomes a property insertion instead.
+  if (block->has_line()) {
+    auto last = block->end_line == Node::no_line ? block->get_line() : block->end_line;
+    for (auto line = block->get_line() + 1; line <= last; ++line) {
+      this->deleted_lines.insert(line);
+    }
+  } else {
+    erase_insertions_for(*block);
+    if (not is_inserted(*parent)) {
+      auto at = parent->end_line == Node::no_line ? this->lines.size() : parent->end_line;
+      this->insertions[at].push_back(Insertion { block.get() });
+    }
+  }
+
+  // The block's fields disappear with it; an insertion that carried an added
+  // field is dropped too.
+  auto erase_children = [this](Node const &node, auto &self) -> void {
+    for (auto const &child : node.children) {
+      if (not child) {
+        continue;
+      }
+      erase_insertions_for(*child);
+      self(*child, self);
+    }
+  };
+  erase_children(*block, erase_children);
+
+  block->children.clear();
+  block->kind = Node::Kind::PROPERTY;
+  block->base.clear();
+  block->value = "none";
+  block->end_line = Node::no_line;
+  if (block->has_line()) {
+    mark_dirty(*block);
+  }
+  return true;
+}
+
+std::vector<std::string> ThemeDocument::render_node(Node const &node) const {
+  auto lines = std::vector<std::string> { };
+  auto header = node.indent + node.name;
+  if (node.is_block()) {
+    if (not node.base.empty()) {
+      header += ": " + node.base;
+    }
+    header += " {";
+    lines.push_back(std::move(header));
+    for (auto const &child : node.children) {
+      if (not child) {
+        continue;
+      }
+      for (auto &line : render_node(*child)) {
+        lines.push_back(std::move(line));
+      }
+    }
+    lines.push_back(node.indent + "}");
+  } else {
+    header += ": " + node.value;
+    if (not node.comment.empty()) {
+      header += " " + node.comment;
+    }
+    lines.push_back(std::move(header));
+  }
+  return lines;
+}
+
+bool ThemeDocument::is_inserted(Node const &node) const {
+  for (auto current = &node; current;) {
+    for (auto const &[at, list] : this->insertions) {
+      (void) at;
+      for (auto const &insertion : list) {
+        if (insertion.owner == current) {
+          return true;
+        }
+      }
+    }
+    auto parent = current->parent.lock();
+    current = parent ? parent.get() : nullptr;
+  }
+  return false;
+}
+
+void ThemeDocument::erase_insertions_for(Node const &node) {
+  for (auto entry = this->insertions.begin(); entry != this->insertions.end();) {
+    auto &lines = entry->second;
+    std::erase_if(lines, [&node](Insertion const &insertion) {
+      return insertion.owner == &node;
+    });
+    if (lines.empty()) {
+      entry = this->insertions.erase(entry);
+    } else {
+      ++entry;
+    }
+  }
 }
 
 }

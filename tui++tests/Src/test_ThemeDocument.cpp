@@ -134,12 +134,68 @@ void test_add_remove_property() {
   assert(document.find("Button.BackgroundColor") == added);
   assert(document.text() == "Button {\n    ForegroundColor: #000000\n    BackgroundColor: #123456\n}\n");
 
+  // An inserted property stays editable: the text is rendered from the node.
+  document.set_value(added, "#654321");
+  assert(document.text() == "Button {\n    ForegroundColor: #000000\n    BackgroundColor: #654321\n}\n");
+
   assert(document.remove_property(added));
   assert(document.text() == "Button {\n    ForegroundColor: #000000\n}\n");
 
   auto foreground = document.find("Button.ForegroundColor");
   assert(document.remove_property(foreground));
   assert(document.text() == "Button {\n}\n");
+}
+
+void test_add_remove_block() {
+  auto document = ThemeDocument { };
+  document.load_text("Button {\n    ForegroundColor: #000000\n}\n");
+  auto button = document.find("Button");
+  auto border = document.add_block(button, "Border");
+  assert(border);
+  assert(document.add_property(border, "Stroke", "LIGHT"));
+  auto color = document.add_property(border, "Color", "#ffffff");
+  assert(color);
+  assert(document.text() ==
+      "Button {\n    ForegroundColor: #000000\n    Border {\n        Stroke: LIGHT\n        Color: #ffffff\n    }\n}\n");
+
+  // A field of an added block stays editable too.
+  document.set_value(color, "#123456");
+  assert(document.text().find("Color: #123456") != std::string::npos);
+
+  assert(document.remove_block(border));
+  assert(document.text() == "Button {\n    ForegroundColor: #000000\n}\n");
+
+  // A file block owns its closing brace and the lines between; removing it
+  // leaves the block before and after it untouched.
+  document.load_text("Button {\n    Border {\n        Stroke: LIGHT\n    }\n    ForegroundColor: #000000\n}\n");
+  auto real = document.find("Button.Border");
+  assert(document.remove_block(real));
+  assert(document.text() == "Button {\n    ForegroundColor: #000000\n}\n");
+}
+
+void test_block_none() {
+  auto document = ThemeDocument { };
+  document.load_text("Button {\n    Border {\n        Stroke: LIGHT\n    }\n    ForegroundColor: #000000\n}\n");
+  auto border = document.find("Button.Border");
+  assert(document.set_block_none(border));
+  assert(document.text() == "Button {\n    Border: none\n    ForegroundColor: #000000\n}\n");
+
+  // Adding the block again replaces the `none` property.
+  auto added = document.add_block(document.find("Button"), "Border");
+  assert(added and added->is_block());
+  assert(document.text().find("Border: none") == std::string::npos);
+  assert(document.text().find("Border {") != std::string::npos);
+
+  // The same for a block added in this session.
+  auto document2 = ThemeDocument { };
+  document2.load_text("Button {\n}\n");
+  auto empty = document2.find("Button");
+  auto block = document2.add_block(empty, "Margin");
+  assert(block and document2.add_property(block, "Top", "1"));
+  assert(document2.set_block_none(block));
+  assert(document2.text() == "Button {\n    Margin: none\n}\n");
+  assert(document2.add_block(empty, "Margin"));
+  assert(document2.text().find("Margin {") != std::string::npos);
 }
 
 void test_base_resolution() {
@@ -176,5 +232,7 @@ void test_ThemeDocument() {
   test_edit_rewrites_only_the_line();
   test_base_editing();
   test_add_remove_property();
+  test_add_remove_block();
+  test_block_none();
   test_base_resolution();
 }

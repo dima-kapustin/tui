@@ -60,8 +60,21 @@ public:
   // instead.
   NodePtr add_property(NodePtr const &block, std::string_view name, std::string_view value);
 
+  // Adds a block inside `block` and returns the new node; its closing brace is
+  // rendered with the block. An existing block at the same path is returned.
+  NodePtr add_block(NodePtr const &block, std::string_view name, std::string_view base = { });
+
   // Removes a property line (or the line an add_property created).
   bool remove_property(NodePtr const &property);
+
+  // Removes a block, its closing brace and every line under it (or the
+  // insertion that carries an added block).
+  bool remove_block(NodePtr const &block);
+
+  // Turns a block into a `Name: none` property, dropping its fields: the
+  // theme instantiates no object for it, and the property stays in the
+  // parent's subtree.
+  bool set_block_none(NodePtr const &block);
 
   // Sets a block's `: Base` suffix; an empty base removes the suffix. Only the
   // block's header line is rewritten.
@@ -171,7 +184,6 @@ public:
 private:
   struct Insertion {
     Node *owner = nullptr;
-    std::string text;
   };
 
   std::vector<std::string> lines;
@@ -181,6 +193,9 @@ private:
   NodePtr root;
 
   static std::string make_line(Node const &node);
+  std::vector<std::string> render_node(Node const &node) const;
+  bool is_inserted(Node const &node) const;
+  void erase_insertions_for(Node const &node);
   void mark_dirty(Node &node);
 };
 
