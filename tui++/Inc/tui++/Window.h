@@ -77,6 +77,9 @@ protected:
   }
 
   virtual void init() override;
+  // Re-reads the theme's shadow on a theme change; a program's set_shadow
+  // keeps the shadow it chose.
+  virtual void update_ui() override;
   virtual std::shared_ptr<RootPane> create_root_pane() const;
 
   friend class Screen;

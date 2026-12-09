@@ -223,13 +223,17 @@ void Window::init() {
   }
 
   set_focus_traversal_policy(KeyboardFocusManager::single->get_default_focus_traversal_policy());
+}
 
+void Window::update_ui() {
+  Component::update_ui();
   // The shadow this window's kind casts: a popup menu, a combo box dropdown
   // and a dialog shade the window below them, a frame (which fills the
-  // screen) does not. Installed rather than read per paint, the way every
-  // other theme default reaches a component; set_shadow replaces it for one
-  // window, and the global switch is applied when the shadow is painted.
-  laf::LookAndFeel::install(this, "Shadow", laf::LookAndFeel::get<std::optional<Shadow>>(get_shadow_key()));
+  // screen) does not. A theme change replaces it, including with none; an
+  // explicit set_shadow survives. See get_shadow_key.
+  if (not this->shadow.is_value_set()) {
+    laf::LookAndFeel::install(this, "Shadow", laf::LookAndFeel::get<std::optional<Shadow>>(get_shadow_key()));
+  }
 }
 
 std::optional<Shadow> Window::get_shadow() const {
