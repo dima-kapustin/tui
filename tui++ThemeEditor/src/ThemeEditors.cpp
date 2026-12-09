@@ -7,7 +7,6 @@
 #include <tui++/ColorChooser.h>
 #include <tui++/ComboBox.h>
 #include <tui++/Component.h>
-#include <tui++/Frame.h>
 #include <tui++/Graphics.h>
 #include <tui++/Table.h>
 #include <tui++/TreeTable.h>
@@ -33,15 +32,6 @@ using namespace tui;
 
 namespace {
 
-std::shared_ptr<Frame> find_frame(tui::Component const *component) {
-  for (auto current = component ? component->get_parent() : nullptr; current; current = current->get_parent()) {
-    if (auto frame = std::dynamic_pointer_cast<Frame>(current)) {
-      return frame;
-    }
-  }
-  return { };
-}
-
 bool inherited_at(tui::Table const &table, size_t row) {
   if (auto tree = dynamic_cast<TreeTable const *>(&table)) {
     auto node = std::dynamic_pointer_cast<ThemeItemNode>(tree->get_node_at_row(row));
@@ -60,16 +50,19 @@ void dim_inherited(tui::Graphics &g, tui::TableCellContext const &context) {
   g.set_foreground_color(color);
 }
 
-// Opens the color chooser for a color cell. The cell has no editor component of
-// its own: the pick writes the new text back through the table and the next
-// paint shows the swatch. `prefix` stays in front of the written literal, so a
-// one-line `Name: Color #RRGGBB` declaration keeps its type.
+// Opens the color chooser for a color cell as a popup under it. The cell has
+// no editor component of its own: the pick writes the new text back through
+// the table and the next paint shows the swatch. `prefix` stays in front of
+// the written literal, so a one-line `Name: Color #RRGGBB` declaration keeps
+// its type.
 void pick_color(tui::Table &table, size_t row, size_t column, std::string_view prefix, tui::Color initial) {
-  auto frame = find_frame(&table);
-  if (not frame) {
+  auto cell = table.get_cell_bounds(row, column);
+  if (cell.empty()) {
     return;
   }
-  auto picked = tui::ColorChooser::show_dialog(frame, "Color", initial);
+  auto origin = table.get_location_on_screen();
+  auto location = tui::Point { origin.x + cell.x, origin.y + cell.y + cell.height };
+  auto picked = tui::ColorChooser::show_popup(table.shared_from_this(), location, initial);
   if (not picked) {
     table.request_focus(tui::FocusEvent::Cause::ACTIVATION);
     return;
