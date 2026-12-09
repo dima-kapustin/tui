@@ -574,6 +574,22 @@ void ThemeEditor::install_model() {
       }
     }
   }
+
+  // One sample per preview-owning subtree: the component block (or Global)
+  // merges its visible descendant rows into one preview cell.
+  //   - The sample is painted once, centered in the whole area.
+  //   - A nested block stays inside its ancestor's sample.
+  auto preview_column = this->table->get_model_column(2);
+  auto declare_span = [&](std::shared_ptr<ThemeItemNode> const &node, auto &self) -> void {
+    if (not node->preview_target().empty()) {
+      this->table->set_subtree_span(node, preview_column, HorizontalAlignment::LEFT, VerticalAlignment::CENTER);
+      return;
+    }
+    for (auto const &child : node->children) {
+      self(child, self);
+    }
+  };
+  declare_span(root, declare_span);
 }
 
 void ThemeEditor::set_show_inherited(bool value) {
@@ -815,16 +831,22 @@ void ThemeEditor::forward_preview_mouse(MouseEvent &e) {
     auto column = this->table->get_column_at(e.x);
     auto row = this->table->get_row_at(e.y);
     if (column == 2 and row >= 0) {
+      // A merged preview cell resolves to the component block its rows
+      // belong to.
+      if (auto anchor = this->table->get_span_anchor(size_t(row), size_t(column))) {
+        row = int(anchor->row);
+      }
       auto node = std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(size_t(row)));
       auto preview = node ? node->preview_target() : std::string { };
       if (not preview.empty()) {
         cell = this->table->get_cell_bounds(size_t(row), size_t(column));
-        auto height = std::min(cell.height, this->previews->height(preview));
-        auto offset = std::max(0, (cell.height - height) / 2);
-        local = Point { e.x - cell.x, e.y - cell.y - offset };
-        if (local.x >= 0 and local.x < cell.width and local.y >= 0 and local.y < height) {
+        auto span = this->table->get_cell_span(size_t(row), size_t(column));
+        auto area = this->previews->place(preview, cell, span.horizontal, span.vertical);
+        local = Point { e.x - area.x, e.y - area.y };
+        if (local.x >= 0 and local.x < area.width and local.y >= 0 and local.y < area.height) {
           if (auto sample = this->previews->get(preview)) {
-            sample->set_size(std::max(1, cell.width), std::max(1, height));
+            cell = area;
+            sample->set_size(area.width, area.height);
             sample->validate();
             target = deepest_component(sample, local);
           } else {

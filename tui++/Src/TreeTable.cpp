@@ -60,6 +60,8 @@ void TreeTable::set_tree_table_model(std::shared_ptr<TreeTableModel> model) {
   }
   this->tree_table_model->add_listener(this->tree_model_listener);
 
+  // The blocks anchor nodes of the model being replaced.
+  this->subtree_spans.clear();
   this->expanded_nodes.clear();
   if (auto root = this->tree_table_model->get_root(); root and not root->is_leaf()) {
     this->expanded_nodes.insert(root.get());
@@ -237,6 +239,60 @@ void TreeTable::collapse_row(size_t row) {
   if (row < this->rows.size()) {
     set_expanded(this->rows[row].node, false);
   }
+}
+
+void TreeTable::set_subtree_span(std::shared_ptr<TreeNode> const &node, size_t column, HorizontalAlignment horizontal, VerticalAlignment vertical) {
+  if (not node) {
+    return;
+  }
+  auto found = std::ranges::find_if(this->subtree_spans, [&](SubtreeSpan const &span) {
+    return span.node.lock() == node and span.column == column;
+  });
+  auto declared = SubtreeSpan { node, column, horizontal, vertical };
+  if (found == this->subtree_spans.end()) {
+    this->subtree_spans.push_back(std::move(declared));
+  } else {
+    *found = std::move(declared);
+  }
+  refresh_content_size();
+  repaint();
+}
+
+void TreeTable::clear_subtree_spans() {
+  if (this->subtree_spans.empty()) {
+    return;
+  }
+  this->subtree_spans.clear();
+  refresh_content_size();
+  repaint();
+}
+
+size_t TreeTable::get_declared_span_count() const {
+  return this->subtree_spans.size();
+}
+
+TableSpan TreeTable::get_declared_span_at(size_t index) const {
+  if (index >= this->subtree_spans.size()) {
+    return { };
+  }
+  auto const &declared = this->subtree_spans[index];
+  auto row = get_row_for_node(declared.node.lock());
+  if (row < 0) {
+    return { };
+  }
+  return TableSpan { size_t(row), declared.column, get_visible_subtree_rows(size_t(row)), 1, declared.horizontal, declared.vertical };
+}
+
+size_t TreeTable::get_visible_subtree_rows(size_t row) const {
+  if (row >= this->rows.size()) {
+    return 1;
+  }
+  auto depth = this->rows[row].depth;
+  auto end = row + 1;
+  while (end < this->rows.size() and this->rows[end].depth > depth) {
+    ++end;
+  }
+  return end - row;
 }
 
 int TreeTable::get_indent() const {

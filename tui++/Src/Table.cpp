@@ -821,9 +821,17 @@ int Table::get_cell_text_x(size_t, size_t) const {
   return get_cell_padding();
 }
 
+size_t Table::get_declared_span_count() const {
+  return this->model->get_cell_span_count();
+}
+
+TableSpan Table::get_declared_span_at(size_t index) const {
+  return this->model->get_cell_span_at(index);
+}
+
 void Table::layout_spans() {
   this->span_anchors.clear();
-  auto count = this->model->get_cell_span_count();
+  auto count = get_declared_span_count();
   auto rows = get_row_count();
   auto columns = get_column_count();
   if (count == 0 or rows == 0 or columns == 0) {
@@ -846,7 +854,7 @@ void Table::layout_spans() {
   }
 
   for (auto index = size_t { 0 }; index < count; ++index) {
-    auto span = this->model->get_cell_span_at(index);
+    auto span = get_declared_span_at(index);
     if (not span.is_multi_cell() or span.row >= rows) {
       continue;
     }

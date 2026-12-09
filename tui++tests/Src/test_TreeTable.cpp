@@ -210,6 +210,23 @@ void test_TreeTable() {
   CHECK(tree_table->get_row_count() == 5);
   veto = false;
 
+  // ---- a subtree span covers the visible descendants and follows expansion ----
+  tree_table->set_subtree_span(src, 1, HorizontalAlignment::LEFT, VerticalAlignment::CENTER);
+  auto subtree_row = size_t(tree_table->get_row_for_node(src));
+  auto subtree_span = tree_table->get_cell_span(subtree_row, 1);
+  CHECK(subtree_span.is_multi_cell());
+  CHECK(subtree_span.rows == 3); // src, main and util; docs is a sibling
+  CHECK(subtree_span.vertical == VerticalAlignment::CENTER);
+  CHECK(tree_table->get_cell_bounds(subtree_row, 1).height == 3 * row_height);
+  CHECK(tree_table->get_cell_bounds(subtree_row + 1, 1).empty());
+  CHECK((tree_table->get_span_anchor(subtree_row + 2, 1) == TableCell { subtree_row, 1 }));
+  tree_table->set_expanded(src, false);
+  CHECK(not tree_table->get_cell_span(subtree_row, 1).is_multi_cell());
+  tree_table->set_expanded(src, true);
+  CHECK(tree_table->get_cell_span(subtree_row, 1).rows == 3);
+  tree_table->clear_subtree_spans();
+  CHECK(not tree_table->get_cell_span(subtree_row, 1).is_multi_cell());
+
   // ---- a collapse over the selection lands on the closed branch ----
   auto main_row = size_t(tree_table->get_row_for_node(main));
   tree_table->select_cell(main_row, 0);

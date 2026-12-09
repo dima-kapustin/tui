@@ -58,6 +58,18 @@ public:
   void expand_row(size_t row);
   void collapse_row(size_t row);
 
+  // Makes the node's row the anchor of a block over its visible subtree in
+  // `column`.
+  //   - The block covers the node and every displayed descendant below it.
+  //   - It follows expansion and drops out while an ancestor hides the node.
+  //   - A leaf or a collapsed node covers one row, which paints no merged
+  //     block.
+  void set_subtree_span(std::shared_ptr<TreeNode> const &node, size_t column,
+                        HorizontalAlignment horizontal = HorizontalAlignment::LEFT,
+                        VerticalAlignment vertical = VerticalAlignment::TOP);
+  // Removes every subtree block.
+  void clear_subtree_spans();
+
   int get_indent() const;
   int get_text_x(size_t depth) const;
   Rectangle get_handle_bounds(size_t row) const;
@@ -83,10 +95,23 @@ protected:
   void select_column_change_model_row(size_t model_row, size_t column) override;
 
 private:
+  struct SubtreeSpan {
+    std::weak_ptr<TreeNode> node;
+    size_t column = 0;
+    HorizontalAlignment horizontal = HorizontalAlignment::LEFT;
+    VerticalAlignment vertical = VerticalAlignment::TOP;
+  };
+
   std::shared_ptr<TreeTableModel> tree_table_model;
   std::vector<TreeRow> rows;
   std::unordered_set<TreeNode const *> expanded_nodes;
+  std::vector<SubtreeSpan> subtree_spans;
   size_t tree_column = 0;
+
+  size_t get_declared_span_count() const override;
+  TableSpan get_declared_span_at(size_t index) const override;
+  // The displayed rows from `row` down to the last descendant below it.
+  size_t get_visible_subtree_rows(size_t row) const;
 
   ChangeListener tree_model_listener = std::bind(&TreeTable::model_changed, this, std::placeholders::_1);
 

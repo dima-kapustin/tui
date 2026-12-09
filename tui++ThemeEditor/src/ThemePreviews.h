@@ -1,10 +1,12 @@
 #pragma once
 
+#include <tui++/HorizontalAlignment.h>
+#include <tui++/Rectangle.h>
+#include <tui++/VerticalAlignment.h>
 #include <tui++/table/TableCellRenderer.h>
 
 #include <memory>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -22,9 +24,17 @@ class PreviewRegistry {
 public:
   std::shared_ptr<tui::Component> get(std::string const &target);
 
-  // The sample's full height in screen units, including its border. The table
-  // uses it as the row's preferred height.
+  // The sample's preferred height in screen units.
   int height(std::string const &target);
+
+  // Whether the sample takes the whole merged cell: a container whose look is
+  // the area itself (a frame, a dialog, a pane, a scroll pane). Every other
+  // sample keeps its preferred size and is placed in the cell.
+  static bool fills(std::string const &target);
+
+  // Where the sample is painted inside a merged cell: its preferred size, or
+  // the whole cell for a filling sample, placed by the span's alignment.
+  tui::Rectangle place(std::string const &target, tui::Rectangle const &cell, tui::HorizontalAlignment horizontal, tui::VerticalAlignment vertical);
 
   void refresh();
 
@@ -32,7 +42,6 @@ private:
   std::unordered_map<std::string, std::shared_ptr<tui::Component>> samples;
 
   std::shared_ptr<tui::Component> create(std::string const &target);
-  static int rows_for(std::string_view name);
 };
 
 class ThemePreviewRenderer: public tui::TableCellRenderer {

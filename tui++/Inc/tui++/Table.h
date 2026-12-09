@@ -312,6 +312,12 @@ protected:
   static size_t mapped_column(size_t column, size_t from, size_t to);
   void refresh_content_size();
 
+  // The spans layout_spans lays out, in model coordinates.
+  //   - The default reads the table model.
+  //   - TreeTable turns its node-anchored blocks into visible-row spans.
+  virtual size_t get_declared_span_count() const;
+  virtual TableSpan get_declared_span_at(size_t index) const;
+
   // The buffer `get_text_at` hands a model that derives text.
   mutable std::string text_scratch;
 

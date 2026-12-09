@@ -1,9 +1,10 @@
 // tui++ Theme Editor - a WYSIWYG editor for text and sixel theme files.
 //
 // The theme file's block/property tree is the left column; the value editors
-// are the middle column; the third column paints a live sample of the
-// component the row belongs to. A commit re-reads the document as the current
-// theme and repaints the editor and every sample.
+// are the middle column; the third column merges each component's rows into
+// one cell and paints a live sample of that component, centered in it. A
+// commit re-reads the document as the current theme and repaints the editor
+// and every sample.
 //
 //   ThemeEditor [--log-events] [text|sixel] [theme-name]
 //
@@ -49,11 +50,11 @@ int usage(char const *program) {
                "  --log-events  write the event/resize/graphics history to stderr\n"
                "\n"
                "The Object column is the theme file tree, Value edits it, and Preview\n"
-               "paints a live sample. A block's value cell shows its ': Name' suffix;\n"
-               "': (none)' adds no inheritance. Double-click/F2 edits a value; a color\n"
-               "cell opens the chooser, or the file's declared colors it may name.\n"
-               "File > Open, Save and Reload; Look and Feel switches the backend;\n"
-               "Ctrl+C or File > Exit quits.\n",
+               "merges a component's rows and paints its live sample in them. A block's\n"
+               "value cell shows its ': Name' suffix; ': (none)' adds no inheritance.\n"
+               "Double-click/F2 edits a value; a color cell opens the chooser, or the\n"
+               "file's declared colors it may name. File > Open, Save and Reload; Look\n"
+               "and Feel switches the backend; Ctrl+C or File > Exit quits.\n",
                program);
   return 1;
 }

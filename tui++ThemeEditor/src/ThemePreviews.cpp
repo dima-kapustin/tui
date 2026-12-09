@@ -40,7 +40,6 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace editor {
@@ -52,6 +51,11 @@ using namespace tui;
 std::string last_segment(std::string const &path) {
   auto dot = path.rfind('.');
   return dot == std::string::npos ? path : path.substr(dot + 1);
+}
+
+int line_height() {
+  auto metrics = screen.get_text_metrics();
+  return metrics ? std::max(1, metrics->get_line_height()) : 1;
 }
 
 Color face_color(std::string const &path, Color fallback) {
@@ -77,12 +81,21 @@ public:
       target(std::move(target)),
       label(last_segment(this->target)) {
     refresh_border();
+    refresh_preferred_size();
   }
 
   // The sample paints its target's themed border itself: a generic component
   // has no UI delegate to install one.
   void refresh_border() {
     set_border(laf::LookAndFeel::get_border(this->target + ".Border"));
+  }
+
+  // A label on one line inside the border and margin.
+  void refresh_preferred_size() {
+    auto metrics = screen.get_text_metrics();
+    auto insets = get_insets();
+    auto width = metrics ? metrics->get_width(this->label) : int(this->label.size());
+    set_preferred_size(Dimension { width + 2 + insets.left + insets.right, line_height() + insets.top + insets.bottom });
   }
 
   void paint(Graphics &g) override {
@@ -102,6 +115,17 @@ public:
 
 class GlobalSample: public Component {
 public:
+  GlobalSample() {
+    refresh_preferred_size();
+  }
+
+  // The text line and the shadow demo under it.
+  void refresh_preferred_size() {
+    auto metrics = screen.get_text_metrics();
+    auto width = metrics ? metrics->get_width("Aa Bb 123") : 10;
+    set_preferred_size(Dimension { std::max(10, width) + 4, 3 * line_height() });
+  }
+
   void paint(Graphics &g) override {
     auto background = laf::LookAndFeel::get<std::optional<Color>>("Screen.BackgroundColor");
     if (not background) {
@@ -245,50 +269,37 @@ std::shared_ptr<Component> PreviewRegistry::get(std::string const &target) {
   return sample;
 }
 
-int PreviewRegistry::rows_for(std::string_view name) {
-  if (name == "Global") {
-    return 3;
-  }
-  if (name == "List") {
-    return 3;
-  }
-  if (name == "ScrollBar") {
-    return 5;
-  }
-  if (name == "PopupMenu") {
-    return 2;
-  }
-  if (name == "TextArea" or name == "Tree" or name == "Table") {
-    return 3;
-  }
-  if (name == "MarkdownView") {
-    return 4;
-  }
-  if (name == "SplitPane") {
-    return 3;
-  }
-  if (name == "Button" or name == "ToggleButton" or name == "CheckBox" or name == "RadioButton" or
-      name == "Switch" or name == "TextField" or name == "ComboBox" or name == "MenuItem" or name == "ToolTip" or
-      name == "MenuBar") {
-    return 1;
-  }
-  return 2;
+int PreviewRegistry::height(std::string const &target) {
+  auto sample = get(target);
+  return sample ? std::max(1, sample->get_preferred_size().height) : 1;
 }
 
-int PreviewRegistry::height(std::string const &target) {
-  auto metrics = screen.get_text_metrics();
-  auto line = metrics ? std::max(1, metrics->get_line_height()) : 1;
-  auto height = rows_for(last_segment(target)) * line;
-  if (auto sample = get(target)) {
-    // A border adds its own insets in screen units, and a component whose
-    // preferred height includes them (a popup menu, a tooltip) is already tall
-    // enough; the larger of the two keeps the sample from clipping.
-    if (auto border = sample->get_border()) {
-      auto insets = border->get_border_insets(*sample);
-      height = std::max(height + insets.top + insets.bottom, sample->get_preferred_size().height);
-    }
+bool PreviewRegistry::fills(std::string const &target) {
+  auto name = last_segment(target);
+  return name == "Frame" or name == "Dialog" or name == "Panel" or name == "ScrollPane" or
+      name == "SplitPane" or name == "Viewport";
+}
+
+Rectangle PreviewRegistry::place(std::string const &target, Rectangle const &cell, HorizontalAlignment horizontal, VerticalAlignment vertical) {
+  auto sample = get(target);
+  auto preferred = sample ? sample->get_preferred_size() : Dimension { 1, 1 };
+  auto width = fills(target) ? cell.width : std::min(cell.width, std::max(1, preferred.width));
+  auto height = fills(target) ? cell.height : std::min(cell.height, std::max(1, preferred.height));
+  width = std::max(1, width);
+  height = std::max(1, height);
+  auto x = cell.x;
+  if (horizontal == HorizontalAlignment::CENTER) {
+    x += std::max(0, (cell.width - width) / 2);
+  } else if (horizontal == HorizontalAlignment::RIGHT or horizontal == HorizontalAlignment::TRAILING) {
+    x += std::max(0, cell.width - width);
   }
-  return height;
+  auto y = cell.y;
+  if (vertical == VerticalAlignment::CENTER) {
+    y += std::max(0, (cell.height - height) / 2);
+  } else if (vertical == VerticalAlignment::BOTTOM) {
+    y += std::max(0, cell.height - height);
+  }
+  return { x, y, width, height };
 }
 
 void PreviewRegistry::refresh() {
@@ -297,10 +308,13 @@ void PreviewRegistry::refresh() {
     if (not sample) {
       continue;
     }
+    laf::update_ui_tree(*sample);
     if (auto generic = dynamic_cast<GenericSample *>(sample.get())) {
       generic->refresh_border();
+      generic->refresh_preferred_size();
+    } else if (auto global = dynamic_cast<GlobalSample *>(sample.get())) {
+      global->refresh_preferred_size();
     }
-    laf::update_ui_tree(*sample);
     sample->invalidate();
   }
 }
@@ -310,7 +324,14 @@ int ThemePreviewRenderer::get_preferred_height(TableCellMeasure const &measure) 
   if (not target or target->empty() or not this->registry) {
     return 1;
   }
-  return this->registry->height(*target);
+  auto line = measure.table.get_row_height();
+  if (PreviewRegistry::fills(*target)) {
+    return line;
+  }
+  // The anchor row grows only by the height the other merged rows do not
+  // supply, so the block is at least the sample's preferred height.
+  auto rows = std::max<size_t>(1, measure.table.get_cell_span(measure.row, measure.column).rows);
+  return std::max(line, this->registry->height(*target) - int(rows - 1) * line);
 }
 
 void ThemePreviewRenderer::paint_cell(Graphics &g, TableCellContext const &context) const {
@@ -322,13 +343,12 @@ void ThemePreviewRenderer::paint_cell(Graphics &g, TableCellContext const &conte
   if (not sample) {
     return;
   }
-  auto height = std::min(context.cell_bounds.height, this->registry->height(*target));
-  sample->set_size(std::max(1, context.cell_bounds.width), std::max(1, height));
+  auto area = this->registry->place(*target, context.cell_bounds, context.horizontal, context.vertical);
+  sample->set_size(area.width, area.height);
   sample->validate();
-  auto offset = std::max(0, (context.cell_bounds.height - height) / 2);
-  g.translate(0, offset);
+  g.translate(0, area.y);
   sample->paint(g);
-  g.translate(0, -offset);
+  g.translate(0, -area.y);
 }
 
 }
