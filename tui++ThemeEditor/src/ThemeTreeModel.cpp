@@ -105,6 +105,16 @@ std::string const &ThemeItemNode::base() const {
   return this->source ? this->source->get_base() : empty;
 }
 
+std::string ThemeItemNode::declaration_type() const {
+  if (not this->source) {
+    return { };
+  }
+  if (is_color_declaration(*this->source)) {
+    return "Color";
+  }
+  return this->source->declaration_type();
+}
+
 std::string ThemeItemNode::preview_target() const {
   if (this->is_global()) {
     return "Global";
@@ -117,7 +127,7 @@ void ThemeItemNode::refresh_values() {
     // The cached role follows the document: naming the Font/Shadow default
     // turns it into a declaration, and a one-line color declaration is one
     // even though it parses as a property.
-    this->declaration = this->source->is_declaration() or is_color_declaration(*this->source);
+    this->declaration = not this->declaration_type().empty();
     this->value_block = this->source->is_block() and editor::is_value_block(this->name);
   }
   this->name_value = tui::CellValue(this->name);

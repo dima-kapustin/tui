@@ -989,9 +989,11 @@ std::vector<std::string> ThemeEditor::declaration_references(std::string const &
     return result;
   }
   auto visit = [&](ThemeDocument::NodePtr const &node, auto &self) -> void {
+    // The same bare-name references rename_declaration rewrites: a header that
+    // inherits the declaration and any property whose whole value is its name.
     if (node->is_block() and node->get_base() == name) {
       result.push_back(node->get_path());
-    } else if (node->is_property() and (node->get_name() == "Border" or node->get_name() == "Shadow") and node->get_value() == name) {
+    } else if (node->is_property() and node->get_value() == name) {
       result.push_back(node->get_path());
     }
     for (auto i = size_t { 0 }; i != node->get_child_count(); ++i) {
@@ -1012,7 +1014,7 @@ void ThemeEditor::remove_declaration() {
     return;
   }
   auto name = item->name;
-  auto type = item->source->declaration_type();
+  auto type = item->declaration_type();
   auto noun = type.empty() ? std::string("value") : type;
   auto references = declaration_references(name);
   if (not references.empty()) {

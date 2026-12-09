@@ -7,6 +7,7 @@
 #include <tui++/CellValue.h>
 #include <tui++/theme/ThemeDocument.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <memory>
@@ -77,6 +78,7 @@ Font {
 Thin: LineBorder {
     Stroke: DOUBLE
 }
+Accent: Color #112233
 Button {
     BackgroundColor: #c0c0c0
     Border {
@@ -105,6 +107,17 @@ Button {
   auto thin_actions = editor::row_actions(thin.get());
   assert(has_action(thin_actions, RowAction::RENAME));
   assert(has_action(thin_actions, RowAction::REMOVE_DECLARATION));
+
+  // A one-line color declaration is a declaration too: it renames and removes
+  // like a block, and the model reports its type.
+  auto accent = session.item("Accent");
+  assert(accent and accent->declaration);
+  assert(accent->declaration_type() == "Color");
+  auto accent_actions = editor::row_actions(accent.get());
+  assert(has_action(accent_actions, RowAction::RENAME));
+  assert(has_action(accent_actions, RowAction::REMOVE_DECLARATION));
+  auto colors = session.model->declarations("Color");
+  assert(std::find(colors.begin(), colors.end(), "Accent") != colors.end());
 
   // An own property reverts; an inline Border block under a component can be
   // removed as a block.
@@ -226,6 +239,7 @@ Button {
   assert(accent);
   session.model->value_changed(accent, 0, CellValue("Primary"));
   assert(session.item("Primary") == accent);
+  assert(accent->declaration_type() == "Color");
   text = session.document->text();
   assert(text.find("Primary: Color #112233") != std::string::npos);
   assert(text.find("BackgroundColor: Primary") != std::string::npos);

@@ -114,6 +114,11 @@ public:
 
   std::string const &base() const;
 
+  // The value type this row declares (`Border`, `Color`, `Font`), or empty.
+  // A one-line `Accent: Color #RRGGBB` root property declares a color just as
+  // a block declares its type.
+  std::string declaration_type() const;
+
   std::string preview_target() const;
 
   void refresh_values();
