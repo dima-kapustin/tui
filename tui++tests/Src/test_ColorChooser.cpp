@@ -102,23 +102,25 @@ void test_ColorChooser() {
   // grid; set_palettes replaces the list, set_palette_index the shown one.
   auto palette_combo = std::dynamic_pointer_cast<ComboBox>(content->get_component(5));
   CHECK(palette_combo);
-  CHECK(palette_combo->get_item_count() == 5);
+  CHECK(palette_combo->get_item_count() == 9);
   CHECK(palette_combo->get_item_at(0) == "ANSI 16");
-  CHECK(chooser->get_palettes()[1].type == ColorPalette::Type::DENSE);
-  CHECK(chooser->get_palettes()[2].type == ColorPalette::Type::TRUE_COLOR);
+  CHECK(chooser->get_palettes()[4].type == ColorPalette::Type::DENSE);
+  CHECK(chooser->get_palettes()[4].colors.size() == 88);
+  CHECK(chooser->get_palettes()[5].type == ColorPalette::Type::DENSE);
+  CHECK(chooser->get_palettes()[6].type == ColorPalette::Type::TRUE_COLOR);
   auto palette_scroll = std::dynamic_pointer_cast<ScrollPane>(content->get_component(6));
   CHECK(palette_scroll and palette_scroll->get_viewport());
   auto grid = palette_scroll->get_viewport()->get_view();
   CHECK(grid and grid->get_component_count() == 16);
 
   // A host packs the pane once: every swatch palette keeps the same height,
-  // so switching to the dense palette cannot spill the grid (and the scroll
+  // so switching to a dense palette cannot spill the grid (and the scroll
   // bar's down arrow) out of the window.
   auto ansi_height = chooser->get_preferred_size().height;
 
-  // A dense palette paints one-cell swatches and scrolls its rows.
-  chooser->set_palette_index(1);
-  CHECK(grid->get_component_count() == 256);
+  // The dense 88-color table paints one-cell swatches and scrolls its rows.
+  chooser->set_palette_index(4);
+  CHECK(grid->get_component_count() == 88);
   CHECK(grid->get_component(0)->get_preferred_size().width == 1);
   CHECK(palette_scroll->is_visible());
   CHECK(chooser->get_preferred_size().height == ansi_height);
@@ -143,8 +145,13 @@ void test_ColorChooser() {
     stretch_frame->set_visible(false);
   }
 
+  // The 256-color table keeps the same dense geometry.
+  chooser->set_palette_index(5);
+  CHECK(grid->get_component_count() == 256);
+  CHECK(chooser->get_preferred_size().height == ansi_height);
+
   // True Color has no fixed swatches: the sliders and the hex field pick.
-  chooser->set_palette_index(2);
+  chooser->set_palette_index(6);
   CHECK(grid->get_component_count() == 0);
   CHECK(not palette_scroll->is_visible());
 

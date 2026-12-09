@@ -125,6 +125,10 @@ void lock_size(std::shared_ptr<Component> const &c) {
 
 std::vector<ColorPalette> default_palettes() {
   auto ansi = ColorPalette { "ANSI 16", std::vector<Color>(palette::ANSI16.begin(), palette::ANSI16.end()) };
+  auto xterm16 = ColorPalette { "xterm 16", std::vector<Color>(palette::ANSI16_XTERM.begin(), palette::ANSI16_XTERM.end()) };
+  auto windows16 = ColorPalette { "Windows 16", std::vector<Color>(palette::ANSI16_CAMPBELL.begin(), palette::ANSI16_CAMPBELL.end()) };
+  auto linux16 = ColorPalette { "Linux 16", std::vector<Color>(palette::ANSI16_LINUX.begin(), palette::ANSI16_LINUX.end()) };
+  auto xterm88 = ColorPalette { "xterm 88", std::vector<Color>(palette::XTERM88.begin(), palette::XTERM88.end()), ColorPalette::Type::DENSE };
   auto xterm = ColorPalette { "xterm 256", std::vector<Color>(palette::XTERM256.begin(), palette::XTERM256.end()), ColorPalette::Type::DENSE };
   auto true_color = ColorPalette { "True Color", { }, ColorPalette::Type::TRUE_COLOR };
   auto pastel = ColorPalette { "Pastel", {
@@ -138,7 +142,8 @@ std::vector<ColorPalette> default_palettes() {
     auto level = i * 17;
     grayscale.colors.emplace_back(level, level, level);
   }
-  return { std::move(ansi), std::move(xterm), std::move(true_color), std::move(pastel), std::move(grayscale) };
+  return { std::move(ansi), std::move(xterm16), std::move(windows16), std::move(linux16),
+           std::move(xterm88), std::move(xterm), std::move(true_color), std::move(pastel), std::move(grayscale) };
 }
 
 // Closes the chooser's popup when Escape or a press outside of it arrives
@@ -655,6 +660,11 @@ void ColorChooser::rebuild_swatches() {
   auto visible_rows = std::clamp(fit_rows, 1, VISIBLE_PALETTE_ROWS);
   palette_scroll->set_preferred_size(Dimension { COLUMN_CELLS * cell, visible_rows * line });
   palette_scroll->invalidate();
+  // The measurement above ran with the pane at zero height and filled the
+  // preferred cache; validation would mark that cache current without
+  // recomputing it, leaving the grid to hang out of the window. Recompute it
+  // now, with the final palette height in place.
+  (void) get_preferred_size();
 
   for (auto &&color : palettes[palette_index].colors) {
     auto swatch = make_component<ColorSwatch>(color, swatch_columns, [this](Color picked, bool accepted) {

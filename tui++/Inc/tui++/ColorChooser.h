@@ -48,8 +48,9 @@ struct ColorPalette {
 //
 // The hex field accepts #RRGGBB and the short #RGB spelling; it always shows
 // the canonical #RRGGBB form once the edit is committed (Enter or leaving the
-// field). The palettes default to ANSI 16, xterm 256, True Color, Pastel and
-// Grayscale; set_palettes replaces them.
+// field). The palettes default to ANSI 16 (VGA), the xterm, Windows (Campbell)
+// and Linux 16-color schemes, the xterm 88- and 256-color tables, True Color,
+// Pastel and Grayscale; set_palettes replaces them.
 //
 // A double-click on a swatch sets the color and fires ACCEPT_COMMAND; so does
 // accept(), for a host's own OK button. The two hosts close on that event.
