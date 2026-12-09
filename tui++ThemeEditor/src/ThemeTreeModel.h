@@ -103,7 +103,7 @@ public:
     if (not parent or not parent->is_root()) {
       return false;
     }
-    if (this->source->is_declaration()) {
+    if (this->declaration) {
       return true;
     }
     return this->source->is_block() and this->source->get_base().empty() and

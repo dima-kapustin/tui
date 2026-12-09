@@ -24,6 +24,12 @@ std::string trim(std::string_view text) {
   return std::string(text);
 }
 
+// A one-line `Name: Color #RRGGBB` declaration is a root property, not a
+// block, but it declares a value like a block does.
+bool is_color_declaration(tui::ThemeDocument::Node const &node) {
+  return node.is_property() and std::string_view(node.get_value()).starts_with("Color ");
+}
+
 bool is_global_item(tui::ThemeDocument::NodePtr const &node) {
   if (not node) {
     return false;
@@ -109,9 +115,9 @@ std::string ThemeItemNode::preview_target() const {
 void ThemeItemNode::refresh_values() {
   if (this->source) {
     // The cached role follows the document: naming the Font/Shadow default
-    // turns it into a declaration, and a rename can change the name-based
-    // value-block classification.
-    this->declaration = this->source->is_declaration();
+    // turns it into a declaration, and a one-line color declaration is one
+    // even though it parses as a property.
+    this->declaration = this->source->is_declaration() or is_color_declaration(*this->source);
     this->value_block = this->source->is_block() and editor::is_value_block(this->name);
   }
   this->name_value = tui::CellValue(this->name);
