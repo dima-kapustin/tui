@@ -431,7 +431,10 @@ void test_example_theme_file() {
   assert(theme->get_border("SplitPane.Divider"));
   // DropDownButton inherits Button's properties it does not set itself.
   assert((theme->get<Insets>("DropDownButton.Margin") == Insets { 0, 1, 0, 1 }));
-  assert(theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
+  // The standard dialog buttons are spaced by a unit-less theme value; the
+  // button shadows are off by default while the floating windows keep theirs.
+  assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
+  assert(not theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
   assert(theme->get_border("PopupMenu.Border"));
   assert(theme->get_border("ToolTip.Border"));
   assert((theme->get<Insets>("ToolTip.Margin") == Insets { 0, 1, 0, 1 }));
@@ -448,9 +451,11 @@ void test_example_theme_file() {
   assert(popup_border and popup_border->get_stroke() == Stroke::LIGHT);
   assert(theme->get<Font>("Font").get_family() == "Monospaced");
   assert(theme->get<Font>("Font").get_size() == 16);
-  assert(theme->get<std::optional<Shadow>>("Button.Shadow"));
+  assert(not theme->get<std::optional<Shadow>>("Button.Shadow"));
   assert((theme->get<Insets>("MenuItem.Margin") == Insets { 0, 1, 0, 1 }));
   assert(theme->contains("ComboBox.Popup.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
+  assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
   // The example does not reach into the dropdown's List child: the combo's
   // Popup block and the flat List block are enough.
   assert(not theme->contains("ComboBox.Popup.List.SelectionBackgroundColor"));
@@ -478,7 +483,10 @@ void test_example_sixel_theme_file() {
     // The pixel metrics replace the text theme's cell counts.
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
     assert(theme->get<int>("TextAntialiasing") == 16);
-    assert(theme->get<std::optional<Shadow>>("Button.Shadow"));
+    assert(not theme->get<std::optional<Shadow>>("Button.Shadow"));
+    assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
+    assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
+    assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
     assert(theme->get<int>("MarkdownView.Heading1.Font.Size") == 32);
     assert(theme->get<Font>("MarkdownView.Heading1.Font").get_size() == 32);
     auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));

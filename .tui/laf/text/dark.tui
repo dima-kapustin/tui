@@ -138,15 +138,7 @@ Button {
         Bottom: 0
         Right: 1
     }
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 1
-            Y: 1
-        }
-        Spread: 0
-    }
+    Shadow: none
 }
 
 ToggleButton {
@@ -161,15 +153,7 @@ ToggleButton {
         Bottom: 0
         Right: 1
     }
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 1
-            Y: 1
-        }
-        Spread: 0
-    }
+    Shadow: none
 }
 
 CheckBox {
@@ -395,6 +379,7 @@ SplitPane {
 }
 
 Dialog {
+    ButtonGap: MEDIUM
     BackgroundColor: #303030
     ForegroundColor: #e0e0e0
     Border {
@@ -410,6 +395,11 @@ Dialog {
         }
         Spread: 0
     }
+}
+
+Slider {
+    TrackColor: #a0a0a0
+    ThumbColor: #ffffff
 }
 
 ScrollBar {

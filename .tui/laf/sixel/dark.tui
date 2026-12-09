@@ -144,15 +144,7 @@ Button {
     DisabledForegroundColor: #808080
     FocusBackgroundColor: none
     FocusForegroundColor: none
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 4
-            Y: 4
-        }
-        Spread: 0
-    }
+    Shadow: none
 }
 
 ToggleButton {
@@ -161,15 +153,7 @@ ToggleButton {
     DisabledForegroundColor: #808080
     FocusBackgroundColor: none
     FocusForegroundColor: none
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 4
-            Y: 4
-        }
-        Spread: 0
-    }
+    Shadow: none
 }
 
 CheckBox {
@@ -389,6 +373,7 @@ SplitPane {
 }
 
 Dialog {
+    ButtonGap: MEDIUM
     BackgroundColor: #303030
     ForegroundColor: #e0e0e0
     Border {
@@ -404,6 +389,11 @@ Dialog {
         }
         Spread: 0
     }
+}
+
+Slider {
+    TrackColor: #a0a0a0
+    ThumbColor: #ffffff
 }
 
 ScrollBar {
