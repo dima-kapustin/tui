@@ -491,6 +491,16 @@ static void test_combo_box() {
   CHECK(laf::LookAndFeel::get<std::optional<Color>>("Popup.BackgroundColor").has_value());
   CHECK(laf::LookAndFeel::get<std::optional<Color>>("DropDownButton.BackgroundColor").has_value());
 
+  // A combo that is not on the screen has no location for its dropdown: the
+  // open request is a no-op instead of throwing, so a detached preview sample
+  // stays safe to click.
+  auto detached = make_component<ComboBox>(std::vector<std::string> { "One", "Two" });
+  detached->set_size(20, 1);
+  detached->validate();
+  CHECK(not detached->is_showing());
+  detached->set_popup_visible(true);
+  CHECK(not detached->is_popup_visible());
+
   auto frame = make_component<Frame>();
   frame->set_size({ 80, 24 });
 

@@ -62,9 +62,7 @@ CellValue ComboBoxCellEditor::get_value() const {
 }
 
 void ComboBoxCellEditor::editor_started() {
-  // A table that is not on the screen has no location for the popup; the
-  // dropdown opens on the next gesture once the table is shown.
-  if (this->combo and this->combo->is_showing()) {
+  if (this->combo) {
     this->combo->set_popup_visible(true);
   }
 }

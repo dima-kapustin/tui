@@ -462,7 +462,10 @@ bool ComboBox::is_popup_visible() const {
 }
 
 void ComboBox::show_popup() {
-  if (this->model->get_size() == 0 or is_popup_visible() or (this->popup and this->popup->is_popup_showing())) {
+  // A combo that is not on the screen has no location for its popup (a preview
+  // sample, an editor added to a table that is still hidden): the dropdown
+  // opens on the next gesture once the combo is shown.
+  if (not is_showing() or this->model->get_size() == 0 or is_popup_visible() or (this->popup and this->popup->is_popup_showing())) {
     return;
   }
 
