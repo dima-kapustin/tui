@@ -43,6 +43,27 @@ using namespace tui;
     }                                                                                                                  \
   } while (0)
 
+// What the look-and-feel handed one cell's renderer.
+struct PaintedCell {
+  size_t row = 0;
+  size_t column = 0;
+  int width = 0;
+  int height = 0;
+  HorizontalAlignment horizontal = HorizontalAlignment::LEFT;
+  VerticalAlignment vertical = VerticalAlignment::TOP;
+};
+
+// Records the contexts instead of drawing, so coverage and the merged size
+// and alignment are observable without parsing the escape stream.
+class RecordingRenderer: public TableCellRenderer {
+public:
+  mutable std::vector<PaintedCell> cells;
+
+  void paint_cell(Graphics &, TableCellContext const &context) const override {
+    this->cells.push_back(PaintedCell { context.row, context.column, context.cell_bounds.width, context.cell_bounds.height, context.horizontal, context.vertical });
+  }
+};
+
 void test_TableUI() {
   terminal.set_type("text");
 
@@ -327,6 +348,89 @@ void test_TableUI() {
   CHECK(weighted_stream.find("ABC") != std::string::npos);
   CHECK(weighted_stream.find("ABCDEFGHIJ") == std::string::npos);
   weighted_frame->set_visible(false);
+
+  // A merged block paints once, at its anchor, with its declared alignment
+  // and the merged size; covered cells are never painted.
+  auto span_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "a0", "b0", "c0" },
+      { "a1", "b1", "c1" },
+      { "a2", "b2", "c2" },
+  });
+  span_model->set_cell_span(TableSpan { 1, 1, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::BOTTOM });
+  auto span_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "A", 4, { } },
+      { "B", 5, { } },
+      { "C", 6, { } },
+  });
+  auto span_renderer = std::make_shared<RecordingRenderer>();
+  auto span_table = make_component<Table>();
+  span_table->set_model(span_model);
+  span_table->set_column_model(span_columns);
+  span_table->set_cell_renderer(span_renderer);
+  auto span_frame = make_component<Frame>();
+  span_frame->set_size(Dimension { 30, 6 });
+  auto span_pane = make_component<ScrollPane>();
+  span_frame->add(span_pane);
+  span_pane->set_viewport_view(span_table);
+  span_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+
+  auto anchor = PaintedCell { };
+  auto painted_anchor = false;
+  auto painted_covered = false;
+  for (auto const &cell : span_renderer->cells) {
+    if (cell.row == 1 and cell.column == 1) {
+      anchor = cell;
+      painted_anchor = true;
+    }
+    if ((cell.row == 1 and cell.column == 2) or (cell.row == 2 and cell.column == 1) or (cell.row == 2 and cell.column == 2)) {
+      painted_covered = true;
+    }
+  }
+  CHECK(painted_anchor);
+  CHECK(not painted_covered);
+  CHECK(anchor.width == (5 + 6) * span_table->get_cell_width());
+  CHECK(anchor.height == span_table->get_row_y(3) - span_table->get_row_y(1));
+  CHECK(anchor.horizontal == HorizontalAlignment::CENTER);
+  CHECK(anchor.vertical == VerticalAlignment::BOTTOM);
+  span_frame->set_visible(false);
+
+  // A selected block under row selection must repaint the anchor row's whole
+  // band, not only the merged face: otherwise the old selection survives on
+  // the columns the block does not cover, reading as two selected rows.
+  auto damage_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "r0aa", "r0bb", "r0cc" },
+      { "MMMM", "BBBB", "CCCC" },
+      { "", "r2bb", "r2cc" },
+  });
+  damage_model->set_cell_span(TableSpan { 1, 0, 2, 1 });
+  auto damage_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "A", 8, { } },
+      { "B", 8, { } },
+      { "C", 8, { } },
+  });
+  auto damage_table = make_component<Table>();
+  damage_table->set_model(damage_model);
+  damage_table->set_column_model(damage_columns);
+  damage_table->set_row_selection_enabled(true);
+  auto damage_frame = make_component<Frame>();
+  damage_frame->set_size(Dimension { 30, 6 });
+  auto damage_pane = make_component<ScrollPane>();
+  damage_frame->add(damage_pane);
+  damage_pane->set_viewport_view(damage_table);
+  damage_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  damage_table->select_cell(1, 0);
+  screen.refresh();
+  capture.str("");
+  damage_table->select_cell(0, 0);
+  screen.repaint_damaged();
+  auto damage_stream = capture.str();
+  CHECK(damage_stream.find("MMMM") != std::string::npos);
+  CHECK(damage_stream.find("BBBB") != std::string::npos);
+  CHECK(damage_stream.find("CCCC") != std::string::npos);
+  damage_frame->set_visible(false);
   std::cout.rdbuf(old_cout);
 
   auto selection_separator = false;

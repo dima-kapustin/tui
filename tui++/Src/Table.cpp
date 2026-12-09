@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <numeric>
 #include <utility>
 
@@ -266,6 +267,10 @@ void Table::start_editing() {
 }
 
 void Table::start_editing(size_t row, size_t column) {
+  if (auto anchor = get_span_anchor(row, column)) {
+    row = anchor->row;
+    column = anchor->column;
+  }
   auto editor = get_cell_editor(column);
   if (is_editing() and this->active_editor != editor) {
     stop_editing(false);
@@ -502,7 +507,7 @@ int Table::get_column_width(size_t column) const {
 }
 
 int Table::get_cell_preferred_width(size_t row, size_t column) const {
-  if (row >= get_row_count() or column >= get_column_count()) {
+  if (row >= get_row_count() or column >= get_column_count() or is_cell_covered(row, column)) {
     return 0;
   }
   auto const &value = get_value_at(row, column);
@@ -514,11 +519,12 @@ int Table::get_cell_preferred_width(size_t row, size_t column) const {
 }
 
 int Table::get_cell_text_width(size_t row, size_t column) const {
-  if (column >= get_column_count()) {
+  if (row >= get_row_count() or column >= get_column_count()) {
     return 1;
   }
-  auto width = get_column_width(column) - get_cell_text_x(row, column) - get_cell_padding();
-  if (is_vertical_lines_shown() and column + 1 < get_column_count()) {
+  auto span = get_cell_span(row, column);
+  auto width = get_column_x(span.column + span.columns) - get_column_x(span.column) - get_cell_text_x(span.row, span.column) - get_cell_padding();
+  if (is_vertical_lines_shown() and span.column + span.columns < get_column_count()) {
     width -= get_cell_width();
   }
   return std::max(1, width);
@@ -735,6 +741,11 @@ std::optional<TableCell> Table::get_cell_at(int x, int y) const {
   if (row < 0 or column < 0) {
     return { };
   }
+  // A point inside a block belongs to its anchor, whichever covered cell the
+  // raw row/column names.
+  if (auto anchor = get_span_anchor(size_t(row), size_t(column))) {
+    return anchor;
+  }
   return TableCell { size_t(row), size_t(column) };
 }
 
@@ -760,12 +771,123 @@ Rectangle Table::get_cell_bounds(size_t row, size_t column) const {
   if (row >= get_row_count() or column >= get_column_count()) {
     return { };
   }
-  auto row_bounds = get_row_bounds(row);
-  return { get_column_x(column), row_bounds.y, get_column_width(column), row_bounds.height };
+  auto span = get_cell_span(row, column);
+  if (span.is_multi_cell() and (span.row != row or span.column != column)) {
+    // A covered cell has no face of its own; the anchor paints the block.
+    return { };
+  }
+  auto first_row = span.row;
+  auto first_column = span.column;
+  auto last_row = first_row + span.rows - 1;
+  auto last_column = first_column + span.columns - 1;
+  auto x = get_column_x(first_column);
+  auto y = get_row_y(first_row);
+  auto right = get_column_x(last_column) + get_column_width(last_column);
+  auto bottom = get_row_y(last_row) + get_row_height(last_row);
+  return { x, y, right - x, bottom - y };
+}
+
+TableSpan Table::get_cell_span(size_t row, size_t column) const {
+  for (auto const &span : this->span_anchors) {
+    if (row >= span.row and row < span.row + span.rows and column >= span.column and column < span.column + span.columns) {
+      return span;
+    }
+  }
+  return { row, column, 1, 1 };
+}
+
+size_t Table::get_span_count() const {
+  return this->span_anchors.size();
+}
+
+TableSpan Table::get_span_at(size_t index) const {
+  return index < this->span_anchors.size() ? this->span_anchors[index] : TableSpan { };
+}
+
+std::optional<TableCell> Table::get_span_anchor(size_t row, size_t column) const {
+  auto span = get_cell_span(row, column);
+  if (not span.is_multi_cell()) {
+    return std::nullopt;
+  }
+  return TableCell { span.row, span.column };
+}
+
+bool Table::is_cell_covered(size_t row, size_t column) const {
+  auto span = get_cell_span(row, column);
+  return span.is_multi_cell() and (span.row != row or span.column != column);
 }
 
 int Table::get_cell_text_x(size_t, size_t) const {
   return get_cell_padding();
+}
+
+void Table::layout_spans() {
+  this->span_anchors.clear();
+  auto count = this->model->get_cell_span_count();
+  auto rows = get_row_count();
+  auto columns = get_column_count();
+  if (count == 0 or rows == 0 or columns == 0) {
+    return;
+  }
+
+  // Model row -> displayed row (identity until a sort).
+  auto row_display = std::vector<size_t>(rows);
+  for (auto display = size_t { 0 }; display < rows; ++display) {
+    auto model_row = map_row(display);
+    if (model_row < row_display.size()) {
+      row_display[model_row] = display;
+    }
+  }
+  // Model column identity -> displayed column. An identity can be missing
+  // when its column is not part of the column model.
+  auto column_display = std::map<size_t, size_t> { };
+  for (auto display = size_t { 0 }; display < columns; ++display) {
+    column_display.emplace(get_model_column(display), display);
+  }
+
+  for (auto index = size_t { 0 }; index < count; ++index) {
+    auto span = this->model->get_cell_span_at(index);
+    if (not span.is_multi_cell() or span.row >= rows) {
+      continue;
+    }
+    auto found = column_display.find(span.column);
+    if (found == column_display.end()) {
+      // An anchor whose column is not shown cannot paint a block.
+      continue;
+    }
+    auto anchor_row = row_display[span.row];
+    auto anchor_column = found->second;
+    // The block survives only where the covered rows/columns are next to the
+    // anchor in display order; a sort or a column move can cut it short.
+    auto display_rows = size_t { 1 };
+    for (auto display = anchor_row + 1; display < rows; ++display) {
+      auto model_row = map_row(display);
+      if (model_row < span.row or model_row >= span.row + span.rows) {
+        break;
+      }
+      ++display_rows;
+    }
+    auto display_columns = size_t { 1 };
+    for (auto display = anchor_column + 1; display < columns; ++display) {
+      auto model_column = get_model_column(display);
+      if (model_column < span.column or model_column >= span.column + span.columns) {
+        break;
+      }
+      ++display_columns;
+    }
+    if (display_rows == 1 and display_columns == 1) {
+      continue;
+    }
+    auto clamped = TableSpan { anchor_row, anchor_column, display_rows, display_columns, span.horizontal, span.vertical };
+    // A custom model can declare overlapping blocks; the first declaration
+    // wins and a later one that intersects it is dropped.
+    auto overlaps = std::ranges::any_of(this->span_anchors, [&clamped](TableSpan const &accepted) {
+      return spans_intersect(accepted, clamped);
+    });
+    if (not overlaps) {
+      this->span_anchors.push_back(clamped);
+    }
+  }
 }
 
 void Table::layout_columns() {
@@ -845,19 +967,19 @@ void Table::layout_rows() {
   auto rows = get_row_count();
   auto line = get_horizontal_line_height();
   auto header = get_header_height();
+  auto unit = get_row_height();
   auto heights = std::vector<int>(rows);
   auto floors = std::vector<int>(rows);
   auto rules = std::vector<TableRow>(rows);
   auto weighted_rows = std::vector<size_t> { };
-  // The header, the separators and every row that is not flexible keep their
-  // size; a weighted row can then take a share of what is left.
-  auto opaque_total = header + (rows > 0 ? int(rows - 1) * line : 0);
-  auto floor_total = 0;
   auto total_weight = 0.0;
   for (auto row = size_t { 0 }; row < rows; ++row) {
     auto rule = this->model->get_row_rule(map_row(row));
-    auto content = get_row_height();
+    auto content = unit;
     for (auto column = size_t { 0 }; column < columns; ++column) {
+      if (is_cell_covered(row, column)) {
+        continue;
+      }
       auto const &value = get_value_at(row, column);
       auto text = get_text_at(row, column, value);
       auto measure = TableCellMeasure { *this, row, column, value, text, get_cell_text_width(row, column) };
@@ -867,11 +989,21 @@ void Table::layout_rows() {
     if (rule.weight > 0) {
       weighted_rows.push_back(row);
       total_weight += rule.weight;
-      floors[row] = std::max(1, rule.height) * get_row_height();
-      floor_total += floors[row];
+      floors[row] = std::max(1, rule.height) * unit;
       heights[row] = std::max(content, floors[row]);
     } else {
-      heights[row] = rule.height > 0 ? std::max(1, rule.height) * get_row_height() : content;
+      heights[row] = rule.height > 0 ? std::max(1, rule.height) * unit : content;
+    }
+  }
+  // The anchor row's own content was measured at the merged width, so a
+  // multi-row block already covers its text when the anchor is a content row;
+  // a fixed or weighted anchor row keeps its size and the block clips.
+  auto opaque_total = header + (rows > 0 ? int(rows - 1) * line : 0);
+  auto floor_total = 0;
+  for (auto row = size_t { 0 }; row < rows; ++row) {
+    if (rules[row].weight > 0) {
+      floor_total += floors[row];
+    } else {
       opaque_total += heights[row];
     }
   }
@@ -915,6 +1047,7 @@ void Table::layout_rows() {
 }
 
 void Table::refresh_content_size() {
+  layout_spans();
   auto flexible = this->flexible_columns or this->flexible_rows;
   layout_columns();
   layout_rows();
@@ -948,15 +1081,24 @@ void Table::refresh_content_size() {
 }
 
 void Table::select_cell(size_t row, size_t column) {
-  if (row < get_row_count() and column < get_column_count()) {
-    this->selection_model->set_selected_cell(row, column);
+  if (row >= get_row_count() or column >= get_column_count()) {
+    return;
   }
+  if (auto anchor = get_span_anchor(row, column)) {
+    row = anchor->row;
+    column = anchor->column;
+  }
+  this->selection_model->set_selected_cell(row, column);
 }
 
 void Table::scroll_cell_to_visible(size_t row, size_t column) {
   auto viewport = get_viewport();
   if (not viewport) {
     return;
+  }
+  if (auto anchor = get_span_anchor(row, column)) {
+    row = anchor->row;
+    column = anchor->column;
   }
   auto bounds = get_cell_bounds(row, column);
   if (bounds.empty()) {
@@ -1266,6 +1408,14 @@ void Table::column_model_changed(TableColumnModelEvent &e) {
 }
 
 void Table::selection_changed(TableSelectionEvent &e) {
+  // A program that selects a covered cell still selects the block: the anchor
+  // owns the face, the edit and the reveal.
+  if (e.new_cell) {
+    if (auto anchor = get_span_anchor(e.new_cell->row, e.new_cell->column); anchor and *anchor != *e.new_cell) {
+      select_cell(anchor->row, anchor->column);
+      return;
+    }
+  }
   // A selection made while the editor is open (a program or a model change)
   // commits the cell being left behind. A cleared selection means the edited
   // cell left the table, so that path cancels instead of writing it back.
@@ -1286,15 +1436,41 @@ void Table::repaint_cell(std::optional<TableCell> const &cell) {
   if (not cell or cell->row >= get_row_count() or cell->column >= get_column_count()) {
     return;
   }
-  if (this->row_selection) {
-    repaint(get_row_bounds(cell->row));
+  auto row = cell->row;
+  auto column = cell->column;
+  if (auto anchor = get_span_anchor(row, column)) {
+    row = anchor->row;
+    column = anchor->column;
+  }
+  auto span = get_cell_span(row, column);
+  if (span.is_multi_cell()) {
+    // A block can extend past the anchor's row band, so it repaints the whole
+    // merged face. The row band outside the block changes with a row
+    // selection too; skipping it leaves the old selection face behind on the
+    // columns the block does not cover.
+    auto bounds = get_cell_bounds(row, column);
+    if (bounds.empty()) {
+      return;
+    }
+    if (column > 0) {
+      bounds.x -= get_cell_width();
+      bounds.width += get_cell_width();
+    }
+    repaint(bounds);
+    if (this->row_selection) {
+      repaint(get_row_bounds(row));
+    }
     return;
   }
-  auto bounds = get_cell_bounds(cell->row, cell->column);
+  if (this->row_selection) {
+    repaint(get_row_bounds(row));
+    return;
+  }
+  auto bounds = get_cell_bounds(row, column);
   // The cell's left separator is the previous column's rightmost cell, outside
   // the cell's own bounds. A selection change that skips it would leave the
   // old background on the left edge while the right edge updates.
-  if (cell->column > 0) {
+  if (column > 0) {
     bounds.x -= get_cell_width();
     bounds.width += get_cell_width();
   }
@@ -1326,9 +1502,16 @@ void Table::on_mouse_pressed(MousePressEvent &e) {
   auto column = get_column_at(e.x);
   // The editor leaves the cell's last character cell to the table as its
   // delimiter; a press there still belongs to the edit. Taking it would stop
-  // the edit and move the focus to the table.
+  // the edit and move the focus to the table. A press anywhere in a block is
+  // a press on its anchor.
   if (is_editing() and row >= 0 and column >= 0) {
-    if (auto edited = get_edited_cell(); edited and edited->row == size_t(row) and edited->column == size_t(column)) {
+    auto pressed_row = size_t(row);
+    auto pressed_column = size_t(column);
+    if (auto anchor = get_span_anchor(pressed_row, pressed_column)) {
+      pressed_row = anchor->row;
+      pressed_column = anchor->column;
+    }
+    if (auto edited = get_edited_cell(); edited and edited->row == pressed_row and edited->column == pressed_column) {
       e.consume();
       return;
     }
@@ -1394,8 +1577,23 @@ void Table::move_selection(int row_delta, int column_delta) {
     select_cell(0, 0);
     return;
   }
-  auto row = std::clamp(int(selected->row) + row_delta, 0, rows - 1);
-  auto column = std::clamp(int(selected->column) + column_delta, 0, columns - 1);
+  // A block is one stop: the arrow and page moves leave it by its extent, and
+  // a move into another block lands on that block's anchor.
+  auto span = get_cell_span(selected->row, selected->column);
+  auto row = int(selected->row) + row_delta;
+  auto column = int(selected->column) + column_delta;
+  if (row_delta > 0) {
+    row = std::max(row, int(span.row + span.rows));
+  } else if (row_delta < 0) {
+    row = std::min(row, int(span.row) - 1);
+  }
+  if (column_delta > 0) {
+    column = std::max(column, int(span.column + span.columns));
+  } else if (column_delta < 0) {
+    column = std::min(column, int(span.column) - 1);
+  }
+  row = std::clamp(row, 0, rows - 1);
+  column = std::clamp(column, 0, columns - 1);
   select_cell(size_t(row), size_t(column));
 }
 

@@ -911,6 +911,119 @@ void test_Table() {
   CHECK((row_model->get_row_rule(3) == TableRow { 2, 0 }));
   CHECK(row_table->get_row_height(3) == 2 * row_height);
 
+  // ---- cell spans: the anchor owns the merged face and every gesture ----
+  auto span_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "a0", "b0", "c0", "d0" },
+      { "a1", "b1", "c1", "d1" },
+      { "a2", "b2", "c2", "d2" },
+      { "a3", "b3", "c3", "d3" },
+  });
+  span_model->set_cell_span(TableSpan { 1, 1, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER });
+  auto span_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "A", 5, { } },
+      { "B", 6, { } },
+      { "C", 7, { } },
+      { "D", 8, { } },
+  });
+  auto span_table = make_component<Table>();
+  span_table->set_model(span_model);
+  span_table->set_column_model(span_columns);
+  auto span_cell = span_table->get_cell_width();
+
+  // The block adds the covered columns and rows, including the inner
+  // separator cells and row bands.
+  CHECK(span_table->get_span_count() == 1);
+  CHECK((span_table->get_cell_span(2, 2) == TableSpan { 1, 1, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER }));
+  auto span_bounds = span_table->get_cell_bounds(1, 1);
+  CHECK(span_bounds.x == 5 * span_cell);
+  CHECK(span_bounds.width == (6 + 7) * span_cell);
+  CHECK(span_bounds.y == span_table->get_row_y(1));
+  CHECK(span_bounds.height == span_table->get_row_y(3) - span_table->get_row_y(1));
+  CHECK(span_table->get_cell_bounds(2, 2).empty());
+  CHECK(span_table->is_cell_covered(2, 2));
+  CHECK(not span_table->is_cell_covered(1, 1));
+  CHECK((span_table->get_span_anchor(2, 2) == std::optional<TableCell> { TableCell { 1, 1 } }));
+  CHECK(not span_table->get_span_anchor(0, 0));
+  CHECK((span_table->get_cell_at(span_bounds.x + 1, span_bounds.y + 1) == TableCell { 1, 1 }));
+  CHECK(span_table->get_cell_text_width(1, 1) > span_table->get_cell_text_width(0, 0));
+  span_table->select_cell(2, 2);
+  CHECK((span_table->get_selection_model()->get_selected_cell() == TableCell { 1, 1 }));
+
+  // Arrow keys leave the block by its extent and come back to its anchor.
+  auto span_frame = make_component<Frame>();
+  span_frame->set_size(screen.get_size());
+  auto span_pane = make_component<ScrollPane>();
+  span_frame->add(span_pane);
+  span_pane->set_viewport_view(span_table);
+  span_frame->set_visible(true);
+  span_table->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  span_table->select_cell(1, 1);
+  dispatch_key(span_frame, KeyEvent::VK_RIGHT);
+  CHECK((span_table->get_selection_model()->get_selected_cell() == TableCell { 1, 3 }));
+  dispatch_key(span_frame, KeyEvent::VK_LEFT);
+  CHECK((span_table->get_selection_model()->get_selected_cell() == TableCell { 1, 1 }));
+  dispatch_key(span_frame, KeyEvent::VK_DOWN);
+  CHECK((span_table->get_selection_model()->get_selected_cell() == TableCell { 3, 1 }));
+  dispatch_key(span_frame, KeyEvent::VK_UP);
+  CHECK((span_table->get_selection_model()->get_selected_cell() == TableCell { 1, 1 }));
+
+  // Editing a covered cell edits the anchor and the field spans the block.
+  span_table->start_editing(2, 2);
+  CHECK(span_table->is_editing());
+  CHECK((span_table->get_edited_cell() == TableCell { 1, 1 }));
+  if (auto field = span_table->get_cell_editor()->get_text_field()) {
+    CHECK(field->get_width() == span_bounds.width - span_cell);
+    CHECK(field->get_height() == row_height);
+  }
+  span_table->stop_editing(false);
+
+  // A sort that separates the covered rows cuts the block down to its anchor;
+  // restoring the order brings it back. The same holds for a column move.
+  span_table->set_sort_key(Table::SortKey { 0, false });
+  CHECK((span_table->get_cell_span(2, 1) == TableSpan { 2, 1, 1, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER }));
+  span_table->clear_sort();
+  CHECK((span_table->get_cell_span(1, 1) == TableSpan { 1, 1, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER }));
+  span_table->move_column(1, 3);
+  CHECK((span_table->get_cell_span(1, 3) == TableSpan { 1, 3, 2, 1, HorizontalAlignment::CENTER, VerticalAlignment::CENTER }));
+  span_table->move_column(3, 1);
+  CHECK((span_table->get_cell_span(1, 1) == TableSpan { 1, 1, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER }));
+  span_frame->set_visible(false);
+
+  // A colspan's preferred width is measured at the merged width and goes to
+  // the anchor column; a wrapped rowspan makes its anchor row grow.
+  auto auto_span_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcdefghij", "x" },
+  });
+  auto_span_model->set_cell_span(TableSpan { 0, 0, 1, 2 });
+  auto auto_span_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "A", 0, { } },
+      { "B", 0, { } },
+  });
+  auto_span_columns->set_column_auto_width(0, true);
+  auto_span_columns->set_column_auto_width(1, true);
+  auto auto_span = make_component<Table>();
+  auto_span->set_model(auto_span_model);
+  auto_span->set_column_model(auto_span_columns);
+  CHECK(auto_span->get_column_width(0) >= 10 * auto_span->get_cell_width());
+  auto auto_span_bounds = auto_span->get_cell_bounds(0, 0);
+  CHECK(auto_span_bounds.width > auto_span->get_column_width(0));
+
+  auto wrapped_span_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "abcdefgh" },
+      { "" },
+  });
+  wrapped_span_model->set_cell_span(TableSpan { 0, 0, 2, 1 });
+  auto wrapped_span_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "T", 4, { } },
+  });
+  wrapped_span_columns->set_column_wrap(0, true);
+  auto wrapped_span = make_component<Table>();
+  wrapped_span->set_model(wrapped_span_model);
+  wrapped_span->set_column_model(wrapped_span_columns);
+  CHECK(wrapped_span->get_row_height(0) >= 4 * row_height);
+  CHECK(wrapped_span->get_cell_bounds(0, 0).height >= 4 * row_height);
+
   // ---- a table nested inside the viewport's view is not the scrolled view ----
   auto nested_frame = make_component<Frame>();
   nested_frame->set_size(screen.get_size());

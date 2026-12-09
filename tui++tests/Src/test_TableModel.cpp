@@ -156,6 +156,54 @@ void test_TableModel() {
   model->set_row_rule(9, TableRow { 3, 1.0 });
   CHECK(changes == 9);
 
+  // ---- cell spans: declaration, overlap and structural shifts ----
+  auto spanning = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "a" }, { "b" }, { "c" },
+  });
+  auto span_changes = 0;
+  spanning->add_listener([&span_changes](ChangeEvent &) {
+    ++span_changes;
+  });
+  spanning->set_cell_span(TableSpan { 0, 0, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER });
+  CHECK(span_changes == 1);
+  CHECK(spanning->get_cell_span_count() == 1);
+  CHECK((spanning->get_cell_span_at(0) == TableSpan { 0, 0, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER }));
+  spanning->set_cell_span(TableSpan { 0, 0, 2, 2, HorizontalAlignment::CENTER, VerticalAlignment::CENTER });
+  CHECK(span_changes == 1);
+
+  // A 1x1 at a covered cell clears nothing; a larger block replaces the one
+  // it intersects (last write wins).
+  spanning->set_cell_span(TableSpan { 1, 1, 1, 1 });
+  CHECK(span_changes == 1);
+  CHECK(spanning->get_cell_span_count() == 1);
+  spanning->set_cell_span(TableSpan { 1, 1, 1, 2, HorizontalAlignment::RIGHT, VerticalAlignment::TOP });
+  CHECK(span_changes == 2);
+  CHECK((spanning->get_cell_span_at(0) == TableSpan { 1, 1, 1, 2, HorizontalAlignment::RIGHT, VerticalAlignment::TOP }));
+  spanning->set_cell_span(TableSpan { 1, 1, 1, 1 });
+  CHECK(span_changes == 3);
+  CHECK(spanning->get_cell_span_count() == 0);
+
+  // A row inserted inside a block grows it; one inserted at or before the
+  // anchor moves the anchor. Removing the anchor drops the block; removing a
+  // covered row shrinks it back to a single cell and drops it.
+  spanning->set_cell_span(TableSpan { 1, 1, 2, 2 });
+  CHECK(span_changes == 4);
+  spanning->insert_row(2, { "inside" });
+  CHECK(span_changes == 5);
+  CHECK((spanning->get_cell_span_at(0) == TableSpan { 1, 1, 3, 2 }));
+  spanning->remove_row(2);
+  CHECK(span_changes == 6);
+  CHECK((spanning->get_cell_span_at(0) == TableSpan { 1, 1, 2, 2 }));
+  spanning->insert_row(1, { "before" });
+  CHECK(span_changes == 7);
+  CHECK((spanning->get_cell_span_at(0) == TableSpan { 2, 1, 2, 2 }));
+  spanning->remove_row(2);
+  CHECK(span_changes == 8);
+  CHECK(spanning->get_cell_span_count() == 0);
+  spanning->set_rows({ { "only" } });
+  CHECK(span_changes == 9);
+  CHECK(spanning->get_cell_span_count() == 0);
+
   // ---- typed raw values: default formatting, edit coercion and no-op edits ----
   auto typed = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
       { CellValue { }, true, int64_t { 42 }, 2.5, "text" },

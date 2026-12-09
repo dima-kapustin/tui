@@ -44,14 +44,38 @@ int TableCellRenderer::get_preferred_height(TableCellMeasure const &measure) con
 
 void TableCellRenderer::paint_cell(Graphics &g, TableCellContext const &context) const {
   auto metrics = screen.get_text_metrics();
-  if (not metrics or not context.table.is_cell_wrapped(context.column)) {
+  if (not metrics) {
     g.draw_string(context.text, context.text_x, 0);
     return;
   }
   auto step = line_height();
-  auto y = 0;
-  for (auto const &line : util::wrap_text(context.text, context.text_width, *metrics)) {
-    g.draw_string(line.text, context.text_x, y);
+  auto x = [&context](int width) {
+    if (context.horizontal == HorizontalAlignment::CENTER) {
+      return context.text_x + std::max(0, (context.text_width - width) / 2);
+    }
+    if (context.horizontal == HorizontalAlignment::RIGHT or context.horizontal == HorizontalAlignment::TRAILING) {
+      return context.text_x + std::max(0, context.text_width - width);
+    }
+    return context.text_x;
+  };
+  auto top = [&context](int height) {
+    if (context.vertical == VerticalAlignment::CENTER) {
+      return std::max(0, (context.cell_bounds.height - height) / 2);
+    }
+    if (context.vertical == VerticalAlignment::BOTTOM) {
+      return std::max(0, context.cell_bounds.height - height);
+    }
+    return 0;
+  };
+
+  if (not context.table.is_cell_wrapped(context.column)) {
+    g.draw_string(context.text, x(metrics->get_width(context.text)), top(step));
+    return;
+  }
+  auto lines = util::wrap_text(context.text, context.text_width, *metrics);
+  auto y = top(int(lines.size()) * step);
+  for (auto const &line : lines) {
+    g.draw_string(line.text, x(line.width), y);
     y += step;
   }
 }

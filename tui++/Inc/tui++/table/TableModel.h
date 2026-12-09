@@ -4,6 +4,7 @@
 #include <tui++/CellValue.h>
 #include <tui++/Object.h>
 #include <tui++/table/TableRow.h>
+#include <tui++/table/TableSpan.h>
 
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/event/EventSource.h>
@@ -71,6 +72,27 @@ public:
   virtual void set_row_rule(size_t row, TableRow rule) {
     (void) row;
     (void) rule;
+  }
+
+  // The declared cell spans, in model coordinates and in declaration order.
+  // Only anchors are declared; a 1x1 span is no span. The view clamps a span
+  // to the rows and columns displayed next to its anchor, so a sort or a
+  // column move can shorten it. The default declares none.
+  virtual size_t get_cell_span_count() const {
+    return 0;
+  }
+
+  virtual TableSpan get_cell_span_at(size_t index) const {
+    (void) index;
+    return { };
+  }
+
+  // Declares a block at its anchor. A 1x1 declaration removes only a block
+  // anchored at that cell; a larger one replaces every block it intersects.
+  // The default ignores the write, as value_changed does for a read-only
+  // model.
+  virtual void set_cell_span(TableSpan span) {
+    (void) span;
   }
 
   // Writes an edited value back to the model. The default is a no-op: a

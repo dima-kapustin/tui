@@ -1,7 +1,9 @@
 #pragma once
 
 #include <tui++/CellValue.h>
+#include <tui++/HorizontalAlignment.h>
 #include <tui++/Rectangle.h>
+#include <tui++/VerticalAlignment.h>
 
 #include <cstddef>
 #include <string>
@@ -35,6 +37,11 @@ struct TableCellContext {
   std::string_view text;
   bool selected;
   bool has_focus;
+  // Where the content sits inside a cell taller or wider than the text. A
+  // span's anchor carries its declared alignment; an ordinary cell is
+  // LEFT/TOP, which keeps a renderer's own positioning unchanged.
+  HorizontalAlignment horizontal = HorizontalAlignment::LEFT;
+  VerticalAlignment vertical = VerticalAlignment::TOP;
 };
 
 // One cell's content for a renderer's size measurement. `text_width` is the

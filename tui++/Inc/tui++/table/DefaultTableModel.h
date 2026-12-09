@@ -2,6 +2,7 @@
 
 #include <tui++/table/TableModel.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <deque>
 #include <utility>
@@ -16,6 +17,9 @@ class DefaultTableModel: public TableModel {
   // One rule per row, kept in step with the rows by every structural change,
   // so a rule stays with the row an insert or a remove moved.
   std::vector<TableRow> row_rules;
+  // The declared blocks, in declaration order; every structural change moves
+  // an anchor or grows/shrinks a block with the rows it covers.
+  std::vector<TableSpan> cell_spans;
   // A deque keeps refs to existing formats valid when a later column is set.
   std::deque<CellFormat> formats;
 
@@ -94,6 +98,44 @@ public:
     changed();
   }
 
+  size_t get_cell_span_count() const override {
+    return this->cell_spans.size();
+  }
+
+  TableSpan get_cell_span_at(size_t index) const override {
+    return index < this->cell_spans.size() ? this->cell_spans[index] : TableSpan { };
+  }
+
+  void set_cell_span(TableSpan span) override {
+    if (span.row >= this->rows.size()) {
+      return;
+    }
+    span.rows = std::max<size_t>(1, std::min(span.rows, this->rows.size() - span.row));
+    span.columns = std::max<size_t>(1, span.columns);
+    auto replaces = span.is_multi_cell();
+    auto spans = std::vector<TableSpan> { };
+    spans.reserve(this->cell_spans.size() + 1);
+    for (auto const &existing : this->cell_spans) {
+      // A 1x1 declaration clears only a block at the same anchor; a larger
+      // one wins over every block it intersects (last write wins).
+      if (existing.row == span.row and existing.column == span.column) {
+        continue;
+      }
+      if (replaces and spans_intersect(existing, span)) {
+        continue;
+      }
+      spans.push_back(existing);
+    }
+    if (replaces) {
+      spans.push_back(span);
+    }
+    if (spans == this->cell_spans) {
+      return;
+    }
+    this->cell_spans = std::move(spans);
+    changed();
+  }
+
   void add_row(std::vector<CellValue> values) {
     this->rows.push_back(std::move(values));
     this->row_rules.push_back(TableRow { });
@@ -107,6 +149,15 @@ public:
     this->rows.insert(this->rows.begin() + index, std::move(values));
     // The explicit type picks the single-element insert, not the empty range.
     this->row_rules.insert(this->row_rules.begin() + index, TableRow { });
+    // A row inserted inside a block is covered by it; one inserted at or
+    // before the anchor moves the anchor down.
+    for (auto &span : this->cell_spans) {
+      if (index <= span.row) {
+        ++span.row;
+      } else if (index < span.row + span.rows) {
+        ++span.rows;
+      }
+    }
     changed();
   }
 
@@ -116,12 +167,31 @@ public:
     }
     this->rows.erase(this->rows.begin() + index);
     this->row_rules.erase(this->row_rules.begin() + index);
+    // The anchor's block goes with it; a block that covered the row shrinks,
+    // and one that shrinks to a single cell stops being a block.
+    auto spans = std::vector<TableSpan> { };
+    spans.reserve(this->cell_spans.size());
+    for (auto span : this->cell_spans) {
+      if (span.row == index) {
+        continue;
+      }
+      if (index < span.row) {
+        --span.row;
+      } else if (index < span.row + span.rows) {
+        --span.rows;
+      }
+      if (span.is_multi_cell()) {
+        spans.push_back(span);
+      }
+    }
+    this->cell_spans = std::move(spans);
     changed();
   }
 
   void set_rows(std::vector<std::vector<CellValue>> rows) {
     this->rows = std::move(rows);
     this->row_rules.assign(this->rows.size(), TableRow { });
+    this->cell_spans.clear();
     changed();
   }
 };

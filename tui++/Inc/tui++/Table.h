@@ -6,6 +6,7 @@
 #include <tui++/table/TableColumnModel.h>
 #include <tui++/table/TableModel.h>
 #include <tui++/table/TableSelectionModel.h>
+#include <tui++/table/TableSpan.h>
 
 #include <tui++/Component.h>
 #include <tui++/Rectangle.h>
@@ -192,7 +193,23 @@ public:
   Rectangle get_header_bounds() const;
   Rectangle get_header_cell_bounds(size_t column) const;
   Rectangle get_row_bounds(size_t row) const;
+  // The merged rectangle for a span anchor; empty for a covered cell.
   Rectangle get_cell_bounds(size_t row, size_t column) const;
+
+  // ---- cell spans ------------------------------------------------------
+
+  // The displayed block containing the cell: its anchor and extent after the
+  // declared span is clamped to the displayed rows and columns. A cell in no
+  // block is a 1x1 span at itself. A covered cell's bounds are empty; clicks,
+  // selection, editing and revealing all land on the anchor.
+  TableSpan get_cell_span(size_t row, size_t column) const;
+  // The displayed multi-cell blocks, in declaration order. The UI paints them
+  // after the grid so a block covers the separators inside it.
+  size_t get_span_count() const;
+  TableSpan get_span_at(size_t index) const;
+  // The anchor of the block containing the cell; empty for a 1x1 cell.
+  std::optional<TableCell> get_span_anchor(size_t row, size_t column) const;
+  bool is_cell_covered(size_t row, size_t column) const;
 
   // The cell-local x where the cell's text is painted. An editor insets its
   // text the same way, so the edit starts at the painted origin. TreeTable
@@ -341,6 +358,9 @@ private:
   std::vector<int> column_widths;
   std::vector<int> row_heights;
   std::vector<int> row_offsets { 0 };
+  // The declared spans clamped to displayed rows/columns, anchored in display
+  // coordinates; empty when the model declares none.
+  std::vector<TableSpan> span_anchors;
   int minimum_width = 0;
   int minimum_height = 0;
   bool flexible_columns = false;
@@ -353,8 +373,10 @@ private:
   // The column's natural width; `measure_cells` adds the auto-width cells' own
   // preferred widths, which is skipped by the not-yet-cached fallback.
   int natural_column_width(size_t column, bool measure_cells) const;
-  // The two passes of refresh_content_size: the column pass measures every
+  // The passes of refresh_content_size: the span pass clamps the model's
+  // blocks to the displayed rows/columns, the column pass measures every
   // cell, the row pass measures at the widths the first one settled.
+  void layout_spans();
   void layout_columns();
   void layout_rows();
   // The one body of the two fit setters: an absent extent is left alone.

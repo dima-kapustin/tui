@@ -68,6 +68,70 @@ protected:
     auto row_selection = table.is_row_selection_enabled();
     auto cell_focus = table.has_cell_focus();
 
+    // One body cell's face and content. The row loop uses it for 1x1 cells;
+    // the block pass uses it for a merged cell and asks it to fill the face,
+    // which also covers the grid and the covered rows' bands under the block.
+    auto paint_body_cell = [&](size_t row, size_t column, Rectangle const &cell_bounds, bool row_selected, bool fill_background) {
+      auto cell_edited = edited and edited->row == row and edited->column == column;
+      auto selection_band = row_selected and row_selection;
+      auto focus_cell = selection_band and cell_focus and selected->column == column and not cell_edited;
+      auto cell_selected = row_selected and not row_selection and selected->column == column and not cell_edited;
+      auto selected_cell = selection_band or cell_selected;
+      auto background = focus_cell ? focus_cell_background : (cell_selected or selection_band ? selection_background : table_background);
+      auto foreground = focus_cell ? focus_cell_foreground : (cell_selected or selection_band ? selection_foreground : table_foreground);
+      if (fill_background or cell_selected or focus_cell) {
+        g.set_background_color(background);
+        g.fill_rect(cell_bounds);
+      }
+
+      // The editor leaves the edited cell's last character cell to the table
+      // as the column delimiter, so the renderer is clipped before it.
+      auto paint_bounds = cell_edited
+          ? Rectangle { cell_bounds.x, cell_bounds.y, std::max(1, cell_bounds.width - table.get_cell_width()), cell_bounds.height }
+          : cell_bounds;
+
+      // The cell's own graphics keeps a renderer from painting over its
+      // neighbour, and puts the cell origin at (0, 0).
+      auto cell_graphics = g.create(paint_bounds);
+      cell_graphics->set_background_color(background);
+      cell_graphics->set_foreground_color(foreground);
+      // The renderer still lays out against the whole cell; the clip keeps it
+      // out of the delimiter cell the editor leaves to the table.
+      paint_cell(*cell_graphics, table, row, column, cell_bounds, selected_cell);
+
+      if (cell_edited) {
+        // The editor leaves the cell's last character cell uncovered; paint it
+        // as table background so a delimiter (or the table's trailing edge)
+        // never shows the selection face or the renderer's content.
+        auto strip = table.get_cell_width();
+        g.set_background_color(table_background);
+        g.fill_rect(cell_bounds.x + cell_bounds.width - strip, cell_bounds.y, strip, cell_bounds.height);
+      }
+
+      // A merged block covers the grid inside it; restore its edge separators
+      // on its own face. The left separator cell belongs to the column before
+      // the block but sits on the block's edge. An edited block leaves both
+      // to the plain grid, as a 1x1 edited cell does.
+      if (fill_background and show_vertical_lines and vertical_rule) {
+        auto span = table.get_cell_span(row, column);
+        auto delimiter_background = cell_edited ? table_background : background;
+        g.set_stroke(vertical_rule->get_stroke());
+        g.set_foreground_color(vertical_rule->get_line_color());
+        if (span.column + span.columns < columns) {
+          auto x = cell_bounds.x + cell_bounds.width - 1;
+          g.set_background_color(delimiter_background);
+          g.fill_rect(x, cell_bounds.y, 1, cell_bounds.height);
+          g.draw_vline(x, cell_bounds.y, cell_bounds.height);
+        }
+        if (span.column > 0) {
+          auto x = cell_bounds.x - 1;
+          g.set_background_color(delimiter_background);
+          g.fill_rect(x, cell_bounds.y, 1, cell_bounds.height);
+          g.draw_vline(x, cell_bounds.y, cell_bounds.height);
+        }
+      }
+    };
+
     // Rows have their own heights, so the first visible one is the row band
     // containing the clip top and the last is the first band starting at or
     // below the clip bottom. A clip in the header starts at row 0.
@@ -95,38 +159,12 @@ protected:
         if (cell_bounds.empty() or not g.hit_clip_rect(cell_bounds)) {
           continue;
         }
-        auto cell_edited = edited and edited->row == size_t(row) and edited->column == column;
-        auto focus_cell = selection_band and cell_focus and selected->column == column and not cell_edited;
-        auto cell_selected = row_selected and not row_selection and selected->column == column and not cell_edited;
-        auto selected_cell = selection_band or cell_selected;
-        if (cell_selected or focus_cell) {
-          g.set_background_color(focus_cell ? focus_cell_background : selection_background);
-          g.fill_rect(cell_bounds);
+        // A merged block is painted after the grid so it covers the lines
+        // inside it; a covered cell has no bounds and is skipped above.
+        if (table.get_cell_span(size_t(row), column).is_multi_cell()) {
+          continue;
         }
-
-        // The editor leaves the edited cell's last character cell to the
-        // table as the column delimiter, so the renderer is clipped before it.
-        auto paint_bounds = cell_edited
-            ? Rectangle { cell_bounds.x, cell_bounds.y, std::max(1, cell_bounds.width - table.get_cell_width()), cell_bounds.height }
-            : cell_bounds;
-
-        // The cell's own graphics keeps a renderer from painting over its
-        // neighbour, and puts the cell origin at (0, 0).
-        auto cell_graphics = g.create(paint_bounds);
-        cell_graphics->set_background_color(focus_cell ? focus_cell_background : (cell_selected or selection_band ? selection_background : table_background));
-        cell_graphics->set_foreground_color(focus_cell ? focus_cell_foreground : (cell_selected or selection_band ? selection_foreground : table_foreground));
-        // The renderer still lays out against the whole cell; the clip keeps it
-        // out of the delimiter cell the editor leaves to the table.
-        paint_cell(*cell_graphics, table, size_t(row), column, cell_bounds, selected_cell);
-
-        if (cell_edited) {
-          // The editor leaves the cell's last character cell uncovered; paint it
-          // as table background so a delimiter (or the table's trailing edge)
-          // never shows the selection face or the renderer's content.
-          auto strip = table.get_cell_width();
-          g.set_background_color(table_background);
-          g.fill_rect(cell_bounds.x + cell_bounds.width - strip, cell_bounds.y, strip, cell_bounds.height);
-        }
+        paint_body_cell(size_t(row), column, cell_bounds, row_selected, false);
       }
     }
 
@@ -186,6 +224,19 @@ protected:
       }
     }
 
+    // Merged blocks are painted last so their fill covers the grid and the
+    // covered rows' faces. Their own edge separators are restored by the
+    // paint helper.
+    for (auto index = size_t { 0 }; index < table.get_span_count(); ++index) {
+      auto span = table.get_span_at(index);
+      auto bounds = table.get_cell_bounds(span.row, span.column);
+      if (bounds.empty() or not g.hit_clip_rect(bounds)) {
+        continue;
+      }
+      auto row_selected = selected and selected->row == span.row;
+      paint_body_cell(span.row, span.column, bounds, row_selected, true);
+    }
+
     if (header_height > 0 and g.hit_clip_rect(0, header_top, table.get_width(), header_height)) {
       paint_header(g, table, header_top, header_height, columns);
     }
@@ -198,8 +249,9 @@ protected:
     auto const &value = table.get_value_at(row, column);
     auto text = table.get_text_at(row, column, value);
     auto has_focus = table.has_cell_focus();
+    auto span = table.get_cell_span(row, column);
     table.get_cell_renderer(column)->paint_cell(g, //
-        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus });
+        TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus, span.horizontal, span.vertical });
   }
 
   void paint_header(Graphics &g, Table const &table, int header_top, int header_height, size_t columns) const {

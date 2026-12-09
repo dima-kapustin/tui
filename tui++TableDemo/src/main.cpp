@@ -19,11 +19,13 @@
 // the first and last columns weights (the middle columns stay fixed), so
 // Wider/Narrower moves the ratio instead of a fixed width; Rows > Proportional
 // Height lets the layout table's two middle rows share its spare height while
-// the header and footer keep their fixed lines. Restore Original Order clears
-// the sort; View > Grid toggles the vertical grid lines through the
-// Table.ShowVerticalLines client property. The Size column is right-aligned by
-// the demo's renderer and the Type column paints its text in a type-dependent
-// color.
+// the header and footer keep their fixed lines. The layout table also merges
+// the Body section over its two rows (centered both ways) and the Footer's
+// Rule and Note cells (right-aligned), so a merged cell paints as one block.
+// Restore Original Order clears the sort; View > Grid toggles the vertical
+// grid lines through the Table.ShowVerticalLines client property. The Size
+// column is right-aligned by the demo's renderer and the Type column paints
+// its text in a type-dependent color.
 //
 // Keys: arrows move the selection, Up from the first row focuses the header,
 // Left/Right move the focused header column, Ctrl+Left/Right reorder it,
@@ -708,12 +710,16 @@ TableDemo build_table_demo(std::string_view backend, std::shared_ptr<std::string
       { "Header", "fixed 1", "keeps one line" },
       { "Body", "weight 2", "shares the pane height" },
       { "Body", "weight 1", "shares the pane height" },
-      { "Footer", "fixed 2", "keeps two lines" },
+      { "Footer", "fixed 2, keeps two lines", "" },
   });
   layout_model->set_row_rule(0, TableRow { 1, 0 });
   layout_model->set_row_rule(1, TableRow { 1, 2 });
   layout_model->set_row_rule(2, TableRow { 1, 1 });
   layout_model->set_row_rule(3, TableRow { 2, 0 });
+  // The Body section spans its two weighted rows; the Footer's Rule and Note
+  // merge under one right-aligned cell.
+  layout_model->set_cell_span(TableSpan { 1, 0, 2, 1, HorizontalAlignment::CENTER, VerticalAlignment::CENTER });
+  layout_model->set_cell_span(TableSpan { 3, 1, 1, 2, HorizontalAlignment::RIGHT, VerticalAlignment::TOP });
   layout_table->set_model(layout_model);
   auto layout_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
       TableColumn { "Section", 10, { } },
@@ -937,7 +943,8 @@ int usage(const char *program) {
                "double-click edits or toggles. View switches the table, the layout\n"
                "view, row selection and the grid; Columns resizes and toggles\n"
                "proportional widths, Rows toggles the layout table's proportional\n"
-               "heights; File > Exit quits; Look and Feel switches the backend.\n",
+               "heights; the layout table's Body and Footer cells merge over rows\n"
+               "and columns; File > Exit quits; Look and Feel switches the backend.\n",
                program);
   return 1;
 }
