@@ -46,6 +46,7 @@
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -502,14 +503,40 @@ static void test_combo_box() {
   CHECK(laf::LookAndFeel::get<std::optional<Color>>("DropDownButton.BackgroundColor").has_value());
 
   // A combo that is not on the screen has no location for its dropdown: the
-  // open request is a no-op instead of throwing, so a detached preview sample
-  // stays safe to click.
+  // open request is a no-op instead of throwing, so a detached sample without
+  // a host stays safe to click.
   auto detached = make_component<ComboBox>(std::vector<std::string> { "One", "Two" });
   detached->set_size(20, 1);
   detached->validate();
   CHECK(not detached->is_showing());
   detached->set_popup_visible(true);
   CHECK(not detached->is_popup_visible());
+
+  // A host that paints the sample gives it the screen origin; the dropdown
+  // then opens under the painted face, as the theme editor's preview does.
+  detached->set_display_origin(Point { 10, 5 });
+  CHECK(detached->is_showing());
+  CHECK((detached->get_location_on_screen() == Point { 10, 5 }));
+  detached->set_popup_visible(true);
+  drain();
+  CHECK(detached->is_popup_visible());
+  auto popup_window = std::shared_ptr<Window> { };
+  for (auto y = 0; y < screen.get_height() and not popup_window; ++y) {
+    for (auto x = 0; x < screen.get_width() and not popup_window; ++x) {
+      if (auto window = screen.get_window_at(x, y); window and window->get_type() == WindowType::POPUP) {
+        popup_window = window;
+      }
+    }
+  }
+  CHECK(popup_window);
+  CHECK(popup_window->get_location().x == 10);
+  // Under the sample, clamped only when the screen is too short for the box.
+  CHECK(popup_window->get_location().y == std::min(6, std::max(0, screen.get_height() - popup_window->get_height())));
+  detached->set_popup_visible(false);
+  drain();
+  CHECK(not detached->is_popup_visible());
+  detached->set_display_origin(std::nullopt);
+  CHECK(not detached->is_showing());
 
   auto frame = make_component<Frame>();
   frame->set_size({ 80, 24 });

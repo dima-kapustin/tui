@@ -196,7 +196,8 @@ void Component::repaint_from(int x, int y, int width, int height, const std::sha
     if (pwidth <= 0 or pheight <= 0) {
       return;
     }
-    screen.add_damage(this->location.x + x, this->location.y + y, pwidth, pheight, source);
+    auto at = get_display_origin().value_or(this->location);
+    screen.add_damage(at.x + x, at.y + y, pwidth, pheight, source);
   }
 }
 
@@ -530,6 +531,9 @@ bool Component::process_key_bindings_for_all_components(KeyEvent &e, std::shared
 
 bool Component::is_showing() const {
   if (this->visible) {
+    if (this->display_origin) {
+      return true;
+    }
     if (auto parent = this->parent.lock()) {
       return parent->is_showing();
     }
@@ -1262,16 +1266,21 @@ void Component::set_focusable(bool value) {
 
 Point Component::get_location_on_screen() const {
   auto lock = get_tree_lock();
-  if (is_showing()) {
-    auto p = get_location();
-    for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
-      p.x += parent->get_x();
-      p.y += parent->get_y();
-    }
-    return p;
-  } else {
+  if (not is_showing()) {
     throw std::runtime_error("component must be showing on the screen to determine its location");
   }
+  auto p = get_location();
+  auto root = const_cast<Component *>(this);
+  for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
+    p.x += parent->get_x();
+    p.y += parent->get_y();
+    root = parent.get();
+  }
+  if (auto origin = root->get_display_origin()) {
+    p.x += origin->x;
+    p.y += origin->y;
+  }
+  return p;
 }
 
 void Component::register_with_keyboard_manager(bool only_if_new) {

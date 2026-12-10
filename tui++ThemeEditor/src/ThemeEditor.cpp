@@ -220,19 +220,19 @@ void add_value_defaults(ThemeDocument &document, std::shared_ptr<ThemeDocument::
   }
 }
 
-// The deepest child of a detached sample under `point`, with `point` converted
-// to its coordinates. The sample's layout is current: the preview paint sizes
-// and validates it before any pointer can reach the cell.
-std::shared_ptr<Component> deepest_component(std::shared_ptr<Component> target, Point &point) {
-  for (;;) {
-    auto child = target->get_component_at(point.x, point.y);
-    if (not child) {
-      return target;
-    }
-    point.x -= child->get_x();
-    point.y -= child->get_y();
-    target = child;
+// The component of a detached sample that accepts the pointer at `point`
+// (sample coordinates), with `point` converted to its coordinates. The
+// window dispatcher's hit test is reused, so a hidden child -- a combo's
+// editor while the combo is not editable -- never takes the press. The
+// sample's layout is current: the preview paint sizes and validates it
+// before any pointer can reach the cell.
+std::shared_ptr<Component> pointer_target(std::shared_ptr<Component> const &sample, Point &point) {
+  auto target = sample->get_mouse_event_target(Rectangle { point.x, point.y, 1, 1 });
+  if (target and target != sample) {
+    auto screen = convert_point_to_screen(point.x, point.y, sample);
+    point = convert_point_from_screen(screen, target);
   }
+  return target;
 }
 
 // A press on a top-level menu closes its already-open popup immediately; the
@@ -1279,7 +1279,10 @@ void ThemeEditor::forward_preview_mouse(MouseEvent &e) {
             cell = area;
             sample->set_size(area.width, area.height);
             sample->validate();
-            target = deepest_component(sample, local);
+            // The sample is painted, not parented: tell it where, so its own
+            // hit test and the popups it opens use the painted face.
+            sample->set_display_origin(convert_point_to_screen(area.x, area.y, this->table));
+            target = pointer_target(sample, local);
           } else {
             cell = { };
           }

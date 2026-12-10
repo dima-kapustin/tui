@@ -76,6 +76,10 @@ protected:
   Point location { };
   Dimension size { };
 
+  // Set while a host paints this component outside the window tree (see
+  // set_display_origin).
+  std::optional<Point> display_origin;
+
   Property<float> alignment_x { this, "AlignmentX", CENTER_ALIGNMENT };
   Property<float> alignment_y { this, "AlignmentY", CENTER_ALIGNMENT };
 
@@ -397,16 +401,6 @@ protected:
   void create_child_hierarchy_events(HierarchyEvent::Type type);
   void create_child_hierarchy_bounds_events(HierarchyBoundsEvent::Type type);
 
-  // The deepest component that accepts mouse events and overlaps `cell`, the
-  // region the terminal reported the pointer in. The terminal identifies a
-  // whole cell, not a pixel, so a widget whose box straddles two cells must
-  // stay clickable from either: a container that merely contains the cell
-  // centre loses to a deeper widget the pointer is visually on. Between
-  // widgets at the same depth the one containing the centre wins (the click
-  // could be anywhere in the cell), and the larger overlap breaks the last
-  // tie.
-  std::shared_ptr<Component> get_mouse_event_target(Rectangle const &cell) const;
-
   struct MouseHit {
     std::shared_ptr<Component> target;
     int depth = 0;    // levels below the component the search started at
@@ -525,6 +519,16 @@ public:
     return get_component_at(p.x, p.y);
   }
 
+  // The deepest component that accepts mouse events and overlaps `cell`, the
+  // region the terminal reported the pointer in. The terminal identifies a
+  // whole cell, not a pixel, so a widget whose box straddles two cells must
+  // stay clickable from either: a container that merely contains the cell
+  // centre loses to a deeper widget the pointer is visually on. Between
+  // widgets at the same depth the one containing the centre wins (the click
+  // could be anywhere in the cell), and the larger overlap breaks the last
+  // tie. A host that forwards events to a detached component uses this too.
+  std::shared_ptr<Component> get_mouse_event_target(Rectangle const &cell) const;
+
   size_t get_component_count() const {
     return this->components.size();
   }
@@ -609,6 +613,19 @@ public:
   }
 
   Point get_location_on_screen() const;
+
+  // A host may paint the component outside the window tree (the theme
+  // editor's preview samples do): `origin` is the screen point of the
+  // component's top-left corner. While set, the component counts as showing
+  // there, so hover, repaints and the popups it opens anchor to the painted
+  // sample; null restores the window tree's answer.
+  void set_display_origin(std::optional<Point> const &origin) {
+    this->display_origin = origin;
+  }
+
+  std::optional<Point> const &get_display_origin() const {
+    return this->display_origin;
+  }
 
   const Dimension& get_size() const {
     return this->size;
