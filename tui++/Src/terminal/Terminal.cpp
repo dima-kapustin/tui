@@ -296,9 +296,14 @@ void Terminal::take_over() {
   if (this->taken_over) {
     return;
   }
-  this->init();
+  init();
   this->taken_over = true;
   detail::terminal_taken_over = 1;
+  // The program may have painted before the loop started; that frame was held
+  // back (see flush) and the alternate buffer is empty. Forget what the screen
+  // believes the terminal shows and paint the whole tree into it.
+  screen.forget_terminal_content();
+  screen.refresh();
 }
 
 void Terminal::init() {
@@ -840,8 +845,15 @@ void Terminal::flush() {
       this->record_output->flush();
     }
     if (std::cout.rdbuf() == this->default_stdout_streambuf) {
-      this->write_direct(this->output_buffer.data(), this->output_buffer.size());
+      // Before the first loop takes the display over, the main screen is not
+      // ours: a frame written now would sit there after the alternate buffer
+      // is left. Takeover repaints the whole screen instead.
+      if (this->taken_over) {
+        write_direct(this->output_buffer.data(), this->output_buffer.size());
+      }
     } else {
+      // A test or probe captures the stream and expects the frame even
+      // without a loop.
       std::cout.write(this->output_buffer.data(), this->output_buffer.size());
     }
     this->output_buffer.clear();

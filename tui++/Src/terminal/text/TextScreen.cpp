@@ -1076,6 +1076,10 @@ void TextScreen::clear() {
   }
 }
 
+void TextScreen::forget_terminal_content() {
+  clear();
+}
+
 void TextScreen::flush() {
   // Full-screen flush of the view's current content (the direct-paint path,
   // e.g. TextGraphics::flush). Idempotent with the shadow: only the rows

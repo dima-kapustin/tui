@@ -254,6 +254,10 @@ public:
 
   virtual void resized() override;
 
+  // Drops the view, the shadow and the sent rows, so the refresh that follows
+  // the takeover emits the whole screen.
+  virtual void forget_terminal_content() override;
+
   void clear();
   void flush();
 };

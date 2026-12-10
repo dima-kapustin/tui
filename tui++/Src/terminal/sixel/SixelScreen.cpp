@@ -348,6 +348,10 @@ void SixelScreen::clear() {
   this->fill_pixels(Rectangle { 0, 0, get_pixel_width(), get_pixel_height() }, this->screen_background());
 }
 
+void SixelScreen::forget_terminal_content() {
+  std::fill(this->sent_valid.begin(), this->sent_valid.end(), 0);
+}
+
 void SixelScreen::refresh() {
   // A full repaint covers every pending damaged region, so drop them; any
   // queued repaint invocation then becomes a no-op instead of repainting the

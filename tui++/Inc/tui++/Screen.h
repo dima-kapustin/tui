@@ -284,6 +284,12 @@ public:
 
   virtual void refresh() = 0;
 
+  // The terminal no longer shows what the screen last emitted -- the display
+  // was just taken over into a fresh alternate buffer: the next paint must
+  // write every cell/pixel, not only the change since the last flush.
+  virtual void forget_terminal_content() {
+  }
+
   // Repaints and flushes only `rect` (screen coordinates). The default
   // implementation repaints everything; pixel-level screens repaint just the
   // damaged region so small edits do not re-encode the whole image.

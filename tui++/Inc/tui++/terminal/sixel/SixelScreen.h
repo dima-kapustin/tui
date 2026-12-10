@@ -177,6 +177,10 @@ public:
 
   virtual void refresh() override;
 
+  // Drops the sent mirror, so the refresh that follows the takeover encodes
+  // every pixel instead of skipping tiles that equal the stale mirror.
+  virtual void forget_terminal_content() override;
+
   // Drops the removed windows' pixels from the framebuffer: their content was
   // painted over the windows beneath them, so the repaint of those windows
   // only overwrites the pixels they draw. Resetting the area to the cleared
