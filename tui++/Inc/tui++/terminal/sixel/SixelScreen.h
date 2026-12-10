@@ -98,6 +98,11 @@ private:
   size_t skipped_tiles = 0;
   size_t emitted_tiles = 0;
 
+  // Whether the alternate buffer was re-entered for this screen (see
+  // run_event_loop): a screen constructed after an earlier loop took the
+  // display over inherits a possibly scrolled buffer.
+  bool buffer_reset = false;
+
 private:
   void resize_buffer();
   void rebuild_font();
@@ -138,10 +143,13 @@ private:
 
   void move_cursor_to(int line, int column);
 
+  // Only the terminal starts the main loop (it takes the display over first;
+  // see Screen::run_event_loop). The modal pump below stays public.
+  void run_event_loop() override;
+
 public:
   SixelScreen();
 
-  virtual void run_event_loop() override;
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) override;
 
   virtual std::unique_ptr<Graphics> get_graphics() override;

@@ -70,16 +70,6 @@ SixelScreen::SixelScreen() {
   // four sides and nothing ever triggers the scroll.
   this->size = { size.width * this->cell_width, std::max(1, size.height - 1) * this->cell_height };
   resize_buffer();
-
-  // Text printed before this screen took over (the unit tests) may have
-  // scrolled the alternate buffer, so cursor row 1 is no longer the visible
-  // top row. Re-enter the alternate buffer: it resets the scroll state, and
-  // the first sixel image is then drawn at the top of the visible area --
-  // otherwise the image (and every region repaint placed by cursor row) sits
-  // above the visible area while the mouse reports viewport rows, and clicks
-  // land the wrong distance below the drawn content.
-  terminal << "\x1b[?1049l\x1b[?1049h"sv;
-  terminal.flush();
 }
 
 void SixelScreen::rebuild_font() {
@@ -515,6 +505,18 @@ void SixelScreen::add_pass_rect(Rectangle const &rect) {
 }
 
 void SixelScreen::run_event_loop() {
+  // A screen constructed after an earlier loop already took the display over
+  // (a text-to-sixel switch) inherits a scrolled alternate buffer: cursor row
+  // 1 is no longer the visible top row, so the first image -- and every
+  // region repaint placed by cursor row -- would sit above the visible area
+  // while the mouse reports viewport rows. Re-enter the alternate buffer once,
+  // before the first image, to reset the scroll state.
+  if (not this->buffer_reset) {
+    this->buffer_reset = true;
+    terminal << "\x1b[?1049l\x1b[?1049h"sv;
+    terminal.flush();
+  }
+
   event_dispatching_thread_id = std::this_thread::get_id();
 
   // A shutdown stops this loop; a caller that stopped it to reload a theme
