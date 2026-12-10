@@ -56,12 +56,15 @@ void restore_console(bool emit_sequence) {
     ::FlushConsoleInputBuffer(console_state.input);
   }
   if (console_state.output) {
-    ::SetConsoleMode(console_state.output, console_state.output_mode);
     if (emit_sequence and detail::terminal_taken_over) {
+      // Write the sequence while the tui output mode still has VT processing
+      // enabled; restoring the original mode first would print it as text and
+      // leave the alternate screen active.
       auto &seq = Terminal::RESTORE_SEQUENCE;
       auto written = DWORD { };
       ::WriteFile(console_state.output, seq.data(), DWORD(seq.size()), &written, nullptr);
     }
+    ::SetConsoleMode(console_state.output, console_state.output_mode);
   }
   if (console_state.input_cp) {
     ::SetConsoleCP(console_state.input_cp);
