@@ -233,7 +233,7 @@ public:
     return this->text_metrics;
   }
 
-  virtual void refresh();
+  virtual void refresh() override;
 
   // Drops the removed windows' cells from the view: their content was painted
   // into the same back buffer the remaining windows paint into, so the

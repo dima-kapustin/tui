@@ -170,7 +170,7 @@ public:
   void set_hide_action_text(bool hide_action_text) {
     if (this->hide_action_text != hide_action_text) {
       set_text(this->action and not hide_action_text ? this->action->get_name() : "");
-      this->hide_action_text == hide_action_text;
+      this->hide_action_text = hide_action_text;
     }
   }
 
@@ -329,4 +329,3 @@ private:
 };
 
 }
-

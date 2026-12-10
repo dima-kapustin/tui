@@ -18,12 +18,12 @@ public:
   }
 
 public:
-  virtual std::vector<ActionKey> get_keys() const {
+  virtual std::vector<ActionKey> get_keys() const override {
     load_if_necessary();
     return base::get_keys();
   }
 
-  virtual std::vector<ActionKey> get_all_keys() const {
+  virtual std::vector<ActionKey> get_all_keys() const override {
     load_if_necessary();
     return base::get_all_keys();
   }
@@ -33,7 +33,7 @@ public:
     return base::at(key);
   }
 
-  virtual void set_parent(std::shared_ptr<ActionMap> const &parent) {
+  virtual void set_parent(std::shared_ptr<ActionMap> const &parent) override {
     load_if_necessary();
     base::set_parent(parent);
   }
@@ -47,12 +47,12 @@ public:
     base::emplace(key, action_listener);
   }
 
-  virtual void emplace(const ActionKey &key, const std::shared_ptr<Action> &action) {
+  virtual void emplace(const ActionKey &key, const std::shared_ptr<Action> &action) override {
     load_if_necessary();
     base::emplace(key, action);
   }
 
-  virtual void erase(const ActionKey &key) {
+  virtual void erase(const ActionKey &key) override {
     load_if_necessary();
     base::erase(key);
   }

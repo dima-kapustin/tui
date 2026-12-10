@@ -11,7 +11,7 @@ class Panel: public Component {
   using base = Component;
 
 public:
-  void paint(Graphics &g);
+  void paint(Graphics &g) override;
 
   std::shared_ptr<laf::PanelUI> get_ui() const;
 

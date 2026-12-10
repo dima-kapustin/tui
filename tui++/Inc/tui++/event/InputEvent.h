@@ -23,7 +23,6 @@ public:
   constexpr static auto NO_MODIFIERS = Modifiers { };
 
 protected:
-  constexpr InputEvent() = default;
   template<typename Id>
   constexpr InputEvent(const std::shared_ptr<Component> &source, const Id &id, Modifiers modifiers, const EventClock::time_point &when = EventClock::now()) :
       ComponentEvent(source, id, when), modifiers(modifiers) {

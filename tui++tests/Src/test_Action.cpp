@@ -16,7 +16,7 @@ public:
     this->enabled = value;
   }
 
-  virtual void action_performed(ActionEvent &e) {
+  virtual void action_performed(ActionEvent &e) override {
 
   }
 };

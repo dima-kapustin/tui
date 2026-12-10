@@ -18,9 +18,22 @@ namespace {
 // DejaVu Sans Mono, (c) the DejaVu authors, Bitstream Vera / public-domain
 // additions; see assets/fonts/LICENSE.txt. Embedded so every executable is
 // self-contained, like the static runtime.
+//
+// #embed is specified in C23 and adopted for C++26 (P1967). Clang 23.1.5
+// implements it as the C23 feature and enables it in C++ as an extension, so
+// it works but reports "#embed is a Clang extension [-Wc23-extensions]" (an
+// error under -pedantic-errors); GCC 16 takes it as standard. Suppress that
+// one diagnostic around the directive only.
+#if defined(__clang__)
+# pragma clang diagnostic push
+# pragma clang diagnostic ignored "-Wc23-extensions"
+#endif
 constexpr unsigned char FONT_DATA[] = {
 #embed "../../../../assets/fonts/DejaVuSansMono.ttf"
 };
+#if defined(__clang__)
+# pragma clang diagnostic pop
+#endif
 
 constexpr std::size_t MAX_CACHED_GLYPHS = 4096;
 

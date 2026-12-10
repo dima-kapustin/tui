@@ -265,7 +265,8 @@ class HoverPanel: public Component {
     auto key = std::string { };
     if (this->info->has_component and this->info->component) {
       auto c = this->info->component;
-      key = std::to_string(typeid(*c));
+      auto const &component = *c;
+      key = std::to_string(typeid(component));
       key += '|';
       key += c->get_name();
       key += '|';
@@ -344,11 +345,12 @@ public:
     auto y = 0;
     if (this->info->has_component and this->info->component) {
       auto c = this->info->component;
+      auto const &component = *c;
       auto name = c->get_name();
       char id[32];
       std::snprintf(id, sizeof id, "%p", static_cast<const void *>(c.get()));
 
-      g.draw_string("hover: " + std::to_string(typeid(*c)) + "  name=\"" + (name.empty() ? "(unnamed)" : name) + "\"  id=" + id, 1, y);
+      g.draw_string("hover: " + std::to_string(typeid(component)) + "  name=\"" + (name.empty() ? "(unnamed)" : name) + "\"  id=" + id, 1, y);
       y += line;
       if (c->is_showing()) {
         // The popup menu can hide under a stationary pointer (picking an item

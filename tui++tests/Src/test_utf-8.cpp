@@ -4,27 +4,30 @@
 
 using namespace tui::util;
 using namespace std::string_literals;
+using namespace std::string_view_literals;
 
 void test_utf8() {
-  static_assert(glyph_width(""s) == 0);
-  static_assert(glyph_width("a"s) == 1);
-  static_assert(glyph_width("ab"s) == 2);
-  static_assert(glyph_width("⬤"s) == 1);
+  // String views stay constexpr on clang + libstdc++; std::string literals do
+  // not constant-evaluate there.
+  static_assert(glyph_width(""sv) == 0);
+  static_assert(glyph_width("a"sv) == 1);
+  static_assert(glyph_width("ab"sv) == 2);
+  static_assert(glyph_width("⬤"sv) == 1);
 
   // Fullwidth glyphs:
-  static_assert(glyph_width("测"s) == 2);
-  static_assert(glyph_width("测试"s) == 4);
-  static_assert(glyph_width("⚫"s) == 2);
-  static_assert(glyph_width("🪐"s) == 2);
+  static_assert(glyph_width("测"sv) == 2);
+  static_assert(glyph_width("测试"sv) == 4);
+  static_assert(glyph_width("⚫"sv) == 2);
+  static_assert(glyph_width("🪐"sv) == 2);
 
   // Combining characters:
-  static_assert(glyph_width("ā"s) == 1);
-  static_assert(glyph_width("a⃒"s) == 1);
-  static_assert(glyph_width("a̗"s) == 1);
+  static_assert(glyph_width("ā"sv) == 1);
+  static_assert(glyph_width("a⃒"sv) == 1);
+  static_assert(glyph_width("a̗"sv) == 1);
 
   // Control characters:
-  static_assert(glyph_width("\1"s) == 0);
-  static_assert(glyph_width("a\1a"s) == 2);
+  static_assert(glyph_width("\1"sv) == 0);
+  static_assert(glyph_width("a\1a"sv) == 2);
 
   // Lead-byte classification (constexpr, so asserted at compile time):
   // ASCII is one byte, the multi-byte lead ranges two to four. Continuation
@@ -92,7 +95,7 @@ void test_utf8() {
     assert(glyph_width(mixed) == 40);
 
     assert(ascii_prefix_length("abc", 3) == 3);
-    assert(ascii_prefix_length("abc\xC2\xA2def", 8) == 3);
+    assert(ascii_prefix_length("abc\xC2\xA2" "def", 8) == 3);
     assert(ascii_prefix_length("\x80", 1) == 0);
     assert(ascii_prefix_length(std::string(20, 'x').data(), 20) == 20);
 

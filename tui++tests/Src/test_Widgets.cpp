@@ -317,6 +317,15 @@ static void test_toggle_button_mouse_clicks() {
 static void test_button_keyboard() {
   terminal.set_type("text");
 
+  // The hide-action-text setter must update its property; without an action
+  // it only blanks the text.
+  auto toggle = make_component<Button>("Toggle");
+  CHECK(not toggle->get_hide_action_text());
+  toggle->set_hide_action_text(true);
+  CHECK(toggle->get_hide_action_text());
+  toggle->set_hide_action_text(false);
+  CHECK(not toggle->get_hide_action_text());
+
   auto frame = make_component<Frame>();
   frame->set_size({ 80, 24 });
   auto content = frame->get_content_pane();

@@ -15,6 +15,7 @@
 #   BUILD_TYPE=Debug ./build.sh   choose a CMake build type
 #   BUILD_DIR=build-dbg ./build.sh
 #   JOBS=8 ./build.sh             override the number of parallel jobs
+#   CMAKE_ARGS="-DCMAKE_CXX_COMPILER=clang++" ./build.sh   choose a compiler
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
