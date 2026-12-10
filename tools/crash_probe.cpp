@@ -42,6 +42,9 @@ namespace {
 struct ProbeScreen: Screen {
   void run_event_loop() override {
   }
+  void run_modal_event_loop(const std::shared_ptr<Window> &) override {
+    // The probe drives one dispatch directly; there is no pump to nest.
+  }
   std::unique_ptr<Graphics> get_graphics() override {
     return {};
   }
