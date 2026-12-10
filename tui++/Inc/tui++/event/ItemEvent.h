@@ -21,7 +21,7 @@ public:
   }
 
   constexpr ItemEvent(const std::shared_ptr<Object> &source, Type type, const std::shared_ptr<Object> &item) :
-      Event(source, type) {
+      Event(source, type), item(item) {
   }
 
   constexpr Type type() const {

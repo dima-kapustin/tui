@@ -12,12 +12,14 @@ public:
   };
 public:
   ContainerEvent(const std::shared_ptr<Component> &source, Type type, const std::shared_ptr<Component> &child) :
-      ComponentEvent(source, type) {
+      ComponentEvent(source, type), child(child) {
   }
 
   constexpr Type type() const {
     return Type(std::underlying_type_t<Type>(this->id));
   }
+
+  const std::shared_ptr<Component> child;
 };
 
 using ContainerListener = std::function<void(ContainerEvent &e)>;

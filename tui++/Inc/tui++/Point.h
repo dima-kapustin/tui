@@ -8,8 +8,6 @@ struct Point {
   constexpr bool operator==(Point const &other) const {
     return this->x == other.x and this->y == other.y;
   }
-
-  constexpr Point& operator=(Point const&) = default;
 };
 
 }

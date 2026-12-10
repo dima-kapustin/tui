@@ -55,8 +55,8 @@ public:
 
   constexpr Char(char32_t c) :
       bytes { } {
-    auto length = util::c32_to_mb(c, this->bytes);
-    this->len = length - 1;
+    auto length = util::c32_to_mb(c, this->bytes, this->bytes + MAX_BYTE_LEN);
+    this->len = length ? length - 1 : 0;
     this->code = c;
   }
 

@@ -66,7 +66,7 @@ std::string to_string(KeyStroke const &key_stroke) {
     // Encodes `code` as UTF-8; the parser and the Char class use UTF-32
     // internally, and terminals (and the metrics) want UTF-8.
     char bytes[4];
-    auto n = util::c32_to_mb(code, bytes);
+    auto n = util::c32_to_mb(code, bytes, bytes + 4);
     add_part(std::string_view { bytes, n });
   };
 

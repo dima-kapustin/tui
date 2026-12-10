@@ -142,7 +142,7 @@ void AbstractButton::set_displayed_mnemonic_index(int index) {
     throw std::invalid_argument(std::format("index == {}", index));
   }
 
-  auto old_index = this->displayed_mnemonic_index;
+  auto old_index = this->displayed_mnemonic_index.value();
   this->displayed_mnemonic_index = index;
   if (old_index != index) {
     revalidate();
@@ -206,7 +206,7 @@ void AbstractButton::do_click(std::chrono::milliseconds const &press_time) {
 
 void AbstractButton::set_icon(std::shared_ptr<Icon const> const &icon) {
   if (this->icon != icon) {
-    auto old_icon = this->icon;
+    auto old_icon = this->icon.value();
     this->icon = icon;
 
     if (not this->icon or not old_icon or //
@@ -220,7 +220,7 @@ void AbstractButton::set_icon(std::shared_ptr<Icon const> const &icon) {
 
 void AbstractButton::set_disabled_icon(std::shared_ptr<Icon const> const &icon) {
   if (this->disabled_icon != icon) {
-    auto old_icon = this->disabled_icon;
+    auto old_icon = this->disabled_icon.value();
     this->disabled_icon = icon;
 
     if (not is_enabled()) {

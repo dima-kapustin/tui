@@ -21,6 +21,7 @@ void test_Char();
 void test_EnumMask();
 void test_KeyStroke();
 void test_EventSource();
+void test_Event();
 void test_atomic_ptr();
 void test_CharIterator();
 void test_Action();
@@ -105,6 +106,7 @@ int main(int argc, char *argv[]) {
   test_EnumMask();
   test_KeyStroke();
   test_EventSource();
+  test_Event();
   test_atomic_ptr();
   test_CharIterator();
   test_Action();

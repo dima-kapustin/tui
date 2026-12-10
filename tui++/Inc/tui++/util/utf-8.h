@@ -23,8 +23,12 @@
 
 namespace tui::util {
 
+// Decodes one UTF-8 sequence at `utf8` (at most `size` bytes).
+//   - returns the sequence length, -2 when the sequence is incomplete, or -1
+//     for an invalid lead byte;
+//   - a NUL byte is U+0000, not an end marker; only `size == 0` is the end.
 constexpr int mb_to_c32(const char *utf8, std::size_t size, char32_t *c32) {
-  if (size == 0 || *utf8 == '\0') {
+  if (size == 0) {
     return 0;
   }
 
@@ -120,15 +124,26 @@ constexpr int utf8_char_decode(const char *utf8, std::size_t available, char32_t
   return length;
 }
 
-constexpr size_t c32_to_mb(char32_t c, char *mb) {
+// Writes the UTF-8 encoding of `c` into [mb, me).
+//   - returns 1-4 when the encoding fits;
+//   - returns 0 when the destination has no room or `c` is above U+10FFFF.
+// `c` is trusted to be a Unicode scalar value; surrogates are not rejected.
+constexpr size_t c32_to_mb(char32_t c, char *mb, char *me) {
+  auto const available = me - mb;
   // 1 byte UTF-8 (0x00 - 0x7F)
   if (c <= 0x7F) {
+    if (available < 1) {
+      return 0;
+    }
     mb[0] = static_cast<char>(c);
     return 1;
   }
 
   // 2 bytes UTF-8 (0x80 - 0x7FF)
   if (c <= 0x7FF) {
+    if (available < 2) {
+      return 0;
+    }
     mb[0] = static_cast<char>(0xC0 | (c >> 6));
     mb[1] = static_cast<char>(0x80 | (c & 0x3F));
     return 2;
@@ -136,6 +151,9 @@ constexpr size_t c32_to_mb(char32_t c, char *mb) {
 
   // 3 bytes UTF-8 (0x800 - 0xFFFF)
   if (c <= 0xFFFF) {
+    if (available < 3) {
+      return 0;
+    }
     mb[0] = static_cast<char>(0xE0 | (c >> 12));
     mb[1] = static_cast<char>(0x80 | ((c >> 6) & 0x3F));
     mb[2] = static_cast<char>(0x80 | (c & 0x3F));
@@ -144,6 +162,9 @@ constexpr size_t c32_to_mb(char32_t c, char *mb) {
 
   // 4 bytes UTF-8 (0x10000 - 0x10FFFF)
   if (c <= 0x10FFFF) {
+    if (available < 4) {
+      return 0;
+    }
     mb[0] = static_cast<char>(0xF0 | (c >> 18));
     mb[1] = static_cast<char>(0x80 | ((c >> 12) & 0x3F));
     mb[2] = static_cast<char>(0x80 | ((c >> 6) & 0x3F));
@@ -323,10 +344,17 @@ constexpr std::size_t prev_c32(const char *utf8, std::size_t size, std::size_t i
   return index;
 }
 
+// Decodes the next code point from [ws, we).
+//   - returns 1 or 2 units consumed, 0 at the end of the range, -2 for a high
+//     surrogate at the end;
+//   - U+0000 is a code point, not an end marker.
+// The range is trusted to be well-formed UTF-16/UTF-32: a lone low surrogate
+// is returned as a code point and a malformed pair is masked into the
+// supplementary range; neither is diagnosed.
 template<typename WChar>
 requires (std::is_same_v<WChar, wchar_t> or std::is_same_v<WChar, char16_t>)
 constexpr int wc_to_c32(const WChar *ws, const WChar *we, char32_t *c32) {
-  if (ws >= we or *ws == 0) {
+  if (ws >= we) {
     return 0;
   }
 
@@ -350,14 +378,19 @@ constexpr int wc_to_c32(const WChar *ws, const WChar *we, char32_t *c32) {
   }
 }
 
+// Encodes [ws, we) into [s, e). The range is trusted to be well-formed (see
+// wc_to_c32); the return is the number of bytes written.
+//   - a code point that does not fit the destination is skipped;
+//   - a code point above U+10FFFF is skipped;
+//   - a trailing high surrogate ends the conversion.
 template<typename WChar>
 requires (std::is_same_v<WChar, wchar_t> or std::is_same_v<WChar, char16_t>)
 constexpr size_t to_utf8(const WChar *ws, const WChar *we, char *s, char *e) {
   auto *p = s;
-  auto wcount = 0U;
+  auto wcount = 0;
   auto cp = char32_t { 0 }; // code point
   while ((wcount = wc_to_c32(ws, we, &cp)) > 0) {
-    p += c32_to_mb(cp, p);
+    p += c32_to_mb(cp, p, e);
     ws += wcount;
   }
   return p - s;
@@ -389,7 +422,7 @@ constexpr std::string to_utf8(wchar_t wc) {
 // not representable in UTF-8 and encode to an empty string.
 constexpr std::string to_utf8(char32_t code) {
   char bytes[4] = { };
-  auto const length = c32_to_mb(code, bytes);
+  auto const length = c32_to_mb(code, bytes, bytes + 4);
   return std::string(bytes, length);
 }
 

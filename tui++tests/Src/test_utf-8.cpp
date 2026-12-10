@@ -77,6 +77,70 @@ void test_utf8() {
     assert(to_utf8(char32_t(0x110000)).empty());
   }
 
+  // The destination bound stops encoding before a partial sequence; the
+  // caller's buffer is never overrun.
+  {
+    auto text = L"é";
+    char buffer[2] = { };
+    assert(to_utf8(text, text + 1, buffer, buffer + 2) == 2);
+    assert(buffer[0] == '\xC3' and buffer[1] == '\xA9');
+
+    char tight[1] = { };
+    assert(to_utf8(text, text + 1, tight, tight + 1) == 0);
+    assert(tight[0] == 0);
+  }
+
+  // A NUL inside a sized wide range is a code point, not a terminator; the
+  // single-unit and char32_t overloads agree, and the decoders keep it.
+  {
+    auto text = std::wstring { L'a', L'\0', L'b' };
+    assert(to_utf8(text) == std::string("a\0b", 3));
+    assert(to_utf8(wchar_t(0)) == std::string(1, '\0'));
+    assert(to_utf8(char32_t(0)) == std::string(1, '\0'));
+
+    auto bytes = std::string("a\0b", 3);
+    auto code = char32_t { 42 };
+    assert(mb_to_c32(bytes.data() + 1, 1, &code) == 1 and code == 0);
+    assert((to_u32(bytes) == std::u32string { U'a', U'\0', U'b' }));
+    assert(from_utf8(bytes) == text);
+
+    static_assert(glyph_width("\0", 1) == 0);
+  }
+
+  // A 4-byte scalar needs all four destination bytes; a shorter destination
+  // writes nothing. A UTF-16 pair encodes the same scalar.
+  {
+    auto const astral = char32_t { 0x1FA90 };
+    char buffer[4] = { };
+    assert(c32_to_mb(astral, buffer, buffer + 3) == 0);
+    assert(c32_to_mb(astral, buffer, buffer + 4) == 4);
+    assert(buffer[0] == '\xF0' and buffer[1] == '\x9F' and buffer[2] == '\xAA' and buffer[3] == '\x90');
+
+    assert(to_utf8(std::wstring { L"🪐" }) == std::string("\xF0\x9F\xAA\x90", 4));
+
+    auto pair = std::u16string { char16_t(0xD83E), char16_t(0xDE90) };
+    char pair_utf8[4] = { };
+    assert(to_utf8(pair.data(), pair.data() + pair.size(), pair_utf8, pair_utf8 + 4) == 4);
+    assert(pair_utf8[0] == '\xF0' and pair_utf8[1] == '\x9F' and pair_utf8[2] == '\xAA' and pair_utf8[3] == '\x90');
+  }
+
+  // A code point that does not fit is skipped; a later shorter code point can
+  // use the remaining bytes.
+  {
+    auto text = std::wstring { L'é', L'a' };
+    char buffer[1] = { };
+    assert(to_utf8(text.data(), text.data() + text.size(), buffer, buffer + 1) == 1);
+    assert(buffer[0] == 'a');
+  }
+
+  // A trailing high surrogate ends the conversion instead of advancing past
+  // the input range.
+  {
+    auto text = std::u16string { char16_t(0xD800) };
+    char buffer[4] = { };
+    assert(to_utf8(text.data(), text.data() + text.size(), buffer, buffer + 4) == 0);
+  }
+
   // The SWAR width path must agree with the per-character reading on long
   // ASCII runs (including the ASCII controls: C0/DEL take no cell, line feed
   // takes one) and on text that mixes ASCII with wide, combining and astral

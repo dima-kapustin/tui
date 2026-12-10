@@ -9,7 +9,8 @@ namespace tui {
 
 using ActionKey = u8string;
 
-struct ActionEvent: public Event {
+class ActionEvent: public Event {
+public:
   constexpr static auto NO_MODIFIERS = InputEvent::NO_MODIFIERS;
   constexpr static auto SHIFT_DOWN = InputEvent::SHIFT_DOWN;
   constexpr static auto CTRL_DOWN = InputEvent::CTRL_DOWN;

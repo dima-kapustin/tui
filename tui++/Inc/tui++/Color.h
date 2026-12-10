@@ -51,7 +51,6 @@ public:
     auto r = red();
     auto g = green();
     auto b = blue();
-    auto a = alpha();
 
     /* From 2D group:
      * 1. black.brighter() should return grey
@@ -60,7 +59,7 @@ public:
      */
     auto i = (int) (1.0 / (1.0 - FACTOR));
     if (r == 0 and g == 0 and b == 0) {
-      return Color(i, i, i, a);
+      return Color(i, i, i);
     }
     if (r != 0 and r < i)
       r = i;
@@ -72,26 +71,19 @@ public:
     return { //
       std::min(int(r / FACTOR), 255),//
       std::min(int(g / FACTOR), 255),//
-      std::min(int(b / FACTOR), 255),//
-      a};
+      std::min(int(b / FACTOR), 255)};
   }
 
   constexpr Color darker() const {
     return { //
       std::max(int(red() * FACTOR), 0),//
       std::max(int(green() * FACTOR), 0),//
-      std::max(int(blue() * FACTOR), 0),//
-      alpha()};
+      std::max(int(blue() * FACTOR), 0)};
   }
 
 public:
   constexpr bool operator==(Color const &other) const {
     return blue() == other.blue() and green() == other.green() and red() == other.red();
-  }
-
-private:
-  constexpr Color(int red, int green, int blue, int alpha) :
-      blue_(blue), green_(green), red_(red) {
   }
 };
 

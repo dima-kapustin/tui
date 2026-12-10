@@ -113,7 +113,7 @@ std::string valid_utf8(std::string_view text) {
     }
     if (valid) {
       char bytes[4] { };
-      auto encoded = util::c32_to_mb(code, bytes);
+      auto encoded = util::c32_to_mb(code, bytes, bytes + 4);
       result.append(bytes, encoded);
       i += std::size_t(length);
     } else {

@@ -10,7 +10,15 @@
 namespace tui {
 
 struct Rectangle: Point, Dimension {
-  constexpr Rectangle& operator=(Rectangle const&) = default;
+  constexpr Rectangle() = default;
+
+  constexpr Rectangle(int x, int y, int width, int height) :
+      Point { x, y }, Dimension { width, height } {
+  }
+
+  constexpr Rectangle(Point point, Dimension size) :
+      Point(point), Dimension(size) {
+  }
 
   constexpr bool contains(int x, int y) const {
     if ((this->width | this->height) < 0) {

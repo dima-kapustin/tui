@@ -255,6 +255,8 @@ public:
       PropertyBase(object, name), value_(default_value) {
   }
 
+  Property(Property const&) = delete;
+
 public:
   virtual PropertyValue get_value() const override final {
     return this->value_;
@@ -330,6 +332,8 @@ public:
   constexpr Property(Object *object, const char *name, const std::optional<value_type> &default_value = std::nullopt) :
       PropertyBase(object, name), optional(default_value) {
   }
+
+  Property(Property const&) = delete;
 
 public:
   virtual PropertyValue get_value() const override final {
