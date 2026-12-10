@@ -7,14 +7,7 @@ namespace tui {
 
 void PopupWindow::fit_to_screen() {
   auto area = screen.get_size();
-  auto cast = get_bounds_with_shadow();
   auto location = get_location();
-  // Move the whole cast rectangle -- face plus shadow -- into the screen.
-  // The face lies inside it, so a cast that fits keeps the box too; a cast
-  // larger than the screen cannot fit, and the face is then kept on screen as
-  // far as it goes (the terminal clips the rest).
-  location.x += std::clamp(cast.x, 0, std::max(0, area.width - cast.width)) - cast.x;
-  location.y += std::clamp(cast.y, 0, std::max(0, area.height - cast.height)) - cast.y;
   location.x = std::clamp(location.x, 0, std::max(0, area.width - get_width()));
   location.y = std::clamp(location.y, 0, std::max(0, area.height - get_height()));
   set_location(location.x, location.y);

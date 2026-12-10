@@ -11,7 +11,6 @@
 #include <tui++/Frame.h>
 #include <tui++/Panel.h>
 #include <tui++/PopupMenu.h>
-#include <tui++/PopupWindow.h>
 #include <tui++/Screen.h>
 #include <tui++/Shadow.h>
 #include <tui++/Window.h>
@@ -109,19 +108,6 @@ void test_Shadow() {
   auto spread = (Shadow { BLACK_COLOR, 0.25, { -1, -1 }, 2 }).get_area(Rectangle { 10, 4, 20, 6 });
   auto spread_expected = Rectangle { 7, 1, 24, 10 };
   CHECK(spread == spread_expected);
-
-  // A shadowable component reports the bounds including its cast shadow; a
-  // component without one reports the plain bounds.
-  auto shadow_owner = make_component<Frame>();
-  auto shadowed_popup = make_component<PopupWindow>(shadow_owner);
-  shadowed_popup->set_bounds(10, 4, 20, 6);
-  shadowed_popup->set_shadow(Shadow { BLACK_COLOR, 0.5, { 2, 1 } });
-  CHECK((shadowed_popup->get_bounds_with_shadow() == Rectangle { 10, 4, 22, 7 }));
-  shadowed_popup->set_shadow(std::nullopt);
-  CHECK((shadowed_popup->get_bounds_with_shadow() == Rectangle { 10, 4, 20, 6 }));
-  auto plain = make_component<Panel>();
-  plain->set_bounds(3, 5, 7, 2);
-  CHECK((plain->get_bounds_with_shadow() == Rectangle { 3, 5, 7, 2 }));
 
   // A frame painted one flat color, with a popup menu opened over it. The
   // popup and its items are painted a second flat color, so a cell tells

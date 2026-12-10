@@ -635,13 +635,6 @@ public:
     return {this->location, this->size};
   }
 
-  // The bounds including a shadow the component casts outside them. The
-  // default is the bounds themselves; a component whose shadow lies outside
-  // its box overrides this to grow the rectangle.
-  virtual Rectangle get_bounds_with_shadow() const {
-    return get_bounds();
-  }
-
   Dimension get_preferred_size() const;
   void set_preferred_size(std::optional<Dimension> preferred_size);
 
