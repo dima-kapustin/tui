@@ -191,6 +191,11 @@ private:
 
   friend class TextGraphics;
 
+  // Only the terminal starts the main loop (it takes the display over first;
+  // see Screen::run_event_loop). The modal pump below stays public: it only
+  // runs inside a loop that is already started.
+  void run_event_loop() override;
+
 public:
   void move_cursor_to(int line, int column);
   void move_cursor_by(int lines, int columns);
@@ -209,7 +214,6 @@ public:
   // again. A sixel screen has no depth of its own (it is always truecolor).
   void set_color_depth(Terminal::ColorDepth depth);
 
-  virtual void run_event_loop() override;
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) override;
 
   // One turn of the event loop: reads the terminal's input, dispatches the

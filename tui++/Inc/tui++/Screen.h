@@ -100,6 +100,13 @@ private:
   friend class Window;
   friend class Terminal;
 
+  // Only the terminal starts the main loop: starting it takes the display
+  // over first (alternate buffer, mouse modes, hidden cursor), and a screen
+  // started behind the terminal's back would render into the user's main
+  // buffer. The modal pump below stays public: it only runs inside a loop
+  // that is already started.
+  virtual void run_event_loop() = 0;
+
 protected:
   Screen() = default;
   Screen(Screen const&) = delete;
@@ -175,8 +182,6 @@ public:
     return event_dispatching_thread_id == std::thread::id {} //
         or std::this_thread::get_id() == event_dispatching_thread_id;
   }
-
-  virtual void run_event_loop() = 0;
 
   // Pumps events until `modal_window` is no longer showing: the nested loop a
   // modal dialog's show() runs while the dialog is up. The concrete screens
