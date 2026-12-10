@@ -131,6 +131,16 @@ void test_value_cell_paint() {
   assert(plain_cell.texts.size() == 1);
   assert(plain_cell.texts[0] == std::make_pair(std::string("LIGHT"), start));
 
+  // A reference draws its colon in the slot and its name on the shared
+  // indent, where plain values and color text start.
+  auto reference_value = CellValue(": LineBorder");
+  auto reference_cell = PaintRecorder { };
+  paint(reference_cell, reference_value, ": LineBorder");
+  assert(reference_cell.fills.empty());
+  assert(reference_cell.texts.size() == 2);
+  assert(reference_cell.texts[0] == std::make_pair(std::string(":"), text_x));
+  assert(reference_cell.texts[1] == std::make_pair(std::string("LineBorder"), start));
+
   // A block with no named base and no text paints only the blank slot.
   auto none_value = CellValue();
   auto blank_cell = PaintRecorder { };

@@ -21,8 +21,8 @@ public:
   void start_editing(tui::Table &table, size_t row, size_t column) override;
 };
 
-// A value cell: one leading swatch slot on every row, filled for a color,
-// blank otherwise, so all values share one indent.
+// A value cell: one leading swatch slot on every row, filled for a color, a
+// reference's colon, or nothing, so all values share one indent.
 class ThemeValueCellRenderer: public tui::TableCellRenderer {
 public:
   void paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const override;

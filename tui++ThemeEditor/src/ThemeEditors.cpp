@@ -268,8 +268,9 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
 void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
   dim_inherited(g, context);
 
-  // Every value starts after one shared swatch slot: a color fills it, a plain
-  // value leaves it blank, so all values keep one indent.
+  // Every value starts after one shared swatch slot: a color fills it, a
+  // reference puts its colon there, a plain value leaves it blank, so all
+  // values keep one indent.
   auto swatch = std::max(1, context.table.get_cell_width());
   auto text = context.value.get_if<std::string>();
   auto color_text = text ? std::string_view(*text) : std::string_view { };
@@ -289,6 +290,12 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
   auto shifted = context;
   shifted.text_x += swatch + 1;
   shifted.text_width = std::max(1, context.text_width - swatch - 1);
+  if (text and std::string_view(*text).starts_with(": ")) {
+    // The colon takes the swatch slot, so the base name starts where plain
+    // values and color text do.
+    g.draw_string(":", context.text_x, 0);
+    shifted.text = std::string_view(*text).substr(2);
+  }
   TableCellRenderer::paint_cell(g, shifted);
 }
 
