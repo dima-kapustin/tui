@@ -445,6 +445,32 @@ void test_large_document() {
   assert(hit and *hit >= std::uint64_t(5000) * bytes_per_line);
 }
 
+void test_change_event() {
+  auto buffer = TextBuffer::create_empty();
+  auto events = std::vector<TextBufferChangeEvent> { };
+  auto listener = [&events](TextBufferChangeEvent &e) {
+    events.push_back(e);
+  };
+  buffer->add_listener(listener);
+
+  buffer->replace(0, 0, "abc");
+  assert(events.size() == 1);
+  assert(events[0].source == buffer.get());
+  assert(events[0].offset == 0 and events[0].removed == 0 and events[0].inserted == 3);
+
+  buffer->replace(1, 1, "XY");
+  assert(events.size() == 2);
+  assert(events[1].offset == 1 and events[1].removed == 1 and events[1].inserted == 2);
+
+  // A no-op replace changes nothing and fires nothing.
+  buffer->replace(0, 0, "");
+  assert(events.size() == 2);
+
+  buffer->remove_listener(listener);
+  buffer->replace(0, 0, "z");
+  assert(events.size() == 2);
+}
+
 } // namespace
 
 void test_TextBuffer() {
@@ -460,5 +486,6 @@ void test_TextBuffer() {
   test_find_all();
   test_open_file();
   test_large_document();
+  test_change_event();
   std::fprintf(stderr, "test_TextBuffer: ok\n");
 }

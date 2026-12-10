@@ -127,6 +127,10 @@ public:
 
 TextArea::TextArea() {
   set_name("text area");
+  this->buffer_listener = [this](TextBufferChangeEvent &e) {
+    on_buffer_changed(e);
+  };
+  this->buffer->add_listener(this->buffer_listener);
 }
 
 void TextArea::update_ui() {
@@ -226,7 +230,11 @@ void TextArea::init() {
   set_component_popup_menu(create_text_popup_menu(std::dynamic_pointer_cast<TextComponent>(shared_from_this())));
 }
 
-TextArea::~TextArea() = default;
+TextArea::~TextArea() {
+  if (this->buffer and this->buffer_listener) {
+    this->buffer->remove_listener(this->buffer_listener);
+  }
+}
 
 void TextArea::register_drag_observer() {
   if (not this->drag_observer) {
@@ -936,9 +944,22 @@ void TextArea::record_block_edit(std::vector<Edit> chunks) {
   }
 }
 
+void TextArea::replace_buffer(std::uint64_t offset, std::uint64_t delete_len, std::string_view replacement) {
+  struct DepthGuard {
+    int &value;
+    explicit DepthGuard(int &value): value(value) {
+      ++value;
+    }
+    ~DepthGuard() {
+      --value;
+    }
+  } guard(this->buffer_edit_depth);
+  this->buffer->replace(offset, delete_len, replacement);
+}
+
 void TextArea::apply_edit(std::uint64_t offset, std::uint64_t delete_len, std::string_view replacement) {
   auto removed = this->buffer->read(offset, delete_len);
-  this->buffer->replace(offset, delete_len, replacement);
+  replace_buffer(offset, delete_len, replacement);
   record_edit(offset, std::move(removed), std::string(replacement));
 }
 
@@ -1214,7 +1235,7 @@ void TextArea::delete_block() {
   auto chunks = std::vector<Edit> { };
   chunks.reserve(bands.size());
   for (auto band = bands.rbegin(); band != bands.rend(); ++band) {
-    this->buffer->replace(band->start, band->removed.size(), "");
+    replace_buffer(band->start, band->removed.size(), "");
     chunks.emplace_back(Edit { band->start, std::move(band->removed), "" });
   }
   if (not chunks.empty()) {
@@ -1262,9 +1283,9 @@ void TextArea::replace_block(std::string const &text) {
   // Apply the lower rows' deletions bottom-up (their offsets stay valid),
   // then replace the top row's band with the typed text at the same offset.
   for (auto &chunk : chunks) {
-    this->buffer->replace(chunk.offset, chunk.removed.size(), "");
+    replace_buffer(chunk.offset, chunk.removed.size(), "");
   }
-  this->buffer->replace(top_start, top_end - top_start, text);
+  replace_buffer(top_start, top_end - top_start, text);
   chunks.emplace_back(Edit { top_start, std::move(top_removed), text });
   record_block_edit(std::move(chunks));
 
@@ -1390,7 +1411,7 @@ void TextArea::undo() {
   // mirror image, deletes descending so the earlier offsets stay valid).
   for (auto it = step.chunks.rbegin(); it != step.chunks.rend(); ++it) {
     auto const &edit = *it;
-    this->buffer->replace(edit.offset, edit.inserted.size(), edit.removed);
+    replace_buffer(edit.offset, edit.inserted.size(), edit.removed);
   }
   // The caret lands where the chunk at the step's lowest offset ended (the
   // end of the restored text: after the first typed character, after the
@@ -1438,7 +1459,7 @@ void TextArea::redo() {
   // Re-apply the step's chunks in replay order (see undo): remove what each
   // chunk removed and re-insert what it inserted.
   for (auto const &edit : step.chunks) {
-    this->buffer->replace(edit.offset, edit.removed.size(), edit.inserted);
+    replace_buffer(edit.offset, edit.removed.size(), edit.inserted);
   }
   // The caret lands where the step left it: after the lowest chunk's
   // inserted text (the typing run, the replacement text of a block, or the
@@ -1916,6 +1937,59 @@ void TextArea::repaint_visible_rows() {
     return;
   }
   repaint(0, top * cell_height(), get_width(), (int(last) - top + 1) * cell_height());
+}
+
+// ---------------------------------------------------------------------------
+// external buffer changes
+
+void TextArea::on_buffer_changed(TextBufferChangeEvent &e) {
+  if (this->buffer_edit_depth > 0 or e.source != this->buffer.get()) {
+    return;
+  }
+
+  auto viewport = get_viewport();
+  auto follow_tail = viewport
+      and not has_selection()
+      and viewport->get_view_position().y + viewport->get_height() >= viewport->get_view_size().height;
+
+  auto const old_length = this->buffer->length() - e.inserted + e.removed;
+  // replace rewinds the lazy line index at the edit; scan to the end so the
+  // total line count is exact and the caret's line can be resolved.
+  this->buffer->scan_to_end();
+
+  auto transform = [&](std::uint64_t offset) {
+    offset = std::min(offset, old_length);
+    if (offset < e.offset) {
+      return offset;
+    }
+    if (offset <= e.offset + e.removed) {
+      return e.offset + e.inserted;
+    }
+    return offset - e.removed + e.inserted;
+  };
+  this->caret = transform(this->caret);
+  this->sel_anchor = transform(this->sel_anchor);
+  invalidate_match();
+
+  auto first_line = this->buffer->offset_to_line(e.offset).first;
+  auto last_line = this->buffer->offset_to_line(e.offset + e.inserted).first;
+  // The inserted text may widen its lines; the width never shrinks, so a pure
+  // deletion needs no measurement. A wrapped view or a stale cache is handled
+  // by refresh_view_size.
+  if (e.inserted > 0 and not this->line_wrap and not this->max_line_width_stale) {
+    for (auto line = first_line; line <= last_line; ++line) {
+      grow_max_line_width(line);
+    }
+  }
+
+  refresh_caret_geometry();
+  refresh_view_size();
+  if (follow_tail and viewport) {
+    auto bottom = std::max(0, viewport->get_view_size().height - viewport->get_height());
+    viewport->set_view_position(viewport->get_view_position().x, bottom);
+  }
+  repaint_from_line(first_line);
+  restart_caret_blink();
 }
 
 // ---------------------------------------------------------------------------

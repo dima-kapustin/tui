@@ -159,6 +159,9 @@ void TextBuffer::replace(std::uint64_t offset, std::uint64_t delete_len, std::st
   auto total = this->length();
   offset = std::min(offset, total);
   delete_len = std::min(delete_len, total - offset);
+  if (delete_len == 0 and replacement.empty()) {
+    return;
+  }
   invalidate_samples_at(offset);
 
   if (this->pages.empty()) {
@@ -178,6 +181,7 @@ void TextBuffer::replace(std::uint64_t offset, std::uint64_t delete_len, std::st
     for (std::size_t i = 0; i < this->pages.size(); ++i) {
       this->starts[i + 1] = this->starts[i] + this->pages[i].length(this->file_length);
     }
+    fire_changed(offset, 0, std::uint64_t(replacement.size()));
     return;
   }
 
@@ -224,6 +228,7 @@ void TextBuffer::replace(std::uint64_t offset, std::uint64_t delete_len, std::st
   for (std::size_t i = 0; i < this->pages.size(); ++i) {
     this->starts[i + 1] = this->starts[i] + this->pages[i].length(this->file_length);
   }
+  fire_changed(offset, delete_len, std::uint64_t(replacement.size()));
 }
 
 // ---------------------------------------------------------------------------

@@ -945,6 +945,14 @@ void TextField::on_key_pressed(KeyEvent &e) {
       e.consume();
     }
     break;
+  case KeyEvent::VK_SPACE:
+    // The input parser reports the space bar as a pressed key, not a typed
+    // character (TextArea handles the same delivery): insert it here.
+    if (this->editable) {
+      insert_typed(' ');
+    }
+    e.consume();
+    break;
   case KeyEvent::VK_A:
     if (ctrl) {
       select_all();

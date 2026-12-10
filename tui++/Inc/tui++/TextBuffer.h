@@ -17,8 +17,14 @@
 // lines; an empty file has one (empty) line, and a trailing newline opens a
 // final empty line (so a text editor can park its caret below the last text
 // row). All offsets are byte offsets into the current (edited) content.
+//
+// The content is a model: replace() fires a TextBufferChangeEvent with the
+// edit range once the new pages and offsets are in place.
+
+#include <tui++/event/EventSource.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,7 +50,23 @@ struct SearchOptions {
   bool whole_word = false;
 };
 
-class TextBuffer {
+class TextBuffer;
+
+// One TextBuffer::replace, carrying the edit range. The buffer already holds
+// the new content when the event fires.
+//   - offset: clamped byte offset of the edit
+//   - removed: bytes deleted at offset
+//   - inserted: replacement length
+struct TextBufferChangeEvent {
+  TextBuffer *source;
+  std::uint64_t offset;
+  std::uint64_t removed;
+  std::uint64_t inserted;
+};
+
+using TextBufferChangeListener = std::function<void(TextBufferChangeEvent &)>;
+
+class TextBuffer: public EventSource<TextBufferChangeEvent> {
 public:
   // A page of content: either a window over the memory-mapped file, or a
   // copy-on-write memory page produced by an edit.
@@ -182,6 +204,10 @@ public:
 
 private:
   TextBuffer() = default;
+
+  void fire_changed(std::uint64_t offset, std::uint64_t removed, std::uint64_t inserted) {
+    fire_event<TextBufferChangeEvent>(this, offset, removed, inserted);
+  }
 
   void map_file(std::string const &path);
   void build_file_pages();

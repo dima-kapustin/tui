@@ -553,6 +553,15 @@ static void test_combo_box() {
   CHECK(editor);
   CHECK(editor->get_bounds().x + editor->get_bounds().width == arrow->get_bounds().x);
   CHECK(arrow->get_bounds().x + arrow->get_bounds().width <= combo->get_width());
+
+  // The pressed space reaches the editor through the combo's forwarder.
+  editor->set_text("");
+  editor->set_caret_position(0);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_SPACE);
+  CHECK(combo->get_field_text() == " ");
+  editor->set_text("");
+  editor->set_caret_position(0);
+
   dispatch_typed(frame, Char('B'));
   dispatch_typed(frame, Char('e'));
   CHECK(combo->get_field_text() == "Be"); // draft, nothing committed yet

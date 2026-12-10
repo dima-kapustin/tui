@@ -122,6 +122,12 @@ void test_text_field() {
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_BACK_SPACE);
   CHECK(field->get_text() == "hello world");
 
+  // The parser reports the space bar as a pressed key, like TextArea.
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_SPACE);
+  CHECK(field->get_text() == "hello world ");
+  CHECK(field->get_caret_position() == 12);
+
+  field->set_text("hello world");
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_HOME);
   CHECK(field->get_caret_position() == 0);
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DELETE);
@@ -152,6 +158,14 @@ void test_text_field() {
   CHECK(field->get_text() == "abcdeX");
   CHECK(field->get_caret_position() == 6);
 
+  // A pressed space replaces the selection like a typed character.
+  field->set_text("ab");
+  field->select(0, 1);
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_SPACE);
+  CHECK(field->get_text() == " b");
+  CHECK(field->get_caret_position() == 1);
+
+  field->set_text("abcdeX");
   // ---- select-all, then typing replaces everything ----
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_A, InputEvent::CTRL_DOWN);
   CHECK(field->get_selection_start() == 0 and field->get_selection_end() == 6);
@@ -302,6 +316,8 @@ void test_text_field() {
   dispatch_typed(frame, Char('!'));
   CHECK(field->get_text() == "read only");
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_BACK_SPACE);
+  CHECK(field->get_text() == "read only");
+  dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_SPACE);
   CHECK(field->get_text() == "read only");
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_HOME);
   CHECK(field->get_caret_position() == 0);

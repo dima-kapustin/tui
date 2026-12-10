@@ -179,6 +179,36 @@ void test_look_delegate() {
   assert((area->get_foreground_color() == Color { 190, 196, 205 }));
 }
 
+void test_external_buffer_change() {
+  auto area = make_area("one\ntwo\n");
+  auto const height = area->get_preferred_size().height;
+  area->set_caret(8);
+  area->get_buffer()->replace(8, 0, "three\nfour\n");
+  assert(content_of(*area) == "one\ntwo\nthree\nfour\n");
+  assert(area->get_preferred_size().height > height);
+  assert(area->get_caret() == area->get_buffer()->length());
+
+  // An insertion before the caret shifts it by the inserted bytes.
+  auto shifted = make_area("abcdef");
+  shifted->set_caret(4);
+  shifted->get_buffer()->replace(1, 0, "XY");
+  assert(shifted->get_caret() == 6);
+
+  // An external truncation clamps the caret.
+  area->get_buffer()->replace(0, area->get_buffer()->length(), "x");
+  assert(content_of(*area) == "x");
+  assert(area->get_caret() == 1);
+
+  // External edits do not become undo steps; a previous edit still undoes.
+  auto edited = make_area("");
+  Clipboard::set_text("base\n");
+  edited->paste();
+  edited->get_buffer()->replace(edited->get_buffer()->length(), 0, "tail\n");
+  assert(content_of(*edited) == "base\ntail\n");
+  edited->undo();
+  assert(content_of(*edited) == "tail\n");
+}
+
 } // namespace
 
 void test_TextArea_editing() {
@@ -192,5 +222,6 @@ void test_TextArea_editing() {
   test_readonly();
   test_huge_edits_leave_no_history();
   test_look_delegate();
+  test_external_buffer_change();
   std::fprintf(stderr, "test_TextArea_editing: ok\n");
 }

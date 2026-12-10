@@ -28,7 +28,11 @@
 //     the cost is bounded by the screen, not by the file
 //   * keyboard input is received while the area is the focus owner; keys are
 //     delivered through a listener on the owning window, because the
-//     framework dispatches keys to windows, not to the focus owner.
+//     framework dispatches keys to windows, not to the focus owner
+//   * an edit made directly through the bound TextBuffer (its
+//     TextBufferChangeEvent) remaps the caret over the edit range, re-measures
+//     the inserted lines and repaints; the viewport follows the tail when it
+//     was already at the bottom.
 
 #include <tui++/Component.h>
 #include <tui++/Scrollable.h>
@@ -40,6 +44,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -70,7 +75,13 @@ public:
   std::shared_ptr<laf::TextAreaUI> get_ui() const;
 
   void set_buffer(std::shared_ptr<TextBuffer> const &buffer) {
+    if (this->buffer and this->buffer_listener) {
+      this->buffer->remove_listener(this->buffer_listener);
+    }
     this->buffer = buffer;
+    if (this->buffer and this->buffer_listener) {
+      this->buffer->add_listener(this->buffer_listener);
+    }
     this->caret = 0;
     this->sel_anchor = 0;
     this->sel_block = false;
@@ -507,6 +518,13 @@ private:
 
   void insert_text(std::string const &text);
 
+  // Refreshes the view after an edit made directly through the buffer.
+  void on_buffer_changed(TextBufferChangeEvent &e);
+
+  // Applies one of the area's own edits; the buffer event it fires must not
+  // refresh the view a second time while the edit is still being recorded.
+  void replace_buffer(std::uint64_t offset, std::uint64_t delete_len, std::string_view replacement);
+
   // --- content width (horizontal scrolling) ---------------------------------
 
   // The content width in cells: the viewport width when the text wraps, or
@@ -679,6 +697,8 @@ private:
   bool occurrence_highlight = false;
 
   std::shared_ptr<TextBuffer> buffer = TextBuffer::create_empty();
+  TextBufferChangeListener buffer_listener;
+  int buffer_edit_depth = 0;
   std::uint64_t caret = 0;
   std::uint64_t caret_line = 0;
   int caret_cell = 0;

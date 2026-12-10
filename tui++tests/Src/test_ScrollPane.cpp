@@ -389,6 +389,38 @@ void test_text_area_horizontal_scroll() {
   assert(pane->horizontal_bar_needed());
 }
 
+// An edit made through the buffer while the pane is at the bottom keeps the
+// tail visible: the area refreshes its view size and moves the viewport.
+void test_text_area_external_append_follows_tail() {
+  auto pane = make_pane();
+  auto area = make_component<TextArea>();
+  auto buffer = TextBuffer::create_empty();
+  auto text = std::string { };
+  for (int i = 0; i != 100; ++i) {
+    text += "line\n";
+  }
+  buffer->replace(0, 0, text);
+  area->set_buffer(buffer);
+  pane->set_viewport_view(area);
+  layout_pane(pane, 40, 10);
+
+  auto viewport = pane->get_viewport();
+  viewport->set_view_position(0, viewport->get_view_size().height - viewport->get_height());
+  auto const before = viewport->get_view_position().y;
+
+  buffer->replace(buffer->length(), 0, "tail\n");
+  pane->validate();
+
+  assert(viewport->get_view_position().y >= before);
+  assert(viewport->get_view_position().y + viewport->get_height() >= viewport->get_view_size().height);
+
+  // A viewport scrolled away from the bottom stays where it is.
+  viewport->set_view_position(0, 0);
+  buffer->replace(buffer->length(), 0, "tail2\n");
+  pane->validate();
+  assert(viewport->get_view_position().y == 0);
+}
+
 } // namespace
 
 // The wheel scrolls wherever it lands on the pane (the pane installs its own
@@ -479,6 +511,7 @@ void test_ScrollPane() {
   test_model_invariants();
   test_scrollbar_mouse_drag();
   test_text_area_horizontal_scroll();
+  test_text_area_external_append_follows_tail();
   test_pane_wheel_scroll();
   std::fprintf(stderr, "test_ScrollPane: ok\n");
 }
