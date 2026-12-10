@@ -26,6 +26,9 @@
 //     occurrence of the word at the caret -- or of the selection -- that is
 //     visible on screen is highlighted; only the visible rows are scanned, so
 //     the cost is bounded by the screen, not by the file
+//   * an optional syntax highlighter (set_highlighter): the visible lines are
+//     lexed through the theme's TextArea.Syntax.<kind>.* keys, the per-line
+//     state cache follows edits, and an unknown language leaves the text plain
 //   * keyboard input is received while the area is the focus owner; keys are
 //     delivered through a listener on the owning window, because the
 //     framework dispatches keys to windows, not to the focus owner
@@ -38,6 +41,7 @@
 #include <tui++/Scrollable.h>
 #include <tui++/TextBuffer.h>
 #include <tui++/TextComponent.h>
+#include <tui++/syntax/Syntax.h>
 #include <tui++/Timer.h>
 
 #include <cstddef>
@@ -90,6 +94,7 @@ public:
     this->redo_stack.clear();
     this->max_line_width = 0;
     this->max_line_width_stale = true;
+    this->syntax_states.clear();
     invalidate_match();
     refresh_caret_geometry();
     refresh_view_size();
@@ -166,6 +171,12 @@ public:
   bool is_occurrence_highlight() const {
     return this->occurrence_highlight;
   }
+
+  // The lexer whose tokens paint the area, or null for plain text. The area
+  // keeps the lexer's per-line state in step with edits and lexes only the
+  // visible lines plus the ones above them it has not seen yet; a new lexer
+  // repaints the visible rows because their colours change.
+  void set_highlighter(std::shared_ptr<syntax::Highlighter const> highlighter);
 
   // The longest text the highlight matches: a longer one -- a selection
   // spanning a paragraph, Ctrl+A on a huge file -- is not a pattern worth
@@ -694,7 +705,22 @@ private:
   // can ever change.
   void repaint_visible_rows();
 
+  // The state line `line` begins in, lexing the lines above it on demand and
+  // caching each line's start state; a long line resets the state instead of
+  // being read.
+  void ensure_syntax_state(std::uint64_t line);
+
+  // Fills `tokens` with the line's tokens and caches the state the next line
+  // begins in. The UI calls this for each visible row whose text it read.
+  void tokenize_line(std::uint64_t line, std::string_view text, std::vector<syntax::Token> &tokens);
+
+  // Drops the states the edit at `line` invalidates; the states before that
+  // line are unchanged.
+  void drop_syntax_from(std::uint64_t line);
+
   bool occurrence_highlight = false;
+  std::shared_ptr<syntax::Highlighter const> highlighter;
+  std::vector<syntax::LineState> syntax_states; // state before line i
 
   std::shared_ptr<TextBuffer> buffer = TextBuffer::create_empty();
   TextBufferChangeListener buffer_listener;

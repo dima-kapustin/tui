@@ -11,6 +11,7 @@
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TextAreaUI.h>
+#include <tui++/syntax/Syntax.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
 #include <tui++/event/KeyEvent.h>
@@ -21,6 +22,7 @@
 #include <cstring>
 #include <limits>
 #include <tuple>
+#include <utility>
 
 namespace tui {
 
@@ -954,7 +956,13 @@ void TextArea::replace_buffer(std::uint64_t offset, std::uint64_t delete_len, st
       --value;
     }
   } guard(this->buffer_edit_depth);
+  // The line containing `offset` keeps its content before the edit, so its
+  // start state survives; every state below it may have moved.
+  auto first_line = this->highlighter ? this->buffer->offset_to_line(offset).first : 0;
   this->buffer->replace(offset, delete_len, replacement);
+  if (this->highlighter) {
+    drop_syntax_from(first_line);
+  }
 }
 
 void TextArea::apply_edit(std::uint64_t offset, std::uint64_t delete_len, std::string_view replacement) {
@@ -1940,6 +1948,61 @@ void TextArea::repaint_visible_rows() {
 }
 
 // ---------------------------------------------------------------------------
+// syntax highlighting
+
+void TextArea::set_highlighter(std::shared_ptr<syntax::Highlighter const> highlighter) {
+  if (this->highlighter == highlighter) {
+    return;
+  }
+  this->highlighter = std::move(highlighter);
+  this->syntax_states.clear();
+  // Every visible row may change colour, so the whole visible band repaints.
+  repaint_visible_rows();
+}
+
+void TextArea::ensure_syntax_state(std::uint64_t line) {
+  if (not this->highlighter) {
+    return;
+  }
+  if (this->syntax_states.empty()) {
+    this->syntax_states.push_back(0);
+  }
+  auto tokens = std::vector<syntax::Token> { };
+  while (this->syntax_states.size() <= line) {
+    auto index = std::uint64_t(this->syntax_states.size() - 1);
+    auto next = syntax::LineState { 0 };
+    auto ranges = this->buffer->read_line_ranges(index, 1);
+    if (not ranges.empty()) {
+      auto length = ranges[0].end - ranges[0].start;
+      if (length <= syntax::MAX_HIGHLIGHT_LINE) {
+        auto text = this->buffer->read(ranges[0].start, length);
+        tokens.clear();
+        next = this->highlighter->highlight(text, this->syntax_states.back(), tokens);
+      }
+    }
+    this->syntax_states.push_back(next);
+  }
+}
+
+void TextArea::tokenize_line(std::uint64_t line, std::string_view text, std::vector<syntax::Token> &tokens) {
+  tokens.clear();
+  if (not this->highlighter or text.size() > syntax::MAX_HIGHLIGHT_LINE) {
+    return;
+  }
+  ensure_syntax_state(line);
+  auto next = this->highlighter->highlight(text, this->syntax_states[std::size_t(line)], tokens);
+  if (this->syntax_states.size() == line + 1) {
+    this->syntax_states.push_back(next);
+  }
+}
+
+void TextArea::drop_syntax_from(std::uint64_t line) {
+  if (this->syntax_states.size() > line) {
+    this->syntax_states.resize(std::size_t(line));
+  }
+}
+
+// ---------------------------------------------------------------------------
 // external buffer changes
 
 void TextArea::on_buffer_changed(TextBufferChangeEvent &e) {
@@ -1973,6 +2036,7 @@ void TextArea::on_buffer_changed(TextBufferChangeEvent &e) {
 
   auto first_line = this->buffer->offset_to_line(e.offset).first;
   auto last_line = this->buffer->offset_to_line(e.offset + e.inserted).first;
+  drop_syntax_from(first_line);
   // The inserted text may widen its lines; the width never shrinks, so a pure
   // deletion needs no measurement. A wrapped view or a stale cache is handled
   // by refresh_view_size.

@@ -6,11 +6,16 @@
 #include <tui++/TextBuffer.h>
 #include <tui++/Viewport.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/SyntaxStyle.h>
+#include <tui++/syntax/Syntax.h>
 #include <tui++/util/unicode.h>
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstring>
+#include <optional>
 
 namespace tui::laf {
 
@@ -27,6 +32,9 @@ std::uint64_t bytes_for_cells(std::uint64_t cells) {
 
 void TextAreaUI::install_ui(std::shared_ptr<Component> const &c) {
   this->area = static_cast<TextArea*>(c.get());
+  // A theme nests the syntax palette under TextArea { Syntax { ... } }; the
+  // area's own keys keep their names through the stripped scope lookup.
+  c->set_client_property(LookAndFeel::SCOPE_PROPERTY, std::string("TextArea"));
   // The area paints its face and its highlight bands in the theme's text-area
   // colors; a program can override the face with set_background_color /
   // set_foreground_color.
@@ -60,6 +68,17 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   auto match_background = LookAndFeel::get<Color>(c.get(), "TextArea.MatchBackgroundColor", Color { 96, 62, 20 });
   auto occurrence_background = LookAndFeel::get<Color>(c.get(), "TextArea.OccurrenceBackgroundColor", Color { 70, 56, 26 });
   auto message_foreground = LookAndFeel::get<Color>(c.get(), "TextArea.MessageForegroundColor", Color { 240, 200, 90 });
+
+  // A token kind's theme style is resolved once per paint; a kind with no
+  // value keeps the area's own foreground and background.
+  auto token_styles = std::array<std::optional<SyntaxStyle>, std::size_t(syntax::TokenKind::PREPROCESSOR) + 1> { };
+  auto token_style = [&](syntax::TokenKind kind) -> SyntaxStyle const & {
+    auto &slot = token_styles[std::size_t(kind)];
+    if (not slot) {
+      slot = get_syntax_style(c.get(), kind);
+    }
+    return *slot;
+  };
 
   // The area's coordinates are text cells; the graphics draws in the screen's
   // units. One conversion serves every draw below.
@@ -132,6 +151,10 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     return probe.size() == occurrence.size() and std::memcmp(probe.data(), occurrence.data(), occurrence.size()) == 0;
   };
 
+  // The visible rows' tokens: one vector reused across rows; the lexer's
+  // per-line state lives in the area, which has seen the lines above them.
+  auto tokens = std::vector<syntax::Token> { };
+
   for (auto row = 0; row < data_rows; ++row) {
     if (std::size_t(row) >= ranges.size()) {
       break;
@@ -139,6 +162,15 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     auto &range = ranges[std::size_t(row)];
     auto line = top + std::uint64_t(row);
     auto row_in_block = block and line >= block->top and line <= block->bottom;
+
+    // A line the highlighter classifies paints one token at a time. The text
+    // is read once for the lexer; an overlong line stays plain.
+    tokens.clear();
+    if (area.highlighter and range.end >= range.start and range.end - range.start <= syntax::MAX_HIGHLIGHT_LINE) {
+      auto text = area.buffer->read(range.start, range.end - range.start);
+      area.tokenize_line(line, text, tokens);
+    }
+    auto token_cursor = std::size_t { 0 };
 
     // The view child of the viewport sits at (-view_position) and spans the
     // whole content (see Viewport::place_view), so file line `line` lives at
@@ -206,6 +238,16 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
         // match already found keep the highlight, so a match is highlighted
         // whole even though it is only detected at its first character.
         auto here = base + pos;
+
+        // The token covering this character: tokens are ordered and do not
+        // overlap, so one cursor carries the classification across the row.
+        auto line_offset = std::size_t(here - range.start);
+        while (token_cursor < tokens.size() and std::size_t(tokens[token_cursor].offset + tokens[token_cursor].length) <= line_offset) {
+          ++token_cursor;
+        }
+        auto const *style = token_cursor < tokens.size() and std::size_t(tokens[token_cursor].offset) <= line_offset
+            ? &token_style(tokens[token_cursor].kind)
+            : nullptr;
         auto in_occurrence = false;
         if (occurrence_on) {
           if (here < occurrence_end) {
@@ -246,15 +288,21 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
           g.set_background_color(match_background);
         } else if (in_occurrence) {
           g.set_background_color(occurrence_background);
+        } else if (style and style->background) {
+          g.set_background_color(*style->background);
         } else {
           g.set_background_color(bg);
         }
-        draw_cell(Char(glyph), cell, row_y);
+        // A token's colour and style sit over the area's own, while the bands
+        // above still win the background so a selection stays readable.
+        auto attributes = style ? style->attributes : Attributes { };
+        g.set_foreground_color(style and style->foreground ? style->foreground : fg);
+        draw_cell(Char(glyph), cell, row_y, attributes);
         if (caret_here and area.is_caret_showing()) {
           // The caret overwrites the cell it sits on: an inverse block by
           // default, an underline under the glyph in the UNDERLINE form.
           auto caret_attribute = area.caret_form == TextArea::CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
-          draw_cell(Char(glyph), cell, row_y, caret_attribute);
+          draw_cell(Char(glyph), cell, row_y, attributes | caret_attribute);
         }
         cell += glyph_width;
         pos += std::size_t(len);

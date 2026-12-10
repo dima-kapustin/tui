@@ -111,6 +111,9 @@ void test_MarkdownView() {
   CHECK((theme->get<Insets>("MarkdownView.QuotePadding") == Insets { }));
   CHECK(theme->get<std::optional<Color>>("MarkdownView.SelectionBackgroundColor").has_value());
   CHECK(theme->get<std::optional<Color>>("MarkdownView.SelectionForegroundColor").has_value());
+  CHECK(theme->get<std::optional<Color>>("MarkdownView.Syntax.Keyword.ForegroundColor").has_value());
+  CHECK(theme->get<std::optional<Color>>("MarkdownView.Syntax.String.ForegroundColor").has_value());
+  CHECK(theme->get<std::optional<Font>>("MarkdownView.Syntax.Comment.Font").has_value());
 
   auto capture = std::ostringstream { };
   auto *old_cout = std::cout.rdbuf(capture.rdbuf());
@@ -582,6 +585,46 @@ MarkdownView {
   auto tab_stream = paint();
   CHECK(tab_stream.find('\t') == std::string::npos);
   CHECK(tab_stream.find("a    b") != std::string::npos);
+
+  // ---- a fenced code block is highlighted per token ----
+  theme = laf::LookAndFeel::get_current_theme();
+  // The colour parameters, not a whole sequence: a token with a font style is
+  // emitted with the attributes in the same SGR.
+  auto rgb = [](Color const &color) {
+    return "38;2;" + std::to_string(color.red()) + ";" + std::to_string(color.green()) + ";" + std::to_string(color.blue());
+  };
+  auto keyword_color = theme->get<Color>("MarkdownView.Syntax.Keyword.ForegroundColor", Color { 1, 2, 3 });
+  auto type_color = theme->get<Color>("MarkdownView.Syntax.Type.ForegroundColor", Color { 4, 5, 6 });
+  auto string_color = theme->get<Color>("MarkdownView.Syntax.String.ForegroundColor", Color { 7, 8, 9 });
+  CHECK((keyword_color != Color { 1, 2, 3 }));
+  CHECK((type_color != Color { 4, 5, 6 }));
+  CHECK((string_color != Color { 7, 8, 9 }));
+
+  view->set_markdown("```cpp\nint value = 42; // note\nreturn \"text\";\n```");
+  settle(frame);
+  auto code_stream = paint();
+  CHECK(code_stream.find("value") != std::string::npos);
+  CHECK(code_stream.find(rgb(type_color)) != std::string::npos);
+  CHECK(code_stream.find(rgb(keyword_color)) != std::string::npos);
+  CHECK(code_stream.find(rgb(string_color)) != std::string::npos);
+
+  // An unknown fence stays plain: no token colour reaches the terminal.
+  view->set_markdown("```unknown\nint value = 42;\n```");
+  settle(frame);
+  auto unknown_stream = paint();
+  CHECK(unknown_stream.find("value") != std::string::npos);
+  CHECK(unknown_stream.find(rgb(type_color)) == std::string::npos);
+  CHECK(unknown_stream.find(rgb(keyword_color)) == std::string::npos);
+
+  // Copying a highlighted block returns its text once, not per token span.
+  view->set_markdown("```cpp\nint x = 1;\n```");
+  settle(frame);
+  view->select_all();
+  Clipboard::set_text("");
+  view->copy();
+  auto copied = Clipboard::get_text();
+  CHECK(copied.find("int x = 1;") != std::string::npos);
+  CHECK(copied.find("int x = 1;") == copied.rfind("int x = 1;"));
 
   // ---- quote bubbles, role classes, callouts and selection ----
   frame->set_size(screen.get_size());

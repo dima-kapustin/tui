@@ -156,9 +156,12 @@ class too: [you:]{.owner}.
 ### Code
 
 ```cpp
+// Syntax tokens paint through the theme.
+constexpr auto width = 40;
 auto view = make_component<MarkdownView>();
 view->set_base_path("assets");
 view->set_markdown(source);
+view->select_all();
 ```
 
 ---

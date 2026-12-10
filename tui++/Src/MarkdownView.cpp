@@ -17,6 +17,7 @@
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/MarkdownViewUI.h>
+#include <tui++/syntax/Syntax.h>
 
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/TableCellRenderer.h>
@@ -1784,7 +1785,26 @@ void MarkdownView::materialize_record(BlockLayout const &record, int top, int bo
       auto code_first = top > record.y ? size_t((top - record.y) / step) : 0;
       auto code_last = bottom > record.y ? size_t((bottom - record.y + step - 1) / step) : 0;
       code_last = std::min(code_last, count);
-      for (auto code_index = code_first; code_index < code_last; ++code_index) {
+      // The fence's first word selects a lexer. The lines above the render
+      // window still decide the state the visible ones start in, so the scan
+      // runs from the block's first line and only the visible lines keep
+      // their tokens. An unknown or empty info string leaves the code plain.
+      auto highlighter = syntax::find(record.source->info);
+      auto state = syntax::LineState { 0 };
+      auto tokens = std::vector<syntax::Token> { };
+      for (auto code_index = size_t { 0 }; code_index < code_last; ++code_index) {
+        auto text = code_index < record.source->code_lines.size()
+            ? code_text(record.source->code_lines[code_index])
+            : std::string { };
+        tokens.clear();
+        if (highlighter and text.size() <= syntax::MAX_HIGHLIGHT_LINE) {
+          state = highlighter->highlight(text, state, tokens);
+        } else if (highlighter) {
+          state = 0;
+        }
+        if (code_index < code_first) {
+          continue;
+        }
         auto line_y = record.y + int(code_index) * step;
         if (line_y >= bottom or line_y + step <= top) {
           continue;
@@ -1798,10 +1818,31 @@ void MarkdownView::materialize_record(BlockLayout const &record, int top, int bo
         line.quote = record.quote;
         line.callout = record.callout;
         line.style_class = record.style_class;
-        if (code_index < record.source->code_lines.size()) {
-          auto text = code_text(record.source->code_lines[code_index]);
-          line.spans.push_back(VisualSpan { record.left, metrics.get_width(text), std::move(text), Attributes::NONE, true, { }, { } });
+        // One span per token run, with the unclassified bytes between tokens
+        // kept as plain code spans so selection and copy cover the whole
+        // line. The text is the display text (tabs expanded) the tokens were
+        // scanned in.
+        auto at = std::size_t { 0 };
+        auto x = record.left;
+        auto append = [&](std::size_t from, std::size_t to, syntax::TokenKind kind) {
+          if (to <= from) {
+            return;
+          }
+          auto piece = std::string_view(text).substr(from, to - from);
+          auto width = metrics.get_width(piece);
+          line.spans.push_back(VisualSpan { x, width, std::string(piece), Attributes::NONE, true, { }, { }, kind });
+          x += width;
+        };
+        for (auto const &token : tokens) {
+          auto start = std::min(text.size(), std::size_t(std::max(0, token.offset)));
+          auto end = std::min(text.size(), start + std::size_t(std::max(0, token.length)));
+          if (start > at) {
+            append(at, start, syntax::TokenKind::NONE);
+          }
+          append(start, end, token.kind);
+          at = std::max(at, end);
         }
+        append(at, text.size(), syntax::TokenKind::NONE);
         out.push_back(std::move(line));
       }
       return;

@@ -429,6 +429,51 @@ void TextTheme::init_component_defaults() {
     put(prefix + "MarginAfter", 0);
   }
 
+  // The syntax token palettes: a component resolves Syntax.<kind>.* inside its
+  // own block (SyntaxStyle). The Markdown view's built-in face is light and the
+  // text area's near-black, so each gets the palette its surface reads on; a
+  // kind with no colour keeps the component's foreground, and a token font
+  // contributes only its style, never a size that would break the metrics.
+  struct TokenDefault {
+    char const *kind;
+    Color color;
+  };
+  constexpr TokenDefault markdown_tokens[] = {
+      { "Keyword", Color { 0x00, 0x00, 0xFF } },
+      { "Type", Color { 0x26, 0x7F, 0x99 } },
+      { "Namespace", Color { 0x6F, 0x42, 0xC1 } },
+      { "Function", Color { 0x79, 0x5E, 0x26 } },
+      { "MemberFunction", Color { 0x0F, 0x7B, 0x6C } },
+      { "MemberData", Color { 0x00, 0x10, 0x80 } },
+      { "Constant", Color { 0x00, 0x70, 0xC1 } },
+      { "String", Color { 0xA3, 0x15, 0x15 } },
+      { "Number", Color { 0x09, 0x86, 0x58 } },
+      { "Comment", Color { 0x6A, 0x73, 0x7D } },
+      { "Preprocessor", Color { 0xAF, 0x00, 0xDB } },
+  };
+  constexpr TokenDefault text_area_tokens[] = {
+      { "Keyword", Color { 0x56, 0x9C, 0xD6 } },
+      { "Type", Color { 0x4E, 0xC9, 0xB0 } },
+      { "Namespace", Color { 0xC5, 0x86, 0xC0 } },
+      { "Function", Color { 0xDC, 0xDC, 0xAA } },
+      { "MemberFunction", Color { 0xDC, 0xDC, 0xAA } },
+      { "MemberData", Color { 0x9C, 0xDC, 0xFE } },
+      { "Constant", Color { 0x4F, 0xC1, 0xFF } },
+      { "String", Color { 0xCE, 0x91, 0x78 } },
+      { "Number", Color { 0xB5, 0xCE, 0xA8 } },
+      { "Comment", Color { 0x6A, 0x99, 0x55 } },
+      { "Preprocessor", Color { 0xC5, 0x86, 0xC0 } },
+  };
+  auto put_tokens = [this](std::string_view prefix, auto const &tokens) {
+    for (auto const &token : tokens) {
+      put(std::string(prefix) + "Syntax." + token.kind + ".ForegroundColor", token.color);
+    }
+    put(std::string(prefix) + "Syntax.Comment.Font.Style", std::string("ITALIC"));
+    put(std::string(prefix) + "Syntax.Keyword.Font.Style", std::string("BOLD"));
+  };
+  put_tokens("MarkdownView.", markdown_tokens);
+  put_tokens("TextArea.", text_area_tokens);
+
   // The scroll bar's track and arrow cells sit on the background; the thumb
   // is painted in the foreground.
   put("ScrollBar.BackgroundColor", Color { 42, 44, 52 });

@@ -8,9 +8,12 @@
 
 #include <tui++/border/LineBorder.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/SyntaxStyle.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cstddef>
 #include <functional>
 
 namespace tui::laf {
@@ -70,6 +73,17 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
   auto selection_background = LookAndFeel::get<Color>(&view, "MarkdownView.SelectionBackgroundColor", Color { 44, 62, 102 });
   auto selection_foreground = LookAndFeel::get<Color>(&view, "MarkdownView.SelectionForegroundColor", WHITE_COLOR);
   auto base_font = g.get_font();
+
+  // A token kind's theme style is resolved once per paint; a kind with no
+  // value leaves the span's inherited colour in place.
+  auto token_styles = std::array<std::optional<SyntaxStyle>, std::size_t(syntax::TokenKind::PREPROCESSOR) + 1> { };
+  auto token_style = [&](syntax::TokenKind kind) -> SyntaxStyle const & {
+    auto &slot = token_styles[std::size_t(kind)];
+    if (not slot) {
+      slot = get_syntax_style(&view, kind);
+    }
+    return *slot;
+  };
 
   auto class_color = [&view](std::string const &name, std::string_view suffix) -> std::optional<Color> {
     if (name.empty()) {
@@ -194,10 +208,20 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
           span_background = color;
         }
       }
+      auto const *token = span.syntax != syntax::TokenKind::NONE ? &token_style(span.syntax) : nullptr;
+      if (token and token->foreground) {
+        span_foreground = *token->foreground;
+      }
+      if (token and token->background) {
+        span_background = *token->background;
+      }
       g.set_background_color(span_background);
       g.set_foreground_color(span_foreground);
 
       auto attributes = span.attributes;
+      if (token) {
+        attributes |= token->attributes;
+      }
       if (line.callout_title) {
         attributes |= Attribute::BOLD;
       }
@@ -272,6 +296,9 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
       band->set_foreground_color(selection_foreground);
       for (auto const &span : line.spans) {
         auto attributes = span.attributes;
+        if (span.syntax != syntax::TokenKind::NONE) {
+          attributes |= token_style(span.syntax).attributes;
+        }
         if (line.callout_title) {
           attributes |= Attribute::BOLD;
         }

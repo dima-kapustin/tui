@@ -68,6 +68,7 @@
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
 #include <tui++/TextField.h>
+#include <tui++/syntax/Syntax.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
 #include <tui++/border/EmptyBorder.h>
@@ -1210,6 +1211,16 @@ int main(int argc, char *argv[]) {
     terminal.shutdown();
   };
   auto app = build_text_area_demo(buffer, backend, request_backend);
+
+  // A file's extension selects the lexer for the view. Unknown and extension-
+  // less names stay plain; the in-memory document is not source code.
+  if (not path.empty()) {
+    auto extension = std::string { };
+    if (auto dot = path.rfind('.'); dot != std::string::npos) {
+      extension = path.substr(dot);
+    }
+    app.state->area->set_highlighter(syntax::find(extension));
+  }
 
   for (;;) {
     terminal.run_event_loop();

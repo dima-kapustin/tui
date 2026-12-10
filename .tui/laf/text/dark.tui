@@ -246,6 +246,47 @@ TextArea {
     MatchBackgroundColor: #704010
     OccurrenceBackgroundColor: #503c18
     MessageForegroundColor: #f0c85a
+    Syntax {
+        Keyword {
+            ForegroundColor: #569cd6
+            Font {
+                Style: BOLD
+            }
+        }
+        Type {
+            ForegroundColor: #4ec9b0
+        }
+        Namespace {
+            ForegroundColor: #c586c0
+        }
+        Function {
+            ForegroundColor: #dcdcaa
+        }
+        MemberFunction {
+            ForegroundColor: #dcdcaa
+        }
+        MemberData {
+            ForegroundColor: #9cdcfe
+        }
+        Constant {
+            ForegroundColor: #4fc1ff
+        }
+        String {
+            ForegroundColor: #ce9178
+        }
+        Number {
+            ForegroundColor: #b5cea8
+        }
+        Comment {
+            ForegroundColor: #6a9955
+            Font {
+                Style: ITALIC
+            }
+        }
+        Preprocessor {
+            ForegroundColor: #c586c0
+        }
+    }
 }
 
 Tree {
@@ -286,6 +327,47 @@ MarkdownView {
     LinkForegroundColor: #8ab4f8
     CodeBackgroundColor: #303030
     CodeForegroundColor: #e0e0e0
+    Syntax {
+        Keyword {
+            ForegroundColor: #569cd6
+            Font {
+                Style: BOLD
+            }
+        }
+        Type {
+            ForegroundColor: #4ec9b0
+        }
+        Namespace {
+            ForegroundColor: #c586c0
+        }
+        Function {
+            ForegroundColor: #dcdcaa
+        }
+        MemberFunction {
+            ForegroundColor: #dcdcaa
+        }
+        MemberData {
+            ForegroundColor: #9cdcfe
+        }
+        Constant {
+            ForegroundColor: #4fc1ff
+        }
+        String {
+            ForegroundColor: #ce9178
+        }
+        Number {
+            ForegroundColor: #b5cea8
+        }
+        Comment {
+            ForegroundColor: #6a9955
+            Font {
+                Style: ITALIC
+            }
+        }
+        Preprocessor {
+            ForegroundColor: #c586c0
+        }
+    }
     QuoteBar {
         Stroke: HEAVY
         Color: #606060

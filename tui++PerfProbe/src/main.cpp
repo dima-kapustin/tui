@@ -27,8 +27,12 @@
 //
 // `PerfProbe --markdown` replaces the menu scenarios with the MarkdownView
 // ones: M1 one-line scroll, M2 stop and re-pin with autoscroll on, M3 append
-// while following. They answer the event/pin cost of the view, not the menu
-// damage scenarios, so do not compare their bytes with S1-S11.
+// while following, M4 one-line scroll inside a highlighted code fence. They
+// answer the event/pin and token-span cost of the view, not the menu damage
+// scenarios, so do not compare their bytes with S1-S11.
+//
+// `PerfProbe --syntax` measures the TextArea's per-glyph token paint: T1 one-
+// line scroll through a highlighted file, with the line-state cache warm.
 
 #include <tui++/BorderLayout.h>
 #include <tui++/Component.h>
@@ -41,7 +45,10 @@
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
+#include <tui++/TextArea.h>
+#include <tui++/TextBuffer.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/syntax/Syntax.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <algorithm>
@@ -226,6 +233,76 @@ int run_markdown_probe() {
   };
   report("M3 append while following", measure(APPENDS, append));
 
+  // M4: the token spans of a fenced block -- each code line paints one run per
+  // token instead of one run per line. A fresh document leaves the streaming
+  // state M3 set up, and the measured window sits inside the fence.
+  auto code_document = std::string { "# Syntax probe\n\n```cpp\n" };
+  for (auto i = 0; i != 120; ++i) {
+    code_document += "int value" + std::to_string(i) + " = " + std::to_string(i) + "; // note\n";
+  }
+  code_document += "```\n";
+  view->set_markdown(std::move(code_document));
+  drain();
+  screen.repaint_damaged();
+  tick = 0;
+  auto code_scroll = [&] {
+    viewport->set_view_position(0, step * (20 + (tick & 1)));
+    ++tick;
+    drain();
+    screen.repaint_damaged();
+  };
+  report("M4 scroll one line, highlighted code", measure(N, code_scroll));
+
+  frame->set_visible(false);
+  return 0;
+}
+
+int run_syntax_probe() {
+  auto size = terminal.get_size();
+  std::fprintf(stderr, "terminal size: %dx%d\n", size.width, size.height);
+
+  auto frame = make_component<Frame>();
+  frame->set_size(size);
+  auto pane = make_component<ScrollPane>();
+  frame->add(pane);
+  auto area = make_component<TextArea>();
+  auto buffer = TextBuffer::create_empty();
+  auto text = std::string { };
+  for (auto i = 0; i != 2000; ++i) {
+    text += "int value" + std::to_string(i) + " = " + std::to_string(i) + "; // note\n";
+  }
+  buffer->replace(0, 0, text);
+  buffer->scan_to_end();
+  area->set_buffer(buffer);
+  area->set_highlighter(syntax::find("cpp"));
+  pane->set_viewport_view(area);
+  frame->set_visible(true);
+  screen.refresh();
+
+  auto viewport = pane->get_viewport();
+  auto visible = Rectangle { 0, 0, viewport->get_width(), viewport->get_height() };
+  auto step = std::max(1, area->get_scrollable_unit_increment(visible, Orientation::VERTICAL));
+  auto drain = [] {
+    while (not screen.get_event_queue().empty()) {
+      screen.get_event_queue().pop();
+    }
+  };
+  // Warm the per-line state cache at the measured depth: the first scroll this
+  // far lexes every preceding line once, and that fill is not the steady cost.
+  viewport->set_view_position(0, step * 500);
+  drain();
+  screen.repaint_damaged();
+
+  constexpr auto N = 300;
+  auto tick = 0;
+  auto scroll = [&] {
+    viewport->set_view_position(0, step * (500 + (tick & 1)));
+    ++tick;
+    drain();
+    screen.repaint_damaged();
+  };
+  report("T1 scroll one line, highlighted text area", measure(N, scroll));
+
   frame->set_visible(false);
   return 0;
 }
@@ -236,6 +313,10 @@ int main(int argc, char *argv[]) {
 
   if (argc > 1 and std::string_view(argv[1]) == "--markdown") {
     return run_markdown_probe();
+  }
+
+  if (argc > 1 and std::string_view(argv[1]) == "--syntax") {
+    return run_syntax_probe();
   }
 
   auto size = terminal.get_size();

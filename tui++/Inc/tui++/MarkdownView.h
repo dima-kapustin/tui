@@ -10,6 +10,7 @@
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/markdown/Markdown.h>
 #include <tui++/markdown/Outline.h>
+#include <tui++/syntax/Syntax.h>
 
 #include <functional>
 #include <cstddef>
@@ -53,6 +54,9 @@ struct MarkdownViewLayout;
 //     the theme. A `> [!NOTE]` callout gets a generated bold title and the
 //     kind's accent. The content width, block spacing and heading margins are
 //     theme geometry too.
+//   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
+//     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
+//     paints plain code.
 //   - A drag or a Shift+arrow selects text; Ctrl+Insert (and Ctrl+C where the
 //     terminal delivers it) copies the selection and Ctrl+A selects the whole
 //     document. Copy renders the selected bands from the measured records, so
@@ -232,6 +236,7 @@ private:
     bool code = false;
     std::shared_ptr<Hyperlink const> link;
     std::string style_class;
+    syntax::TokenKind syntax = syntax::TokenKind::NONE;
   };
 
   // One painted row. A text row carries the spans and its own line step (a

@@ -21,6 +21,7 @@
 #include <tui++/Shadow.h>
 #include <tui++/Switch.h>
 #include <tui++/Table.h>
+#include <tui++/TextArea.h>
 #include <tui++/TextField.h>
 #include <tui++/Theme.h>
 #include <tui++/ToggleButton.h>
@@ -31,6 +32,7 @@
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/SyntaxStyle.h>
 
 #include <tui++/MenuSelectionManager.h>
 #include <tui++/event/MouseEvent.h>
@@ -136,6 +138,13 @@ PanelScope {
   laf->load_theme({ });
   assert(laf::LookAndFeel::get<std::optional<Color>>("Popup.BackgroundColor").has_value());
   assert(laf::LookAndFeel::find_scoped_key(popup.get(), "Popup.BackgroundColor").empty());
+
+  // A component's scope reaches its syntax palette: the key is spelled once
+  // (Syntax.<kind>.*) and the scope picks the component's block.
+  auto area = make_component<TextArea>();
+  area->set_client_property(laf::LookAndFeel::SCOPE_PROPERTY, std::string("TextArea"));
+  assert((laf::LookAndFeel::get<Color>(area.get(), "Syntax.String.ForegroundColor", BLACK_COLOR) == Color { 0xCE, 0x91, 0x78 }));
+  assert((laf::get_syntax_style(area.get(), syntax::TokenKind::COMMENT).attributes & Attribute::ITALIC));
 }
 
 std::string find_theme_file(std::string const &name, std::string const &backend = "text") {
@@ -481,6 +490,11 @@ void test_example_theme_file() {
   assert((theme->get<Insets>("MarkdownView.Class.owner.Padding") == Insets { 0, 1, 0, 1 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Callout.NOTE.BarColor") == Color { 0x00, 0x00, 0x80 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Callout.WARNING.TitleForegroundColor") == Color { 0x9A, 0x67, 0x00 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Keyword.ForegroundColor") == Color { 0x00, 0x00, 0xFF }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Comment.ForegroundColor") == Color { 0x6A, 0x73, 0x7D }));
+  assert((theme->get<std::optional<Color>>("TextArea.Syntax.String.ForegroundColor") == Color { 0xCE, 0x91, 0x78 }));
+  assert(theme->get<Font>("MarkdownView.Syntax.Comment.Font").get_style() == Font::ITALIC);
+  assert(theme->get<Font>("MarkdownView.Syntax.Keyword.Font").get_style() == Font::BOLD);
 }
 
 void test_example_sixel_theme_file() {
