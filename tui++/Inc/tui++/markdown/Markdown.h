@@ -15,12 +15,15 @@ namespace tui::markdown {
 enum class Alignment { LEFT, CENTER, RIGHT };
 
 // One run of text and the inline styling the view paints over it. A link span
-// carries its target here; the view supplies the link color and underline.
+// carries its target here; the view supplies the link color and underline. A
+// class span (`[text]{.owner}`) carries the name the theme resolves; the
+// parser validates it as ASCII letters, digits, '-' and '_'.
 struct Span {
   std::string text;
   Attributes attributes = Attributes::NONE; // BOLD, ITALIC, CROSSED_OUT
   bool code = false;                        // inline code span
   std::shared_ptr<Hyperlink const> link;    // non-null for a link target
+  std::string style_class;                  // role/class from span attributes
 };
 
 // A GFM pipe table: one alignment per column, header cells and body rows.
@@ -33,13 +36,17 @@ struct Table {
 // One document node. Kind selects the populated fields:
 //   - PARAGRAPH and HEADING carry `spans`; HEADING also `level`.
 //   - CODE carries `info` and `code_lines`, one line per entry.
-//   - QUOTE carries `children`; LIST carries `ordered`/`start` and ITEM children.
+//   - QUOTE carries `children`; a first `[!KIND]` line sets `callout`.
+//   - DIV carries `children` and the fenced-div `style_class`.
+//   - LIST carries `ordered`/`start` and ITEM children.
 //   - ITEM carries `task`/`checked`, its first paragraph in `spans` and its
 //     further blocks in `children`.
 //   - RULE is a thematic break; TABLE carries `table`.
 //   - IMAGE carries the raw source, the alt text and a link to the source.
+// A QUOTE, HEADING, PARAGRAPH or ITEM may also carry `style_class` from HTML
+// `class=`; the view treats it like a fenced-div class.
 struct Block {
-  enum class Kind { PARAGRAPH, HEADING, CODE, QUOTE, LIST, ITEM, RULE, TABLE, IMAGE };
+  enum class Kind { PARAGRAPH, HEADING, CODE, QUOTE, LIST, ITEM, RULE, TABLE, IMAGE, DIV };
   Kind kind = Kind::PARAGRAPH;
   int level = 0;                               // heading 1..6
   bool ordered = false;                        // LIST
@@ -49,20 +56,24 @@ struct Block {
   std::string info;                            // CODE fence info string
   std::vector<std::string> code_lines;         // CODE, without trailing newlines
   std::vector<Span> spans;                     // PARAGRAPH, HEADING, ITEM first paragraph
-  std::vector<Block> children;                 // QUOTE contents; LIST items; ITEM nested blocks
+  std::vector<Block> children;                 // QUOTE/DIV contents; LIST items; ITEM nested blocks
   Table table;                                 // TABLE
   std::string image_path;                      // IMAGE source
   std::string image_alt;                       // IMAGE alt text
   std::shared_ptr<Hyperlink const> image_link; // IMAGE optional link (same as source)
+  std::string style_class;                     // role/class the theme resolves
+  std::string callout;                         // QUOTE: NOTE, TIP, IMPORTANT, WARNING, CAUTION
 };
 
 struct Document {
   std::vector<Block> blocks;
 };
 
-// Parses the supported CommonMark/GFM subset and basic HTML into block nodes.
-// A hard break is a span whose text is exactly "\n"; an inline image is its alt
-// text linked to the source. Never throws; unsupported input stays literal.
+// Parses the supported CommonMark/GFM subset and basic HTML into block nodes,
+// plus Pandoc fenced divs (`::: owner`), span attributes (`[text]{.owner}`) and
+// the five GitHub callout markers (`> [!NOTE]`). A hard break is a span whose
+// text is exactly "\n"; an inline image is its alt text linked to the source.
+// Never throws; unsupported input stays literal.
 Document parse(std::string_view markdown);
 
 // Incremental parser for a streamed document: bytes are appended as they

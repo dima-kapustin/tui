@@ -211,7 +211,7 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
   }
   if (name == "MarkdownView") {
     auto view = make_component<MarkdownView>();
-    view->set_markdown("## Heading\n\nBody text with `code`.\n");
+    view->set_markdown("## Heading\n\nBody text with `code` and [a role]{.owner}.\n\n> [!NOTE]\n> A callout.\n\n::: owner\nAn owner turn.\n:::\n");
     // A document view has no intrinsic width (it wraps to what it is given)
     // and no measured height before its first paint; start it at a size that
     // shows the document instead of the one cell a zero preference allows.

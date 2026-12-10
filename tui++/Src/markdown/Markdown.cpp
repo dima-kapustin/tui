@@ -78,6 +78,15 @@ std::string lowercase(std::string_view text) {
   return out;
 }
 
+std::string uppercase(std::string_view text) {
+  auto out = std::string { };
+  out.reserve(text.size());
+  for (char c : text) {
+    out += (c >= 'a' && c <= 'z') ? char(c - 'a' + 'A') : c;
+  }
+  return out;
+}
+
 std::vector<std::string> split_lines(std::string_view text) {
   auto lines = std::vector<std::string> { };
   auto start = std::size_t(0);
@@ -413,12 +422,127 @@ bool is_block_tag(std::string_view name) {
          (name.size() == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6');
 }
 
+// ---- span attributes ------------------------------------------------------
+
+// A class name becomes part of a theme key, so only ASCII letters, digits, '-'
+// and '_' reach the lookup.
+bool is_class_name(std::string_view name) {
+  if (name.empty()) {
+    return false;
+  }
+  for (char c : name) {
+    if (!is_ascii_alnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') {
+      return false;
+    }
+  }
+  return true;
+}
+
+struct ClassAttribute {
+  bool ok = false;
+  std::string name;
+};
+
+// Parses a Pandoc-style attribute list at `start` (`{...}`). The parser only
+// reads the first class; ids and key=value pairs are validated and ignored.
+bool parse_class_attribute(std::string_view text, std::size_t start, ClassAttribute &out, std::size_t &after) {
+  if (start >= text.size() || text[start] != '{') {
+    return false;
+  }
+  auto i = start + 1;
+  auto result = ClassAttribute { };
+  while (i < text.size()) {
+    while (i < text.size() && is_space(text[i])) {
+      ++i;
+    }
+    if (i >= text.size()) {
+      return false;
+    }
+    if (text[i] == '}') {
+      out = std::move(result);
+      out.ok = true;
+      after = i + 1;
+      return true;
+    }
+    if (text[i] == '.') {
+      ++i;
+      auto name_start = i;
+      while (i < text.size() && text[i] != '}' && !is_space(text[i])) {
+        ++i;
+      }
+      auto name = text.substr(name_start, i - name_start);
+      if (!is_class_name(name)) {
+        return false;
+      }
+      if (result.name.empty()) {
+        result.name.assign(name);
+      }
+      continue;
+    }
+    if (text[i] == '#') {
+      ++i;
+      auto name_start = i;
+      while (i < text.size() && text[i] != '}' && !is_space(text[i])) {
+        ++i;
+      }
+      if (i == name_start) {
+        return false;
+      }
+      continue;
+    }
+    // key=value: the key is ignored, the value may be quoted.
+    auto key_start = i;
+    while (i < text.size() && (is_ascii_alnum(static_cast<unsigned char>(text[i])) || text[i] == '-' || text[i] == '_')) {
+      ++i;
+    }
+    if (i == key_start || i >= text.size() || text[i] != '=') {
+      return false;
+    }
+    ++i;
+    if (i < text.size() && (text[i] == '"' || text[i] == '\'')) {
+      auto quote = text[i++];
+      while (i < text.size() && text[i] != quote) {
+        ++i;
+      }
+      if (i >= text.size()) {
+        return false;
+      }
+      ++i;
+    } else {
+      while (i < text.size() && text[i] != '}' && !is_space(text[i])) {
+        ++i;
+      }
+    }
+  }
+  return false;
+}
+
+// The first valid class in an HTML class attribute.
+std::string first_class(std::string_view classes) {
+  auto i = std::size_t(0);
+  while (i < classes.size()) {
+    while (i < classes.size() && is_space(classes[i])) {
+      ++i;
+    }
+    auto start = i;
+    while (i < classes.size() && !is_space(classes[i])) {
+      ++i;
+    }
+    auto name = classes.substr(start, i - start);
+    if (is_class_name(name)) {
+      return std::string(name);
+    }
+  }
+  return { };
+}
+
 // ---- inline spans ---------------------------------------------------------
 
 struct Style {
   Attributes attributes = Attributes::NONE;
   std::shared_ptr<Hyperlink const> link;
   bool code = false;
+  std::string style_class;
 };
 
 bool same_link(std::shared_ptr<Hyperlink const> const &left, std::shared_ptr<Hyperlink const> const &right) {
@@ -438,7 +562,7 @@ void add_span(std::vector<Span> &spans, Span span) {
   if (!spans.empty()) {
     auto &last = spans.back();
     if (last.text != "\n" && span.text != "\n" && last.attributes == span.attributes && last.code == span.code &&
-        same_link(last.link, span.link)) {
+        last.style_class == span.style_class && same_link(last.link, span.link)) {
       last.text += span.text;
       return;
     }
@@ -447,7 +571,7 @@ void add_span(std::vector<Span> &spans, Span span) {
 }
 
 void add_text(std::vector<Span> &spans, std::string_view text, Style const &style) {
-  add_span(spans, Span { std::string(text), style.attributes, style.code, style.link });
+  add_span(spans, Span { std::string(text), style.attributes, style.code, style.link, style.style_class });
 }
 
 void add_break(std::vector<Span> &spans) {
@@ -824,7 +948,7 @@ void parse_inline_into(std::string_view text, Style const &style, std::vector<Sp
           content.find_first_not_of(' ') != missing) {
         content = content.substr(1, content.size() - 2);
       }
-      add_text(spans, content, Style { style.attributes, style.link, true });
+      add_text(spans, content, Style { style.attributes, style.link, true, style.style_class });
       i = close + run;
       continue;
     }
@@ -848,17 +972,30 @@ void parse_inline_into(std::string_view text, Style const &style, std::vector<Sp
     }
     if (c == '[') {
       auto close = find_bracket_end(text, i);
-      if (close != missing && close + 1 < size && text[close + 1] == '(') {
-        auto destination = std::string { };
-        std::size_t after = 0;
-        if (parse_destination(text, close + 1, destination, after)) {
-          auto link = make_link(std::move(destination));
-          auto inner = style;
-          if (link) {
-            inner.link = link;
+      if (close != missing) {
+        auto inner = style;
+        auto next = close + 1;
+        auto linked = false;
+        if (next < size && text[next] == '(') {
+          auto destination = std::string { };
+          std::size_t after = 0;
+          if (parse_destination(text, next, destination, after)) {
+            if (auto link = make_link(std::move(destination))) {
+              inner.link = link;
+            }
+            next = after;
+            linked = true;
+          }
+        }
+        auto attribute = ClassAttribute { };
+        auto attribute_end = next;
+        auto has_attributes = next < size && text[next] == '{' and parse_class_attribute(text, next, attribute, attribute_end);
+        if (linked or has_attributes) {
+          if (has_attributes and !attribute.name.empty()) {
+            inner.style_class = std::move(attribute.name);
           }
           parse_inline_into(text.substr(i + 1, close - i - 1), inner, spans, depth + 1);
-          i = after;
+          i = has_attributes ? attribute_end : next;
           continue;
         }
       }
@@ -900,7 +1037,7 @@ void parse_inline_into(std::string_view text, Style const &style, std::vector<Sp
       }
       auto container = tag.name == "b" || tag.name == "strong" || tag.name == "i" || tag.name == "em" ||
                        tag.name == "code" || tag.name == "del" || tag.name == "s" || tag.name == "strike" ||
-                       tag.name == "sub" || tag.name == "sup" || tag.name == "a";
+                       tag.name == "sub" || tag.name == "sup" || tag.name == "a" || tag.name == "span";
       if (container && !tag.self_closing) {
         auto close = find_matching_close(text, tag.end, tag.name);
         if (close.found) {
@@ -918,6 +1055,10 @@ void parse_inline_into(std::string_view text, Style const &style, std::vector<Sp
               inner_style.link = link;
             }
           }
+          auto class_name = first_class(get_attribute(tag.attrs, "class"));
+          if (!class_name.empty()) {
+            inner_style.style_class = std::move(class_name);
+          }
           if (tag.name == "code") {
             auto content = decode_entities(inner);
             for (auto &ch : content) {
@@ -925,7 +1066,7 @@ void parse_inline_into(std::string_view text, Style const &style, std::vector<Sp
                 ch = ' ';
               }
             }
-            add_text(spans, content, Style { inner_style.attributes, inner_style.link, true });
+            add_text(spans, content, Style { inner_style.attributes, inner_style.link, true, inner_style.style_class });
           } else {
             parse_inline_into(inner, inner_style, spans, depth + 1);
           }
@@ -1132,6 +1273,81 @@ bool quote_prefix(std::string_view line, std::string &content) {
   return true;
 }
 
+struct FencedDiv {
+  bool ok = false;
+  std::size_t length = 0;
+  std::size_t indent = 0;
+  std::string class_name;
+};
+
+// A fenced div opens with three or more colons and a non-empty info string
+// (`::: owner` or `::: {.owner}`). A bare `:::` only closes.
+FencedDiv fenced_div_open(std::string_view line) {
+  auto indent = leading_spaces(line);
+  if (indent > 3) {
+    return { };
+  }
+  auto text = line.substr(indent);
+  auto run = std::size_t(0);
+  while (run < text.size() && text[run] == ':') {
+    ++run;
+  }
+  if (run < 3) {
+    return { };
+  }
+  auto info = trim(text.substr(run));
+  if (info.empty()) {
+    return { };
+  }
+  auto div = FencedDiv { true, run, indent, { } };
+  if (info.front() == '{') {
+    auto attribute = ClassAttribute { };
+    auto after = std::size_t(0);
+    if (parse_class_attribute(info, 0, attribute, after) && after == info.size()) {
+      div.class_name = std::move(attribute.name);
+    }
+  } else if (is_class_name(info)) {
+    div.class_name = std::string(info);
+  }
+  return div;
+}
+
+bool fenced_div_close(std::string_view line, FencedDiv const &div) {
+  auto indent = leading_spaces(line);
+  if (indent > 3) {
+    return false;
+  }
+  auto text = line.substr(indent);
+  auto run = std::size_t(0);
+  while (run < text.size() && text[run] == ':') {
+    ++run;
+  }
+  if (run < div.length) {
+    return false;
+  }
+  for (auto i = run; i < text.size(); ++i) {
+    if (text[i] != ' ' && text[i] != '\t' && text[i] != '\r') {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The five GitHub callout kinds. A closed set keeps `[!FOO]` literal text
+// rather than silently turning every bracketed marker into a callout.
+bool callout_kind(std::string_view line, std::string &kind) {
+  auto text = trim(line);
+  if (text.size() < 5 || !text.starts_with("[!") || text.back() != ']') {
+    return false;
+  }
+  auto name = uppercase(text.substr(2, text.size() - 3));
+  if (name != "NOTE" && name != "TIP" && name != "IMPORTANT" && name != "WARNING" && name != "CAUTION") {
+    return false;
+  }
+  kind = std::move(name);
+  return true;
+}
+
 struct ListMarker {
   bool ok = false;
   bool ordered = false;
@@ -1289,8 +1505,8 @@ bool is_block_html_start(std::string_view line) {
 bool starts_block(std::vector<std::string> const &lines, std::size_t i) {
   auto line = std::string_view(lines[i]);
   std::string ignored;
-  return is_thematic_break(line) || fence_open(line).ok || atx_heading(line).ok || quote_prefix(line, ignored) ||
-         is_block_html_start(line) || list_marker(line).ok;
+  return is_thematic_break(line) || fence_open(line).ok || fenced_div_open(line).ok || atx_heading(line).ok ||
+         quote_prefix(line, ignored) || is_block_html_start(line) || list_marker(line).ok;
 }
 
 Block parse_table(std::vector<std::string> const &lines, std::size_t &i, int depth) {
@@ -1632,12 +1848,14 @@ bool parse_html_table(std::string_view inner, Table &table) {
 
 void handle_html_block(Tag const &tag, std::string_view inner, int depth, std::vector<Block> &blocks) {
   auto const &name = tag.name;
+  auto class_name = first_class(get_attribute(tag.attrs, "class"));
   if (name == "p") {
     auto spans = parse_inline(trim(inner), depth + 1);
     if (!spans.empty()) {
       auto block = Block { };
       block.kind = Block::Kind::PARAGRAPH;
       block.spans = std::move(spans);
+      block.style_class = std::move(class_name);
       blocks.push_back(std::move(block));
     }
   } else if (name.size() == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6') {
@@ -1645,12 +1863,22 @@ void handle_html_block(Tag const &tag, std::string_view inner, int depth, std::v
     block.kind = Block::Kind::HEADING;
     block.level = name[1] - '0';
     block.spans = parse_inline(trim(inner), depth + 1);
+    block.style_class = std::move(class_name);
     blocks.push_back(std::move(block));
   } else if (name == "div") {
-    append_blocks(blocks, parse_html_blocks(inner, depth + 1));
+    if (class_name.empty()) {
+      append_blocks(blocks, parse_html_blocks(inner, depth + 1));
+    } else {
+      auto block = Block { };
+      block.kind = Block::Kind::DIV;
+      block.style_class = std::move(class_name);
+      block.children = parse_html_blocks(inner, depth + 1);
+      blocks.push_back(std::move(block));
+    }
   } else if (name == "blockquote") {
     auto block = Block { };
     block.kind = Block::Kind::QUOTE;
+    block.style_class = std::move(class_name);
     block.children = parse_html_blocks(inner, depth + 1);
     blocks.push_back(std::move(block));
   } else if (name == "pre") {
@@ -1899,6 +2127,26 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
         blocks.push_back(std::move(block));
         continue;
       }
+      if (auto div = fenced_div_open(line); div.ok) {
+        auto block = Block { };
+        block.kind = Block::Kind::DIV;
+        block.style_class = std::move(div.class_name);
+        auto inner = std::vector<std::string> { };
+        ++i;
+        while (i < lines.size() && !fenced_div_close(lines[i], div)) {
+          auto inner_line = std::string_view(lines[i]);
+          auto drop = std::min(leading_spaces(inner_line), div.indent);
+          inner.emplace_back(inner_line.substr(drop));
+          ++i;
+        }
+        if (i < lines.size()) {
+          ++i;
+        }
+        block.children = parse_blocks(inner, depth + 1);
+        note_block(block_start);
+        blocks.push_back(std::move(block));
+        continue;
+      }
       if (auto heading = atx_heading(line); heading.ok) {
         auto block = Block { };
         block.kind = Block::Kind::HEADING;
@@ -1923,6 +2171,9 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
         }
         auto block = Block { };
         block.kind = Block::Kind::QUOTE;
+        if (!inner.empty() && callout_kind(inner.front(), block.callout)) {
+          inner.erase(inner.begin());
+        }
         block.children = parse_blocks(inner, depth + 1);
         note_block(block_start);
         blocks.push_back(std::move(block));

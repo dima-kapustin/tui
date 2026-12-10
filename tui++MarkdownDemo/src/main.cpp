@@ -72,6 +72,7 @@
 #include <tui++/event/MouseEvent.h>
 #include <tui++/event/TreeSelectionEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/markdown/Outline.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
@@ -116,7 +117,23 @@ A paragraph with **bold**, *italic*, ~~struck~~ and `inline code` text plus a
 
 Strong **weights**, slanted *shapes* and ~~retired~~ words mix with
 `set_markdown()` and [a second link](https://example.com/docs) in one paragraph
-that is long enough to wrap at a narrow viewport width.
+that is long enough to wrap at a narrow viewport width. A role label can carry a
+class too: [you:]{.owner}.
+
+### Chat roles
+
+> [!NOTE]
+> A callout's title comes from its marker, not from a translation bundle.
+
+::: owner
+**you:** This turn is a fenced div with the owner role class.
+
+> Its quote inherits the owner colors and shrinks to the text.
+:::
+
+::: assistant
+**pda:** Another participant gets its own class and color.
+:::
 
 ### Lists
 
@@ -130,9 +147,9 @@ that is long enough to wrap at a narrow viewport width.
 
 ### Quotes
 
-> The outer quote runs to the viewport width and shows the gutter bar.
+> The outer quote shows the gutter bar and its bubbled background.
 >
-> > The nested quote sits inside it with its own bar.
+> > The nested quote sits inside it with its own bar and bubble.
 >
 > Back at the outer level with **bold** text.
 
@@ -554,6 +571,32 @@ std::string find_sample_base_path() {
   return { };
 }
 
+// The theme directory for a backend: the nearest `.tui/laf/<backend>` above
+// the working directory (the demos run from a build subdirectory).
+std::filesystem::path find_theme_dir(std::string const &backend) {
+  auto dir = std::filesystem::current_path();
+  for (;;) {
+    auto candidate = dir / ".tui" / "laf" / backend;
+    if (std::filesystem::is_directory(candidate)) {
+      return candidate;
+    }
+    if (not dir.has_parent_path() or dir == dir.parent_path()) {
+      break;
+    }
+    dir = dir.parent_path();
+  }
+  return { };
+}
+
+std::string theme_path(std::string const &name, std::string const &backend) {
+  auto dir = find_theme_dir(backend);
+  if (dir.empty()) {
+    return { };
+  }
+  auto path = dir / (name + ".tui");
+  return std::filesystem::is_regular_file(path) ? path.string() : std::string { };
+}
+
 std::optional<std::string> read_file(std::filesystem::path const &path) {
   auto file = std::ifstream { path, std::ios::binary };
   if (not file) {
@@ -831,15 +874,17 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
 
 int usage(const char *program) {
   std::fprintf(stderr,
-               "usage: %s [text|sixel] [--log-events | --log-file F] [file]\n"
+               "usage: %s [text|sixel] [--theme NAME] [--log-events | --log-file F] [file]\n"
                "       %s [text|sixel] --stream [--rate BYTES] [--chunk BYTES] file\n"
                "\n"
                "Markdown demo for tui++. A Frame with a File/View menu bar and a\n"
                "one-line status panel shows one Markdown document in a ScrollPane:\n"
-               "headings, inline styles, links, bullet and task lists, nested\n"
-               "quotes, code, rules, a GFM table, basic HTML and a local image.\n"
+               "headings, inline styles, links, role classes, a GitHub callout,\n"
+               "bullet and task lists, nested quotes, code, rules, a GFM table,\n"
+               "basic HTML and a local image.\n"
                "  text          cell-based escape-sequence terminal (the default)\n"
                "  sixel         pixel-based sixel terminal\n"
+               "  --theme N     load .tui/laf/<backend>/N.tui (default: built-in)\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
                "  --log-file F  write the event log to F\n"
                "  --record F    copy the exact bytes sent to the terminal into F\n"
@@ -848,7 +893,8 @@ int usage(const char *program) {
                "  --chunk N     stream read size in bytes (default 4096)\n"
                "  file          replace the built-in sample document (required with --stream)\n"
                "\n"
-               "Arrow keys, Page Up/Down, Home/End and the wheel scroll; a click\n"
+               "Arrow keys, Page Up/Down, Home/End and the wheel scroll; a drag\n"
+               "selects text, Ctrl+Insert copies it and Ctrl+A selects all; a click\n"
                "on a link reports its target on the status line. File > Exit\n"
                "quits (Ctrl+C too); View > Look and Feel switches the backend\n"
                "live. View > Outline shows the document tree beside the view;\n"
@@ -884,6 +930,7 @@ int main(int argc, char *argv[]) {
   auto chunk = std::size_t { 4096 };
   auto log_path = std::string { };
   auto record_path = std::string { };
+  auto theme_name = std::string { };
   auto backend = std::string { "text" };
   auto path = std::filesystem::path { };
   for (auto i = 1; i < argc; ++i) {
@@ -903,6 +950,11 @@ int main(int argc, char *argv[]) {
       } else {
         record_path = value;
       }
+    } else if (arg == "--theme") {
+      if (i + 1 >= argc) {
+        return usage(argv[0]);
+      }
+      theme_name = argv[++i];
     } else if (arg == "--stream") {
       stream = true;
     } else if (arg == "--rate" or arg == "--chunk") {
@@ -980,7 +1032,16 @@ int main(int argc, char *argv[]) {
     return "tui++ Markdown demo (" + backend + ") - " + label;
   };
 
+  auto load_theme = [&] {
+    auto path = theme_name.empty() ? std::string { } : theme_path(theme_name, backend);
+    if (not theme_name.empty() and path.empty()) {
+      std::fprintf(stderr, "theme '%s' not found for the %s backend\n", theme_name.c_str(), backend.c_str());
+    }
+    screen.get_look_and_feel()->load_theme(path);
+  };
+
   terminal.set_type(backend);
+  load_theme();
   terminal.set_title(title_for());
 
   auto requested_backend = std::make_shared<std::string>();
@@ -994,6 +1055,7 @@ int main(int argc, char *argv[]) {
     backend = *requested_backend;
     requested_backend->clear();
     terminal.set_type(backend);
+    load_theme();
     if (demo.state->streaming and demo.state->stream_timer) {
       // The new Screen has an empty timer list; register the pump again.
       demo.state->stream_timer->start();

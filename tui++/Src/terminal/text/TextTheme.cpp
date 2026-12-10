@@ -357,12 +357,45 @@ void TextTheme::init_component_defaults() {
   put("MarkdownView.CodeForegroundColor", textText.value_or(WHITE_COLOR));
   put("MarkdownView.MarkerForegroundColor", textInactiveText.value_or(GRAY_COLOR));
   put("MarkdownView.RuleColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("MarkdownView.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("MarkdownView.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+
+  // The document column, its block gaps and the quote bubble's padding are
+  // measured in cells/rows: the layout multiplies them by the backend's cell
+  // size, so one theme value reads the same on text and sixel. A zero content
+  // width fills the viewport; zero padding keeps the quote's one-cell air
+  // beside the bar.
+  put("MarkdownView.ContentWidth", 0);
+  put("MarkdownView.ContentAlignment", std::string("LEFT"));
+  put("MarkdownView.BlockSpacing", 1);
+  put("MarkdownView.QuotePadding", make_resource<Insets>(0, 0, 0, 0));
 
   // A quote bar is a rule: its stroke decides the room it takes and the color
   // its cells. The image carries a line border of its own, and an image block
   // may cap its height in rows (0 is unlimited).
   put("MarkdownView.QuoteBar.Stroke", std::string("HEAVY"));
   put("MarkdownView.QuoteBar.Color", controlDkShadow.value_or(GRAY_COLOR));
+
+  // The callout accents: a title and gutter per GitHub kind, with the body
+  // inheriting the quote and class colors. The five are fixed so a bare theme
+  // styles every kind without a theme file.
+  struct CalloutDefault {
+    char const *kind;
+    Color color;
+  };
+  constexpr CalloutDefault callout_defaults[] = {
+      { "NOTE", Color { 0, 0, 128 } },
+      { "TIP", Color { 0x2E, 0x7D, 0x32 } },
+      { "IMPORTANT", Color { 0x6A, 0x1B, 0x9A } },
+      { "WARNING", Color { 0x9A, 0x67, 0x00 } },
+      { "CAUTION", Color { 0xB3, 0x26, 0x1E } },
+  };
+  for (auto const &callout : callout_defaults) {
+    auto color = std::string_view(callout.kind) == "NOTE" ? textHighlight.value_or(callout.color) : callout.color;
+    auto prefix = std::string { "MarkdownView.Callout." } + callout.kind + '.';
+    put(prefix + "BarColor", color);
+    put(prefix + "TitleForegroundColor", color);
+  }
   auto image_border = BorderFactory { [this, controlDkShadow] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow);
   } };
@@ -392,6 +425,8 @@ void TextTheme::init_component_defaults() {
     put(prefix + "Font.Style", std::string(defaults.style));
     put(prefix + "Underline", std::string(defaults.underline));
     put(prefix + "Caps", defaults.caps);
+    put(prefix + "MarginBefore", 0);
+    put(prefix + "MarginAfter", 0);
   }
 
   // The scroll bar's track and arrow cells sit on the background; the thumb

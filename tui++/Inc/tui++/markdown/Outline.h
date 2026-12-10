@@ -20,7 +20,8 @@ enum class OutlineKind {
   ITEM,
   RULE,
   TABLE,
-  IMAGE
+  IMAGE,
+  DIV
 };
 
 // One node of the full document hierarchy. `block` points into the parsed
@@ -35,7 +36,7 @@ struct OutlineNode {
 };
 
 // The document's roots. A block before the first heading is a root; headings
-// nest by level, and quotes, lists and items keep their children.
+// nest by level, and quotes, fenced divs, lists and items keep their children.
 struct Outline {
   std::vector<OutlineNode> children;
 };

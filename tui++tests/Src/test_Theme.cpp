@@ -469,6 +469,18 @@ void test_example_theme_file() {
   assert(theme->get<Font>("MarkdownView.Heading6.Font").get_style() == Font::ITALIC);
   assert((theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor") == Color { 0x00, 0x00, 0x80 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Heading3.ForegroundColor") == Color { 0x00, 0x00, 0xC0 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.QuoteBackgroundColor") == Color { 0xEE, 0xF2, 0xF7 }));
+  assert((theme->get<Insets>("MarkdownView.QuotePadding") == Insets { 0, 1, 0, 1 }));
+  assert(theme->get<int>("MarkdownView.ContentWidth") == 0);
+  assert((theme->get<std::string>("MarkdownView.ContentAlignment") == "LEFT"));
+  assert(theme->get<int>("MarkdownView.BlockSpacing") == 1);
+  assert(theme->get<int>("MarkdownView.Heading1.MarginBefore") == 0);
+  assert((theme->get<std::optional<Color>>("MarkdownView.Class.owner.ForegroundColor") == Color { 0x00, 0x00, 0x80 }));
+  assert((theme->get<std::string>("MarkdownView.Class.owner.Alignment") == "RIGHT"));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Class.owner.BarColor") == Color { 0x00, 0x00, 0x80 }));
+  assert((theme->get<Insets>("MarkdownView.Class.owner.Padding") == Insets { 0, 1, 0, 1 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Callout.NOTE.BarColor") == Color { 0x00, 0x00, 0x80 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Callout.WARNING.TitleForegroundColor") == Color { 0x9A, 0x67, 0x00 }));
 }
 
 void test_example_sixel_theme_file() {
@@ -497,6 +509,10 @@ void test_example_sixel_theme_file() {
     assert(theme->get<Font>("MarkdownView.Heading1.Font").get_size() == 32);
     auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
     assert(quote_bar and quote_bar->get_stroke() == Stroke::LIGHT);
+    assert(theme->get<std::optional<Color>>("MarkdownView.Class.owner.ForegroundColor"));
+    assert((theme->get<std::string>("MarkdownView.Class.owner.Alignment") == "RIGHT"));
+    assert(theme->get<std::optional<Color>>("MarkdownView.Callout.TIP.BarColor"));
+    assert((theme->get<Insets>("MarkdownView.QuotePadding") == Insets { 0, 1, 0, 1 }));
     assert(theme->get<std::optional<Shadow>>("ComboBox.Popup.Shadow"));
     assert(theme->get_border("ToolTip.Border"));
     assert((theme->get<Insets>("ToolTip.Margin") == Insets { 2, 4, 2, 4 }));

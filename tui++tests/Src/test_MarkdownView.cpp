@@ -2,7 +2,9 @@
 // every block kind, the Table child of a GFM table, OSC 8 links, press and
 // hover link handling, image placeholders, basic HTML and a live look-and-feel
 // re-measure. The sixel image path is exercised by the demo, not here.
+#include <tui++/Clipboard.h>
 #include <tui++/Frame.h>
+#include <tui++/Insets.h>
 #include <tui++/MarkdownView.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -102,6 +104,13 @@ void test_MarkdownView() {
   CHECK(theme->get<std::string>("MarkdownView.QuoteBar.Stroke", "") == "HEAVY");
   CHECK(theme->get_border("MarkdownView.QuoteBar") != nullptr);
   CHECK(theme->get_border("MarkdownView.Image.Border") != nullptr);
+  CHECK(theme->get<int>("MarkdownView.ContentWidth", -1) == 0);
+  CHECK(theme->get<std::string>("MarkdownView.ContentAlignment", "") == "LEFT");
+  CHECK(theme->get<int>("MarkdownView.BlockSpacing", -1) == 1);
+  CHECK(theme->get<int>("MarkdownView.Heading1.MarginBefore", -1) == 0);
+  CHECK((theme->get<Insets>("MarkdownView.QuotePadding") == Insets { }));
+  CHECK(theme->get<std::optional<Color>>("MarkdownView.SelectionBackgroundColor").has_value());
+  CHECK(theme->get<std::optional<Color>>("MarkdownView.SelectionForegroundColor").has_value());
 
   auto capture = std::ostringstream { };
   auto *old_cout = std::cout.rdbuf(capture.rdbuf());
@@ -573,6 +582,110 @@ MarkdownView {
   auto tab_stream = paint();
   CHECK(tab_stream.find('\t') == std::string::npos);
   CHECK(tab_stream.find("a    b") != std::string::npos);
+
+  // ---- quote bubbles, role classes, callouts and selection ----
+  frame->set_size(screen.get_size());
+  settle(frame);
+  theme = laf::LookAndFeel::get_current_theme();
+  theme->load_text(R"(
+MarkdownView {
+    QuoteBackgroundColor: #112233
+    QuoteForegroundColor: #445566
+    QuotePadding {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    SelectionBackgroundColor: #010203
+    SelectionForegroundColor: #040506
+    Class {
+        owner {
+            ForegroundColor: #778899
+            BackgroundColor: #aabbcc
+            Alignment: RIGHT
+        }
+    }
+    Callout {
+        WARNING {
+            BarColor: #ddeeff
+            TitleForegroundColor: #ffeedd
+        }
+    }
+}
+)");
+
+  // A quoted line gets the bubbled background, its own foreground and the
+  // shrink-to-fit geometry (the line's text still starts at the content edge).
+  view->set_markdown("> hello");
+  settle(frame);
+  auto quote_stream = paint();
+  CHECK(quote_stream.find("hello") != std::string::npos);
+  CHECK(quote_stream.find("\x1b[48;2;17;34;51m") != std::string::npos);
+  CHECK(quote_stream.find("\x1b[38;2;68;85;102m") != std::string::npos);
+
+  // A span class colours the role label and its background.
+  view->set_markdown("[you:]{.owner} hi");
+  settle(frame);
+  auto class_stream = paint();
+  CHECK(class_stream.find("you:") != std::string::npos);
+  CHECK(class_stream.find("\x1b[38;2;119;136;153m") != std::string::npos);
+  CHECK(class_stream.find("\x1b[48;2;170;187;204m") != std::string::npos);
+
+  // A fenced role block carries the class through its children and draws no
+  // fence markers.
+  view->set_markdown("::: owner\nright **turn**\n:::");
+  settle(frame);
+  auto role_stream = paint();
+  CHECK(role_stream.find("right") != std::string::npos);
+  CHECK(role_stream.find("turn") != std::string::npos);
+  CHECK(role_stream.find(":::") == std::string::npos);
+  CHECK(role_stream.find("\x1b[38;2;119;136;153m") != std::string::npos);
+
+  // A callout draws its kind as a bold title and consumes the marker.
+  view->set_markdown("> [!WARNING]\n> danger");
+  settle(frame);
+  auto callout_stream = paint();
+  CHECK(callout_stream.find("WARNING") != std::string::npos);
+  CHECK(callout_stream.find("danger") != std::string::npos);
+  CHECK(callout_stream.find("[!WARNING]") == std::string::npos);
+  CHECK(callout_stream.find("\x1b[38;2;255;238;221m") != std::string::npos);
+
+  // A drag selects cells; Copy writes the selection and Select All covers the
+  // document including the blank line between blocks.
+  view->set_markdown("alpha beta\n\nsecond line");
+  settle(frame);
+  auto chat_press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
+  view->dispatch_event(chat_press);
+  auto drag = MouseDragEvent { view, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, 5, 0 };
+  view->dispatch_event(drag);
+  settle(frame);
+  auto selection_stream = paint();
+  CHECK(selection_stream.find("\x1b[48;2;1;2;3m") != std::string::npos);
+  CHECK(selection_stream.find("\x1b[38;2;4;5;6m") != std::string::npos);
+  auto chat_release = MousePressEvent { view, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 5, 0, false };
+  view->dispatch_event(chat_release);
+  Clipboard::set_text("");
+  view->copy();
+  CHECK(Clipboard::get_text() == "alpha");
+  view->select_all();
+  view->copy();
+  CHECK(Clipboard::get_text() == "alpha beta\n\nsecond line");
+  view->clear_selection();
+  CHECK(not view->has_selection());
+
+  // The keyboard path selects all and copies with the terminal-safe chord.
+  view->request_focus(FocusEvent::Cause::ACTIVATION);
+  auto select_key = KeyEvent { frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_A, InputEvent::CTRL_DOWN };
+  frame->dispatch_event(select_key);
+  settle(frame);
+  CHECK(view->has_selection());
+  Clipboard::set_text("");
+  auto copy_key = KeyEvent { frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_INSERT, InputEvent::CTRL_DOWN };
+  frame->dispatch_event(copy_key);
+  CHECK(Clipboard::get_text() == "alpha beta\n\nsecond line");
+
+  laf::LookAndFeel::get_current()->load_theme({ });
 
   // ---- the outline and the navigation geometry stay in step ----
   frame->set_size(Dimension { 40, 8 });

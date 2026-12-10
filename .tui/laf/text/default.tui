@@ -303,6 +303,67 @@ MarkdownView {
     }
     MarkerForegroundColor: #808080
     RuleColor: #808080
+    QuoteForegroundColor: #303030
+    QuoteBackgroundColor: #eef2f7
+    QuotePadding {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    ContentWidth: 0
+    ContentAlignment: LEFT
+    BlockSpacing: 1
+    SelectionBackgroundColor: #000080
+    SelectionForegroundColor: #ffffff
+    Callout {
+        NOTE {
+            BarColor: #000080
+            TitleForegroundColor: #000080
+        }
+        TIP {
+            BarColor: #2e7d32
+            TitleForegroundColor: #2e7d32
+        }
+        IMPORTANT {
+            BarColor: #6a1b9a
+            TitleForegroundColor: #6a1b9a
+        }
+        WARNING {
+            BarColor: #9a6700
+            TitleForegroundColor: #9a6700
+        }
+        CAUTION {
+            BarColor: #b3261e
+            TitleForegroundColor: #b3261e
+        }
+    }
+    Class {
+        owner {
+            ForegroundColor: #000080
+            BackgroundColor: #e8f0ff
+            BarColor: #000080
+            Alignment: RIGHT
+            Padding {
+                Top: 0
+                Left: 1
+                Bottom: 0
+                Right: 1
+            }
+        }
+        assistant {
+            ForegroundColor: #1b5e20
+            BackgroundColor: #eaf5ea
+            BarColor: #1b5e20
+            Alignment: LEFT
+            Padding {
+                Top: 0
+                Left: 1
+                Bottom: 0
+                Right: 1
+            }
+        }
+    }
     Image {
         MaxHeight: 20
         Border {

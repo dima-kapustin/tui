@@ -102,6 +102,18 @@ void test_containers() {
   assert(section.children[2].title == "H");
   assert(section.children[3].kind == md::OutlineKind::IMAGE);
   assert(section.children[3].title == "alt text");
+
+  // A fenced role block keeps its children and is titled by its class; a
+  // callout quote is titled by its kind.
+  auto roles = md::parse("::: owner\n> [!TIP]\n> body\n:::");
+  auto role_outline = md::build_outline(roles.blocks);
+  assert(role_outline.children.size() == 1);
+  assert(role_outline.children[0].kind == md::OutlineKind::DIV);
+  assert(role_outline.children[0].title == "owner");
+  assert(role_outline.children[0].children.size() == 1);
+  assert(role_outline.children[0].children[0].kind == md::OutlineKind::QUOTE);
+  assert(role_outline.children[0].children[0].title == "TIP");
+  assert(role_outline.children[0].children[0].children[0].title == "body");
 }
 
 void test_empty() {

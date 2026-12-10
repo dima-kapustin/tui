@@ -67,6 +67,10 @@ std::string span_dump(md::Span const &span) {
   if (span.code) {
     marks += 'C';
   }
+  if (!span.style_class.empty()) {
+    marks += '.';
+    marks += span.style_class;
+  }
   auto out = "'" + escape_text(span.text) + "'";
   if (!marks.empty()) {
     out += "{" + marks + "}";
@@ -92,15 +96,26 @@ std::string alignment_dump(md::Alignment alignment) {
   return alignment == md::Alignment::CENTER ? "C" : alignment == md::Alignment::RIGHT ? "R" : "L";
 }
 
+std::string block_suffix(md::Block const &block) {
+  auto out = std::string { };
+  if (!block.style_class.empty()) {
+    out += " class=" + block.style_class;
+  }
+  if (!block.callout.empty()) {
+    out += " callout=" + block.callout;
+  }
+  return out;
+}
+
 std::string block_dump(md::Block const &block, int indent) {
   auto pad = std::string(std::size_t(indent), ' ');
   auto out = pad;
   switch (block.kind) {
   case md::Block::Kind::PARAGRAPH:
-    out += "P " + spans_dump(block.spans);
+    out += "P" + block_suffix(block) + " " + spans_dump(block.spans);
     break;
   case md::Block::Kind::HEADING:
-    out += "H" + std::to_string(block.level);
+    out += "H" + std::to_string(block.level) + block_suffix(block);
     if (!block.spans.empty()) {
       out += " " + spans_dump(block.spans);
     }
@@ -112,7 +127,13 @@ std::string block_dump(md::Block const &block, int indent) {
     }
     break;
   case md::Block::Kind::QUOTE:
-    out += "QUOTE";
+    out += "QUOTE" + block_suffix(block);
+    for (auto const &child : block.children) {
+      out += "\n" + block_dump(child, indent + 2);
+    }
+    break;
+  case md::Block::Kind::DIV:
+    out += "DIV" + block_suffix(block);
     for (auto const &child : block.children) {
       out += "\n" + block_dump(child, indent + 2);
     }
@@ -127,7 +148,7 @@ std::string block_dump(md::Block const &block, int indent) {
     }
     break;
   case md::Block::Kind::ITEM:
-    out += "ITEM";
+    out += "ITEM" + block_suffix(block);
     if (block.task) {
       out += block.checked ? " checked" : " unchecked";
     }
@@ -139,7 +160,7 @@ std::string block_dump(md::Block const &block, int indent) {
     }
     break;
   case md::Block::Kind::RULE:
-    out += "RULE";
+    out += "RULE" + block_suffix(block);
     break;
   case md::Block::Kind::TABLE:
     out += "TABLE align=";
@@ -323,6 +344,12 @@ IMAGE path='' alt='plain')");
   CHECK_DUMP("one  \ntwo\\\nthree<br>four<br/>five\nsix", R"(P 'one' '\n' 'two' '\n' 'three' '\n' 'four' '\n' 'five six')");
   CHECK_DUMP("a\nb", R"(P 'a b')");
 
+  // Span attributes carry one validated role class; ids and key=value pairs
+  // are consumed but do not reach the model. A malformed list stays literal.
+  CHECK_DUMP("[label]{.owner} [**you:**]{.owner} [link](u){.owner}", "P 'label'{.owner} ' ' 'you:'{B.owner} ' ' 'link'{.owner}<u>");
+  CHECK_DUMP("[a]{.owner #id key=1} [b]{#id} [c]{.bad name} [d]{.owner", "P 'a'{.owner} ' b [c]{.bad name} [d]{.owner'");
+  CHECK_DUMP("<span class=\"owner\">x</span> <span>plain</span>", "P 'x'{.owner} ' plain'");
+
   // Backslash escapes stop inline syntax; entities decode and an unknown
   // named entity stays literal.
   CHECK_DUMP("\\*not em\\* \\`not code\\` &amp; &lt; &#65; &#x42; &nbsp; &bogus; &;", "P '*not em* `not code` & < A B \xC2\xA0 &bogus; &;'");
@@ -426,6 +453,34 @@ P 'b')");
   CHECK_DUMP("a  ", R"(P 'a')");
   CHECK_DUMP("h\xC3\xA9llo \xE2\x80\x94 \xE4\xB8\x96\xE7\x95\x8C **\xC3\xA9**", "P 'h\xC3\xA9llo \xE2\x80\x94 \xE4\xB8\x96\xE7\x95\x8C ' '\xC3\xA9'{B}");
 
+  // Fenced divs are a Pandoc extension: a non-empty info string opens, a bare
+  // colon run of the opening length closes, and the class comes from a bare
+  // name or an attribute list. A nested div uses a longer fence.
+  CHECK_DUMP("::: owner\nhello **you**\n:::", R"(DIV class=owner
+  P 'hello ' 'you'{B})");
+  CHECK_DUMP("::: {.assistant}\nfirst\n\n> quote\n:::", R"(DIV class=assistant
+  P 'first'
+  QUOTE
+    P 'quote')");
+  CHECK_DUMP(":::: outer\n::: inner\nx\n:::\n::::", R"(DIV class=outer
+  DIV class=inner
+    P 'x')");
+  CHECK_DUMP("before\n::: owner\nafter", R"(P 'before'
+DIV class=owner
+  P 'after')");
+  CHECK_DUMP(":::\n\ntext", R"(P ':::'
+P 'text')");
+
+  // GitHub callouts: only the five kinds are consumed from a quote's first
+  // line; an unknown marker stays literal text.
+  CHECK_DUMP("> [!NOTE]\n> body **bold**", R"(QUOTE callout=NOTE
+  P 'body ' 'bold'{B})");
+  CHECK_DUMP("> [!warning]", R"(QUOTE callout=WARNING)");
+  CHECK_DUMP("> [!FOO]\n> body", R"(QUOTE
+  P '[!FOO] body')");
+  CHECK_DUMP("> [!NOTE] title\n> body", R"(QUOTE
+  P '[!NOTE] title body')");
+
   // Setext headings and indented code are outside the subset: the first is a
   // paragraph then a rule, the second is a paragraph.
   CHECK_DUMP("Title\n---\n\n    indented code", R"(P 'Title'
@@ -469,6 +524,15 @@ P 'indented code')");
   CHECK(task_model.blocks.front().children.front().task);
   CHECK(task_model.blocks.front().children.front().checked);
 
+  auto class_model = md::parse("[x]{.owner}");
+  CHECK(class_model.blocks.front().spans.front().style_class == "owner");
+  auto callout_model = md::parse("> [!CAUTION]\n> careful");
+  CHECK(callout_model.blocks.front().kind == md::Block::Kind::QUOTE);
+  CHECK(callout_model.blocks.front().callout == "CAUTION");
+  auto div_model = md::parse("::: owner\nx\n:::");
+  CHECK(div_model.blocks.front().kind == md::Block::Kind::DIV);
+  CHECK(div_model.blocks.front().style_class == "owner");
+
   // Deep nesting is capped instead of overflowing the stack; the content of
   // the innermost level survives as text.
   auto quotes = md::parse(repeat("> ", 200) + "deep");
@@ -508,6 +572,8 @@ P 'indented code')");
       "- item two\n\n"
       "  continued under a blank line\n\n"
       "> quoted **line**\n> second quote line\n\n"
+      "::: owner\nrole **text**\n:::\n\n"
+      "> [!TIP]\n> streamed callout\n\n"
       "<div>an html block</div>\n\n"
       "![alt](image.bmp)\n\n"
       "---\n\n"

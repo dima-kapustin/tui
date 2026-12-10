@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace tui {
@@ -28,6 +29,7 @@ class MarkdownViewUI;
 
 class Image;
 class KeyEvent;
+class MarkdownViewDragObserver;
 class MarkdownViewKeyForwarder;
 class MouseClickEvent;
 class MouseMoveEvent;
@@ -40,11 +42,22 @@ class Viewport;
 struct MarkdownViewLayout;
 
 // A scrollable view of one Markdown document: paragraphs, headings, lists,
-// quotes, code, rules, images and GFM tables.
+// quotes, callouts, fenced role blocks, code, rules, images and GFM tables.
 //
 //   - A heading is laid out without its `#` markers: the level's theme style
 //     (font, underline, capitals and color) carries the hierarchy, and the
 //     pixel backend draws it at the level's larger font size.
+//   - A `[text]{.owner}` span, a `::: owner` fenced div or an HTML `class=`
+//     carries a role class; its quoted/role bubble shrinks to the content and
+//     resolves foreground, background, bar, width, alignment and padding from
+//     the theme. A `> [!NOTE]` callout gets a generated bold title and the
+//     kind's accent. The content width, block spacing and heading margins are
+//     theme geometry too.
+//   - A drag or a Shift+arrow selects text; Ctrl+Insert (and Ctrl+C where the
+//     terminal delivers it) copies the selection and Ctrl+A selects the whole
+//     document. Copy renders the selected bands from the measured records, so
+//     it reaches beyond the materialized window; tables and images contribute
+//     no text.
 //   - The view tracks the viewport width, so paragraphs, list items and table
 //     cells wrap to it; block heights are measured lazily: the visible band is
 //     measured first and the rest when it is scrolled into view, so a very
@@ -104,6 +117,11 @@ public:
 
   MarkdownView();
 
+  // The theme key a role class or callout kind resolves under. A class name
+  // reaches the lookup only after the parser validated it.
+  static std::string style_key(std::string_view name, std::string_view suffix);
+  static std::string callout_key(std::string_view kind, std::string_view suffix);
+
   // The style of heading `level` (1..6) in the current theme. The measure pass
   // and the look-and-feel both resolve the same style, so the line heights and
   // the painted font cannot disagree.
@@ -144,6 +162,18 @@ public:
   // re-parses the open tail, so build a fresh outline after one.
   markdown::Outline build_outline() const;
 
+  // True when a non-empty range is selected between the anchor and the caret.
+  bool has_selection() const {
+    return this->selection_anchor != this->selection_caret;
+  }
+
+  // Selects the whole document; a following copy writes it to the clipboard.
+  // Copy is a no-op without a selection; the text comes from the rendered
+  // lines, so a wrapped line copies as one line per visual row.
+  void select_all();
+  void copy();
+  void clear_selection();
+
   // The block whose measured band contains `y`, for syncing an external
   // navigation pane with the scroll position. Empty until the layout reaches
   // that line.
@@ -182,6 +212,17 @@ protected:
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
+  // A point in the document's coordinates: a line's top and a cell/pixel x.
+  struct SelectionPoint {
+    int x = 0;
+    int y = 0;
+
+    friend bool operator==(SelectionPoint const &, SelectionPoint const &) = default;
+  };
+
+  // The selection's top-left and bottom-right points, already normalized.
+  std::pair<SelectionPoint, SelectionPoint> get_selection() const;
+
   // One run of a painted line, at an absolute x in the view's coordinates.
   struct VisualSpan {
     int x = 0;
@@ -190,11 +231,14 @@ private:
     Attributes attributes = Attributes::NONE;
     bool code = false;
     std::shared_ptr<Hyperlink const> link;
+    std::string style_class;
   };
 
   // One painted row. A text row carries the spans and its own line step (a
   // heading line may be taller than the document's base line); a rule row
-  // paints a thematic break across `left`/`width`.
+  // paints a thematic break across `left`/`width`. `style_class` and `quote`
+  // are the line's inherited role styling; `callout` is the kind a callout's
+  // rows inherit, and `callout_title` marks the generated title row.
   struct VisualLine {
     int y = 0;
     int left = 0;
@@ -203,6 +247,10 @@ private:
     int heading = 0;
     bool rule = false;
     bool code = false;
+    bool quote = false;
+    bool callout_title = false;
+    std::string style_class;
+    std::string callout;
     std::string marker;
     std::vector<VisualSpan> spans;
   };
@@ -210,9 +258,10 @@ private:
   // One content block placed by the measure pass. The source pointer stays
   // valid until the document is replaced or the block is re-parsed as the
   // open tail of a stream; only the records intersecting the render window are
-  // materialized into lines, hits, images and table children.
+  // materialized into lines, hits, images and table children. A TITLE record
+  // carries the generated callout title in `title` and has no source spans.
   struct BlockLayout {
-    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE };
+    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE, TITLE };
 
     markdown::Block const *source = nullptr;
     Kind kind = Kind::TEXT;
@@ -224,11 +273,27 @@ private:
     int placed_width = 0;
     int heading = 0;
     std::string marker;
+    bool quote = false;
+    markdown::Alignment alignment = markdown::Alignment::LEFT;
+    std::string style_class;
+    std::string title;
+    std::string callout;
+    bool callout_title = false;
+  };
+
+  // A measured coloured rectangle: a role-block or quote background, or a
+  // quote gutter. The renderer copies the visible ones beside the lines.
+  struct StyledRect {
+    Rectangle bounds;
+    std::string style_class;
+    std::string callout;
+    bool quote = false;
   };
 
   // The measured span of one top-level block: its y range and the slices of
-  // the record and quote-bar lists it produced. The ranges are ordered by y,
-  // so the renderer and the lazy measure frontier can binary-search them.
+  // the record, quote-bar and style-box lists it produced. The ranges are
+  // ordered by y, so the renderer and the lazy measure frontier can
+  // binary-search them.
   struct BlockRange {
     int start_y = 0;
     int end_y = 0;
@@ -236,6 +301,8 @@ private:
     std::size_t record_end = 0;
     std::size_t bar_begin = 0;
     std::size_t bar_end = 0;
+    std::size_t box_begin = 0;
+    std::size_t box_end = 0;
   };
 
   struct LinkHit {
@@ -251,11 +318,33 @@ private:
 
   void on_key_pressed(KeyEvent &e);
   // A press on a link activates it; the click that follows the same press is
-  // consumed without a second callback.
+  // consumed without a second callback. A left press also anchors a text
+  // selection and registers the observer that receives the drags, because the
+  // window dispatcher delivers drags to screen listeners, not components.
   void on_mouse_pressed(MousePressEvent &e);
   void on_mouse_clicked(MouseClickEvent &e);
   void on_mouse_moved(MouseMoveEvent &e);
   void on_mouse_exited(MouseOverEvent &e);
+
+  // The drag/release that follow a press, delivered through the screen's
+  // listener because a Component does not receive MOUSE_DRAG itself.
+  void on_mouse_drag(int x, int y);
+  void on_mouse_release();
+  void register_drag_observer();
+  void unregister_drag_observer();
+
+  // The snapped point of a click or drag: the line's top and a character
+  // boundary, clamped to the document. A point in a gap selects the nearest
+  // line.
+  SelectionPoint selection_point_at(int x, int y) const;
+  void set_selection(SelectionPoint anchor, SelectionPoint caret);
+  void scroll_selection_to_visible() const;
+  // The selection's text, materialized from the measured records. Tables and
+  // images contribute no text (their children paint themselves).
+  std::string selected_text() const;
+  // Rebuilds one record's visible lines into `out`; TABLE and IMAGE records
+  // are left to the caller. `hits` receives the link rectangles when non-null.
+  void materialize_record(BlockLayout const &record, int top, int bottom, std::vector<VisualLine> &out, std::vector<LinkHit> *hits) const;
 
   // The target under a point in the view's coordinates, empty when none. The
   // view is valid until the document is laid out again.
@@ -318,9 +407,11 @@ private:
 
   std::vector<BlockLayout> block_layouts;
   std::vector<BlockRange> block_ranges;
-  std::vector<Rectangle> quote_bar_layouts;
+  std::vector<StyledRect> quote_bar_layouts;
+  std::vector<StyledRect> style_box_layouts;
   std::vector<VisualLine> lines;
-  std::vector<Rectangle> quote_bars;
+  std::vector<StyledRect> quote_bars;
+  std::vector<StyledRect> style_boxes;
   std::vector<LinkHit> link_hits;
   std::vector<ImagePlacement> images;
   std::unordered_map<markdown::Block const *, std::shared_ptr<Table>> window_tables;
@@ -362,6 +453,16 @@ private:
   std::string hovered_link;
   std::string pressed_link;
 
+  // The text selection, in document coordinates. A left press anchors it; a
+  // drag or a Shift+key extends it. Drags are delivered to a screen listener
+  // (see MarkdownViewDragObserver), which is registered only while a press is
+  // live.
+  SelectionPoint selection_anchor;
+  SelectionPoint selection_caret;
+  bool selection_dragged = false;
+  std::shared_ptr<MarkdownViewDragObserver> drag_observer;
+
+  friend class MarkdownViewDragObserver;
   friend class MarkdownViewKeyForwarder;
   friend struct MarkdownViewLayout;
   friend class laf::MarkdownViewUI;

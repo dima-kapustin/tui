@@ -68,6 +68,9 @@ std::string block_title(Block const &block) {
     case Block::Kind::IMAGE:
       return collapse(block.image_alt.empty() ? block.image_path : block.image_alt);
     case Block::Kind::QUOTE:
+      return collapse(block.callout);
+    case Block::Kind::DIV:
+      return collapse(block.style_class);
     case Block::Kind::LIST:
     case Block::Kind::RULE:
       return { };
@@ -95,6 +98,8 @@ OutlineKind outline_kind(Block::Kind kind) {
       return OutlineKind::TABLE;
     case Block::Kind::IMAGE:
       return OutlineKind::IMAGE;
+    case Block::Kind::DIV:
+      return OutlineKind::DIV;
   }
   return OutlineKind::PARAGRAPH;
 }
@@ -102,7 +107,7 @@ OutlineKind outline_kind(Block::Kind kind) {
 using Pointers = std::vector<Block const *>;
 
 Pointers child_pointers(Block const &block) {
-  if (block.kind != Block::Kind::QUOTE and block.kind != Block::Kind::LIST and block.kind != Block::Kind::ITEM) {
+  if (block.kind != Block::Kind::QUOTE and block.kind != Block::Kind::LIST and block.kind != Block::Kind::ITEM and block.kind != Block::Kind::DIV) {
     return { };
   }
   auto pointers = Pointers { };
