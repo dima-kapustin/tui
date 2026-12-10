@@ -93,6 +93,7 @@ constexpr Char CIRCLE_INVERSE_WHITE = L'◙';
 constexpr Char CHECK_MARK = L'✓'; // U+2713
 constexpr Char SQUARE_ROOT = L'√'; // U+221A
 constexpr Char BALLOT_BOX = L'☐'; // U+2610
+constexpr Char BALLOT_BOX_WITH_CHECK = L'☑'; // U+2611
 constexpr Char BALLOT_BOX_WITH_X = L'☒'; // U+2612
 
 constexpr Char CHECK_BOX = BALLOT_BOX;
@@ -139,6 +140,8 @@ constexpr Char TRIANGLE_UP_POINTING_MEDIUM_BLACK = L'⏶'; // U+23F6
 constexpr Char TRIANGLE_DOWN_POINTING_MEDIUM_BLACK = L'⏷'; // U+23F7
 
 constexpr Char PLUS_MINUS = L'±';
+constexpr Char SQUARED_PLUS = L'⊞'; // U+229E
+constexpr Char SQUARED_MINUS = L'⊟'; // U+229F
 constexpr Char LESS_THAN_OR_EQUAL_TO = L'≤';
 constexpr Char GREATER_THAN_OR_EQUAL_TO = L'≥';
 constexpr Char NOT_EQUAL = L'≠';
