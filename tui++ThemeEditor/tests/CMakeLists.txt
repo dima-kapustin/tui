@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.25)
 
-# ThemeEditorTests - the editor's model tests.
+# ThemeEditorTests - the editor's model and paint tests.
 #
-# The tree model and the row actions are checked without a screen: a document
-# loaded from text, the view nodes the model builds, and the actions a hovered
-# row offers. The editor's UI sources are not part of the executable.
+# The tree model is checked without a screen: a document loaded from text, the
+# view nodes the model builds, and the actions a hovered row offers. The paint
+# and row-action tests build the editor's real components on a text screen.
 project(ThemeEditorTests LANGUAGES CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/TuiCommon.cmake)

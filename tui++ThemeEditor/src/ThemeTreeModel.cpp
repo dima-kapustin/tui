@@ -138,10 +138,14 @@ void ThemeItemNode::refresh_values() {
   } else if (this->is_block()) {
     if (this->declaration) {
       this->value_value = tui::CellValue(": " + this->base());
-    } else if (this->is_component_block()) {
-      this->value_value = tui::CellValue(this->base().empty() ? ": (none)" : ": " + this->base());
-    } else if (this->is_border_block() or this->is_shadow_block()) {
-      this->value_value = tui::CellValue(this->base().empty() ? ": (none)" : ": " + this->base());
+    } else if (this->is_component_block() or this->is_border_block() or this->is_shadow_block()) {
+      // The value cell shows the optional named base. A border block without
+      // one is the default line border, the class the theme builds for it.
+      auto base = this->base();
+      if (base.empty() and this->is_border_block()) {
+        base = "LineBorder";
+      }
+      this->value_value = base.empty() ? tui::CellValue() : tui::CellValue(": " + base);
     } else {
       this->value_value = tui::CellValue();
     }
@@ -601,6 +605,11 @@ void ThemeTreeModel::value_changed(std::shared_ptr<tui::TreeNode> const &node, s
       }
     }
     auto previous = item->base();
+    // The `: LineBorder` item names the default an empty suffix already
+    // means; picking it on such a block must not write the suffix.
+    if (item->is_border_block() and base == "LineBorder" and previous.empty()) {
+      base.clear();
+    }
     this->document->set_base(item->source, base);
     if (item->is_border_block() and base != previous) {
       if (auto type = tui::theme::border_type(base)) {

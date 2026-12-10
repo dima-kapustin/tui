@@ -188,9 +188,19 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
     auto items = std::vector<ComboBoxCellEditor::Item> { };
     // A declaration's suffix is its value type, so it always keeps a base.
     if (not node->declaration) {
-      items.push_back({ ": (none)", tui::CellValue(": (none)") });
+      if (node->is_border_block()) {
+        // A border without a named base is the default line border (see
+        // ThemeTreeModel::refresh_values).
+        items.push_back({ ": LineBorder", tui::CellValue(": LineBorder") });
+      } else {
+        // An empty value is the cell's no-base state; the item spells it out.
+        items.push_back({ ": (none)", tui::CellValue() });
+      }
     }
     for (auto const &candidate : candidates) {
+      if (not node->declaration and node->is_border_block() and candidate == "LineBorder") {
+        continue; // the default item above is the line border
+      }
       auto text = ": " + candidate;
       items.push_back({ text, tui::CellValue(text) });
     }
@@ -257,29 +267,29 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
 
 void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
   dim_inherited(g, context);
+
+  // Every value starts after one shared swatch slot: a color fills it, a plain
+  // value leaves it blank, so all values keep one indent.
+  auto swatch = std::max(1, context.table.get_cell_width());
   auto text = context.value.get_if<std::string>();
-  if (not text) {
-    TableCellRenderer::paint_cell(g, context);
-    return;
-  }
-  auto color_text = std::string_view(*text);
+  auto color_text = text ? std::string_view(*text) : std::string_view { };
   if (color_text.starts_with("Color ")) {
     color_text.remove_prefix(6);
   }
-  if (not is_hex_color(color_text)) {
-    TableCellRenderer::paint_cell(g, context);
-    return;
+  if (text and is_hex_color(color_text)) {
+    // A one-row text cell has no room for the inset the taller sixel rows get.
+    auto height = std::max(1, context.cell_bounds.height);
+    auto top = height > 2 ? 1 : 0;
+    auto background = g.get_background_color();
+    g.set_background_color(parse_hex_color(color_text));
+    g.fill_rect(context.text_x, top, swatch, height - 2 * top);
+    g.set_background_color(background);
   }
 
-  auto color = parse_hex_color(color_text);
-  auto swatch = std::max(1, context.table.get_cell_width());
-  auto height = std::max(1, context.cell_bounds.height - 2);
-  auto background = g.get_background_color();
-
-  g.set_background_color(color);
-  g.fill_rect(context.text_x, 1, swatch, height);
-  g.set_background_color(background);
-  g.draw_string(*text, context.text_x + swatch + 1, 0);
+  auto shifted = context;
+  shifted.text_x += swatch + 1;
+  shifted.text_width = std::max(1, context.text_width - swatch - 1);
+  TableCellRenderer::paint_cell(g, shifted);
 }
 
 void ThemeNameCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {

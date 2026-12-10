@@ -213,6 +213,73 @@ void test_rename_default_keeps_its_role() {
   assert(session.document->text().find("MyShadow: Shadow {") != std::string::npos);
 }
 
+// A block's value cell shows its named base; a border without one shows the
+// default class the theme builds for it, while other blocks show an empty
+// cell.
+void test_block_value_shows_named_base_only() {
+  auto session = Session { R"(
+Thin: LineBorder {
+    Stroke: DOUBLE
+}
+Button {
+    Border {
+        Stroke: LIGHT
+    }
+    Shadow {
+        Color: #000000
+    }
+}
+Popup {
+    Border: Thin {
+    }
+}
+)" };
+
+  auto button = session.item("Button");
+  assert(button and button->is_component_block());
+  assert(not cell_text(button->value_value));
+
+  auto inline_border = session.item("Button.Border");
+  assert(inline_border and inline_border->is_border_block());
+  auto inline_border_value = cell_text(inline_border->value_value);
+  assert(inline_border_value and *inline_border_value == ": LineBorder");
+
+  auto inline_shadow = session.item("Button.Shadow");
+  assert(inline_shadow and inline_shadow->is_shadow_block());
+  assert(not cell_text(inline_shadow->value_value));
+
+  auto based = session.item("Popup.Border");
+  assert(based and based->is_border_block());
+  auto based_value = cell_text(based->value_value);
+  assert(based_value and *based_value == ": Thin");
+
+  // A declaration's suffix is its class, not a named base.
+  auto thin = session.item("Thin");
+  auto thin_value = cell_text(thin->value_value);
+  assert(thin_value and *thin_value == ": LineBorder");
+
+  // The default item commits the implicit line border without writing the
+  // suffix into the document.
+  auto before = session.document->text();
+  session.model->value_changed(inline_border, 1, CellValue(": LineBorder"));
+  assert(inline_border->base().empty());
+  assert(session.document->text() == before);
+  auto default_value = cell_text(inline_border->value_value);
+  assert(default_value and *default_value == ": LineBorder");
+
+  // An empty pick clears a named base; the cell falls back to LineBorder.
+  session.model->value_changed(based, 1, CellValue());
+  assert(based->base().empty());
+  auto cleared = cell_text(based->value_value);
+  assert(cleared and *cleared == ": LineBorder");
+  assert(session.document->text().find("Border: Thin") == std::string::npos);
+
+  session.model->value_changed(based, 1, CellValue(": Thin"));
+  assert(based->base() == "Thin");
+  auto restored = cell_text(based->value_value);
+  assert(restored and *restored == ": Thin");
+}
+
 // Renaming a declaration moves the view paths and rewrites the references in
 // the document; a name the parser cannot read leaves the row unchanged.
 void test_rename_declaration_updates_view() {
@@ -258,5 +325,6 @@ void test_EditorModel() {
   test_inherited_property_has_no_revert();
   test_add_action_is_rightmost();
   test_rename_default_keeps_its_role();
+  test_block_value_shows_named_base_only();
   test_rename_declaration_updates_view();
 }

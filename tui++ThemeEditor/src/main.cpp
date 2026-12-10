@@ -8,13 +8,13 @@
 //
 //   ThemeEditor [--log-events] [text|sixel] [theme-name]
 //
-// A block row's value cell shows `: Name` for its inheritance suffix (or
-// `: (none)`); a declaration shows `: Font`/`: Color`. Double-click/F2 opens
-// the editor for the cell, Enter commits, Escape cancels. A color cell opens
-// the color chooser, or a list of the file's declared colors when it has any;
-// the first item opens the chooser. File > Open lists the themes of
-// both backends; Save writes only the edited lines. Look and Feel switches the
-// terminal backend live.
+// A block row's value cell shows its named base, or `: LineBorder` for a
+// border without one; a blank value cell means none. A declaration shows
+// `: Font`/`: Color`. Double-click/F2 opens the editor for the cell, Enter
+// commits, Escape cancels. A color cell opens the color chooser, or a list
+// of the file's declared colors when it has any; the first item opens the
+// chooser. File > Open lists the themes of both backends; Save writes only
+// the edited lines. Look and Feel switches the terminal backend live.
 //
 // Hovering a row draws its actions at the right of the Object column: '+' adds
 // a property, 'R' renames a declaration, '-' removes the declaration, reverts
@@ -59,10 +59,11 @@ int usage(char const *program) {
                "merges a component's rows and paints its live sample in them. Hover a row\n"
                "for its actions: '+' adds a property, 'R' renames a declaration, '-'\n"
                "removes it or reverts the property. A block's value cell shows its\n"
-               "': Name' suffix; ': (none)' adds no inheritance. Double-click/F2 edits a\n"
-               "value, or the name of a declaration. A color cell opens the chooser, or\n"
-               "the file's declared colors it may name. File > Open, Save and Reload; Look\n"
-               "and Feel switches the backend; Ctrl+C or File > Exit quits.\n",
+               "': Name' suffix, or ': LineBorder' for a border without one; a blank\n"
+               "cell means no inheritance. Double-click/F2 edits a value, or the name\n"
+               "of a declaration. A color cell opens the chooser, or the file's declared\n"
+               "colors it may name. File > Open, Save and Reload; Look and Feel switches\n"
+               "the backend; Ctrl+C or File > Exit quits.\n",
                program);
   return 1;
 }
