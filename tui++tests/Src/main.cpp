@@ -85,6 +85,7 @@ void test_TextMetrics();
 void test_Markdown();
 void test_MarkdownOutline();
 void test_MarkdownView();
+void test_Syntax();
 void test_ToolTip();
 
 int main(int argc, char *argv[]) {
@@ -170,6 +171,7 @@ int main(int argc, char *argv[]) {
   test_Markdown();
   test_MarkdownOutline();
   test_MarkdownView();
+  test_Syntax();
   test_ToolTip();
 
   if (argc > 1) {
