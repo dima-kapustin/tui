@@ -393,8 +393,10 @@ int main(int argc, char *argv[]) {
   size->set_selected_index(0);
 
   // A plain text field: caret and selection, the editing and clipboard
-  // commands, Enter firing an ActionEvent.
-  auto comment = make_component<TextField>("type here", 34);
+  // commands, Enter firing an ActionEvent. Its hint shows while the line is
+  // empty.
+  auto comment = make_component<TextField>("", 34);
+  comment->set_placeholder("type here");
 
   // Hover hints: a tooltip is program data (it is not translated with the
   // widget's label), and a '\n' starts a new line.
@@ -457,6 +459,7 @@ int main(int argc, char *argv[]) {
   edit_content->set_border(std::make_shared<EmptyBorder>(0, 1, 1, 1));
   edit_content->add(make_component<WidgetDemoTextLine>("The comment line:"));
   auto edit_field = make_component<TextField>("", 34);
+  edit_field->set_placeholder("type here");
   edit_content->add(edit_field);
   auto edit_buttons = make_component<WidgetDemoRow>();
   auto edit_ok = make_component<Button>("OK");

@@ -2,8 +2,8 @@
 // screen and exercises the classic command set -- caret navigation (plain,
 // word-wise, Home/End, with the Shift selection variants), typing and
 // deletion, select-all, the clipboard actions and undo/redo, the Enter
-// ActionEvent, the mouse gestures (click, drag, double-click) and the
-// read-only mode.
+// ActionEvent, the mouse gestures (click, drag, double-click), the read-only
+// mode and the placeholder hint.
 
 #include <tui++/BorderLayout.h>
 #include <tui++/Button.h>
@@ -13,15 +13,19 @@
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
 #include <tui++/TextField.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TextFieldUI.h>
 
-#include <tui++/event/KeyEvent.h>
+#include <tui++/event/Event.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/terminal/text/TextScreen.h>
 
 #include <chrono>
 #include <cstdio>
+#include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 
 using namespace tui;
@@ -80,6 +84,77 @@ void click_window_twice(std::shared_ptr<Window> const &window, int x, int y) {
   drain();
 }
 
+}
+
+// The hint: painted while the content is empty (focused or not), never part
+// of the content, and themed by TextField.PlaceholderColor.
+static void test_placeholder() {
+  auto laf = screen.get_look_and_feel();
+  auto &text = dynamic_cast<TextScreen &>(screen);
+
+  auto frame = make_component<Frame>();
+  frame->set_size(screen.get_size());
+  auto content = frame->get_content_pane();
+  auto field = make_component<TextField>(12);
+  field->set_placeholder("Type here");
+  auto sink = make_component<Button>("Sink");
+  content->add(field, BorderLayout::NORTH);
+  content->add(sink, BorderLayout::SOUTH);
+  frame->set_visible(true);
+  drain();
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+  auto paint = [&] {
+    drain();
+    text.clear();
+    screen.refresh();
+    auto bytes = capture.str();
+    capture.str({ });
+    return bytes;
+  };
+
+  // Unfocused and empty: the whole hint is one glyph run.
+  sink->request_focus(FocusEvent::Cause::ACTIVATION);
+  CHECK(paint().find("Type here") != std::string::npos);
+
+  // Focused and empty: the hint stays; the caret covers its first glyph.
+  field->request_input_focus();
+  CHECK(paint().find("ype here") != std::string::npos);
+
+  // Content replaces the hint; clearing the content brings it back.
+  field->set_text("abc");
+  CHECK(paint().find("Type here") == std::string::npos);
+  field->set_text("");
+  sink->request_focus(FocusEvent::Cause::ACTIVATION);
+  CHECK(paint().find("Type here") != std::string::npos);
+
+  // The hint is not content.
+  CHECK(field->get_text().empty());
+  CHECK(field->get_placeholder() == "Type here");
+  field->select_all();
+  CHECK(not field->has_selection());
+  CHECK(not field->can_undo());
+
+  // The hint does not size the field.
+  auto auto_field = make_component<TextField>();
+  auto before = auto_field->get_preferred_size();
+  auto_field->set_placeholder("A long hint");
+  auto after = auto_field->get_preferred_size();
+  CHECK(before.width == after.width and before.height == after.height);
+
+  // It is painted in the theme's placeholder color.
+  laf->load_theme_text("TextField {\n    PlaceholderColor: #123456\n}\n");
+  text.set_color_depth(Terminal::ColorDepth::TRUECOLOR);
+  auto colored = paint();
+  CHECK(colored.find("\x1b[38;2;18;52;86m") != std::string::npos);
+  CHECK(colored.find("Type here") != std::string::npos);
+
+  CHECK(laf->load_theme({ }));
+  text.set_color_depth(Terminal::ColorDepth::TRUECOLOR);
+  std::cout.rdbuf(old_cout);
+  frame->set_visible(false);
+  drain();
 }
 
 // A field laid out inside a frame, focused, with its text replaced per
@@ -476,5 +551,8 @@ void test_text_field() {
 
   frame->set_visible(false);
   drain();
+
+  test_placeholder();
+
   std::fprintf(stderr, "test_text_field: ok\n");
 }

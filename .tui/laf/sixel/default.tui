@@ -230,6 +230,7 @@ TextField {
     ForegroundColor: #000000
     SelectionBackgroundColor: #000080
     SelectionForegroundColor: #ffffff
+    PlaceholderColor: #808080
 }
 
 TextArea {

@@ -7,8 +7,9 @@
 namespace tui::laf {
 
 // The look of a TextField: the themed face, the text with its selection
-// highlight, and the caret. The field keeps its content, caret, selection and
-// commands; this delegate paints and owns the theme colors.
+// highlight, the placeholder hint and the caret. The field keeps its content,
+// caret, selection and commands; this delegate paints and owns the theme
+// colors.
 class TextFieldUI: public ComponentUI {
 public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override;

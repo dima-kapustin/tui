@@ -44,7 +44,6 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
   auto y = insets.top + margin.top + std::max(0, (c->get_height() - insets.top - insets.bottom - margin.top - margin.bottom - metrics->get_line_height()) / 2);
 
   auto delta = left + field.alignment_offset() - field.view_offset();
-  auto caret_cell = left + field.alignment_offset() + field.cells_before(field.dot) - field.view_offset();
   auto sel_start = field.get_selection_start();
   auto sel_end = field.get_selection_end();
   // An unfocused field keeps its selection internally (the host's next typed
@@ -71,12 +70,41 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
     offset += length;
   }
 
+  // The placeholder hint, painted while the content is empty: the same
+  // content geometry and clip as the text, aligned by its own width.
+  auto hint = std::string_view { };
+  auto hint_offset = 0;
+  if (field.text.empty() and not field.placeholder.empty()) {
+    hint = field.placeholder;
+    hint_offset = field.alignment_offset(metrics->get_width(hint));
+    auto hint_color = LookAndFeel::get<std::optional<Color>>(c.get(), "TextField.PlaceholderColor", std::nullopt).value_or(Color { 0x80, 0x80, 0x80 });
+    g.set_background_color(background);
+    g.set_foreground_color(hint_color);
+    auto cell = left + hint_offset;
+    for (auto offset = std::size_t { 0 }; offset < hint.size();) {
+      auto length = std::size_t { };
+      auto code = TextField::code_at(hint, offset, length);
+      auto glyph_width = metrics->get_char_width(code);
+      if (cell + glyph_width > left and cell < right) {
+        g.draw_char(Char(code), cell, y);
+      }
+      cell += glyph_width;
+      offset += length;
+    }
+  }
+
   // The caret, drawn after the text so the selection cannot hide it: the
   // glyph at the caret (a space past the last one) with the field's colors
   // swapped -- a solid block on both backends, like the combo box's editor.
+  // Over a hint it draws the hint's first glyph, so the block does not erase
+  // it.
+  auto caret_cell = left + (hint.empty() ? field.alignment_offset() : hint_offset) + field.cells_before(field.dot) - field.view_offset();
   if (field.is_caret_showing() and caret_cell >= left and caret_cell < right) {
     auto length = std::size_t { };
     auto caret_code = field.dot < field.text.size() ? TextField::code_at(field.text, field.dot, length) : char32_t(' ');
+    if (not hint.empty() and field.dot == 0) {
+      caret_code = TextField::code_at(hint, 0, length);
+    }
     g.set_background_color(foreground);
     g.set_foreground_color(background);
     g.draw_char(Char(caret_code), caret_cell, y);

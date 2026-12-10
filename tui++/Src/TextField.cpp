@@ -303,6 +303,20 @@ void TextField::set_text(std::string_view text) {
   notify_change();
 }
 
+std::string const &TextField::get_placeholder() const {
+  return this->placeholder;
+}
+
+void TextField::set_placeholder(std::string_view placeholder) {
+  // valid_utf8 builds a new string before the assignment, so a view into this
+  // field's own hint is safe.
+  auto value = valid_utf8(single_line(placeholder));
+  if (this->placeholder != value) {
+    this->placeholder = std::move(value);
+    repaint();
+  }
+}
+
 void TextField::set_columns(int columns) {
   if (this->columns != columns) {
     this->columns = columns;
@@ -711,16 +725,19 @@ int TextField::view_offset() const {
 }
 
 int TextField::alignment_offset() const {
+  return alignment_offset(cells_before(this->text.size()));
+}
+
+int TextField::alignment_offset(int width) const {
   auto visible = content_width();
-  auto total = cells_before(this->text.size());
-  if (visible <= 0 or total >= visible) {
-    return 0; // alignment only applies while the text is narrower than the field
+  if (visible <= 0 or width >= visible) {
+    return 0; // alignment only applies while the content is narrower than the field
   }
   switch (this->horizontal_alignment) {
   case CENTER:
-    return (visible - total) / 2;
+    return (visible - width) / 2;
   case TRAILING:
-    return visible - total;
+    return visible - width;
   default:
     return 0;
   }

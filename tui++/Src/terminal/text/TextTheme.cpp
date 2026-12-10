@@ -290,6 +290,8 @@ void TextTheme::init_component_defaults() {
   put("TextField.ForegroundColor", textText);
   put("TextField.SelectionBackgroundColor", textHighlight);
   put("TextField.SelectionForegroundColor", textHighlightText);
+  // The hint an empty field shows is quieter than its content.
+  put("TextField.PlaceholderColor", textInactiveText.value_or(GRAY_COLOR));
   put("TextField.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   // The text area's defaults: the near-black the viewport shows, so the cells

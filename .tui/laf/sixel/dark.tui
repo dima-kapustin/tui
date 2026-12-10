@@ -225,6 +225,7 @@ TextField {
     ForegroundColor: #e0e0e0
     SelectionBackgroundColor: #3a5a8a
     SelectionForegroundColor: #ffffff
+    PlaceholderColor: #808080
 }
 
 TextArea {

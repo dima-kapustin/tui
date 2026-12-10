@@ -425,6 +425,7 @@ void test_example_theme_file() {
   auto theme = std::make_shared<TextTheme>();
   assert(theme->load_file(path));
   assert((theme->get<std::optional<Color>>("Button.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  assert((theme->get<std::optional<Color>>("TextField.PlaceholderColor") == Color { 0x80, 0x80, 0x80 }));
   assert((theme->get<std::optional<Color>>("TextArea.BackgroundColor") == Color { 0x0C, 0x0C, 0x10 }));
   assert(theme->get<int>("MarkdownView.Image.MaxHeight") == 20);
   assert(theme->get<bool>("Shadow.Enabled"));
@@ -509,6 +510,7 @@ void test_example_sixel_theme_file() {
     auto theme = std::make_shared<SixelTheme>();
     assert(theme->load_file(path));
     assert(theme->get<Font>("Font").get_size() == 16);
+    assert((theme->get<std::optional<Color>>("TextField.PlaceholderColor") == Color { 0x80, 0x80, 0x80 }));
     // The pixel metrics replace the text theme's cell counts.
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
     assert(theme->get<int>("TextAntialiasing") == 16);
@@ -553,6 +555,8 @@ void test_theme_text_install() {
   // The generic popup window shades like the other floating windows; the
   // color chooser's popup relies on it.
   assert(laf::LookAndFeel::get<std::optional<Shadow>>("PopupWindow.Shadow"));
+  // A field without a hint theme still paints a hint in a muted color.
+  assert(laf::LookAndFeel::get<std::optional<Color>>("TextField.PlaceholderColor").has_value());
 
   laf->load_theme_text(R"(
 Button {

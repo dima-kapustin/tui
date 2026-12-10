@@ -26,6 +26,11 @@
 // The content is stored as UTF-8, the application's interchange form; the
 // caret and the selection are byte offsets. The commands step by whole
 // characters, so a multi-byte character is never split.
+//
+// A placeholder hint is painted while the content is empty, in the theme's
+// TextField.PlaceholderColor. It is not content: get_text stays empty, the
+// caret, selection, clipboard and undo ignore it, and it does not change the
+// preferred size.
 
 #include <tui++/Component.h>
 #include <tui++/Graphics.h>
@@ -86,6 +91,10 @@ public:
 private:
   std::string text;
 
+  // A hint painted while `text` is empty; presentation only (see the class
+  // comment).
+  std::string placeholder;
+
   // The caret (dot) and the selection's other end (mark). The selection is the
   // range between them; they are equal when there is none. Both are byte
   // offsets on character boundaries.
@@ -139,6 +148,14 @@ public:
   // selection (a host that wants the type-to-replace gesture selects it
   // explicitly). The undo history is cleared: set_text is not an undoable edit.
   void set_text(std::string_view text);
+
+  // The hint painted while the content is empty. Not part of the content: it
+  // is never returned by get_text, selected, copied or undone.
+  std::string const &get_placeholder() const;
+
+  // Replaces the hint; line breaks become spaces and invalid UTF-8 is
+  // dropped. The hint does not change the preferred size.
+  void set_placeholder(std::string_view placeholder);
 
   // ---- sizing and look ----
 
@@ -285,7 +302,11 @@ private:
   // content under the field, as long as the text does not fit.
   int view_offset() const;
 
-  // The extra x of a text narrower than the field (horizontal alignment).
+  // The extra x of content `width` wide that is narrower than the field (the
+  // text and the placeholder each use their own width).
+  int alignment_offset(int width) const;
+
+  // The extra x of the text narrower than the field (horizontal alignment).
   int alignment_offset() const;
 
   // The byte offset of the character nearest to cell `x` (local
