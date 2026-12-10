@@ -735,15 +735,24 @@ static void test_combo_box() {
     dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN);
     CHECK(many->is_popup_visible());
 
-    // The popup drops under the combo; each open creates a fresh popup
-    // window, so hit-test it on the screen while it is up.
+    // The popup drops under the combo; when the combo sits on the bottom
+    // rows the whole cast -- face plus shadow -- is moved up into the screen,
+    // so find the window itself rather than probe the anchor row.
     auto popup_at = [&]() -> std::shared_ptr<Window> {
-      auto origin = many->get_location_on_screen();
-      return screen.get_window_at(origin.x + 2, origin.y + many->get_height());
+      for (auto y = 0; y < screen.get_height(); ++y) {
+        for (auto x = 0; x < screen.get_width(); ++x) {
+          if (auto window = screen.get_window_at(x, y); window and window->get_type() == WindowType::POPUP) {
+            return window;
+          }
+        }
+      }
+      return {};
     };
     auto popup_window = popup_at();
     CHECK(popup_window);
-    CHECK(popup_window.get() != frame.get());
+    auto cast = popup_window->get_bounds_with_shadow();
+    CHECK(cast.x >= 0 and cast.y >= 0);
+    CHECK(cast.right() <= screen.get_width() and cast.bottom() <= screen.get_height());
     auto popup = std::dynamic_pointer_cast<ComboBox::Popup>(popup_window->get_content_pane()->get_component(0));
     CHECK(popup);
     CHECK(popup->get_ui());

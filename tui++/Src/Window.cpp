@@ -244,25 +244,26 @@ std::optional<Shadow> Window::get_shadow() const {
 }
 
 void Window::set_shadow(std::optional<Shadow> const &shadow) {
-  auto old_area = get_shadow_area();
+  auto old_area = get_bounds_with_shadow();
   this->shadow = shadow;
 
   // A shadow lies outside the window, where the window's own repaint() never
-  // reaches: damage the area the shadow had and the area it takes, so the
-  // cells it leaves behind are repainted by the window below. (With the
-  // global switch off there is nothing to paint either way, and switching it
-  // back on repaints the whole screen.)
-  auto area = old_area | get_shadow_area();
+  // reaches: damage everything the old and the new cast cover, so the cells
+  // it leaves behind are repainted by the window below. (With the global
+  // switch off there is nothing to paint either way, and switching it back on
+  // repaints the whole screen.)
+  auto area = old_area | get_bounds_with_shadow();
   if (is_showing() and not area.empty()) {
     screen.add_damage(area, shared_from_this());
   }
 }
 
-Rectangle Window::get_shadow_area() const {
+Rectangle Window::get_bounds_with_shadow() const {
+  auto bounds = get_bounds();
   if (auto shadow = get_shadow()) {
-    return shadow->get_area(get_bounds());
+    return bounds | shadow->get_area(bounds);
   }
-  return { };
+  return bounds;
 }
 
 void Window::paint_shadow(Graphics &g) {

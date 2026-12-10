@@ -143,6 +143,9 @@ public:
 
   void set_shadow(std::optional<Shadow> const &shadow);
 
+  // The window's face plus the shadow it casts outside it.
+  virtual Rectangle get_bounds_with_shadow() const override;
+
   virtual bool is_opaque() const override;
 
   virtual bool is_displayable() const override {
@@ -237,10 +240,6 @@ private:
   }
 
   void to_front();
-
-  // The screen rectangle the window's shadow covers (empty when it casts
-  // none).
-  Rectangle get_shadow_area() const;
 
   void enable_events_for_dispatching(EventTypeMask event_mask) {
     if (this->mouse_event_dispatcher) {

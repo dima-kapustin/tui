@@ -207,6 +207,18 @@ void test_ToolTip() {
   screen.run_pending_timers();
   pump();
   CHECK(take().find("Panel tip") != std::string::npos);
+
+  // The panel sits on the bottom row: the tip flips above the pointer, and
+  // the shadow lies below the window, so the whole cast box -- window plus
+  // shadow -- must end at the pointer row, not run into it.
+  auto panel_tip = ToolTipManager::single->get_tool_tip_window();
+  CHECK(panel_tip);
+  CHECK(panel_tip->get_shadow());
+  auto panel_cast = panel_tip->get_bounds_with_shadow();
+  CHECK(panel_cast.bottom() <= panel_at.y);
+  CHECK(panel_cast.x >= 0 and panel_cast.y >= 0);
+  CHECK(panel_cast.right() <= screen.get_width() and panel_cast.bottom() <= screen.get_height());
+
   move_pointer(frame, Point { panel_at.x, panel_at.y - 1 });
   pump();
   CHECK(take().find("Panel tip") == std::string::npos);

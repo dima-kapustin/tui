@@ -4,6 +4,7 @@
 #include <tui++/Component.h>
 #include <tui++/PopupWindow.h>
 #include <tui++/Screen.h>
+#include <tui++/Shadow.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/ToolTip.h>
 
@@ -129,22 +130,24 @@ void ToolTipManager::show_tip() {
   window->pack();
 
   // Place the tip one cell right and one row below the pointer; flip it to
-  // the left/above when it would leave the screen, and clamp what still does
-  // not fit (a tip wider than the screen is clipped by the terminal).
+  // the left/above when its cast box -- window plus shadow -- would leave the
+  // screen. PopupWindow::fit_to_screen, run on show, keeps the whole cast on
+  // screen (a tip wider than the screen is clipped by the terminal).
   auto metrics = screen.get_text_metrics();
   auto offset = Point { metrics->get_char_width(U'M'), metrics->get_line_height() };
   auto screen_size = screen.get_size();
-  auto size = window->get_size();
+  auto cast = window->get_bounds_with_shadow();
+  auto origin = window->get_location();
+  auto const cast_x = cast.x - origin.x;
+  auto const cast_y = cast.y - origin.y;
   auto x = this->pending_point.x + offset.x;
   auto y = this->pending_point.y + offset.y;
-  if (x + size.width > screen_size.width) {
-    x = this->pending_point.x - size.width;
+  if (x + cast_x + cast.width > screen_size.width) {
+    x = this->pending_point.x - cast_x - cast.width;
   }
-  if (y + size.height > screen_size.height) {
-    y = this->pending_point.y - size.height;
+  if (y + cast_y + cast.height > screen_size.height) {
+    y = this->pending_point.y - cast_y - cast.height;
   }
-  x = std::clamp(x, 0, std::max(0, screen_size.width - size.width));
-  y = std::clamp(y, 0, std::max(0, screen_size.height - size.height));
 
   window->set_location(x, y);
   window->set_visible(true);
