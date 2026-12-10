@@ -408,6 +408,11 @@ MarkdownView {
             ForegroundColor: #000080
             BackgroundColor: #e8f0ff
             BarColor: #000080
+            Border: LineBorder {
+                Stroke: LIGHT
+                Color: #000080
+                Rounded: true
+            }
             Alignment: RIGHT
             Padding {
                 Top: 0
@@ -420,6 +425,11 @@ MarkdownView {
             ForegroundColor: #1b5e20
             BackgroundColor: #eaf5ea
             BarColor: #1b5e20
+            Border: LineBorder {
+                Stroke: LIGHT
+                Color: #1b5e20
+                Rounded: true
+            }
             Alignment: LEFT
             Padding {
                 Top: 0

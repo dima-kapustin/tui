@@ -50,10 +50,10 @@ struct MarkdownViewLayout;
 //     pixel backend draws it at the level's larger font size.
 //   - A `[text]{.owner}` span, a `::: owner` fenced div or an HTML `class=`
 //     carries a role class; its quoted/role bubble shrinks to the content and
-//     resolves foreground, background, bar, width, alignment and padding from
-//     the theme. A `> [!NOTE]` callout gets a generated bold title and the
-//     kind's accent. The content width, block spacing and heading margins are
-//     theme geometry too.
+//     resolves foreground, background, bar, border, width, alignment and
+//     padding from the theme. A `> [!NOTE]` callout gets a generated bold
+//     title and the kind's accent. The content width, block spacing and
+//     heading margins are theme geometry too.
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.

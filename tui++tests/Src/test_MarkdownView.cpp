@@ -646,6 +646,11 @@ MarkdownView {
         owner {
             ForegroundColor: #778899
             BackgroundColor: #aabbcc
+            Border: LineBorder {
+                Stroke: LIGHT
+                Color: #010203
+                Rounded: true
+            }
             Alignment: RIGHT
         }
     }
@@ -684,6 +689,10 @@ MarkdownView {
   CHECK(role_stream.find("turn") != std::string::npos);
   CHECK(role_stream.find(":::") == std::string::npos);
   CHECK(role_stream.find("\x1b[38;2;119;136;153m") != std::string::npos);
+  // The role bubble is framed with the class's rounded border.
+  CHECK(role_stream.find(glyph(Symbols::DOWN_AND_RIGHT_ARC)) != std::string::npos);
+  CHECK(role_stream.find(glyph(Symbols::UP_AND_LEFT_ARC)) != std::string::npos);
+  CHECK(role_stream.find("\x1b[38;2;1;2;3m") != std::string::npos);
 
   // A callout draws its kind as a bold title and consumes the marker.
   view->set_markdown("> [!WARNING]\n> danger");

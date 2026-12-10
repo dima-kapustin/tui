@@ -10,6 +10,7 @@
 #include <tui++/util/log.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace tui {
@@ -208,9 +209,50 @@ void SixelGraphics::draw_rect(int x, int y, int width, int height) {
 }
 
 void SixelGraphics::draw_rounded_rect(int x, int y, int width, int height) {
-  // Rounding the corners is not implemented yet; fall back to a rectangle.
-  log_graphics_ln("SixelGraphics::draw_rounded_rect (" << x << ", " << y << " " << width << 'x' << height << ")");
-  draw_rect(x, y, width, height);
+  if (width <= 0 or height <= 0) {
+    return;
+  }
+  if (auto color = get_line_color()) {
+    auto left = x + this->dx;
+    auto top = y + this->dy;
+    auto line_w = std::min(stroke_width(), std::min(width, height));
+    // Half a glyph wide, so the arc reads as a corner and stays inside the
+    // padding a bubble leaves around its text.
+    auto radius = std::min({ std::max(this->font.get_size() / 2, 2), width / 2, height / 2 });
+
+    log_graphics_ln("SixelGraphics::draw_rounded_rect (" << left << ", " << top << " " << width << 'x' << height << ") color=" << color_hex(*color));
+
+    // The straight edges span between the four corner arcs.
+    if (width > 2 * radius) {
+      this->screen.fill_pixels(Rectangle { left + radius, top, width - 2 * radius, line_w } & this->clip, *color);
+      this->screen.fill_pixels(Rectangle { left + radius, top + height - line_w, width - 2 * radius, line_w } & this->clip, *color);
+    }
+    if (height > 2 * radius) {
+      this->screen.fill_pixels(Rectangle { left, top + radius, line_w, height - 2 * radius } & this->clip, *color);
+      this->screen.fill_pixels(Rectangle { left + width - line_w, top + radius, line_w, height - 2 * radius } & this->clip, *color);
+    }
+
+    // One quarter ring per corner: a pixel belongs to the arc when its centre
+    // lies between the arc's inner and outer radius.
+    auto arc = [&](int cx, int cy, int sx, int sy) {
+      for (auto dy = 0; dy < radius; ++dy) {
+        for (auto dx = 0; dx < radius; ++dx) {
+          auto px = cx + (sx < 0 ? -1 - dx : dx);
+          auto py = cy + (sy < 0 ? -1 - dy : dy);
+          auto ox = double(px) + 0.5 - double(cx);
+          auto oy = double(py) + 0.5 - double(cy);
+          auto distance = std::sqrt(ox * ox + oy * oy);
+          if (distance <= double(radius) and distance >= double(std::max(0, radius - line_w))) {
+            this->screen.fill_pixels(Rectangle { px, py, 1, 1 } & this->clip, *color);
+          }
+        }
+      }
+    };
+    arc(left + radius, top + radius, -1, -1);
+    arc(left + width - radius, top + radius, 1, -1);
+    arc(left + radius, top + height - radius, -1, 1);
+    arc(left + width - radius, top + height - radius, 1, 1);
+  }
 }
 
 void SixelGraphics::draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes) {

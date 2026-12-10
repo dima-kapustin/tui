@@ -491,6 +491,12 @@ void test_example_theme_file() {
   assert((theme->get<Insets>("MarkdownView.Class.owner.Padding") == Insets { 0, 1, 0, 1 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Callout.NOTE.BarColor") == Color { 0x00, 0x00, 0x80 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Callout.WARNING.TitleForegroundColor") == Color { 0x9A, 0x67, 0x00 }));
+  auto owner_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.Class.owner.Border"));
+  assert(owner_border and owner_border->is_rounded());
+  assert(owner_border->get_stroke() == Stroke::LIGHT);
+  assert((owner_border->get_line_color() == Color { 0x00, 0x00, 0x80 }));
+  auto image_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.Image.Border"));
+  assert(image_border and not image_border->is_rounded());
   assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Keyword.ForegroundColor") == Color { 0x00, 0x00, 0xFF }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Comment.ForegroundColor") == Color { 0x6A, 0x73, 0x7D }));
   assert((theme->get<std::optional<Color>>("TextArea.Syntax.String.ForegroundColor") == Color { 0xCE, 0x91, 0x78 }));

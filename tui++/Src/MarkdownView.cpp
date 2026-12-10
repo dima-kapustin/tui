@@ -193,6 +193,7 @@ struct MarkdownViewLayout {
 
   int class_width(std::string const &name) const;
   Insets class_padding(std::string const &name) const;
+  Insets class_border_insets(std::string const &name) const;
   markdown::Alignment class_alignment(std::string const &name) const;
   Insets quote_padding() const;
   int max_line_width(std::vector<markdown::Span> const &spans, TextMetrics const &metrics) const;
@@ -252,6 +253,16 @@ Insets MarkdownViewLayout::class_padding(std::string const &name) const {
   }
   auto cells = laf::LookAndFeel::get<Insets>(&this->view, MarkdownView::style_key(name, "Padding"), Insets { });
   return Insets { cells.top * this->line_height, cells.left * this->char_width, cells.bottom * this->line_height, cells.right * this->char_width };
+}
+
+Insets MarkdownViewLayout::class_border_insets(std::string const &name) const {
+  if (name.empty()) {
+    return { };
+  }
+  // A class border surrounds a role block's bubble (not a quote's box, which
+  // keeps its bar); its insets are already in the backend's units.
+  auto border = laf::LookAndFeel::get_border(&this->view, MarkdownView::style_key(name, "Border"));
+  return border ? border->get_border_insets(this->view) : Insets { };
 }
 
 markdown::Alignment MarkdownViewLayout::class_alignment(std::string const &name) const {
@@ -315,7 +326,7 @@ int MarkdownViewLayout::preferred_width(markdown::Block const &block) const {
       for (auto const &child : block.children) {
         width = std::max(width, preferred_width(child));
       }
-      width = std::min(fill_width, width + class_padding(block.style_class).width());
+      width = std::min(fill_width, width + class_padding(block.style_class).width() + class_border_insets(block.style_class).width());
       auto cap = class_width(block.style_class);
       return cap > 0 ? std::min(width, cap) : width;
     }
@@ -544,27 +555,29 @@ void MarkdownViewLayout::quote(markdown::Block const &block, int left, int width
 void MarkdownViewLayout::div(markdown::Block const &block, int left, int width, StyleContext const &style) {
   auto class_name = style.style_class ? *style.style_class : std::string { };
   auto padding = class_padding(class_name);
+  auto border = class_border_insets(class_name);
   auto alignment = class_name.empty() ? style.alignment : class_alignment(class_name);
   auto preferred = 0;
   for (auto const &child : block.children) {
     preferred = std::max(preferred, preferred_width(child));
   }
-  auto bubble_width = preferred >= width ? width : std::min(width, preferred + padding.width());
+  auto decoration = padding.width() + border.width();
+  auto bubble_width = preferred >= width ? width : std::min(width, preferred + decoration);
   auto cap = class_width(class_name);
   if (cap > 0) {
     bubble_width = std::min(bubble_width, cap);
   }
   bubble_width = std::max(1, bubble_width);
   auto bubble_left = left + alignment_offset(alignment, width, bubble_width);
-  auto content_left = bubble_left + padding.left;
-  auto content_width = std::max(1, bubble_width - padding.width());
+  auto content_left = bubble_left + border.left + padding.left;
+  auto content_width = std::max(1, bubble_width - border.width() - padding.width());
   auto start = this->y;
   auto box_index = this->style_boxes.size();
   this->style_boxes.push_back({ });
-  this->y += padding.top;
+  this->y += border.top + padding.top;
   auto inner = StyleContext { style.style_class, style.quote, alignment, style.callout };
   blocks(block.children, content_left, content_width, true, inner);
-  this->y += padding.bottom;
+  this->y += padding.bottom + border.bottom;
   this->style_boxes[box_index] = MarkdownView::StyledRect { { bubble_left, start, bubble_width, std::max(0, this->y - start) }, class_name, { }, false };
 }
 

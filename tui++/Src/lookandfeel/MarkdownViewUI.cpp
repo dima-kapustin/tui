@@ -97,6 +97,12 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
     }
     return LookAndFeel::get<std::optional<Color>>(&view, MarkdownView::callout_key(kind, suffix));
   };
+  auto class_border = [&view](std::string const &name) -> std::shared_ptr<Border> {
+    if (name.empty()) {
+      return { };
+    }
+    return LookAndFeel::get_border(&view, MarkdownView::style_key(name, "Border"));
+  };
   auto box_background = [&](MarkdownView::StyledRect const &box) -> std::optional<Color> {
     auto color = callout_color(box.callout, "BackgroundColor");
     if (not color) {
@@ -121,6 +127,13 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
     if (auto color = box_background(box)) {
       g.set_background_color(*color);
       g.fill_rect(box.bounds);
+    }
+    // A role class may frame its bubble. A quote's own box keeps the bar
+    // instead, so a quote nested in a role block is not framed twice.
+    if (not box.quote) {
+      if (auto border = class_border(box.style_class)) {
+        border->paint_border(view, g, box.bounds.x, box.bounds.y, box.bounds.width, box.bounds.height);
+      }
     }
   }
 
