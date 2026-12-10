@@ -135,8 +135,10 @@ void restore_terminal_state() {
     // so the shell does not type it into the prompt after the process dies.
     ::tcflush(STDIN_FILENO, TCIFLUSH);
   }
-  auto &seq = Terminal::RESTORE_SEQUENCE;
-  ::write(STDOUT_FILENO, seq.data(), seq.size());
+  if (detail::terminal_taken_over) {
+    auto &seq = Terminal::RESTORE_SEQUENCE;
+    ::write(STDOUT_FILENO, seq.data(), seq.size());
+  }
 }
 
 void fatal_signal_handler(int sig) {
@@ -172,11 +174,13 @@ void uninstall_fatal_signal_handlers() {
 
 Terminal::Terminal() :
     impl(std::make_unique<TerminalImpl>(*this)) {
-  init();
+  prepare();
 }
 
 Terminal::~Terminal() {
-  deinit();
+  if (this->taken_over) {
+    deinit();
+  }
 }
 
 bool Terminal::read_input(const std::chrono::milliseconds &timeout, InputBuffer &into) {

@@ -25,6 +25,10 @@ Screen &screen = reinterpret_cast<Screen&>(screen_buf);
 
 namespace tui {
 
+namespace detail {
+volatile std::sig_atomic_t terminal_taken_over = 0;
+}
+
 Terminal& Terminal::get_singleton() {
   if (terminal_ref_counter++ == 0) {
     ::new (&terminal) Terminal();
@@ -279,14 +283,25 @@ void Terminal::reset_option(Option option) {
       set_options.end());
 }
 
-void Terminal::init() {
+void Terminal::prepare() {
   std::ios_base::sync_with_stdio(false);
 
   // Snapshot the stream before anything can replace std::cout.rdbuf(), so
   // flush() can tell a capture (tests, PerfProbe) apart from the real
   // terminal and bypass stdio only for the latter.
   this->default_stdout_streambuf = std::cout.rdbuf();
+}
 
+void Terminal::take_over() {
+  if (this->taken_over) {
+    return;
+  }
+  this->init();
+  this->taken_over = true;
+  detail::terminal_taken_over = 1;
+}
+
+void Terminal::init() {
   set_option(DECModeOption::USE_ALTERNATE_SCREEN_BUFFER);
   reset_option(DECModeOption::LINE_WRAP);
   set_option(DECModeOption::MOUSE_VT200);
@@ -321,6 +336,7 @@ void Terminal::deinit() {
   this->pointer_shape.clear();
 
   flush();
+  detail::terminal_taken_over = 0;
 }
 
 void Terminal::set_title(const std::string &title) {

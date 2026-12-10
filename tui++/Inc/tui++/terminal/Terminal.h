@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <csignal>
 #include <optional>
 #include <variant>
 #include <iostream>
@@ -18,6 +19,13 @@ namespace tui {
 
 class Terminal;
 extern Terminal &terminal;
+
+namespace detail {
+// Set once take_over() ran and cleared by deinit(); the platform crash
+// handlers read it from the signal context to decide whether the
+// escape-sequence restore is needed at all.
+extern volatile std::sig_atomic_t terminal_taken_over;
+}
 
 class TerminalImpl;
 class TextScreen;
@@ -295,7 +303,7 @@ private:
   // separator (see record_to).
   std::ostream *record_output = nullptr;
 
-  // std::cout's streambuf as found at init(), before anything can replace it
+  // std::cout's streambuf as found when the terminal is constructed, before anything can replace it
   // (tests and PerfProbe install their own capture). flush() compares the
   // stream's current streambuf against this: while it still matches, no
   // capture is in place and the frame burst is written straight to the OS
@@ -354,8 +362,19 @@ private:
   void set_option(Option option);
   void reset_option(Option option);
 
+  void prepare();
   void init();
   void deinit();
+
+  // Takes the display over once: alternate screen, mouse modes, hidden cursor,
+  // and arms the crash handlers' restore. It runs on the first event loop, not
+  // in the constructor: the singleton is constructed at static initialization,
+  // and entering the alternate screen there would emit escape sequences into a
+  // headless process that never starts a UI. Only the terminal starts a
+  // screen's loop (Screen::run_event_loop is private), so this is the single
+  // takeover path; deinit() only restores what ran.
+  void take_over();
+  bool taken_over = false;
 
   // The escape-sequence part of query_cell_size (shared by all platforms);
   // the platform files wrap it with their own fallback source.
@@ -576,14 +595,17 @@ public:
   // changes: mouse reporting (?1000h ?1003h ?1015h ?1006h), the pointer
   // shape (OSC 22), the alternate screen buffer (?1049h), the hidden cursor
   // (?25l), DECSDM (?80l) and line wrap (?7l). deinit() sends it on a normal
-  // exit; the platform signal handlers write it directly when the process
-  // dies abnormally (Ctrl+C, a fatal signal or an uncaught exception), so
-  // the terminal is restored even when no destructor runs.
+  // exit. The platform signal handlers write it directly when the process
+  // dies abnormally (Ctrl+C, a fatal signal or an uncaught exception) after a
+  // takeover, so the terminal is restored even when no destructor runs; a
+  // process that never took the display over has nothing to restore and
+  // skips it (see detail::terminal_taken_over).
   static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
 
   void flush();
 
   void run_event_loop() {
+    take_over();
     screen.run_event_loop();
   }
 

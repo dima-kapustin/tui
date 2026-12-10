@@ -57,7 +57,7 @@ void restore_console(bool emit_sequence) {
   }
   if (console_state.output) {
     ::SetConsoleMode(console_state.output, console_state.output_mode);
-    if (emit_sequence) {
+    if (emit_sequence and detail::terminal_taken_over) {
       auto &seq = Terminal::RESTORE_SEQUENCE;
       auto written = DWORD { };
       ::WriteFile(console_state.output, seq.data(), DWORD(seq.size()), &written, nullptr);
@@ -308,11 +308,13 @@ public:
 
 Terminal::Terminal() :
     impl(std::make_unique<TerminalImpl>(*this)) {
-  init();
+  prepare();
 }
 
 Terminal::~Terminal() {
-  deinit();
+  if (this->taken_over) {
+    deinit();
+  }
 }
 
 bool Terminal::read_input(const std::chrono::milliseconds &timeout, InputBuffer &into) {
