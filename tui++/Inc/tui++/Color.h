@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <charconv>
 #include <algorithm>
+#include <cmath>
 
 namespace tui {
 
@@ -104,6 +105,43 @@ constexpr Color LIGHT_BLUE_COLOR { 0, 0, 255 };
 constexpr Color LIGHT_MAGENTA_COLOR { 255, 0, 255 };
 constexpr Color LIGHT_CYAN_COLOR { 0, 255, 255 };
 constexpr Color WHITE_COLOR { 255, 255, 255 };
+
+namespace detail {
+
+// The linear-light value of one sRGB channel: the transfer function of the
+// sRGB specification, with black at 0 and white at 1.
+constexpr double linearize_channel(uint8_t value) {
+  auto channel = value / 255.0;
+  return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+}
+
+}
+
+// The WCAG relative luminance of the color, from 0 (black) to 1 (white): the
+// linearized channels weighted as the human eye sees them. Used to decide
+// whether a surface needs light or dark chrome.
+constexpr double relative_luminance(Color const &color) {
+  return 0.2126 * detail::linearize_channel(color.red())
+         + 0.7152 * detail::linearize_channel(color.green())
+         + 0.0722 * detail::linearize_channel(color.blue());
+}
+
+// True when the color is a dark surface. The 0.5 relative luminance boundary
+// is the point where the sRGB transfer curve passes mid gray; it is not the
+// WCAG contrast midpoint (about 0.179), which only concerns black and white
+// text on the surface.
+constexpr bool is_dark(Color const &color) {
+  return relative_luminance(color) < 0.5;
+}
+
+// Black or white, whichever has the larger WCAG contrast ratio against
+// `background`. A tie goes to black.
+constexpr Color contrasting_foreground(Color const &background) {
+  auto luminance = relative_luminance(background);
+  auto with_black = (luminance + 0.05) / 0.05;
+  auto with_white = 1.05 / (luminance + 0.05);
+  return with_black >= with_white ? BLACK_COLOR : WHITE_COLOR;
+}
 
 namespace detail {
 

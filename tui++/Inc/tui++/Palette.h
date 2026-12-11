@@ -19,6 +19,35 @@
 
 namespace tui::palette {
 
+// A surface pair for bars, footers and dialogs: the background the chrome is
+// painted on and the foreground drawn on top of it.
+struct ChromePalette {
+  Color background;
+  Color foreground;
+
+  constexpr bool operator==(ChromePalette const &) const = default;
+};
+
+// The chrome that reads on a dark reference surface.
+inline constexpr ChromePalette DARK_CHROME = {
+  Color { 42, 44, 52 },
+  Color { 220, 223, 228 },
+};
+
+// The chrome that reads on a light reference surface.
+inline constexpr ChromePalette LIGHT_CHROME = {
+  Color { 0xE4, 0xE6, 0xEB },
+  Color { 0x1F, 0x23, 0x28 },
+};
+
+// Picks the chrome pair for a reference surface (normally the content
+// background the bar sits against): a dark reference takes the dark chrome,
+// a light one the light chrome. Both directions preserve the reference's
+// brightness, so the chrome reads as a layer of the same surface.
+constexpr ChromePalette chrome_palette(Color const &reference) {
+  return is_dark(reference) ? DARK_CHROME : LIGHT_CHROME;
+}
+
 // The ANSI/VGA system colors in xterm order: 0-7 normal, 8-15 bright. This is
 // the tree's default scheme (the color chooser's first palette).
 inline constexpr std::array<Color, 16> ANSI16 = {

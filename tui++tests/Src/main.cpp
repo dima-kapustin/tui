@@ -26,6 +26,7 @@ void test_atomic_ptr();
 void test_CharIterator();
 void test_Action();
 void test_Color();
+void test_Palette();
 void test_CellValue();
 void test_SixelFont();
 void test_SixelEncoder();
@@ -121,6 +122,7 @@ int main(int argc, char *argv[]) {
   test_CharIterator();
   test_Action();
   test_Color();
+  test_Palette();
   test_CellValue();
   test_SixelFont();
   test_SixelEncoder();
