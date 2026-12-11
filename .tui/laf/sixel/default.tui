@@ -46,6 +46,14 @@ MenuBar {
     ForegroundColor: #000000
 }
 
+StatusBar {
+    BackgroundColor: #c0c0c0
+    ForegroundColor: #000000
+    InfoForegroundColor: #000080
+    WarnForegroundColor: #9a6700
+    ErrorForegroundColor: #800000
+}
+
 MenuItem {
     BackgroundColor: #c0c0c0
     ForegroundColor: #000000

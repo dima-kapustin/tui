@@ -452,6 +452,11 @@ void test_example_theme_file() {
   assert((theme->get<Insets>("ToolTip.Margin") == Insets { 0, 1, 0, 1 }));
   assert((theme->get<std::optional<Color>>("ToolTip.BackgroundColor") == Color { 0xE0, 0xE0, 0x00 }));
   assert((theme->get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.ForegroundColor") == Color { 0x00, 0x00, 0x00 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.InfoForegroundColor") == Color { 0x00, 0x00, 0x80 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.WarnForegroundColor") == Color { 0x9A, 0x67, 0x00 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.ErrorForegroundColor") == Color { 0x80, 0x00, 0x00 }));
   auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
   assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
   assert(not theme->get_border("MenuBar.Border"));
@@ -542,6 +547,10 @@ void test_example_sixel_theme_file() {
     assert(theme->get_border("ToolTip.Border"));
     assert((theme->get<Insets>("ToolTip.Margin") == Insets { 2, 4, 2, 4 }));
     assert(theme->get<std::optional<Color>>("Frame.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("StatusBar.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("StatusBar.InfoForegroundColor"));
+    assert(theme->get<std::optional<Color>>("StatusBar.WarnForegroundColor"));
+    assert(theme->get<std::optional<Color>>("StatusBar.ErrorForegroundColor"));
     auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
     assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
     assert(not theme->get_border("MenuBar.Border"));

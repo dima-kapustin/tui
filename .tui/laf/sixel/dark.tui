@@ -43,6 +43,14 @@ MenuBar {
     ForegroundColor: #e0e0e0
 }
 
+StatusBar {
+    BackgroundColor: #202020
+    ForegroundColor: #e0e0e0
+    InfoForegroundColor: #8ab4f8
+    WarnForegroundColor: #e3b341
+    ErrorForegroundColor: #ff7b72
+}
+
 MenuItem {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0

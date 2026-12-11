@@ -99,6 +99,14 @@ void TextTheme::init_component_defaults() {
   // them or call set_background_color / set_foreground_color directly.
   put("MenuBar.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("MenuBar.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  // The status bar's face and its message severity colors: the bar shares the
+  // menu face, and each severity has a color that reads on it. A theme may
+  // override every key.
+  put("StatusBar.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("StatusBar.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  put("StatusBar.InfoForegroundColor", BLUE_COLOR);
+  put("StatusBar.WarnForegroundColor", Color { 0x9A, 0x67, 0x00 });
+  put("StatusBar.ErrorForegroundColor", RED_COLOR);
   put("PopupMenu.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("PopupMenu.ForegroundColor", menuText.value_or(BLACK_COLOR));
   // The combo box's dropdown has its own keys so a theme can style it apart

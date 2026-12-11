@@ -31,6 +31,7 @@ class ScrollBar;
 class Slider;
 class Separator;
 class SplitPane;
+class StatusBar;
 class TextArea;
 class TextField;
 class ToggleButton;
@@ -73,6 +74,7 @@ class ListUI;
 class ScrollBarUI;
 class SliderUI;
 class SplitPaneUI;
+class StatusBarUI;
 class TextAreaUI;
 class TextFieldUI;
 class ToolTipUI;
@@ -127,6 +129,7 @@ public:
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
   virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) = 0;
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) = 0;
+  virtual std::shared_ptr<StatusBarUI> create_status_bar_ui(StatusBar *c) = 0;
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
   virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) = 0;
   virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) = 0;
@@ -315,6 +318,9 @@ public:
   }
   static std::shared_ptr<SplitPaneUI> create_ui(SplitPane *c) {
     return get_current()->create_split_pane_ui(c);
+  }
+  static std::shared_ptr<StatusBarUI> create_ui(StatusBar *c) {
+    return get_current()->create_status_bar_ui(c);
   }
   static std::shared_ptr<ListUI> create_ui(List *c) {
     return get_current()->create_list_ui(c);

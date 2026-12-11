@@ -5,11 +5,13 @@
 #include <tui++/Image.h>
 #include <tui++/Rectangle.h>
 
+#include <tui++/CharIterator.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace tui {
@@ -96,6 +98,39 @@ public:
 
   Dimension get_size(std::string_view text) const {
     return { get_width(text), get_height(text) };
+  }
+
+  // The longest glyph prefix of `text` that fits `max_width`, followed by
+  // U+2026 when anything was cut. A prefix that cannot hold the ellipsis
+  // itself yields an empty string; a wide glyph is never split. The text is
+  // expected to be one line: a newline counts as an ordinary glyph here.
+  std::string elide(std::string_view text, int max_width) const {
+    if (max_width <= 0) {
+      return { };
+    }
+    if (get_width(text) <= max_width) {
+      return std::string(text);
+    }
+
+    constexpr auto ELLIPSIS = std::string_view { "\xE2\x80\xA6" };
+    auto ellipsis_width = get_width(ELLIPSIS);
+    if (max_width < ellipsis_width) {
+      return { };
+    }
+
+    auto result = std::string { };
+    auto room = max_width - ellipsis_width;
+    auto used = 0;
+    for (auto ch : to_chars(text)) {
+      auto width = get_char_width(ch.get_code());
+      if (used + width > room) {
+        break;
+      }
+      used += width;
+      result.append(std::string_view(ch));
+    }
+    result.append(ELLIPSIS);
+    return result;
   }
 
   // Size, in this metrics' units, at which `image` is drawn, fitted into the
