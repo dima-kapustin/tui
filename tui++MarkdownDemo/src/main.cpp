@@ -760,12 +760,16 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
     auto state = weak_state.lock();
     return state ? status_text(*state) : std::string { };
   };
-  view->on_link_activated = [weak_state = std::weak_ptr<DemoState> { state }](std::string const &target) {
-    if (auto state = weak_state.lock()) {
-      state->link = target;
-      state->status->refresh();
+  view->set_osc8_links(true);
+  view->set_link_handler([weak_state = std::weak_ptr<DemoState> { state }](std::string_view target) {
+    auto state = weak_state.lock();
+    if (not state) {
+      return false;
     }
-  };
+    state->link = std::string { target };
+    state->status->refresh();
+    return true;
+  });
 
   // Tree -> view: picking a node jumps to its block and opts out of following
   // the stream, so the next append cannot pull the view away from the jump.

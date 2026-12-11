@@ -243,12 +243,16 @@ MarkdownView {
     CHECK(table_stream.find(text) != std::string::npos);
   }
 
-  // ---- links open OSC 8 while they paint ----
+  // ---- OSC 8 is opt-in: the default paints links without a target ----
   frame->set_size(screen.get_size());
   settle(frame);
   view->set_markdown("[link](https://example.com)");
   settle(frame);
   auto link_stream = paint();
+  CHECK(link_stream.find("\x1b]8;;https://example.com\x1b\\") == std::string::npos);
+  view->set_osc8_links(true);
+  settle(frame);
+  link_stream = paint();
   CHECK(link_stream.find("\x1b]8;;https://example.com\x1b\\") != std::string::npos);
   CHECK(link_stream.find("\x1b]8;;\x1b\\") != std::string::npos);
 
@@ -268,30 +272,29 @@ MarkdownView {
   CHECK(html_stream.find("html link") != std::string::npos);
   CHECK(html_stream.find("\x1b]8;;https://html.example/x\x1b\\") != std::string::npos);
 
-  // ---- a click inside a link rectangle calls the callback ----
+  // ---- a Ctrl+click inside a link rectangle calls the handler ----
   view->set_markdown("[go](https://click.example)");
   settle(frame);
   auto activated = std::string { };
-  view->on_link_activated = [&](std::string const &url) {
-    activated = url;
-  };
-  auto click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->set_link_handler([&](std::string_view url) {
+    activated = std::string(url);
+    return true;
+  });
+  auto click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON) | InputEvent::CTRL_DOWN, 0, 0, 1, false };
   view->dispatch_event(click);
+  CHECK(activated.empty()); // a plain click is the selection gesture
+  auto ctrl_press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON) | InputEvent::CTRL_DOWN, 0, 0, false };
+  view->dispatch_event(ctrl_press);
   CHECK(activated == "https://click.example");
 
-  // ---- a press activates the link and its click does not repeat it ----
-  auto activations = 0;
-  view->on_link_activated = [&](std::string const &url) {
-    ++activations;
-    activated = url;
-  };
-  auto press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
-  view->dispatch_event(press);
-  CHECK(activations == 1);
-  CHECK(activated == "https://click.example");
-  auto repeated_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
-  view->dispatch_event(repeated_click);
-  CHECK(activations == 1);
+  // ---- a plain press keeps selecting instead of activating ----
+  activated.clear();
+  auto plain_press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
+  view->dispatch_event(plain_press);
+  CHECK(activated.empty());
+  auto plain_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->dispatch_event(plain_click);
+  CHECK(activated.empty());
 
   // ---- hovering a link shows the hand, leaving it restores the pointer ----
   capture.str("");
@@ -320,10 +323,10 @@ MarkdownView {
   settle(frame);
   auto javascript_stream = paint();
   CHECK(javascript_stream.find("\x1b]8;;javascript:alert(1)\x1b\\") != std::string::npos);
-  auto javascript_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
-  view->dispatch_event(javascript_click);
+  auto javascript_press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON) | InputEvent::CTRL_DOWN, 0, 0, false };
+  view->dispatch_event(javascript_press);
   CHECK(activated.empty());
-  view->on_link_activated = { };
+  view->set_link_handler({ });
 
   // ---- a link in a table cell is hit-tested and hoverable ----
   view->set_markdown("| H |\n| --- |\n| [cell](https://cell.example) |");
@@ -335,31 +338,28 @@ MarkdownView {
   auto cell_bounds = cell_table->get_cell_bounds(0, 0);
   auto link_x = cell_bounds.x + cell_table->get_cell_text_x(0, 0) + std::max(1, metrics->get_char_width('M') / 2);
   auto link_y = cell_bounds.y + step / 2;
-  view->on_link_activated = [&](std::string const &url) {
-    activated = url;
-  };
+  view->set_link_handler([&](std::string_view url) {
+    activated = std::string(url);
+    return true;
+  });
 
   capture.str("");
   auto table_hover = MouseMoveEvent { cell_table, InputEvent::NO_MODIFIERS, link_x, link_y };
   cell_table->dispatch_event(table_hover);
   CHECK(capture.str().find("\x1b]22;pointer\x1b\\") != std::string::npos);
 
+  // Only the Ctrl+press activates the cell link; a plain click leaves the
+  // table's selection and edit gestures alone.
   auto table_click = MouseClickEvent { cell_table, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, 1, false };
   cell_table->dispatch_event(table_click);
-  CHECK(activated == "https://cell.example");
-  CHECK(not cell_table->is_editing());
-
-  // A press activates the cell link; the following click does not repeat it.
-  activated.clear();
-  auto table_press = MousePressEvent { cell_table, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, false };
-  cell_table->dispatch_event(table_press);
-  CHECK(activated == "https://cell.example");
-  activated.clear();
-  auto table_press_click = MouseClickEvent { cell_table, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, 1, false };
-  cell_table->dispatch_event(table_press_click);
   CHECK(activated.empty());
   CHECK(not cell_table->is_editing());
-  view->on_link_activated = { };
+
+  auto table_press = MousePressEvent { cell_table, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON) | InputEvent::CTRL_DOWN, link_x, link_y, false };
+  cell_table->dispatch_event(table_press);
+  CHECK(activated == "https://cell.example");
+  CHECK(not cell_table->is_editing());
+  view->set_link_handler({ });
 
   // ---- a streamed document renders as complete lines arrive ----
   view->begin_markdown();

@@ -89,12 +89,14 @@ struct MarkdownViewLayout;
 //     the whole document.
 //   - A TABLE block becomes a real read-only Table child, so its header and
 //     cells are painted and selected by the Table's own UI.
-//   - A link span opens OSC 8 while it is painted and is also a hit rectangle:
-//     a press on it calls on_link_activated (a javascript: target is not
-//     opened), and hovering it changes the terminal pointer to the hand
-//     (OSC 22, where the terminal supports it) and repaints it inverted. A
-//     link in a table cell is hit-tested the same way by the Table child,
-//     which forwards the activation to this view.
+//   - A link span is a hit rectangle and paints underlined: a Ctrl+click runs
+//     the handler set by set_link_handler (a javascript: target is never
+//     handed over), while a plain click stays the text-selection gesture.
+//     Hovering it changes the terminal pointer to the hand (OSC 22, where the
+//     terminal supports it) and repaints it inverted. The view emits the OSC 8
+//     target only when set_osc8_links(true) opted in. A link in a table cell is
+//     hit-tested the same way by the Table child, which forwards the
+//     activation to this view.
 //   - Images resolve local paths against the base path and are decoded once;
 //     a missing image keeps the placeholder box on both backends.
 //
@@ -201,8 +203,20 @@ public:
   // The directory relative image sources resolve against.
   void set_base_path(std::string base_path);
 
-  // Called with the target of an activated link. Not called for javascript:.
-  std::function<void(std::string const &)> on_link_activated;
+  // Sets the callback a Ctrl+click on a link runs with its target (never a
+  // javascript: one). A handler returning true marks the gesture handled, so
+  // the press is consumed; false, or no handler at all, leaves the plain
+  // selection gesture. A plain click never activates a link.
+  void set_link_handler(std::function<bool(std::string_view)> handler);
+
+  // Whether link spans carry an OSC 8 target the terminal itself makes
+  // clickable. Off by default: the view paints and hit-tests its links, and a
+  // program opts in when its terminal supports OSC 8.
+  void set_osc8_links(bool value);
+
+  bool get_osc8_links() const {
+    return this->osc8_links;
+  }
 
   std::string to_string() const override;
 
@@ -468,9 +482,11 @@ private:
   int window_bottom = 0;
   bool window_valid = false;
 
-  // The link the pointer is over and the link a press already activated.
+  // The link the pointer is over; the press and click gestures read it.
+  // OSC 8 targets and the Ctrl+click handler are the same opt-in surface.
   std::string hovered_link;
-  std::string pressed_link;
+  bool osc8_links = false;
+  std::function<bool(std::string_view)> link_handler;
 
   // The text selection, in document coordinates. A left press anchors it; a
   // drag or a Shift+key extends it. Drags are delivered to a screen listener
