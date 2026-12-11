@@ -429,6 +429,7 @@ void test_example_theme_file() {
   assert((theme->get<std::optional<Color>>("TextField.PlaceholderColor") == Color { 0x80, 0x80, 0x80 }));
   assert((theme->get<std::optional<Color>>("TextArea.BackgroundColor") == Color { 0x0C, 0x0C, 0x10 }));
   assert(theme->get<int>("MarkdownView.Image.MaxHeight") == 20);
+  assert(theme->get<std::string>("TextImage.Glyphs") == "SAFE");
   assert(theme->get<bool>("Shadow.Enabled"));
   assert(theme->get<bool>("Table.ShowVerticalLines"));
   assert(not theme->get<bool>("Table.ShowHorizontalLines"));

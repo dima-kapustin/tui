@@ -2,10 +2,33 @@
 #include <tui++/CharIterator.h>
 #include <tui++/TextMetrics.h>
 
+#include <tui++/lookandfeel/LookAndFeel.h>
+
 #include <tui++/terminal/text/TextScreen.h>
 #include <tui++/terminal/text/TextGraphics.h>
+#include <tui++/terminal/text/TextImageEncoder.h>
+
+#include <cstdlib>
+#include <string>
+#include <string_view>
 
 namespace tui {
+
+namespace {
+
+// The full Block Elements set is opt-in: the default safe set is the one a
+// theme or a font can rely on. TUI_IMAGE_GLYPHS overrides the theme for one
+// run, like the other TUI_* diagnostics.
+bool full_image_glyphs() {
+  if (auto const *env = std::getenv("TUI_IMAGE_GLYPHS")) {
+    auto const value = std::string_view { env };
+    return value == "FULL" or value == "full";
+  }
+  auto const value = laf::LookAndFeel::get<std::string>("TextImage.Glyphs", "SAFE");
+  return value == "FULL" or value == "full";
+}
+
+}
 
 TextGraphics::BoxCharacters TextGraphics::LIGHT_BOX = //
     { .top_left = Symbols::DOWN_AND_RIGHT_LIGHT, //
@@ -179,6 +202,17 @@ std::unique_ptr<Graphics> TextGraphics::create(int x, int y, int width, int heig
 void TextGraphics::draw_char(const Char &c, int x, int y, std::optional<Attributes> const &attributes) {
   if (this->clip.contains(x + this->dx, y + this->dy)) {
     this->screen.draw_char(c, x + this->dx, y + this->dy, this->foreground_color, this->background_color, this->attributes | attributes, this->hyperlink);
+  }
+}
+
+void TextGraphics::draw_image(Image const &image, int x, int y, int width, int height) {
+  if (width <= 0 or height <= 0) {
+    return;
+  }
+  auto const glyph_set = full_image_glyphs() ? GlyphSet::FULL : GlyphSet::SAFE;
+  auto const cells = TextImageEncoder::encode(image, { x + this->dx, y + this->dy, width, height }, this->clip, this->background_color, glyph_set);
+  for (auto const &cell : cells) {
+    this->screen.draw_char(cell.glyph, cell.x, cell.y, cell.foreground, cell.background, this->attributes, this->hyperlink);
   }
 }
 

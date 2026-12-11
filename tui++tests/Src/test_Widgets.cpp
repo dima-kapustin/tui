@@ -1208,8 +1208,8 @@ static void test_button_shadow() {
   CHECK(glyph_band.find(background_code(shadowed_color)) == std::string::npos);
 
   // A press with a shadow moves the face into the shadow's room: the shifted
-  // face carries the button's face color, the vacated cells keep the surface,
-  // and the release puts the face back.
+  // face carries the pressed color, its bracket cells included, the vacated
+  // cells keep the surface, and the release puts the face back.
   shadowed->set_shadow(shadow);
   auto &&model = shadowed->get_model();
   model->set_armed(true);
@@ -1217,11 +1217,12 @@ static void test_button_shadow() {
   shadowed->repaint();
   drain();
   auto face_color = shadowed->get_background_color().value_or(BLACK_COLOR);
+  auto pressed_color = Color { face_color.red() * 5 / 6, face_color.green() * 5 / 6, face_color.blue() * 5 / 6 };
   auto pressed_face = probe_cell(capture, at.x + shadow.offset.x, at.y + shadowed->get_height() - 1);
-  CHECK(pressed_face.find(background_code(face_color)) != std::string::npos);
+  CHECK(pressed_face.find(background_code(pressed_color)) != std::string::npos);
   auto vacated = probe_cell(capture, at.x + 1, at.y);
   CHECK(vacated.find(background_code(surface)) != std::string::npos);
-  CHECK(vacated.find(background_code(face_color)) == std::string::npos);
+  CHECK(vacated.find(background_code(pressed_color)) == std::string::npos);
   model->set_pressed(false);
   model->set_armed(false);
   shadowed->repaint();

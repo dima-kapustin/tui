@@ -41,11 +41,11 @@ private:
 
   // The EDGES outline: the two bracket glyph columns beside the label, with
   // braces for the default button, centered on the label's row. The graphics
-  // colors are the face's own (the focus highlight included); a pressed
-  // outline overrides them with the dark shadow.
-  void paint_brackets(Component const &c, Graphics &g, int w, int h, bool is_pressed, bool is_default) const;
+  // colors are the face's own (the highlight included); a momentary press
+  // overrides them with the dark shadow.
+  void paint_brackets(Component const &c, Graphics &g, int w, int h, bool is_momentary, bool is_default) const;
 
-  void paint_bezel(Component const &c, Graphics &g, int x, int y, int width, int height, bool is_pressed, bool is_default) const;
+  void paint_bezel(Component const &c, Graphics &g, int x, int y, int width, int height, bool is_pressed, bool is_momentary, bool is_default) const;
 
 private:
   std::optional<Color> shadow_color;

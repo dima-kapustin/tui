@@ -282,6 +282,14 @@ public:
     return { 1, 1 };
   }
 
+  // The height of one drawing unit relative to its width, for code that has
+  // to keep an image's display aspect: the text screen measures in cells,
+  // where a conventional cell is twice as tall as wide; the pixel screen's
+  // units are square.
+  virtual double get_unit_aspect_ratio() const {
+    return 2.0;
+  }
+
   virtual void refresh() = 0;
 
   // The terminal no longer shows what the screen last emitted -- the display

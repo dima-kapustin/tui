@@ -38,6 +38,29 @@ already uses. The sixel tree draws the guides and elbows as pixel lines and
 the handles from the embedded outline face. Both are listed in `SymbolTest`,
 which is the font-coverage check for the terminal in use.
 
+## Image block glyphs
+
+The text backend draws an image as 4x8 block art (`TextImageEncoder`). Its
+default "safe" glyph set is the symbols the toolkit's own text theme already
+uses (`█ ░ ▒ ▓` and the light box drawing) plus the half blocks `▀ ▄ ▌ ▐`.
+A font that carries the full Block Elements range can render more detail by
+switching the theme:
+
+```
+TextImage {
+    Glyphs: "FULL"
+}
+```
+
+in `.tui/laf/text/default.tui` or `dark.tui`, or with
+`TUI_IMAGE_GLYPHS=FULL` for one run. The full set adds the vertical and
+horizontal eighths, the quadrants and `▪`; a font without those ranges shows
+the terminal's placeholder instead. The `image block glyphs (full set)`
+section of `SymbolTest` lists every code point the renderer can emit.
+
+The observed coverage below was recorded before the image glyphs were added;
+run `SymbolTest` with the terminal font in use to check the image set.
+
 ## Observed coverage
 
 Checked with `SymbolTest` on the fonts below. A code point in the lists is

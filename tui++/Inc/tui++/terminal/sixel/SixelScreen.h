@@ -214,6 +214,10 @@ public:
     return { this->cell_width, this->cell_height };
   }
 
+  virtual double get_unit_aspect_ratio() const override {
+    return 1.0;
+  }
+
   int get_pixel_width() const {
     return this->size.width;
   }

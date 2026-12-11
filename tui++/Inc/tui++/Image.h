@@ -1,5 +1,7 @@
 #pragma once
 
+#include <tui++/Rectangle.h>
+
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -51,5 +53,24 @@ public:
   // True when any pixel is not fully opaque.
   bool has_alpha() const;
 };
+
+// How an image is scaled into a destination rectangle.
+enum class ImageScale {
+  // Fills the rectangle exactly; the image's aspect ratio is not preserved.
+  STRETCH,
+  // The largest rectangle with the image's aspect ratio that fits inside.
+  FIT,
+  // The smallest rectangle with the image's aspect ratio that covers the
+  // rectangle; the overflow is clipped by the Graphics clip rectangle.
+  FILL
+};
+
+// Scales `image` into `area`, centered.
+//   - `unit_aspect` is the height of one screen unit relative to its width
+//     (two for a text cell, one for a pixel), so the image keeps its display
+//     aspect ratio in the unit grid.
+//   - STRETCH returns `area`; FIT and FILL keep the image's aspect ratio and
+//     never return a zero width or height.
+Rectangle fit_image(Image const &image, Rectangle const &area, ImageScale scale, double unit_aspect = 1.0);
 
 }

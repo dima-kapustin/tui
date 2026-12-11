@@ -22,6 +22,10 @@ Shadow {
     Enabled: true
 }
 
+TextImage {
+    Glyphs: "SAFE"
+}
+
 Frame {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0

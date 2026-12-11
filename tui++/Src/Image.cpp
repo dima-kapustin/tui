@@ -6,6 +6,8 @@
 #define STB_IMAGE_STATIC
 #include "third_party/stb_image_namespaced.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <fstream>
 #include <iterator>
@@ -88,6 +90,28 @@ bool Image::has_alpha() const {
     }
   }
   return false;
+}
+
+Rectangle fit_image(Image const &image, Rectangle const &area, ImageScale scale, double unit_aspect) {
+  if (scale == ImageScale::STRETCH or area.empty() or image.get_width() <= 0 or image.get_height() <= 0) {
+    return area;
+  }
+
+  // The display aspect of a w x h unit rectangle is w / (h * unit_aspect);
+  // matching the image's width / height gives w / h = image_aspect * unit_aspect.
+  auto const aspect = double(image.get_width()) / double(image.get_height()) * std::max(unit_aspect, 0.001);
+  auto width = double(area.width);
+  auto height = double(area.height);
+  auto const wider = width / height > aspect;
+  if (scale == ImageScale::FIT ? wider : not wider) {
+    width = height * aspect;
+  } else {
+    height = width / aspect;
+  }
+
+  auto scaled_width = std::max(1, int(std::lround(width)));
+  auto scaled_height = std::max(1, int(std::lround(height)));
+  return { area.x + (area.width - scaled_width) / 2, area.y + (area.height - scaled_height) / 2, scaled_width, scaled_height };
 }
 
 }

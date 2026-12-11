@@ -69,33 +69,44 @@ std::string property_prefix(Component const *c) {
   return "Button";
 }
 
+// Whether the button is an active toggle of a face-carrying kind: selected,
+// with no indicator to show the state for it. Its face is the state: it fills
+// the whole button -- margins and bracket cells included -- with the pressed
+// color, the way a focused button fills it with the highlight colors. The
+// switch shows its state in its track and opts out of the face (see SwitchUI).
+bool is_active_toggle(AbstractButton const *button) {
+  return indicator_kind(button) == IndicatorKind::NONE and is_a<ToggleButton>(button) and not is_a<Switch>(button) and button->get_model()->is_selected();
+}
+
 // Whether the button's model is in a pressed or selected state that the
 // delegate paints as "down": a button while it is held down, and a selected
-// toggle button. A selected check/radio carries its state in the indicator
-// glyph: a face painted under it would be a box around the glyph in the cell
-// grid, not around the ink the terminal draws.
+// toggle button (which the highlight colors paint when the theme defines them,
+// the dark face otherwise). A selected check/radio carries its state in the
+// indicator glyph: a face painted under it would be a box around the glyph in
+// the cell grid, not around the ink the terminal draws.
 bool paints_pressed(AbstractButton const *button) {
   auto const &model = button->get_model();
   if (model->is_pressed() and model->is_armed()) {
     return true;
   }
-  return indicator_kind(button) == IndicatorKind::NONE and is_a<ToggleButton>(button) and model->is_selected();
+  return is_active_toggle(button);
 }
 
 // Whether the button is in the click's momentary "down" state -- pressed
-// while the pointer is still on it. A selected toggle keeps its pressed look
+// while the pointer is still on it. An active toggle keeps its highlight look
 // after the click, but it does not move.
 bool momentarily_pressed(AbstractButton const *button) {
   auto const &model = button->get_model();
   return button->is_enabled() and model->is_pressed() and model->is_armed();
 }
 
-// The color the "down" state fills the content area with: the background,
-// darkened for the pressed face. Falls back to the system control color when
-// the button has no background.
+// The color the "down" state fills the face with: the background, shaded one
+// step short of Color::darker(), so the pressed face stays a light gray the
+// text reads on. Falls back to the system control color when the button has no
+// background.
 Color pressed_color(AbstractButton const *button) {
   auto background = button->get_background_color().value_or(Color { 0xC0, 0xC0, 0xC0 });
-  return background.darker();
+  return { background.red() * 5 / 6, background.green() * 5 / 6, background.blue() * 5 / 6 };
 }
 
 // The color of the button's label: the theme's
@@ -115,17 +126,19 @@ Color text_color(AbstractButton const *button) {
 
 // The foreground and background of a focused button's face and label, or
 // nothing when the kind defines none in the theme (the sixel theme clears
-// them), the button does not paint its focus, or the pressed/selected face is
-// the state to show. A shadowed button keeps the focus face while the click
-// holds it down: the face moves into the shadow's room, so the focus has to
-// show at both the up and the down position. A button whose colors the program
-// set keeps them: its focus face is the same pair swapped, so the custom
-// foreground and background both stay visible while it holds the focus.
+// them), the button does not paint its focus, or the click's momentary "down"
+// face is the state to show. A selected toggle is not a focus: it fills its
+// face with the pressed color instead (see is_active_toggle). A shadowed
+// button keeps the focus face while the click holds it down: the face moves
+// into the shadow's room, so the focus has to show at both the up and the down
+// position. A button whose colors the program set keeps them: its focus face is
+// the same pair swapped, so the custom foreground and background both stay
+// visible while it holds the focus.
 std::optional<std::pair<Color, Color>> focus_colors(AbstractButton const *button) {
   if (not button->is_enabled() or not button->is_focus_owner() or not button->is_focus_painted()) {
     return {};
   }
-  if (paints_pressed(button) and not (button->get_shadow() and momentarily_pressed(button))) {
+  if (momentarily_pressed(button) and not button->get_shadow()) {
     return {};
   }
 
@@ -225,10 +238,7 @@ void ButtonUI::update(Graphics &g, std::shared_ptr<const Component> const &c) co
     face.x += shadow->offset.x;
     face.y += shadow->offset.y;
   }
-  if (c->is_opaque() and not face.empty()) {
-    g.set_background_color(c->get_background_color());
-    g.fill_rect(face);
-  }
+  c->paint_background(g, face);
   paint(g, c);
 }
 
@@ -336,6 +346,10 @@ std::optional<Dimension> ButtonUI::get_preferred_size(std::shared_ptr<const Comp
                      insets.top + margin.top + height + margin.bottom + insets.bottom };
 }
 
+bool ButtonUI::paints_pressed_face(AbstractButton const *button) const {
+  return paints_pressed(button) and button->get_model()->is_enabled();
+}
+
 void ButtonUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
   auto const *button = static_cast<const AbstractButton*>(c.get());
   auto area = get_content_area(c);
@@ -343,34 +357,32 @@ void ButtonUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) con
     return;
   }
 
-  // The "down" state of a pressed button and of a selected toggle fills the
-  // content area with the darkened face color (the border is painted
-  // separately and turns sunken while pressed). A focused button's face takes
-  // the theme's focus colors instead: the area inside the border's insets --
-  // between the bracket columns and clear of the shadow bands -- which is the
-  // face the label and the outline share.
-  auto const &model = button->get_model();
+  // The "down" state of a pressed button and of an active toggle fills the
+  // face -- the component inside its border insets, margins included -- with
+  // the pressed (light gray) color (the border is painted separately and its
+  // bracket cells take the same fill). A focused button's face takes the
+  // theme's focus colors instead: the same rectangle, between the bracket
+  // columns and clear of the shadow bands, which is the face the label and the
+  // outline share. A held shadowed button moves its face into the shadow's
+  // room (see update); the fill goes with it, so the vacated cells keep the
+  // background.
+  auto insets = c->get_insets();
+  auto face = Rectangle { insets.left, insets.top, c->get_width() - insets.width(), c->get_height() - insets.height() };
+  if (auto shadow = button->get_shadow(); shadow and momentarily_pressed(button)) {
+    face.x += shadow->offset.x;
+    face.y += shadow->offset.y;
+  }
   if (auto focus = focus_colors(button)) {
     auto [foreground, background] = *focus;
     g.set_foreground_color(foreground);
     g.set_background_color(background);
-
-    auto insets = c->get_insets();
-    auto face = Rectangle { insets.left, insets.top, c->get_width() - insets.width(), c->get_height() - insets.height() };
-    // The face of a shadowed button moves into the shadow's room while the
-    // click holds it down; the focus face goes with it, so the button looks
-    // focused at both positions.
-    if (auto shadow = button->get_shadow(); shadow and momentarily_pressed(button)) {
-      face.x += shadow->offset.x;
-      face.y += shadow->offset.y;
-    }
     if (not face.empty()) {
       g.fill_rect(face);
     }
 
-  } else if (paints_pressed(button) and model->is_enabled()) {
+  } else if (paints_pressed_face(button) and not face.empty()) {
     g.set_background_color(pressed_color(button));
-    g.fill_rect(area);
+    g.fill_rect(face);
   }
 
   paint_content(g, c);
@@ -386,11 +398,12 @@ void ButtonUI::paint_content(Graphics &g, std::shared_ptr<const Component> const
   auto metrics = screen.get_text_metrics();
 
   // The label and the leading visual take the focused face's colors when the
-  // theme gives them; the border reads the same colors off the graphics for
-  // its outline.
+  // theme gives them, and the pressed face's background otherwise (the face
+  // fill needs the label drawn on it); the border reads the same colors off
+  // the graphics for its outline.
   auto focus = focus_colors(button);
   auto foreground = focus ? focus->first : text_color(button);
-  auto background = focus ? focus->second : c->get_background_color();
+  auto background = focus ? focus->second : (paints_pressed_face(button) ? pressed_color(button) : c->get_background_color());
   g.set_foreground_color(foreground);
   g.set_background_color(background);
 

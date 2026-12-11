@@ -215,6 +215,41 @@ constexpr SheetEntry SHAPES_AND_MARKS[] = {
     { Symbols::PI, "PI" },
 };
 
+// The block elements the text image renderer can emit in its full set. The
+// safe set is a subset (the half blocks, the shades and the light box
+// drawing); a font that lacks a glyph here shows the terminal's placeholder.
+constexpr SheetEntry IMAGE_BLOCKS[] = {
+    { Char(char32_t(0x2580)), "UPPER HALF BLOCK" },
+    { Char(char32_t(0x2581)), "LOWER ONE EIGHTH BLOCK" },
+    { Char(char32_t(0x2582)), "LOWER ONE QUARTER BLOCK" },
+    { Char(char32_t(0x2583)), "LOWER THREE EIGHTHS BLOCK" },
+    { Char(char32_t(0x2584)), "LOWER HALF BLOCK" },
+    { Char(char32_t(0x2585)), "LOWER FIVE EIGHTHS BLOCK" },
+    { Char(char32_t(0x2586)), "LOWER THREE QUARTERS BLOCK" },
+    { Char(char32_t(0x2587)), "LOWER SEVEN EIGHTHS BLOCK" },
+    { Char(char32_t(0x2589)), "LEFT SEVEN EIGHTHS BLOCK" },
+    { Char(char32_t(0x258A)), "LEFT THREE QUARTERS BLOCK" },
+    { Char(char32_t(0x258B)), "LEFT FIVE EIGHTHS BLOCK" },
+    { Char(char32_t(0x258C)), "LEFT HALF BLOCK" },
+    { Char(char32_t(0x258D)), "LEFT THREE EIGHTHS BLOCK" },
+    { Char(char32_t(0x258E)), "LEFT ONE QUARTER BLOCK" },
+    { Char(char32_t(0x258F)), "LEFT ONE EIGHTH BLOCK" },
+    { Char(char32_t(0x2590)), "RIGHT HALF BLOCK" },
+    { Char(char32_t(0x2594)), "UPPER ONE EIGHTH BLOCK" },
+    { Char(char32_t(0x2595)), "RIGHT ONE EIGHTH BLOCK" },
+    { Char(char32_t(0x2596)), "QUADRANT LOWER LEFT" },
+    { Char(char32_t(0x2597)), "QUADRANT LOWER RIGHT" },
+    { Char(char32_t(0x2598)), "QUADRANT UPPER LEFT" },
+    { Char(char32_t(0x2599)), "QUADRANT UPPER LEFT AND LOWER LEFT AND LOWER RIGHT" },
+    { Char(char32_t(0x259A)), "QUADRANT UPPER LEFT AND LOWER RIGHT" },
+    { Char(char32_t(0x259B)), "QUADRANT UPPER LEFT AND UPPER RIGHT AND LOWER LEFT" },
+    { Char(char32_t(0x259C)), "QUADRANT UPPER LEFT AND UPPER RIGHT AND LOWER RIGHT" },
+    { Char(char32_t(0x259D)), "QUADRANT UPPER RIGHT" },
+    { Char(char32_t(0x259E)), "QUADRANT UPPER RIGHT AND LOWER LEFT" },
+    { Char(char32_t(0x259F)), "QUADRANT UPPER RIGHT AND LOWER RIGHT" },
+    { Char(char32_t(0x25AA)), "BLACK SMALL SQUARE" },
+};
+
 // Every line and corner the borders and separators can be drawn with.
 constexpr SheetEntry BOX_DRAWING[] = {
     { Symbols::DOWN_AND_RIGHT_LIGHT, "DOWN_AND_RIGHT_LIGHT" },
@@ -293,6 +328,7 @@ std::string make_sheet(std::string_view backend) {
   append_section(sheet, "submenu arrow candidates", SUBMENU_ARROWS);
   append_section(sheet, "toolkit names for the same glyphs", TOOLKIT_ALIASES);
   append_section(sheet, "shapes and marks", SHAPES_AND_MARKS);
+  append_section(sheet, "image block glyphs (full set)", IMAGE_BLOCKS);
   append_section(sheet, "box drawing", BOX_DRAWING);
   return sheet;
 }

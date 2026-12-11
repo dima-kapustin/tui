@@ -35,6 +35,13 @@ Shadow {
     Enabled: true
 }
 
+// The text backend's block-art renderer: SAFE uses the symbols the toolkit
+// already draws with, FULL adds the vertical/horizontal eighths and the
+// quadrants for a font that carries the whole Block Elements range.
+TextImage {
+    Glyphs: "SAFE"
+}
+
 Frame {
     BackgroundColor: #c0c0c0
     ForegroundColor: #000000

@@ -60,6 +60,12 @@ protected:
   // paints no "pressed" face (the switch) overrides paint and calls this.
   virtual void paint_content(Graphics &g, std::shared_ptr<const Component> const &c) const;
 
+  // Whether the pressed/selected state fills the content area with the
+  // darkened face (see paint). The label is then drawn on that face too;
+  // the switch leaves the state to its track and keeps the content's
+  // background under the label.
+  virtual bool paints_pressed_face(AbstractButton const *button) const;
+
   // The width of the whole content line: the leading visual, the icon, the
   // icon-text gap and the label. The preferred size and the paint both measure
   // through it, so a laid-out button always has room for what it paints.

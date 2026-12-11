@@ -1,0 +1,61 @@
+#pragma once
+
+#include <tui++/ImageView.h>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace tui {
+
+class KeyEvent;
+
+// Plays a video file into an ImageView, decoding on a worker thread through
+// the FFmpeg libraries. The view shows the latest frame; the worker paces
+// frames by their presentation time and drops a frame more than 300 ms late.
+class VideoView: public ImageView {
+  using base = ImageView;
+
+public:
+  enum class State {
+    CLOSED,
+    PLAYING,
+    PAUSED,
+    ENDED,
+    ERROR
+  };
+
+  VideoView();
+  virtual ~VideoView() override;
+
+  // Opens `path` and starts decoding. False means the file or the FFmpeg
+  // build is unusable; get_error() says why.
+  bool open(std::string const &path);
+
+  // Stops the decoder and releases the file. open() and the destructor call it.
+  void close();
+
+  State get_state() const;
+  std::string get_error() const;
+  double get_duration() const;
+  double get_position() const;
+
+  void play();
+  void pause();
+  void toggle_pause();
+  void seek(double seconds);
+
+  void set_looping(bool looping);
+  bool is_looping() const;
+
+protected:
+  void on_key_pressed(KeyEvent &e) override;
+
+private:
+  void consume_frame(std::uint64_t generation);
+
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+};
+
+}

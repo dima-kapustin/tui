@@ -8,6 +8,7 @@
 #include <unordered_map>
 
 #include <tui++/Point.h>
+#include <tui++/Image.h>
 #include <tui++/Color.h>
 #include <tui++/Border.h>
 #include <tui++/Cursor.h>
@@ -112,6 +113,8 @@ protected:
   Property<std::optional<Cursor>> cursor { this, "Cursor" };
   Property<std::optional<Color>> background_color { this, "BackgroundColor" };
   Property<std::optional<Color>> foreground_color { this, "ForegroundColor" };
+  Property<std::shared_ptr<Image const>> background_image { this, "BackgroundImage" };
+  Property<ImageScale> background_image_scale { this, "BackgroundImageScale", ImageScale::FILL };
 
   mutable std::shared_ptr<InputMap> focus_input_map;
   mutable std::shared_ptr<InputMap> ancestor_input_map;
@@ -702,6 +705,12 @@ public:
 
   virtual void paint(Graphics &g);
 
+  // Paints the face behind this component's content in `area`, expressed in
+  // this component's own coordinates: the opaque background color first, then
+  // the background image scaled to keep its display aspect ratio. A
+  // look-and-feel's ComponentUI calls it before its own painting.
+  void paint_background(Graphics &g, Rectangle const &area) const;
+
   virtual void paint_immediately(Rectangle const &rect) const;
   void paint_immediately(int x, int y, int width, int height) const {
     paint_immediately( { x, y, width, height });
@@ -825,6 +834,22 @@ public:
 
   void set_background_color(std::optional<Color> const &color) {
     this->background_color = color;
+  }
+
+  std::shared_ptr<Image const> const &get_background_image() const {
+    return this->background_image;
+  }
+
+  void set_background_image(std::shared_ptr<Image const> const &image) {
+    this->background_image = image;
+  }
+
+  ImageScale get_background_image_scale() const {
+    return this->background_image_scale;
+  }
+
+  void set_background_image_scale(ImageScale scale) {
+    this->background_image_scale = scale;
   }
 
   std::optional<Color> const& get_foreground_color() const {

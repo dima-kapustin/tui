@@ -82,7 +82,7 @@ void ButtonBorder::paint_border(Component const &c, Graphics &g, int x, int y, i
     }
   }
 
-  paint_bezel(c, g, face_x, face_y, face_width, face_height, is_pressed, is_default);
+  paint_bezel(c, g, face_x, face_y, face_width, face_height, is_pressed, is_momentary, is_default);
 }
 
 // Paints the frame of a BOX: `leading` runs along the top row and the left
@@ -102,16 +102,16 @@ void ButtonBorder::paint_frame(Graphics &g, int w, int h, std::optional<Color> c
   g.draw_vline(w - 1, 0, h - 1);
 }
 
-void ButtonBorder::paint_brackets(Component const &c, Graphics &g, int w, int h, bool is_pressed, bool is_default) const {
+void ButtonBorder::paint_brackets(Component const &c, Graphics &g, int w, int h, bool is_momentary, bool is_default) const {
   if (w < 2 or h < 1) {
     return;
   }
 
-  // Leave the face's own colors: the UI leaves the focus highlight on the
-  // graphics while the button holds the focus. A pressed outline darkens with
-  // the pressed face; the cells behind it keep the background the UI painted
-  // (the focus face's, while a focused button is held down).
-  if (is_pressed) {
+  // Leave the face's own colors: the UI leaves the highlight or the pressed
+  // fill on the graphics when the button holds the focus, is an active toggle
+  // or is held down. A momentary press also darkens the outline glyph itself;
+  // the cells behind it take the face's background.
+  if (is_momentary) {
     g.set_foreground_color(get_dark_shadow_color(c));
   }
 
@@ -120,14 +120,14 @@ void ButtonBorder::paint_brackets(Component const &c, Graphics &g, int w, int h,
   g.draw_char(Char(is_default ? '}' : ']'), w - 1, row);
 }
 
-void ButtonBorder::paint_bezel(Component const &c, Graphics &g, int x, int y, int width, int height, bool is_pressed, bool is_default) const {
+void ButtonBorder::paint_bezel(Component const &c, Graphics &g, int x, int y, int width, int height, bool is_pressed, bool is_momentary, bool is_default) const {
   auto h = height;
   auto w = width;
 
   g.translate(x, y);
 
   if (this->shape == Shape::EDGES) {
-    paint_brackets(c, g, w, h, is_pressed, is_default);
+    paint_brackets(c, g, w, h, is_momentary, is_default);
 
   } else if (is_pressed and is_default) {
     // A pressed default button: one sunken frame in the darkest shadow.

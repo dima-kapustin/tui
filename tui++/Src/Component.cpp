@@ -158,6 +158,27 @@ void Component::paint(Graphics &g) {
   }
 }
 
+void Component::paint_background(Graphics &g, Rectangle const &area) const {
+  if (area.empty()) {
+    return;
+  }
+  if (this->is_opaque()) {
+    g.set_background_color(this->get_background_color());
+    g.fill_rect(area);
+  }
+  if (auto const &image = this->background_image.value()) {
+    auto const target = fit_image(*image, area, this->background_image_scale.value(), screen.get_unit_aspect_ratio());
+    if (not target.empty()) {
+      // A child context crops the image to the face (a button's face is inset
+      // from its shadow's room); the background color is what a sample with
+      // alpha composites against on a cell screen.
+      auto image_graphics = g.create(area);
+      image_graphics->set_background_color(this->get_background_color());
+      image_graphics->draw_image(*image, target.x - area.x, target.y - area.y, target.width, target.height);
+    }
+  }
+}
+
 void Component::repaint(int x, int y, int width, int height) {
   repaint_from(x, y, width, height, shared_from_this());
 }

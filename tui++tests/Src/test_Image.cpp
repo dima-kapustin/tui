@@ -137,4 +137,16 @@ void test_Image() {
   // The fit never collapses to nothing: a bound below one source pixel still
   // reports a visible 1x1.
   CHECK((pixel_metrics.get_image_size(*wide, 1) == Dimension { 1, 1 }));
+
+  // fit_image keeps the image's display aspect in unit space: on a text
+  // screen a cell is twice as tall as wide, so a 4:3 image fits an 80x24
+  // cell area as 64x24 cells and covers it as 80x30.
+  auto photo = Image::from_rgba(400, 300, std::vector<uint8_t>(400 * 300 * 4, 255));
+  CHECK(photo);
+  CHECK((fit_image(*photo, { 0, 0, 80, 24 }, ImageScale::FIT, 2.0) == Rectangle { 8, 0, 64, 24 }));
+  CHECK((fit_image(*photo, { 0, 0, 80, 24 }, ImageScale::FILL, 2.0) == Rectangle { 0, -3, 80, 30 }));
+  CHECK((fit_image(*photo, { 0, 0, 80, 24 }, ImageScale::STRETCH, 2.0) == Rectangle { 0, 0, 80, 24 }));
+
+  // On the pixel screen the units are square.
+  CHECK((fit_image(*photo, { 0, 0, 100, 50 }, ImageScale::FIT, 1.0) == Rectangle { 16, 0, 67, 50 }));
 }

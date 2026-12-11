@@ -5,7 +5,9 @@
 // and keeps the content's background: a face painted under the glyph would be
 // a box in the cell grid, not around the ink the terminal draws. While it is
 // held down, the pressed face spans the whole indicator column -- the glyph's
-// cell and the gap to the label.
+// cell and the gap to the label. An active toggle (selected, no indicator) is
+// highlighted whole, the bracket cells included, like the focused button,
+// and keeps the highlight after the focus leaves.
 //
 // A real Frame with two buttons is shown on the text screen and the emitted
 // escape stream is captured and replayed onto a small VT model (cursor moves,
@@ -22,10 +24,12 @@
 #include <tui++/Point.h>
 #include <tui++/Screen.h>
 #include <tui++/Symbols.h>
+#include <tui++/ToggleButton.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/lookandfeel/basic/ToggleIndicator.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
@@ -434,6 +438,117 @@ void test_ButtonFocus() {
   std::fprintf(stderr, "test_ButtonFocus: ok (keyboard focus underlines, click focus does not)\n");
 }
 
+// An active toggle (selected, no indicator) fills its whole button -- the
+// label, the margins and the bracket cells -- with the pressed (light gray)
+// color once the focus leaves; a focused button keeps the focus colors.
+// Deselecting it returns the normal face. The label is painted after the face
+// fill, so its characters must inherit the face's background instead of
+// resetting it to the content's.
+void test_ToggleFace() {
+  std::fprintf(stderr, "test_ToggleFace: a focused toggle is highlighted, an active one pressed\n");
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+
+  auto dim = screen.get_size();
+  assert(dim.width > 20 and dim.height > 4);
+
+  auto frame = make_component<Frame>();
+  frame->set_size(dim);
+  frame->set_name("toggle face test frame");
+  auto toggle = make_component<ToggleButton>("Run");
+  auto sink = make_component<Button>("Sink");
+  frame->get_content_pane()->add(toggle, BorderLayout::NORTH);
+  frame->get_content_pane()->add(sink, BorderLayout::SOUTH);
+  frame->set_visible(true);
+  drain_events();
+  auto at = toggle->get_location_on_screen();
+
+  auto reemit = [&] {
+    drain_events();
+    dynamic_cast<TextScreen&>(screen).clear();
+    capture.str({ });
+    screen.refresh();
+    auto model = VtModel { dim.height, dim.width };
+    assert(model.apply(capture.str()) && "the text screen's emission must decode");
+    return model;
+  };
+
+  auto color_text = [](Color const &color) {
+    return std::to_string(color.red()) + "," + std::to_string(color.green()) + "," + std::to_string(color.blue());
+  };
+  auto face_is = [&](VtModel const &model, Color const &face) {
+    auto expected = color_text(face);
+    auto insets = toggle->get_insets();
+    for (auto x = at.x + insets.left; x < at.x + toggle->get_width() - insets.right; ++x) {
+      if (model.background[std::size_t(at.y)][std::size_t(x)] != expected) {
+        return false;
+      }
+    }
+    return true;
+  };
+  auto brackets_are = [&](VtModel const &model, Color const &face) {
+    auto expected = color_text(face);
+    return model.background[std::size_t(at.y)][std::size_t(at.x)] == expected
+        and model.background[std::size_t(at.y)][std::size_t(at.x + toggle->get_width() - 1)] == expected;
+  };
+
+  auto const &content = toggle->get_background_color();
+  assert(content.has_value() && "the theme installs the toggle's background");
+  auto const pressed = Color { content->red() * 5 / 6, content->green() * 5 / 6, content->blue() * 5 / 6 };
+
+  // A real click selects the toggle and takes the focus, so the selected
+  // toggle shows the focus face. The press queues repaint events ahead of the
+  // release, which the drain helper drops.
+  auto local = convert_point_from_screen(Point { at.x + toggle->get_width() / 2, at.y + toggle->get_height() / 2 }, frame);
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, local.x, local.y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  assert(toggle->get_model()->is_pressed() && "the press must reach the toggle");
+  drain_events();
+
+  // Held down, the whole button is pressed: the bracket cells take the fill
+  // too, not just the face between them.
+  auto held = reemit();
+  assert(face_is(held, pressed) && "a held button presses its face");
+  assert(brackets_are(held, pressed) && "a held button presses the bracket cells");
+
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, local.x, local.y, false);
+  auto release = screen.get_event_queue().pop();
+  assert(release->id == MousePressEvent::MOUSE_RELEASED && "the release must be the next queued event");
+  frame->dispatch_event(*release);
+  drain_events();
+  assert(toggle->is_selected() && "the click must select the toggle");
+  assert(toggle->is_focus_owner() && "the click must focus the toggle");
+
+  auto focus_background = laf::LookAndFeel::get<std::optional<Color>>(toggle.get(), "ToggleButton.FocusBackgroundColor");
+  assert(focus_background.has_value() && "the text theme gives the toggle a focus face");
+  auto focused = reemit();
+  assert(face_is(focused, *focus_background) && "the clicked toggle shows the focus face across its face");
+  assert(brackets_are(focused, *focus_background) && "the focused outline sits on the focus face");
+
+  // The focus leaves: the active toggle fills the whole button with the
+  // pressed (light gray) color, not the focus colors.
+  sink->request_focus(FocusEvent::Cause::TRAVERSAL_FORWARD);
+  drain_events();
+  assert(not toggle->is_focus_owner());
+  auto active = reemit();
+  assert(face_is(active, pressed) && "the active toggle shows the pressed face without the focus");
+  assert(brackets_are(active, pressed) && "the active outline sits on the pressed face");
+
+  // Deselected, the toggle returns to the ordinary face.
+  toggle->set_selected(false);
+  drain_events();
+  auto off = reemit();
+  assert(face_is(off, *content) && "a deselected toggle returns to the ordinary face");
+  assert(brackets_are(off, *content) && "the ordinary outline keeps the face's background");
+
+  frame->set_visible(false);
+  drain_events();
+  std::cout.rdbuf(old_cout);
+
+  std::fprintf(stderr, "test_ToggleFace: ok\n");
+}
+
 void test_CheckBoxIndicator() {
   std::fprintf(stderr, "test_CheckBoxIndicator: a selected check box keeps the content's background\n");
 
@@ -487,7 +602,7 @@ void test_CheckBoxIndicator() {
   assert(pressed.apply(capture.str()) && "the text screen's emission must decode");
   auto pressed_cells = find_glyph(pressed, std::string { std::string_view { Symbols::CHECK_BOX_CHECKED } });
   assert(pressed_cells.has_value() && "the pressed check box must paint its checked indicator");
-  auto pressed_color = color_text(content->darker());
+  auto pressed_color = color_text(Color { content->red() * 5 / 6, content->green() * 5 / 6, content->blue() * 5 / 6 });
   assert(background_of(pressed, pressed_cells->row, pressed_cells->column) == pressed_color && "the pressed face covers the glyph's cell");
   assert(background_of(pressed, pressed_cells->row, pressed_cells->column + 1) == pressed_color && "the pressed face covers the gap to the label");
   button_model->set_pressed(false);

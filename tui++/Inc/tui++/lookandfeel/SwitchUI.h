@@ -19,8 +19,13 @@ class SwitchUI: public ToggleButtonUI {
 
 protected:
   // The switch paints no "pressed" face fill: the track itself carries the
-  // state (a press flips the model on release, and the track follows).
+  // state (a press flips the model on release, and the track follows), and the
+  // label keeps the content's background.
   virtual void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override;
+
+  virtual bool paints_pressed_face(AbstractButton const *) const override {
+    return false;
+  }
 
   // The leading visual is the track: the two ends and the cells between them,
   // plus the gap to the label.
