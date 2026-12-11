@@ -82,6 +82,7 @@ void test_Widgets();
 void test_BusyIndicator();
 void test_StatusBar();
 void test_TerminalFocus();
+void test_SearchField();
 void test_ColorChooser();
 void test_ColorDepth();
 void test_Slider();
@@ -180,6 +181,7 @@ int main(int argc, char *argv[]) {
   test_BusyIndicator();
   test_StatusBar();
   test_TerminalFocus();
+  test_SearchField();
   test_ColorChooser();
   test_ColorDepth();
   test_Slider();
