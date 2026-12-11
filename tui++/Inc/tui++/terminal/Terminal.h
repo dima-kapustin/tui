@@ -446,6 +446,19 @@ public:
   // position report, ...).
   static std::optional<KeyEvent::KeyCode> decode_csi_key(std::vector<unsigned> const &params, char selector);
 
+  // The key and modifiers a decoded CSI key sequence names. The keyboard
+  // protocols encode a chord differently from the legacy form they replace
+  // (Shift+Tab is `CSI 9 ; 2 u` in the kitty form and `CSI 27 ; 2 ; 9 ~` in
+  // modifyOtherKeys, but `CSI Z` in the legacy one), so the decoder restores
+  // the one key identity components already depend on: Shift+Tab is the
+  // reverse-tab key VK_BACK_TAB without SHIFT, which the focus traversal
+  // keystrokes match.
+  struct CsiKey {
+    KeyEvent::KeyCode key_code = KeyEvent::VK_UNDEFINED;
+    InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS;
+  };
+  static std::optional<CsiKey> decode_csi_key_sequence(std::vector<unsigned> const &params, char selector);
+
   // One key event of the Windows console's win32-input-mode
   // (`CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`, see DECModeOption::WIN32_INPUT_MODE):
   // the virtual-key code, scan code, UTF-16 code unit, key-down flag, the

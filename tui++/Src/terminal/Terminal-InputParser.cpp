@@ -362,6 +362,10 @@ std::optional<KeyEvent::KeyCode> Terminal::decode_csi_key(std::vector<unsigned> 
     return KeyEvent::VK_HOME;
   case 'F':
     return KeyEvent::VK_END;
+  case 'Z':
+    // The parameterized back-tab, `CSI 1 ; 2 Z`; the bare `CSI Z` form is a
+    // fast path in parse_csi().
+    return KeyEvent::VK_BACK_TAB;
   case 'u':
     // The kitty keyboard protocol (see init()): `ESC [ code ; modifier u`. The
     // code is a code point; the modifier is params[1] like the other forms.
@@ -458,6 +462,25 @@ InputEvent::Modifiers Terminal::decode_csi_key_modifiers(std::vector<unsigned> c
   }
 
   return InputEvent::NO_MODIFIERS;
+}
+
+std::optional<Terminal::CsiKey> Terminal::decode_csi_key_sequence(std::vector<unsigned> const &params, char selector) {
+  auto key_code = decode_csi_key(params, selector);
+  if (not key_code) {
+    return std::nullopt;
+  }
+
+  auto key = CsiKey { key_code.value(), decode_csi_key_modifiers(params) };
+  // The keyboard protocols must not turn Shift+Tab -- whose legacy `CSI Z`
+  // form components already match as VK_BACK_TAB -- into Tab+SHIFT;
+  // normalize it back so focus traversal keystrokes match every encoding.
+  if (key.key_code == KeyEvent::VK_TAB and (key.modifiers & InputEvent::SHIFT_DOWN)) {
+    key.key_code = KeyEvent::VK_BACK_TAB;
+  }
+  if (key.key_code == KeyEvent::VK_BACK_TAB) {
+    key.modifiers &= ~InputEvent::SHIFT_DOWN;
+  }
+  return key;
 }
 
 std::optional<Terminal::Win32InputKey> Terminal::decode_win32_input_key(std::vector<unsigned> const &params) {
@@ -583,8 +606,10 @@ void Terminal::InputParser::parse_csi_selector() {
     // parameter (CSI 1;<mod> A) where the terminal sent one -- Ctrl+Up and
     // Ctrl+Home/End arrive this way. Anything else (the 'R' cursor position
     // report, a '<' mouse report's selector, ...) is not a key and is dropped.
-    if (auto key_code = Terminal::decode_csi_key(this->csi_params, selector)) {
-      new_key_event(key_code.value(), decode_csi_key_modifiers(this->csi_params));
+    // The sequence decoder also restores Shift+Tab's reverse-tab identity, so
+    // a component's focus traversal keystrokes match every encoding.
+    if (auto key = Terminal::decode_csi_key_sequence(this->csi_params, selector)) {
+      new_key_event(key->key_code, key->modifiers);
     }
     break;
   }

@@ -14,7 +14,9 @@
 //     small emissions, and the caret is not drawn while the area does not
 //     own the keyboard focus;
 //   * the caret's form and blink period come from the "TextArea.CaretForm" /
-//     "TextArea.CaretBlinkRate" theme defaults, and the setters override them.
+//     "TextArea.CaretBlinkRate" theme defaults, and the setters override them;
+//   * a tab paints as one cell -- a space, or the whitespace marker with
+//     whitespace visible -- never the control-character placeholder.
 
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
@@ -524,4 +526,63 @@ void test_TextArea_caret() {
   std::cout.rdbuf(old_cout);
   std::fprintf(stderr, "test_TextArea_caret: typing row paints %zu/%zu bytes, blink ticks %zu/%zu bytes, images identical\n",
       type_paint.size() + type2_paint.size(), full_paint.size(), blink_off.size() + blink_on.size(), full_paint.size());
+}
+
+// ---------------------------------------------------------------------------
+// A tab occupies one cell of the text area: a space in a plain viewer, the
+// whitespace marker with whitespace visible -- never a control placeholder.
+
+void test_TextArea_tab_glyph() {
+  std::fprintf(stderr, "test_TextArea_tab_glyph: a tab is one cell, not a control placeholder\n");
+
+  auto capture = std::ostringstream { };
+  auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+
+  auto dim = screen.get_size();
+  auto buffer = TextBuffer::create_empty();
+  buffer->replace(0, 0, "a\tb\n");
+  buffer->scan_to_end();
+
+  auto frame = make_component<Frame>();
+  frame->set_size(dim);
+  frame->set_name("tab glyph test frame");
+  auto pane = make_component<ScrollPane>();
+  pane->set_name("tab glyph test pane");
+  frame->add(pane);
+  auto area = make_component<TextArea>();
+  area->set_buffer(buffer);
+  area->set_caret_blink_rate(std::chrono::milliseconds::zero());
+  pane->set_viewport_view(area);
+  frame->set_visible(true);
+  drain_events();
+
+  auto paint = [&] {
+    dynamic_cast<TextScreen&>(screen).clear();
+    screen.refresh();
+    auto bytes = capture.str();
+    capture.str({ });
+    auto model = VtModel { dim.height, dim.width };
+    assert(model.apply(bytes));
+    return model;
+  };
+
+  auto shows = [&](VtModel const &model, std::string const &text) {
+    for (auto y = 0; y < dim.height; ++y) {
+      if (model.row_text(y).find(text) != std::string::npos) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  auto plain = paint();
+  assert(shows(plain, "a b") && "a tab paints as one cell of space");
+
+  area->set_show_whitespace(true);
+  auto marked = paint();
+  auto marker = std::string { std::string_view(Char { char32_t(0xBB) }) };
+  assert(shows(marked, "a" + marker + "b") && "whitespace visible paints the tab marker");
+
+  std::cout.rdbuf(old_cout);
+  std::fprintf(stderr, "test_TextArea_tab_glyph: ok\n");
 }

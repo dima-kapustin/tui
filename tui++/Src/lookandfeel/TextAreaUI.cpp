@@ -212,8 +212,8 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
         }
 
         auto glyph = code;
-        if (util::unicode::glyph_width(code) < 0) {
-          // Control character (other than tab, handled below): show a
+        if (util::unicode::glyph_width(code) < 0 and code != '\t') {
+          // Control character (a tab is one cell, handled below): show a
           // placeholder instead of letting it shift the terminal.
           glyph = '?';
         } else if (area.show_whitespace) {

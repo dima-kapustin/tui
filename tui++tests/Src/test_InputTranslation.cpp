@@ -243,6 +243,27 @@ static void test_csi_key_decode() {
   expect_key({ 27, 3, 13 }, '~', KeyEvent::VK_ENTER);
   expect_key_mods({ 27, 3, 13 }, InputEvent::ALT_DOWN);
 
+  // The back-tab keeps the bare CSI Z meaning (the fast path) and gains the
+  // parameterized form.
+  expect_key({ }, 'Z', KeyEvent::VK_BACK_TAB);
+  expect_key({ 1, 2 }, 'Z', KeyEvent::VK_BACK_TAB);
+
+  // The sequence decoder the parser posts from: Shift+Tab normalizes to the
+  // reverse-tab key the legacy CSI Z form names, so a component's focus
+  // traversal keystrokes match every keyboard protocol.
+  auto expect_sequence = [](std::vector<unsigned> const &params, char selector, KeyEvent::KeyCode expected_key, InputEvent::Modifiers expected_modifiers) {
+    auto key = Terminal::decode_csi_key_sequence(params, selector);
+    CHECK(key.has_value());
+    CHECK(key->key_code == expected_key);
+    CHECK(key->modifiers == expected_modifiers);
+  };
+  expect_sequence({ 9, 2 }, 'u', KeyEvent::VK_BACK_TAB, InputEvent::NO_MODIFIERS);
+  expect_sequence({ 27, 2, 9 }, '~', KeyEvent::VK_BACK_TAB, InputEvent::NO_MODIFIERS);
+  expect_sequence({ 1, 2 }, 'Z', KeyEvent::VK_BACK_TAB, InputEvent::NO_MODIFIERS);
+  expect_sequence({ 9, 6 }, 'u', KeyEvent::VK_BACK_TAB, InputEvent::CTRL_DOWN);
+  expect_sequence({ 9 }, 'u', KeyEvent::VK_TAB, InputEvent::NO_MODIFIERS);
+  expect_sequence({ 13, 2 }, 'u', KeyEvent::VK_ENTER, InputEvent::SHIFT_DOWN);
+
   // Selectors that are not keys (mouse reports, cursor position reports,
   // unknown finals) decode to nothing, as do the unmapped legacy tilde keys.
   auto expect_no_key = [](std::vector<unsigned> const &params, char selector) {
@@ -251,7 +272,6 @@ static void test_csi_key_decode() {
   expect_no_key({ 0, 3, 1 }, 'M');
   expect_no_key({ 0, 3, 1 }, 'm');
   expect_no_key({ }, 'R');
-  expect_no_key({ }, 'Z');
   expect_no_key({ }, 'X');
   expect_no_key({ }, '~');
   expect_no_key({ 0 }, '~');

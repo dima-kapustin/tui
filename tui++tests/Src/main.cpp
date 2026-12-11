@@ -62,6 +62,7 @@ void test_TextScreen_scrollbar_repaint();
 void test_TextScreen_wide_glyph_at_the_viewport_edge();
 void test_TextScreen_control_character_draw();
 void test_TextArea_caret();
+void test_TextArea_tab_glyph();
 void test_TextArea_selection();
 void test_TextArea_find_all();
 void test_TextArea_occurrences();
@@ -152,6 +153,7 @@ int main(int argc, char *argv[]) {
   test_TextScreen_wide_glyph_at_the_viewport_edge();
   test_TextScreen_control_character_draw();
   test_TextArea_caret();
+  test_TextArea_tab_glyph();
   test_TextArea_selection();
   test_TextArea_find_all();
   test_TextArea_occurrences();
