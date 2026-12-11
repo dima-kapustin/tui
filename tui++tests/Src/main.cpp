@@ -87,6 +87,7 @@ void test_PathField();
 void test_FileChooser();
 void test_FilteredTableModel();
 void test_PaintSnapshot();
+void test_EmojiWidth();
 void test_ColorChooser();
 void test_ColorDepth();
 void test_Slider();
@@ -190,6 +191,7 @@ int main(int argc, char *argv[]) {
   test_FileChooser();
   test_FilteredTableModel();
   test_PaintSnapshot();
+  test_EmojiWidth();
   test_ColorChooser();
   test_ColorDepth();
   test_Slider();

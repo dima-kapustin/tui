@@ -705,13 +705,16 @@ int TextField::content_width() const {
 
 int TextField::cells_before(std::size_t index) const {
   auto metrics = screen.get_text_metrics();
+  auto unit = metrics->get_char_width('M');
   auto limit = char_start(this->text, std::min(index, this->text.size()));
   auto cells = 0;
   for (auto offset = std::size_t { 0 }; offset < limit;) {
-    auto length = std::size_t { };
-    auto code = code_at(this->text, offset, length);
-    cells += metrics->get_char_width(code);
-    offset += length;
+    auto cluster = util::cluster_at(this->text, offset);
+    if (cluster.length == 0) {
+      break;
+    }
+    cells += cluster.width * unit;
+    offset += cluster.length;
   }
   return cells;
 }
@@ -753,19 +756,21 @@ int TextField::alignment_offset(int width) const {
 }
 
 std::size_t TextField::index_at(int x) const {
-  auto metrics = screen.get_text_metrics();
+  auto unit = screen.get_text_metrics()->get_char_width('M');
   // The cell of the first glyph: the content origin, offset by the alignment
   // shift and the horizontal scroll (the inverse of the paint mapping).
   auto cell = content_left() + alignment_offset() - view_offset();
   for (auto offset = std::size_t { 0 }; offset < this->text.size();) {
-    auto length = std::size_t { };
-    auto code = code_at(this->text, offset, length);
-    auto width = metrics->get_char_width(code);
+    auto cluster = util::cluster_at(this->text, offset);
+    if (cluster.length == 0) {
+      break;
+    }
+    auto width = cluster.width * unit;
     if (x < cell + (width + 1) / 2) {
       return offset; // the click is on the glyph's left half: the caret goes before it
     }
     cell += width;
-    offset += length;
+    offset += cluster.length;
   }
   return this->text.size();
 }

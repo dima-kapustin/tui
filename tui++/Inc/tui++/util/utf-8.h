@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include <tui++/util/string.h>
@@ -208,6 +209,13 @@ constexpr std::size_t ascii_cell_lanes(std::uint64_t chunk) noexcept {
   return std::popcount(cells);
 }
 
+struct ClusterStep {
+  std::size_t length = 1;
+  int width = 0;
+};
+
+constexpr ClusterStep cluster_step(const char *utf8, std::size_t size);
+
 // The reference scalar implementation. Constant evaluation cannot run the
 // SWAR path (it reads the bytes through memcpy), so glyph_width() keeps this
 // for is_constant_evaluated() -- static assertions and constexpr call sites
@@ -216,19 +224,99 @@ constexpr std::size_t scalar_glyph_width(const char *utf8, std::size_t size) {
   auto width = std::size_t { 0 };
   auto index = std::size_t { 0 };
   while (index < size) {
-    auto cp = char32_t { };
-    auto cp_size = mb_to_c32(utf8 + index, size - index, &cp);
-    if (cp_size < 0) {
-      index += 1;
-      continue;
-    } else if (unicode::is_full_width(cp)) {
-      width += 2;
-    } else if (not (unicode::is_control(cp) or unicode::is_combining(cp))) {
-      width += 1;
-    }
-    index += cp_size;
+    auto step = cluster_step(utf8 + index, size - index);
+    width += std::size_t(std::max(0, step.width));
+    index += step.length;
   }
   return width;
+}
+
+constexpr bool is_emoji_modifier(char32_t cp) {
+  return cp >= 0x1F3FB and cp <= 0x1F3FF;
+}
+
+constexpr bool is_regional_indicator(char32_t cp) {
+  return cp >= 0x1F1E6 and cp <= 0x1F1FF;
+}
+
+constexpr bool is_emoji_tag(char32_t cp) {
+  return cp >= 0xE0020 and cp <= 0xE007F;
+}
+
+// The bytes and terminal cells of the grapheme cluster starting at `utf8`.
+// The scope is the emoji presentation the terminal composes: a base with VS16
+// is its two-cell emoji form, emoji modifiers and ZWJ continuations fold into
+// the base, a regional-indicator pair is one flag, and combining marks ride
+// the base. This is not a full UAX #29 segmentation (no Indic conjuncts).
+constexpr ClusterStep cluster_step(const char *utf8, std::size_t size) {
+  auto cp = char32_t { };
+  auto length = mb_to_c32(utf8, size, &cp);
+  if (length <= 0) {
+    return { 1, 0 };
+  }
+  auto width = unicode::glyph_width(cp);
+  if (width < 0) {
+    width = 0;
+  }
+  auto used = std::size_t(length);
+
+  if (is_regional_indicator(cp)) {
+    if (used < size) {
+      auto next = char32_t { };
+      auto next_length = mb_to_c32(utf8 + used, size - used, &next);
+      if (next_length > 0 and is_regional_indicator(next)) {
+        used += std::size_t(next_length);
+      }
+    }
+    return { used, 2 };
+  }
+
+  for (;;) {
+    if (used >= size) {
+      break;
+    }
+    auto next = char32_t { };
+    auto next_length = mb_to_c32(utf8 + used, size - used, &next);
+    if (next_length <= 0) {
+      break;
+    }
+    if (next == 0xFE0F) {
+      // VS16 asks for the emoji form; the base then takes two cells.
+      if (width < 2) {
+        width = 2;
+      }
+      used += std::size_t(next_length);
+      continue;
+    }
+    if (next == 0xFE0E) {
+      used += std::size_t(next_length);
+      continue;
+    }
+    if (next == 0x200D) {
+      used += std::size_t(next_length);
+      if (used >= size) {
+        break;
+      }
+      auto continuation = char32_t { };
+      auto continuation_length = mb_to_c32(utf8 + used, size - used, &continuation);
+      if (continuation_length > 0 and (unicode::is_full_width(continuation) or is_emoji_modifier(continuation))) {
+        width = 2;
+        used += std::size_t(continuation_length);
+        continue;
+      }
+      continue;
+    }
+    if (is_emoji_modifier(next) or is_emoji_tag(next) or unicode::is_combining(next)) {
+      if (is_emoji_modifier(next)) {
+        width = 2;
+      }
+      used += std::size_t(next_length);
+      continue;
+    }
+    break;
+  }
+
+  return { used, width };
 }
 
 } // namespace detail
@@ -268,20 +356,29 @@ constexpr std::size_t glyph_width(const char *utf8, std::size_t size) {
       break;
     }
 
-    auto cp = char32_t { };
-    auto cp_size = mb_to_c32(utf8 + index, size - index, &cp);
-    if (cp_size < 0) {
-      index += 1;
-      continue;
+    auto step = detail::cluster_step(utf8 + index, size - index);
+    width += std::size_t(std::max(0, step.width));
+    index += step.length;
+    if (index >= size) {
+      break;
     }
-    if (unicode::is_full_width(cp)) {
-      width += 2;
-    } else if (not (unicode::is_control(cp) or unicode::is_combining(cp))) {
-      width += 1;
-    }
-    index += std::size_t(cp_size);
+    continue;
   }
   return width;
+}
+
+// The bytes and terminal cells of the grapheme cluster starting at `index`.
+struct Cluster {
+  std::size_t length = 0;
+  int width = 0;
+};
+
+constexpr Cluster cluster_at(std::string_view text, std::size_t index) {
+  if (index >= text.size()) {
+    return { };
+  }
+  auto step = detail::cluster_step(text.data() + index, text.size() - index);
+  return { step.length, step.width };
 }
 
 constexpr std::size_t glyph_width(const std::string &utf8) {

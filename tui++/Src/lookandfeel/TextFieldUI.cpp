@@ -52,10 +52,13 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
   auto show_selection = field.is_focused_owner();
 
   auto cell = delta;
+  auto unit = metrics->get_char_width('M');
   for (auto offset = std::size_t { 0 }; offset < field.text.size();) {
-    auto length = std::size_t { };
-    auto code = TextField::code_at(field.text, offset, length);
-    auto glyph_width = metrics->get_char_width(code);
+    auto cluster = util::cluster_at(field.text, offset);
+    if (cluster.length == 0) {
+      break;
+    }
+    auto glyph_width = cluster.width * unit;
     if (cell + glyph_width > left and cell < right) {
       if (show_selection and offset >= sel_start and offset < sel_end) {
         g.set_background_color(selection_background);
@@ -64,10 +67,10 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
         g.set_background_color(background);
         g.set_foreground_color(foreground);
       }
-      g.draw_char(Char(code), cell, y);
+      g.draw_string(std::string_view(field.text).substr(offset, cluster.length), cell, y);
     }
     cell += glyph_width;
-    offset += length;
+    offset += cluster.length;
   }
 
   // The placeholder hint, painted while the content is empty: the same
@@ -82,14 +85,16 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
     g.set_foreground_color(hint_color);
     auto cell = left + hint_offset;
     for (auto offset = std::size_t { 0 }; offset < hint.size();) {
-      auto length = std::size_t { };
-      auto code = TextField::code_at(hint, offset, length);
-      auto glyph_width = metrics->get_char_width(code);
+      auto cluster = util::cluster_at(hint, offset);
+      if (cluster.length == 0) {
+        break;
+      }
+      auto glyph_width = cluster.width * unit;
       if (cell + glyph_width > left and cell < right) {
-        g.draw_char(Char(code), cell, y);
+        g.draw_string(hint.substr(offset, cluster.length), cell, y);
       }
       cell += glyph_width;
-      offset += length;
+      offset += cluster.length;
     }
   }
 

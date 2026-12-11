@@ -5,7 +5,6 @@
 #include <tui++/Image.h>
 #include <tui++/Rectangle.h>
 
-#include <tui++/CharIterator.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
 
@@ -102,8 +101,9 @@ public:
 
   // The longest glyph prefix of `text` that fits `max_width`, followed by
   // U+2026 when anything was cut. A prefix that cannot hold the ellipsis
-  // itself yields an empty string; a wide glyph is never split. The text is
-  // expected to be one line: a newline counts as an ordinary glyph here.
+  // itself yields an empty string; a grapheme cluster (an emoji sequence) is
+  // never split. The text is expected to be one line: a newline counts as an
+  // ordinary glyph here.
   std::string elide(std::string_view text, int max_width) const {
     if (max_width <= 0) {
       return { };
@@ -121,13 +121,19 @@ public:
     auto result = std::string { };
     auto room = max_width - ellipsis_width;
     auto used = 0;
-    for (auto ch : to_chars(text)) {
-      auto width = get_char_width(ch.get_code());
+    for (auto offset = std::size_t { 0 }; offset < text.size();) {
+      auto cluster = util::cluster_at(text, offset);
+      if (cluster.length == 0) {
+        break;
+      }
+      auto part = text.substr(offset, cluster.length);
+      auto width = get_width(part);
       if (used + width > room) {
         break;
       }
       used += width;
-      result.append(std::string_view(ch));
+      result.append(part);
+      offset += cluster.length;
     }
     result.append(ELLIPSIS);
     return result;

@@ -202,6 +202,8 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
         }
         auto code = char32_t { };
         auto len = std::size_t(util::utf8_char_decode(window.data() + pos, window.size() - pos, &code));
+        auto cluster = util::cluster_at(window, pos);
+        auto one_cell = false;
 
         // Skipped (no cell consumed): carriage returns and combining marks
         // (the cell terminal cannot attach a combining mark to the previous
@@ -216,20 +218,33 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
           // Control character (a tab is one cell, handled below): show a
           // placeholder instead of letting it shift the terminal.
           glyph = '?';
+          one_cell = true;
         } else if (area.show_whitespace) {
           if (code == ' ') {
             glyph = 0xB7; // middle dot
+            one_cell = true;
           } else if (code == '\t') {
             glyph = 0xBB; // single-cell arrow-like glyph
+            one_cell = true;
           }
         } else if (code == '\t') {
           // A tab consumes one cell of space (no tab stops in a viewer).
           glyph = ' ';
+          one_cell = true;
         }
-        auto glyph_width = util::unicode::glyph_width(glyph);
+        auto advance = one_cell ? std::size_t(len) : cluster.length;
+        if (advance == 0) {
+          pos += 1;
+          continue;
+        }
+        auto cluster_text = one_cell ? std::string(1, char(glyph)) : std::string(window.substr(pos, advance));
+        auto glyph_width = one_cell ? 1 : cluster.width;
         if (glyph_width <= 0) {
           glyph = '?';
           glyph_width = 1;
+          one_cell = true;
+          advance = std::size_t(len);
+          cluster_text = "?";
         }
 
         // The occurrence highlight: the text is whole characters, so a
@@ -265,7 +280,7 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
             draw_cell(Char(' '), cell, row_y);
           }
           cell = right;
-          pos += std::size_t(len);
+          pos += advance;
           break;
         }
 
@@ -274,13 +289,13 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
           // step) but do not draw, so a horizontally scrolled long line does
           // not pay for drawing cells the viewport clips away.
           cell += glyph_width;
-          pos += std::size_t(len);
+          pos += advance;
           continue;
         }
 
         auto in_selection = row_in_block ? (cell >= block->left and cell < block->right) : area.is_selected(base + pos);
         auto in_match = area.is_match(base + pos);
-        auto caret_here = area.caret >= base + pos and area.caret < base + pos + std::size_t(len);
+        auto caret_here = area.caret >= base + pos and area.caret < base + pos + std::uint64_t(advance);
         if (in_selection) {
           // Selected cells use the selection background.
           g.set_background_color(selection_background);
@@ -297,15 +312,23 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
         // above still win the background so a selection stays readable.
         auto attributes = style ? style->attributes : Attributes { };
         g.set_foreground_color(style and style->foreground ? style->foreground : fg);
-        draw_cell(Char(glyph), cell, row_y, attributes);
+        if (one_cell) {
+          draw_cell(Char(glyph), cell, row_y, attributes);
+        } else {
+          g.draw_string(cluster_text, cell * cw, row_y * ch, attributes);
+        }
         if (caret_here and area.is_caret_showing()) {
-          // The caret overwrites the cell it sits on: an inverse block by
+          // The caret overwrites the cell run it sits on: an inverse block by
           // default, an underline under the glyph in the UNDERLINE form.
           auto caret_attribute = area.caret_form == TextArea::CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
-          draw_cell(Char(glyph), cell, row_y, attributes | caret_attribute);
+          if (one_cell) {
+            draw_cell(Char(glyph), cell, row_y, attributes | caret_attribute);
+          } else {
+            g.draw_string(cluster_text, cell * cw, row_y * ch, attributes | caret_attribute);
+          }
         }
         cell += glyph_width;
-        pos += std::size_t(len);
+        pos += advance;
       }
       offset = base + pos; // skip only the fully decoded bytes
       if (offset >= range.end or pos == 0) {
@@ -372,16 +395,23 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     for (auto pos = std::size_t { 0 }; pos < area.placeholder.size() and cell < right;) {
       auto code = char32_t { };
       auto len = std::size_t(util::utf8_char_decode(area.placeholder.data() + pos, area.placeholder.size() - pos, &code));
+      auto cluster = util::cluster_at(area.placeholder, pos);
       auto glyph = code;
+      auto one_cell = false;
       if (code == '\t') {
         glyph = ' ';
+        one_cell = true;
       } else if (util::unicode::glyph_width(code) < 0) {
         glyph = '?';
+        one_cell = true;
       }
-      auto glyph_width = util::unicode::glyph_width(glyph);
+      auto glyph_width = one_cell ? 1 : cluster.width;
+      auto advance = one_cell ? std::size_t(len) : cluster.length;
       if (glyph_width <= 0) {
         glyph = '?';
         glyph_width = 1;
+        one_cell = true;
+        advance = std::size_t(len);
       }
       if (cell == 0) {
         first_glyph = glyph;
@@ -390,10 +420,14 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
         break;
       }
       if (cell >= left) {
-        draw_cell(Char(glyph), cell, 0);
+        if (one_cell) {
+          draw_cell(Char(glyph), cell, 0);
+        } else {
+          g.draw_string(area.placeholder.substr(pos, advance), cell * cw, 0);
+        }
       }
       cell += glyph_width;
-      pos += len;
+      pos += advance;
     }
     if (area.is_caret_showing() and area.caret_cell >= left and area.caret_cell < right) {
       auto caret_attribute = area.caret_form == TextArea::CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;

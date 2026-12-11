@@ -521,14 +521,15 @@ std::pair<std::uint64_t, int> TextArea::offset_cell(std::uint64_t offset) const 
   auto cell = 0;
   auto pos = std::size_t(0);
   while (pos < text.size()) {
-    auto code = char32_t { };
-    auto len = std::size_t(util::utf8_char_decode(text.data() + pos, text.size() - pos, &code));
-    auto glyph = code == '\t' ? char32_t(' ') : code;
-    auto width = util::unicode::glyph_width(glyph);
+    auto cluster = util::cluster_at(text, pos);
+    if (cluster.length == 0) {
+      break;
+    }
+    auto width = text[pos] == '\t' ? 1 : cluster.width;
     if (width > 0) {
       cell += width;
     }
-    pos += len;
+    pos += cluster.length;
   }
   return { line, cell };
 }
@@ -565,21 +566,22 @@ std::uint64_t TextArea::cell_to_offset(std::uint64_t line, int cell) const {
   auto current = 0;
   auto offset = start;
   while (offset < end and current < cell) {
-    auto probe = this->buffer->read(offset, 4);
-    auto code = char32_t { };
-    auto len = std::size_t(util::utf8_char_decode(probe.data(), probe.size(), &code));
-    if (code == '\n') {
+    auto probe = this->buffer->read(offset, 64);
+    auto cluster = util::cluster_at(probe, 0);
+    if (probe.empty() or cluster.length == 0) {
       break;
     }
-    auto glyph = code == '\t' ? char32_t(' ') : code;
-    auto width = util::unicode::glyph_width(glyph);
+    if (probe[0] == '\n') {
+      break;
+    }
+    auto width = probe[0] == '\t' ? 1 : cluster.width;
     if (width > 0) {
       if (current + width > cell) {
         break;
       }
       current += width;
     }
-    offset += len;
+    offset += cluster.length;
   }
   return std::min(offset, end);
 }
