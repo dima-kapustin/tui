@@ -360,6 +360,18 @@ void Terminal::init() {
   // graphic screen keeps images short of the bottom-right corner instead.
   reset_option(DECModeOption::SIXEL_DISPLAY_MODE);
 
+  // Ask for the modifiers the legacy encodings fold away, so Shift+Enter
+  // arrives as Enter with SHIFT_DOWN instead of a plain CR. Each protocol is
+  // ignored by the terminals that do not implement it, and the decoder in
+  // Terminal-InputParser.cpp accepts all three:
+  //   - win32-input-mode: every key as CSI Vk;Sc;Uc;Kd;Cs;Rc_ (Windows);
+  //   - modifyOtherKeys level 1: the keys without an encoding of their own as
+  //     CSI 27;mod;code~ (xterm, mintty, iTerm2);
+  //   - kitty push flag 1 (disambiguate): the same keys as CSI code;mod u.
+  set_option(DECModeOption::WIN32_INPUT_MODE);
+  set_option(ModifyOtherKeysOption::ENABLE);
+  std::cout << "\x1b[>1u"sv;
+
   hide_cursor();
 
   flush();
@@ -372,6 +384,12 @@ void Terminal::deinit() {
   reset_option(DECModeOption::MOUSE_VT200);
   reset_option(DECModeOption::USE_ALTERNATE_SCREEN_BUFFER);
   set_option(DECModeOption::SIXEL_DISPLAY_MODE);
+
+  // Undo the keyboard protocols init() enabled. The kitty push is popped, not
+  // reset: it is a stack entry, not a mode.
+  reset_option(DECModeOption::WIN32_INPUT_MODE);
+  reset_option(ModifyOtherKeysOption::ENABLE);
+  std::cout << "\x1b[<u"sv;
 
   // The cursor, line wrap and pointer shape are changed outside the option
   // list (init() hides the cursor and resets line wrap), so restore them here

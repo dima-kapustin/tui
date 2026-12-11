@@ -71,6 +71,7 @@ void test_CheckBoxIndicator();
 void test_IndicatorAlignment();
 void test_MouseCellHit();
 void test_InputTranslation();
+void test_win32_input_decode();
 void test_text_field();
 void test_Widgets();
 void test_ColorChooser();
@@ -160,6 +161,7 @@ int main(int argc, char *argv[]) {
   test_IndicatorAlignment();
   test_MouseCellHit();
   test_InputTranslation();
+  test_win32_input_decode();
   test_text_field();
   test_Widgets();
   test_ColorChooser();

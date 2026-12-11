@@ -1,6 +1,9 @@
 // Tests of the terminal input translation: the pure decoders that turn SGR
 // mouse reports and CSI key sequences into event parameters, and the mouse
-// state machine the decoders feed.
+// state machine the decoders feed. The CSI decoders cover the legacy
+// cursor/tilde forms, the kitty `CSI code;mod u` form, xterm modifyOtherKeys
+// `CSI 27;mod;code ~` and the Windows win32-input-mode form, which is decoded
+// by its own function below.
 //
 // The translations under test are the ones the InputParser (Terminal.cpp /
 // Terminal-InputParser.cpp) performs; the parser itself reads its bytes from
@@ -185,6 +188,10 @@ static void test_csi_key_decode() {
   expect_key_mods({ 1, 15 }, InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN);
   expect_key_mods({ 1, 16 }, InputEvent::SHIFT_DOWN | InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN);
   expect_key_mods({ 1, 17 }, InputEvent::NO_MODIFIERS);
+  // The kitty protocol packs CapsLock (64) and NumLock (128) into the same
+  // parameter; the lock bits must not hide the modifiers.
+  expect_key_mods({ 13, 66 }, InputEvent::SHIFT_DOWN);
+  expect_key_mods({ 13, 133 }, InputEvent::CTRL_DOWN);
 
   auto expect_key = [](std::vector<unsigned> const &params, char selector, KeyEvent::KeyCode expected) {
     auto key = Terminal::decode_csi_key(params, selector);
@@ -222,6 +229,20 @@ static void test_csi_key_decode() {
   expect_key({ 5, 5 }, '~', KeyEvent::VK_PAGE_UP); // Ctrl+PageUp
   expect_key({ 5, 2 }, '~', KeyEvent::VK_PAGE_UP); // Shift+PageUp
 
+  // The kitty keyboard protocol: ESC [ code ; modifier u. The code is a code
+  // point, the modifier is params[1] like the other forms; Shift+Enter is
+  // CSI 13;2u and Ctrl+I is CSI 105;5u.
+  expect_key({ 13, 2 }, 'u', KeyEvent::VK_ENTER);
+  expect_key({ 13 }, 'u', KeyEvent::VK_ENTER);
+  expect_key({ 109, 5 }, 'u', KeyEvent::VK_M);
+
+  // xterm modifyOtherKeys level 1: ESC [ 27 ; modifier ; code ~. The modifier
+  // stays params[1], the key code moves to params[2].
+  expect_key({ 27, 2, 13 }, '~', KeyEvent::VK_ENTER);
+  expect_key({ 27, 5, 9 }, '~', KeyEvent::VK_TAB);
+  expect_key({ 27, 3, 13 }, '~', KeyEvent::VK_ENTER);
+  expect_key_mods({ 27, 3, 13 }, InputEvent::ALT_DOWN);
+
   // Selectors that are not keys (mouse reports, cursor position reports,
   // unknown finals) decode to nothing, as do the unmapped legacy tilde keys.
   auto expect_no_key = [](std::vector<unsigned> const &params, char selector) {
@@ -239,6 +260,83 @@ static void test_csi_key_decode() {
   expect_no_key({ 7 }, '~');
   expect_no_key({ 28 }, '~'); // Help
   expect_no_key({ 29 }, '~'); // Menu
+  expect_no_key({ 27, 2 }, '~'); // modifyOtherKeys without a key code
+  expect_no_key({ 0 }, 'u');     // kitty form without a key code
+  expect_no_key({ }, 'u');
+}
+
+// ---------------------------------------------------------------------------
+// win32-input-mode decode: CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _, the form the
+// Windows console sends for every key once DECModeOption::WIN32_INPUT_MODE is
+// set (Shift+Enter is the case the mode exists for).
+void test_win32_input_decode() {
+  auto decode = [](std::vector<unsigned> const &params) {
+    return Terminal::decode_win32_input_key(params);
+  };
+
+  // Shift+Enter: VK_RETURN, scan code 28, character CR, key down, the
+  // SHIFT_PRESSED control bit.
+  auto shift_enter = decode({ 13, 28, 13, 1, 16, 1 });
+  CHECK(shift_enter.has_value());
+  CHECK(not shift_enter->typed);
+  CHECK(shift_enter->key_code == KeyEvent::VK_ENTER);
+  CHECK(shift_enter->modifiers == InputEvent::SHIFT_DOWN);
+  CHECK(shift_enter->repeat == 1);
+
+  // Plain Enter keeps the event the CR byte produces, modifiers and all.
+  auto enter = decode({ 13, 28, 13, 1, 0, 1 });
+  CHECK(enter.has_value());
+  CHECK(not enter->typed);
+  CHECK(enter->key_code == KeyEvent::VK_ENTER);
+  CHECK(enter->modifiers == InputEvent::NO_MODIFIERS);
+
+  // Typed text carries the character the key produced.
+  auto a = decode({ 65, 30, 97, 1, 0, 1 });
+  CHECK(a.has_value());
+  CHECK(a->typed);
+  CHECK(a->char_code == U'a');
+
+  // A pasted character has no virtual-key code; its character is decoded
+  // directly, a newline included.
+  auto pasted = decode({ 0, 0, 97, 1, 0, 1 });
+  CHECK(pasted.has_value());
+  CHECK(pasted->typed);
+  CHECK(pasted->char_code == U'a');
+  auto pasted_newline = decode({ 0, 0, 13, 1, 0, 1 });
+  CHECK(pasted_newline.has_value());
+  CHECK(not pasted_newline->typed);
+  CHECK(pasted_newline->key_code == KeyEvent::VK_ENTER);
+
+  // Ctrl+V arrives with a control byte in Uc; the virtual key still names V.
+  auto ctrl_v = decode({ 86, 47, 22, 1, 8, 1 });
+  CHECK(ctrl_v.has_value());
+  CHECK(not ctrl_v->typed);
+  CHECK(ctrl_v->key_code == KeyEvent::VK_V);
+  CHECK(ctrl_v->modifiers == InputEvent::CTRL_DOWN);
+
+  // Shift+Tab keeps the legacy CSI Z meaning, which the focus traversal
+  // keystroke matches.
+  auto back_tab = decode({ 9, 15, 9, 1, 16, 1 });
+  CHECK(back_tab.has_value());
+  CHECK(back_tab->key_code == KeyEvent::VK_BACK_TAB);
+  CHECK(back_tab->modifiers == InputEvent::NO_MODIFIERS);
+
+  auto left = decode({ 37, 75, 0, 1, 0, 1 });
+  CHECK(left.has_value());
+  CHECK(left->key_code == KeyEvent::VK_LEFT);
+
+  auto f1 = decode({ 112, 59, 0, 1, 0, 1 });
+  CHECK(f1.has_value());
+  CHECK(f1->key_code == KeyEvent::VK_F1);
+
+  // A key-up record and a truncated sequence are not events.
+  CHECK(not decode({ 13, 28, 13, 0, 0, 1 }).has_value());
+  CHECK(not decode({ 13, 28, 13, 1, 0 }).has_value());
+
+  // The repeat count rides along for the parser to post.
+  auto repeat = decode({ 13, 28, 13, 1, 0, 3 });
+  CHECK(repeat.has_value());
+  CHECK(repeat->repeat == 3);
 }
 
 // ---------------------------------------------------------------------------

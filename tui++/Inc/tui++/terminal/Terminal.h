@@ -72,6 +72,12 @@ private:
     MOUSE_URXVT_EXT_MODE = 1015,
     MOUSE_PIXEL_POSITION_MODE = 1016,
 
+    // The Windows console's private win32-input-mode: while set, every key
+    // event is delivered as `CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`, so the
+    // modifier state the VT translation would otherwise fold away (Shift+Enter
+    // among it) survives. Ignored by terminals that do not implement it.
+    WIN32_INPUT_MODE = 9001,
+
     // The alternate buffer is exactly the dimensions of the window, without any scrollback region.
     USE_ALTERNATE_SCREEN_BUFFER = 1049,
 
@@ -137,8 +143,13 @@ private:
     MARK_PRIVATE = 3
   };
 
+  // XTMODKEYS: how a modified key that has no encoding of its own (Shift+Enter,
+  // Ctrl+Enter, Ctrl+Tab, Ctrl+I/M/[) is reported. Level 1 covers only those
+  // keys; level 2 reports every modified key as a CSI sequence.
   enum class ModifyOtherKeysOption {
-
+    DISABLE = 0,
+    ENABLE = 1,
+    ENABLE_ALL = 2,
   };
 
   using Option = std::variant<DECModeOption, ModifyKeyboardOption, ModifyCursorKeysOption, ModifyFunctionKeysOption, ModifyOtherKeysOption>;
@@ -220,6 +231,9 @@ private:
     InputReader reader;
     std::vector<unsigned> csi_params;
     bool csi_altered = false;
+    // A win32-input-mode key that carried the high half of a surrogate pair;
+    // the low half arrives in the next sequence, and the pair is posted once.
+    char32_t pending_high_surrogate = 0;
 
   private:
     void parse_esc();
@@ -229,6 +243,7 @@ private:
     void parse_csi();
     void parse_csi_params();
     void parse_csi_selector();
+    void parse_win32_input_key();
     void parse_osc();
     void parse_utf8(char first_byte);
 
@@ -423,10 +438,29 @@ public:
 
   // The key of a parameterized CSI key sequence `ESC [ params ; <selector>`
   // for the selectors that carry keys: the cursor keys 'A'..'D', 'H'/'F'
-  // (Home/End) and the numbered '~' keys (`ESC [ 3 ~` = Delete,
-  // `ESC [ 5 ; 5 ~` = Ctrl+PageUp). Returns nothing for selectors that are
-  // not keys (the mouse reports 'M'/'m', the 'R' cursor position report, ...).
+  // (Home/End), the numbered '~' keys (`ESC [ 3 ~` = Delete, `ESC [ 5 ; 5 ~` =
+  // Ctrl+PageUp) and the two forms the keyboard protocols enabled by init()
+  // add -- the kitty form `ESC [ code ; modifier u` and xterm's
+  // modifyOtherKeys form `ESC [ 27 ; modifier ; code ~`. Returns nothing for
+  // selectors that are not keys (the mouse reports 'M'/'m', the 'R' cursor
+  // position report, ...).
   static std::optional<KeyEvent::KeyCode> decode_csi_key(std::vector<unsigned> const &params, char selector);
+
+  // One key event of the Windows console's win32-input-mode
+  // (`CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`, see DECModeOption::WIN32_INPUT_MODE):
+  // the virtual-key code, scan code, UTF-16 code unit, key-down flag, the
+  // dwControlKeyState bits and the repeat count. A key that produced text
+  // carries `char_code` (`typed`); a key without one (Enter, Tab, an arrow, an
+  // F-key, ...) carries `key_code`. Returns nothing for a key-up record or a
+  // sequence that is not six parameters long.
+  struct Win32InputKey {
+    KeyEvent::KeyCode key_code = KeyEvent::VK_UNDEFINED;
+    Char char_code;
+    InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS;
+    bool typed = false;
+    unsigned repeat = 1;
+  };
+  static std::optional<Win32InputKey> decode_win32_input_key(std::vector<unsigned> const &params);
 
   // Posts an input event on the screen queue, the way the parser does after
   // decoding one report/sequence. The keyboard entry points target the
@@ -592,15 +626,16 @@ public:
   void set_pointer_shape(std::string_view shape);
 
   // Escape sequence that undoes every piece of terminal state init()
-  // changes: mouse reporting (?1000h ?1003h ?1015h ?1006h), the pointer
-  // shape (OSC 22), the alternate screen buffer (?1049h), the hidden cursor
-  // (?25l), DECSDM (?80l) and line wrap (?7l). deinit() sends it on a normal
+  // changes: the kitty keyboard stack (?>1u), modifyOtherKeys (?>4;1m),
+  // win32-input-mode (?9001h), mouse reporting (?1000h ?1003h ?1015h ?1006h),
+  // the pointer shape (OSC 22), the alternate screen buffer (?1049h), the
+  // hidden cursor (?25l), DECSDM (?80l) and line wrap (?7l). deinit() sends it on a normal
   // exit. The platform signal handlers write it directly when the process
   // dies abnormally (Ctrl+C, a fatal signal or an uncaught exception) after a
   // takeover, so the terminal is restored even when no destructor runs; a
   // process that never took the display over has nothing to restore and
   // skips it (see detail::terminal_taken_over).
-  static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
+  static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[>4m\x1b[<u\x1b[?9001l\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
 
   void flush();
 

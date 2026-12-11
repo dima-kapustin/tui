@@ -6,6 +6,87 @@ namespace tui {
 
 constexpr char STRING_TERMINATOR = '\\';
 
+namespace {
+
+// The KeyCode a code point carried by a CSI u or modifyOtherKeys sequence
+// names: the control keys keep their KeyCode, a letter becomes the upper-case
+// KeyCode the Ctrl+letter components match (the way parse_utf8 derives it from
+// a control byte), and every other code point is its own code.
+KeyEvent::KeyCode decode_unicode_key(unsigned code) {
+  switch (code) {
+  case '\r':
+  case '\n':
+    return KeyEvent::VK_ENTER;
+  case '\t':
+    return KeyEvent::VK_TAB;
+  case '\b':
+  case 0x7f:
+    return KeyEvent::VK_BACK_SPACE;
+  case 0x1b:
+    return KeyEvent::VK_ESCAPE;
+  case ' ':
+    return KeyEvent::VK_SPACE;
+  default:
+    return code >= 'a' and code <= 'z' ? KeyEvent::KeyCode(code - 'a' + 'A') : KeyEvent::KeyCode(code);
+  }
+}
+
+// The KeyCode a Windows virtual-key code names for the keys that carry no
+// text: the arrow keys 37..40, Home 36 / End 35, PageUp 33 / PageDown 34,
+// Insert 45 / Delete 46 and F1..F12 112..123.
+std::optional<KeyEvent::KeyCode> decode_win32_virtual_key(unsigned vk) {
+  switch (vk) {
+  case 37:
+    return KeyEvent::VK_LEFT;
+  case 38:
+    return KeyEvent::VK_UP;
+  case 39:
+    return KeyEvent::VK_RIGHT;
+  case 40:
+    return KeyEvent::VK_DOWN;
+  case 36:
+    return KeyEvent::VK_HOME;
+  case 35:
+    return KeyEvent::VK_END;
+  case 33:
+    return KeyEvent::VK_PAGE_UP;
+  case 34:
+    return KeyEvent::VK_PAGE_DOWN;
+  case 45:
+    return KeyEvent::VK_INSERT;
+  case 46:
+    return KeyEvent::VK_DELETE;
+  case 112:
+    return KeyEvent::VK_F1;
+  case 113:
+    return KeyEvent::VK_F2;
+  case 114:
+    return KeyEvent::VK_F3;
+  case 115:
+    return KeyEvent::VK_F4;
+  case 116:
+    return KeyEvent::VK_F5;
+  case 117:
+    return KeyEvent::VK_F6;
+  case 118:
+    return KeyEvent::VK_F7;
+  case 119:
+    return KeyEvent::VK_F8;
+  case 120:
+    return KeyEvent::VK_F9;
+  case 121:
+    return KeyEvent::VK_F10;
+  case 122:
+    return KeyEvent::VK_F11;
+  case 123:
+    return KeyEvent::VK_F12;
+  default:
+    return std::nullopt;
+  }
+}
+
+}
+
 void Terminal::InputParser::parse_event() {
   switch (char c = consume(this->terminal.read_input_timeout)) {
   case '\x1b':
@@ -93,6 +174,12 @@ void Terminal::InputParser::parse_esc() {
     break;
   case ']':
     parse_osc();
+    break;
+
+  case '\r':
+  case '\n':
+    // Alt+Enter: xterm with altSendsEscape and mintty send ESC CR.
+    new_key_event(KeyEvent::VK_ENTER, InputEvent::ALT_DOWN);
     break;
 
   case '\x1b':
@@ -275,7 +362,21 @@ std::optional<KeyEvent::KeyCode> Terminal::decode_csi_key(std::vector<unsigned> 
     return KeyEvent::VK_HOME;
   case 'F':
     return KeyEvent::VK_END;
+  case 'u':
+    // The kitty keyboard protocol (see init()): `ESC [ code ; modifier u`. The
+    // code is a code point; the modifier is params[1] like the other forms.
+    // Event types and alternate keys are not requested and would add further
+    // parameters, so they are ignored.
+    if (params.empty() or params[0] == 0) {
+      return std::nullopt;
+    }
+    return decode_unicode_key(params[0]);
   case '~':
+    if (params.size() >= 3 and params[0] == 27) {
+      // xterm modifyOtherKeys (see init()): `ESC [ 27 ; modifier ; code ~`.
+      // The modifier stays params[1]; the key code moves to params[2].
+      return decode_unicode_key(params[2]);
+    }
     // The numbered keys, ESC [ <code> ~: Insert, Delete, PageUp/Down and
     // F5..F12 (the unnumbered legacy keys of the table -- Find, Select,
     // Help, ... -- are not translated).
@@ -319,7 +420,11 @@ InputEvent::Modifiers Terminal::decode_csi_key_modifiers(std::vector<unsigned> c
     return InputEvent::Modifiers::NONE;
   }
 
-  switch (params[1]) {
+  // The kitty protocol packs the lock keys into the same parameter on top of
+  // the modifier bits (CapsLock 64, NumLock 128); only the low four bits of
+  // the mask choose the modifiers.
+  auto value = params[1] > 1 ? 1 + ((params[1] - 1) & 0x0F) : params[1];
+  switch (value) {
   case 2:
     return InputEvent::SHIFT_DOWN;
   case 3:
@@ -355,6 +460,110 @@ InputEvent::Modifiers Terminal::decode_csi_key_modifiers(std::vector<unsigned> c
   return InputEvent::NO_MODIFIERS;
 }
 
+std::optional<Terminal::Win32InputKey> Terminal::decode_win32_input_key(std::vector<unsigned> const &params) {
+  // CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ -- see DECModeOption::WIN32_INPUT_MODE.
+  if (params.size() < 6 or params[3] == 0) {
+    return std::nullopt;
+  }
+
+  auto const vk = params[0] ? params[0] : params[2];
+  auto const uc = params[2];
+  auto const control_state = params[4];
+
+  // dwControlKeyState: 0x10 Shift, 0x0C the two Ctrl keys, 0x03 the two Alt
+  // keys; the lock and enhanced-key bits are not modifiers.
+  auto key = Win32InputKey { };
+  key.repeat = params[5] ? params[5] : 1;
+  if (control_state & 0x10) {
+    key.modifiers |= InputEvent::SHIFT_DOWN;
+  }
+  if (control_state & 0x0C) {
+    key.modifiers |= InputEvent::CTRL_DOWN;
+  }
+  if (control_state & 0x03) {
+    key.modifiers |= InputEvent::ALT_DOWN;
+  }
+
+  auto const ctrl = bool(key.modifiers & InputEvent::CTRL_DOWN);
+  auto const alt = bool(key.modifiers & InputEvent::ALT_DOWN);
+  auto const printable = uc >= 0x20 and uc != 0x7f;
+
+  // The keys that carry a character of their own in Uc still map to the
+  // KeyCode the legacy encodings produce for them. A pasted character has no
+  // virtual-key code (Vk = 0), so `vk` fell back to Uc above and a pasted
+  // newline still becomes Enter.
+  switch (vk) {
+  case 13:
+    key.key_code = KeyEvent::VK_ENTER;
+    return key;
+  case 9:
+    // Shift+Tab is the reverse-tab key the legacy encoding makes of CSI Z;
+    // the focus traversal keystrokes match VK_BACK_TAB without modifiers.
+    key.key_code = key.modifiers & InputEvent::SHIFT_DOWN ? KeyEvent::VK_BACK_TAB : KeyEvent::VK_TAB;
+    key.modifiers &= ~InputEvent::SHIFT_DOWN;
+    return key;
+  case 8:
+    key.key_code = KeyEvent::VK_BACK_SPACE;
+    return key;
+  case 27:
+    key.key_code = KeyEvent::VK_ESCAPE;
+    return key;
+  case 32:
+    key.key_code = KeyEvent::VK_SPACE;
+    return key;
+  }
+
+  if (ctrl and alt and printable) {
+    // AltGr: Windows reports it as Ctrl+Alt with the composed character in Uc
+    // -- text, not a chord.
+    key.typed = true;
+    key.char_code = Char(char32_t(uc));
+    return key;
+  }
+
+  if (ctrl) {
+    // Ctrl+letter arrives with a control byte in Uc (Ctrl+V = 0x16); the
+    // virtual-key code still names the letter, as the upper case parse_utf8
+    // derives from a control byte.
+    if (vk >= 'A' and vk <= 'Z') {
+      key.key_code = KeyEvent::KeyCode(vk);
+    } else if (auto special = decode_win32_virtual_key(vk)) {
+      key.key_code = special.value();
+    } else if (printable) {
+      key.key_code = KeyEvent::KeyCode(uc);
+    } else {
+      return std::nullopt;
+    }
+    return key;
+  }
+
+  if (alt) {
+    // Alt+key has the ESC prefix in the legacy encoding; parse_esc reports the
+    // character it prefixes, so the character field names the key.
+    if (printable) {
+      key.key_code = KeyEvent::KeyCode(uc);
+    } else if (auto special = decode_win32_virtual_key(vk)) {
+      key.key_code = special.value();
+    } else {
+      return std::nullopt;
+    }
+    return key;
+  }
+
+  if (printable) {
+    key.typed = true;
+    key.char_code = Char(char32_t(uc));
+    return key;
+  }
+
+  if (auto special = decode_win32_virtual_key(vk)) {
+    key.key_code = special.value();
+    return key;
+  }
+
+  return std::nullopt;
+}
+
 void Terminal::InputParser::parse_csi_selector() {
   switch (char selector = consume()) {
   case 'M':
@@ -363,16 +572,54 @@ void Terminal::InputParser::parse_csi_selector() {
   case 'm':
     new_mouse_event(false);
     break;
+  case '_':
+    // win32-input-mode: every key, with its modifier state and repeat count.
+    parse_win32_input_key();
+    break;
   default:
-    // The key selectors: the cursor keys 'A'..'D', Home/End 'H'/'F' and the
-    // numbered '~' keys, with the xterm modifier parameter (CSI 1;<mod> A)
-    // where the terminal sent one -- Ctrl+Up and Ctrl+Home/End arrive this
-    // way. Anything else (the 'R' cursor position report, a '<' mouse
-    // report's selector, ...) is not a key and is dropped.
+    // The key selectors: the cursor keys 'A'..'D', Home/End 'H'/'F', the
+    // numbered '~' keys and the keyboard-protocol forms -- 'u' (kitty) and
+    // '~' with a 27 prefix (modifyOtherKeys) -- with the xterm modifier
+    // parameter (CSI 1;<mod> A) where the terminal sent one -- Ctrl+Up and
+    // Ctrl+Home/End arrive this way. Anything else (the 'R' cursor position
+    // report, a '<' mouse report's selector, ...) is not a key and is dropped.
     if (auto key_code = Terminal::decode_csi_key(this->csi_params, selector)) {
       new_key_event(key_code.value(), decode_csi_key_modifiers(this->csi_params));
     }
     break;
+  }
+}
+
+void Terminal::InputParser::parse_win32_input_key() {
+  auto key = Terminal::decode_win32_input_key(this->csi_params);
+  if (not key) {
+    return;
+  }
+
+  if (not key->typed) {
+    for (auto i = 0u; i < key->repeat; ++i) {
+      new_key_event(key->key_code, key->modifiers);
+    }
+    return;
+  }
+
+  // A character outside the BMP arrives as two sequences, one per surrogate
+  // half; hold the high half until the low one completes the pair.
+  auto code = key->char_code.get_code();
+  if (code >= 0xD800 and code <= 0xDBFF) {
+    this->pending_high_surrogate = code;
+    return;
+  }
+  if (code >= 0xDC00 and code <= 0xDFFF) {
+    if (not this->pending_high_surrogate) {
+      return;
+    }
+    code = 0x10000 + ((this->pending_high_surrogate - 0xD800) << 10) + (code - 0xDC00);
+  }
+  this->pending_high_surrogate = 0;
+
+  for (auto i = 0u; i < key->repeat; ++i) {
+    new_key_event(Char(code), key->modifiers);
   }
 }
 
