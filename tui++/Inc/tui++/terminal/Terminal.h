@@ -7,10 +7,12 @@
 #include <iostream>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include <tui++/Event.h>
 #include <tui++/Color.h>
+#include <tui++/terminal/BracketedPaste.h>
 #include <tui++/Cursor.h>
 #include <tui++/Screen.h>
 #include <tui++/Dimension.h>
@@ -80,6 +82,10 @@ private:
 
     // The alternate buffer is exactly the dimensions of the window, without any scrollback region.
     USE_ALTERNATE_SCREEN_BUFFER = 1049,
+
+    // Bracketed paste: the terminal wraps pasted text in ESC[200~ ...
+    // ESC[201~, so the editor can treat it as one data block instead of keys.
+    BRACKETED_PASTE = 2004,
 
     // DECSDM (Sixel Display Mode): when set, the text cursor stays at the
     // top-left corner of a sixel image after it is drawn. It is kept reset
@@ -235,6 +241,11 @@ private:
     // the low half arrives in the next sequence, and the pair is posted once.
     char32_t pending_high_surrogate = 0;
 
+    // A bracketed paste in progress: bytes are data until ESC[201~, even when
+    // the marker is split across reads.
+    BracketedPaste paste;
+    bool pasting = false;
+
   private:
     void parse_esc();
 
@@ -243,6 +254,7 @@ private:
     void parse_csi();
     void parse_csi_params();
     void parse_csi_selector();
+    void parse_paste();
     void parse_win32_input_key();
     void parse_osc();
     void parse_utf8(char first_byte);
@@ -482,6 +494,7 @@ public:
   // normally reaches these through the parser only.
   void new_key_event(const Char &c, InputEvent::Modifiers key_modifiers);
   void new_key_event(KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers);
+  void new_paste_event(std::string text);
   void new_mouse_event(MousePressEvent::Type type, MousePressEvent::Button button, InputEvent::Modifiers key_modifiers, int x, int y);
   void new_mouse_wheel_event(int wheel_rotation, InputEvent::Modifiers key_modifiers, int x, int y);
   void new_mouse_move_event(InputEvent::Modifiers modifiers, int x, int y);
@@ -640,15 +653,16 @@ public:
 
   // Escape sequence that undoes every piece of terminal state init()
   // changes: the kitty keyboard stack (?>1u), modifyOtherKeys (?>4;1m),
-  // win32-input-mode (?9001h), mouse reporting (?1000h ?1003h ?1015h ?1006h),
-  // the pointer shape (OSC 22), the alternate screen buffer (?1049h), the
-  // hidden cursor (?25l), DECSDM (?80l) and line wrap (?7l). deinit() sends it on a normal
-  // exit. The platform signal handlers write it directly when the process
-  // dies abnormally (Ctrl+C, a fatal signal or an uncaught exception) after a
-  // takeover, so the terminal is restored even when no destructor runs; a
-  // process that never took the display over has nothing to restore and
-  // skips it (see detail::terminal_taken_over).
-  static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[>4m\x1b[<u\x1b[?9001l\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
+  // win32-input-mode (?9001h), bracketed paste (?2004h), mouse reporting
+  // (?1000h ?1003h ?1015h ?1006h), the pointer shape (OSC 22), the alternate
+  // screen buffer (?1049h), the hidden cursor (?25l), DECSDM (?80l) and line
+  // wrap (?7l). deinit() sends it on a normal exit. The platform signal
+  // handlers write it directly when the process dies abnormally (Ctrl+C, a
+  // fatal signal or an uncaught exception) after a takeover, so the terminal
+  // is restored even when no destructor runs; a process that never took the
+  // display over has nothing to restore and skips it (see
+  // detail::terminal_taken_over).
+  static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[>4m\x1b[<u\x1b[?9001l\x1b[?2004l\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
 
   void flush();
 

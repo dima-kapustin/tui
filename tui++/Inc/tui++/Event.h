@@ -12,6 +12,7 @@
 #include <tui++/event/HierarchyEvent.h>
 #include <tui++/event/HierarchyBoundsEvent.h>
 #include <tui++/event/InvocationEvent.h>
+#include <tui++/event/PasteEvent.h>
 
 #include <tui++/event/EventListener.h>
 
@@ -63,6 +64,11 @@ struct event_type<ItemEvent> {
 template<>
 struct event_type<KeyEvent> {
   constexpr static EventType value = EventType::KEY;
+};
+
+template<>
+struct event_type<PasteEvent> {
+  constexpr static EventType value = EventType::PASTE;
 };
 
 template<>

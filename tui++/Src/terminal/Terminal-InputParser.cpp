@@ -88,6 +88,11 @@ std::optional<KeyEvent::KeyCode> decode_win32_virtual_key(unsigned vk) {
 }
 
 void Terminal::InputParser::parse_event() {
+  if (this->pasting) {
+    parse_paste();
+    return;
+  }
+
   switch (char c = consume(this->terminal.read_input_timeout)) {
   case '\x1b':
     parse_esc();
@@ -588,7 +593,15 @@ std::optional<Terminal::Win32InputKey> Terminal::decode_win32_input_key(std::vec
 }
 
 void Terminal::InputParser::parse_csi_selector() {
-  switch (char selector = consume()) {
+  auto selector = consume();
+  if (selector == '~' and this->csi_params.size() == 1 and this->csi_params[0] == 200) {
+    this->paste = BracketedPaste { };
+    this->pasting = true;
+    parse_paste();
+    return;
+  }
+
+  switch (selector) {
   case 'M':
     new_mouse_event(true);
     break;
@@ -612,6 +625,23 @@ void Terminal::InputParser::parse_csi_selector() {
       new_key_event(key->key_code, key->modifiers);
     }
     break;
+  }
+}
+
+void Terminal::InputParser::parse_paste() {
+  // The payload's bytes are data, not keys. A byte that is not there yet ends
+  // this read; parse_event resumes the same accumulator on the next one, so a
+  // marker split across reads is still recognized.
+  for (;;) {
+    auto c = consume(this->terminal.read_input_timeout);
+    if (c == 0) {
+      return;
+    }
+    if (this->paste.feed(c)) {
+      this->pasting = false;
+      this->terminal.new_paste_event(this->paste.take());
+      return;
+    }
   }
 }
 

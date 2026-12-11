@@ -246,6 +246,15 @@ void TextField::init() {
   add_listener([this](FocusEvent &e) {
     focus_changed(e.id == FocusEvent::FOCUS_GAINED);
   });
+  add_listener([this](PasteEvent &e) {
+    if (not this->editable) {
+      return;
+    }
+    // A field is one line: a pasted block folds its line breaks to spaces,
+    // exactly as the clipboard path does.
+    this->replace_range(get_selection_start(), get_selection_end(), valid_utf8(single_line(e.text)));
+    e.consume();
+  });
   add_listener([this](MousePressEvent &e) {
     on_mouse_pressed(e);
   });

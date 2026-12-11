@@ -226,6 +226,16 @@ void TextArea::init() {
     focus_changed(e.id == FocusEvent::FOCUS_GAINED);
   });
 
+  // A bracketed paste is data, not keys: insert the whole block through the
+  // normal edit path, newlines included. A read-only area ignores it.
+  add_listener([this](PasteEvent &e) {
+    if (this->readonly) {
+      return;
+    }
+    insert_text(e.text);
+    e.consume();
+  });
+
   // The standard text popup of a text component (see TextPopupMenu). On a
   // read-only area its editing rows disable themselves; Copy and Select All
   // stay available.

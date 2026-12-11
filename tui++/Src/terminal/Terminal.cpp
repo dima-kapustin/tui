@@ -353,6 +353,7 @@ void Terminal::init() {
   set_option(DECModeOption::MOUSE_ANY_EVENT);
   set_option(DECModeOption::MOUSE_URXVT_EXT_MODE);
   set_option(DECModeOption::MOUSE_SGR_EXT_MODE);
+  set_option(DECModeOption::BRACKETED_PASTE);
 
   // Keep the terminal's default sixel cursor behaviour: the cursor advances
   // past each image's bottom-right corner (the mode set variant makes some
@@ -382,6 +383,7 @@ void Terminal::deinit() {
   reset_option(DECModeOption::MOUSE_URXVT_EXT_MODE);
   reset_option(DECModeOption::MOUSE_ANY_EVENT);
   reset_option(DECModeOption::MOUSE_VT200);
+  reset_option(DECModeOption::BRACKETED_PASTE);
   reset_option(DECModeOption::USE_ALTERNATE_SCREEN_BUFFER);
   set_option(DECModeOption::SIXEL_DISPLAY_MODE);
 
@@ -426,6 +428,16 @@ void Terminal::new_key_event(const Char &c, InputEvent::Modifiers key_modifiers)
 
 void Terminal::new_key_event(KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers) {
   screen.post_system<KeyEvent>(KeyboardFocusManager::single->get_focused_window(), KeyEvent::KEY_PRESSED, key_code, key_modifiers);
+}
+
+void Terminal::new_paste_event(std::string text) {
+  // The focus owner receives the block; a window-level key owner has no text
+  // component to insert into, so the event is ignored there.
+  auto owner = KeyboardFocusManager::single->get_focus_owner();
+  if (not owner) {
+    return;
+  }
+  screen.post_system<PasteEvent>(owner, std::move(text));
 }
 
 void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Button button, InputEvent::Modifiers key_modifiers, int x, int y) {

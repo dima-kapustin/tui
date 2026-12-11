@@ -23,6 +23,7 @@ class MouseOverEvent;
 class MouseClickEvent;
 class MousePressEvent;
 class MouseWheelEvent;
+class PasteEvent;
 class WindowEvent;
 
 template<typename MouseEvent>
@@ -97,6 +98,12 @@ template<>
 class EventListener<MouseWheelEvent> : public BasicEventListener<MouseWheelEvent> {
 public:
   virtual void mouse_wheel_moved(MouseWheelEvent &e) = 0;
+};
+
+template<>
+class EventListener<PasteEvent> : public BasicEventListener<PasteEvent> {
+public:
+  virtual void paste(PasteEvent &e) = 0;
 };
 
 template<>
