@@ -194,24 +194,29 @@ void test_Menu() {
   CHECK(popup_window.get() != frame.get());
 
   // Hovering a popup item arms it (the rollover highlight inside the popup).
+  auto item_loc = item->get_location_on_screen();
+  auto item_sz = item->get_size();
+  auto item_window = file_menu->get_popup_menu()->get_containing_window();
+  auto item_local = convert_point_from_screen(Point { item_loc.x + item_sz.width / 2, item_loc.y + item_sz.height / 2 }, item_window);
   {
-    auto item_loc = item->get_location_on_screen();
-    auto item_sz = item->get_size();
-    auto item_center = Point { item_loc.x + item_sz.width / 2, item_loc.y + item_sz.height / 2 };
-    auto item_window = file_menu->get_popup_menu()->get_containing_window();
-    auto item_local = convert_point_from_screen(item_center, item_window);
     drain();
     screen.post<MouseMoveEvent>(item_window, InputEvent::NO_MODIFIERS, item_local.x, item_local.y);
     dispatch_mouse(item_window, screen.get_event_queue().pop());
     CHECK(item->is_armed());
   }
 
-  // The item's action fires; the click handler also closes the popup.
-  item->do_click();
-  CHECK(fired == 1);
-  file_menu->set_popup_menu_visible(false);
-  drain();
-  CHECK(not file_menu->is_popup_menu_visible());
+  // A mouse pick of the row fires its action and closes the pulldown: the
+  // hover above puts the row and its popup on the selection path, and the
+  // pick clears it (see MenuItemUI::do_click).
+  {
+    drain();
+    screen.post<MousePressEvent>(item_window, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, item_local.x, item_local.y, false);
+    dispatch_mouse(item_window, screen.get_event_queue().pop());
+    screen.post<MousePressEvent>(item_window, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, item_local.x, item_local.y, false);
+    dispatch_mouse(item_window, screen.get_event_queue().pop());
+    CHECK(fired == 1);
+    CHECK(not file_menu->is_popup_menu_visible());
+  }
 
   // With the popup gone, the frame is the topmost window again.
   auto again = screen.get_window_at(popup_point);
@@ -744,8 +749,10 @@ void test_MenuSubmenu() {
 
     // A highlight change repaints the row; the arrow must reach the terminal
     // as one whole character, not as bytes split in the middle of its UTF-8
-    // sequence (a broken sequence shows as a boxed question mark).
-    for (auto armed : { true, false }) {
+    // sequence (a broken sequence shows as a boxed question mark). The open
+    // submenu put its row on the selection path, which armed it: the first
+    // flip below takes the highlight off.
+    for (auto armed : { false, true }) {
       auto highlight = std::ostringstream { };
       auto *old_highlight_cout = std::cout.rdbuf(highlight.rdbuf());
       scheme_menu->set_armed(armed);
@@ -864,8 +871,9 @@ void test_MenuSubmenu() {
     CHECK(scheme_menu->is_popup_menu_visible());
   }
 
-  // Click Dark in the submenu: its action fires and the radio group moves to
-  // it. The popup chain was opened directly (demo style), so it stays up.
+  // Click Dark in the submenu: its action fires, the radio group moves to
+  // it, and the pick closes the whole popup chain (every row of a pulldown
+  // is on the selection path now, and a pick clears it).
   {
     auto submenu_popup = scheme_menu->get_popup_menu()->get_containing_window();
     auto dark_loc = dark->get_location_on_screen();
@@ -875,21 +883,25 @@ void test_MenuSubmenu() {
     CHECK(dark->is_selected());
     CHECK(not classic->is_selected());
     CHECK(not system->is_selected());
-    CHECK(file_menu->is_popup_menu_visible());
-    CHECK(scheme_menu->is_popup_menu_visible());
+    CHECK(not file_menu->is_popup_menu_visible());
+    CHECK(not scheme_menu->is_popup_menu_visible());
   }
 
-  // Closing the top-level popup (as a pick's action does) takes the open
-  // submenu down with it.
+  // Closing the top-level popup takes an open submenu down with it.
+  file_menu->set_popup_menu_visible(true);
+  scheme_menu->set_popup_menu_visible(true);
+  drain();
+  CHECK(scheme_menu->is_popup_menu_visible());
   file_menu->set_popup_menu_visible(false);
   drain();
   CHECK(not file_menu->is_popup_menu_visible());
   CHECK(not scheme_menu->is_popup_menu_visible());
 
-  // Reopen and click a check item of the File popup: the pick toggles it and
-  // the row keeps its highlight (the pick did not dismiss the popup, so the
-  // row under the pointer stays armed -- the click's press animation must not
-  // leave it looking unselected).
+  // A menu that opts out of closing -- CheckBoxMenuItem.DoNotCloseOnMouseClick
+  // -- stays up on a pick: click a check item of the File popup, the pick
+  // toggles it and the row keeps its highlight (the click's press animation
+  // must not leave it looking unselected).
+  laf::LookAndFeel::put("CheckBoxMenuItem.DoNotCloseOnMouseClick", true);
   {
     auto loc = file_menu->get_location_on_screen();
     auto local = convert_point_from_screen(Point { loc.x + file_menu->get_width() / 2, loc.y + file_menu->get_height() / 2 }, frame);
@@ -919,6 +931,7 @@ void test_MenuSubmenu() {
   }
 
   file_menu->set_popup_menu_visible(false);
+  laf::LookAndFeel::put("CheckBoxMenuItem.DoNotCloseOnMouseClick", false);
   frame->set_visible(false);
   drain();
 

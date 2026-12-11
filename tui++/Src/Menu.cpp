@@ -1,5 +1,6 @@
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>
+#include <tui++/MenuSelectionManager.h>
 #include <tui++/Screen.h>
 #include <tui++/Window.h>
 
@@ -67,6 +68,15 @@ void Menu::set_popup_menu_visible(bool value) {
       // Set location of popupMenu (pulldown or pullright)
       auto p = this->custom_menu_location.has_value() ? this->custom_menu_location.value() : get_popup_menu_origin();
       this->popup_menu->show(shared_from_this(), p.x, p.y);
+
+      // A pulldown opens just for this menu, not through a selection-path
+      // change, so PopupMenu::set_visible leaves it off the menu system's
+      // path. Put it there once it is up: hovering a row extends the path
+      // (MenuItemUI::get_path) and picking one clears it, which hides the
+      // popup -- and the submenus above it -- before the action runs.
+      auto path = get_ui()->get_path();
+      path.emplace_back(this->popup_menu);
+      MenuSelectionManager::single->set_selected_path(path);
     } else {
       this->popup_menu->set_visible(false);
     }

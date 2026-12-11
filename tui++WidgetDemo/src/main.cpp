@@ -107,12 +107,17 @@ namespace tui {
 class WidgetDemoTextLine: public Panel {
   std::string text;
 
-  // The line box belongs to the current backend: one cell on the text screen,
-  // the font's line height in pixels on the sixel one. A fixed height would
-  // leave the line one pixel tall after a live switch.
+  // The preferred size is the text's current measurement: its width keeps a
+  // dialog packed to its content from clipping the line, and the line box
+  // belongs to the current backend -- one cell on the text screen, the font's
+  // line height in pixels on the sixel one (a fixed height would leave the
+  // line one pixel tall after a live switch).
   void update_preferred_size() {
     auto metrics = screen.get_text_metrics();
-    set_preferred_size(Dimension { 0, metrics ? metrics->get_line_height() : 1 });
+    auto text = Messages::get(this->text);
+    set_preferred_size(Dimension {
+      metrics ? metrics->get_width(text) : int(text.size()),
+      metrics ? metrics->get_line_height() : 1 });
   }
 
 public:
