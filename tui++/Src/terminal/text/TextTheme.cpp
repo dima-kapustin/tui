@@ -307,6 +307,8 @@ void TextTheme::init_component_defaults() {
   put("TextArea.MatchBackgroundColor", Color { 96, 62, 20 });
   put("TextArea.OccurrenceBackgroundColor", Color { 70, 56, 26 });
   put("TextArea.MessageForegroundColor", Color { 240, 200, 90 });
+  // The hint an empty area shows is quieter than its content.
+  put("TextArea.PlaceholderForegroundColor", textInactiveText.value_or(GRAY_COLOR));
 
   // The tree's rows sit on the window colors and its selection on the text
   // highlight pair; the guide lines use the dim control shadow so they stay

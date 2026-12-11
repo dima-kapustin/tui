@@ -50,6 +50,7 @@ void test_ColumnLayout();
 void test_Theme();
 void test_ThemeDocument();
 void test_TextArea_editing();
+void test_TextAreaErgonomics();
 void test_TextScreen_scroll();
 void test_TextScreen_horizontal_scroll();
 void test_TextScreen_popup_over_scroll();
@@ -141,6 +142,7 @@ int main(int argc, char *argv[]) {
   test_Theme();
   test_ThemeDocument();
   test_TextArea_editing();
+  test_TextAreaErgonomics();
   test_TextScreen_scroll();
   test_TextScreen_horizontal_scroll();
   test_TextScreen_popup_over_scroll();

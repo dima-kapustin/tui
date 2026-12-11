@@ -232,6 +232,47 @@ void TextArea::init() {
   set_component_popup_menu(create_text_popup_menu(std::dynamic_pointer_cast<TextComponent>(shared_from_this())));
 }
 
+std::string TextArea::get_text() const {
+  return this->buffer->read(0, this->buffer->length());
+}
+
+void TextArea::set_text(std::string_view text) {
+  this->buffer->replace(0, this->buffer->length(), text);
+  this->undo_stack.clear();
+  this->redo_stack.clear();
+  set_caret(this->buffer->length());
+}
+
+void TextArea::clear_text() {
+  set_text({ });
+}
+
+void TextArea::set_placeholder(std::string_view placeholder) {
+  // The hint paints on one row, like the field's; a line break becomes a space.
+  auto value = std::string(placeholder);
+  for (auto &ch : value) {
+    if (ch == '\r' or ch == '\n') {
+      ch = ' ';
+    }
+  }
+  if (this->placeholder != value) {
+    this->placeholder = std::move(value);
+    repaint();
+  }
+}
+
+void TextArea::set_grow_rows(int min_rows, int max_rows) {
+  min_rows = std::max(1, min_rows);
+  max_rows = std::max(min_rows, max_rows);
+  auto rows = std::pair { min_rows, max_rows };
+  if (this->grow_rows == rows) {
+    return;
+  }
+  this->grow_rows = rows;
+  // refresh_view_size relayouts when the clamped height actually changes.
+  refresh_view_size();
+}
+
 TextArea::~TextArea() {
   if (this->buffer and this->buffer_listener) {
     this->buffer->remove_listener(this->buffer_listener);
@@ -472,7 +513,8 @@ std::pair<std::uint64_t, int> TextArea::offset_cell(std::uint64_t offset) const 
   while (pos < text.size()) {
     auto code = char32_t { };
     auto len = std::size_t(util::utf8_char_decode(text.data() + pos, text.size() - pos, &code));
-    auto width = util::unicode::glyph_width(code);
+    auto glyph = code == '\t' ? char32_t(' ') : code;
+    auto width = util::unicode::glyph_width(glyph);
     if (width > 0) {
       cell += width;
     }
@@ -519,7 +561,8 @@ std::uint64_t TextArea::cell_to_offset(std::uint64_t line, int cell) const {
     if (code == '\n') {
       break;
     }
-    auto width = util::unicode::glyph_width(code);
+    auto glyph = code == '\t' ? char32_t(' ') : code;
+    auto width = util::unicode::glyph_width(glyph);
     if (width > 0) {
       if (current + width > cell) {
         break;
@@ -1176,10 +1219,10 @@ std::pair<std::uint64_t, std::uint64_t> TextArea::block_line_span(std::uint64_t 
       }
 
       auto glyph = code;
-      if (util::unicode::glyph_width(code) < 0) {
-        glyph = '?';
-      } else if (code == '\t') {
+      if (code == '\t') {
         glyph = ' '; // a tab is one cell in a plain viewer
+      } else if (util::unicode::glyph_width(code) < 0) {
+        glyph = '?';
       }
       auto glyph_width = util::unicode::glyph_width(glyph);
       if (glyph_width <= 0) {
@@ -2072,9 +2115,18 @@ void TextArea::refresh_view_size() {
   if (this->last_notified_lines > 0) {
     this->buffer->ensure_line(std::uint64_t(this->last_notified_lines) - 1);
   }
+  if (this->grow_rows and this->grow_rows->second > 1) {
+    // The clamp only needs the rows up to the cap; scanning the rest of a huge
+    // buffer would be wasted work.
+    this->buffer->ensure_line(std::uint64_t(this->grow_rows->second) - 1);
+  }
   auto lines = this->buffer->known_line_count();
+  auto visible_lines = lines;
+  if (this->grow_rows) {
+    visible_lines = std::clamp(lines, std::uint64_t(this->grow_rows->first), std::uint64_t(this->grow_rows->second));
+  }
   auto line_height = cell_height();
-  auto height = int(std::min<std::uint64_t>(lines, std::uint64_t(std::numeric_limits<int>::max() / line_height))) * line_height;
+  auto height = int(std::min<std::uint64_t>(visible_lines, std::uint64_t(std::numeric_limits<int>::max() / line_height))) * line_height;
   auto width = int(std::min<std::int64_t>(std::int64_t(content_width()) * cell_width(), std::numeric_limits<int>::max()));
   if (this->line_wrap) {
     // A wrapped view is exactly the viewport's width; rounding it to whole
@@ -2093,7 +2145,13 @@ void TextArea::refresh_view_size() {
     if (auto viewport = get_viewport()) {
       viewport->set_view_size(std::max(1, width), std::max(1, height));
     }
-    notify_window();
+    if (this->grow_rows) {
+      // A grow-rows area sizes its parent directly, not through a scroll pane.
+      revalidate();
+      repaint();
+    } else {
+      notify_window();
+    }
   }
 }
 
@@ -2134,10 +2192,10 @@ std::uint64_t TextArea::measure_line_cells(TextBuffer::LineRange const &range) c
       }
 
       auto glyph = code;
-      if (util::unicode::glyph_width(code) < 0) {
-        glyph = '?';
-      } else if (code == '\t') {
+      if (code == '\t') {
         glyph = ' '; // a tab is one cell in a plain viewer
+      } else if (util::unicode::glyph_width(code) < 0) {
+        glyph = '?';
       }
       auto glyph_width = util::unicode::glyph_width(glyph);
       if (glyph_width <= 0) {

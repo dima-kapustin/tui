@@ -105,6 +105,27 @@ public:
     return this->buffer;
   }
 
+  // ---- whole-document access ---------------------------------------------
+
+  // The whole buffer as UTF-8. The caller owns the copy.
+  std::string get_text() const;
+
+  // Replaces the whole buffer and leaves the caret at the end. The undo
+  // history is cleared: replacing the document is not an undoable edit.
+  void set_text(std::string_view text);
+
+  // set_text({}).
+  void clear_text();
+
+  // A hint painted while the buffer is empty. It is presentation only: not
+  // part of get_text, the caret, the selection or the undo history.
+  void set_placeholder(std::string_view placeholder);
+
+  // Makes the preferred height follow the buffer's line count, clamped to
+  // [min_rows, max_rows]; the width is unchanged. Line count means buffer
+  // lines (newlines), not wrapped rows. A buffer change relayouts the parent.
+  void set_grow_rows(int min_rows, int max_rows);
+
   // The view's content size in the screen's units (used by the scroll pane
   // layout): the number of lines scanned so far times the cell height, and the
   // content width times the cell width. It grows as the user scrolls through
@@ -725,6 +746,8 @@ private:
   std::shared_ptr<TextBuffer> buffer = TextBuffer::create_empty();
   TextBufferChangeListener buffer_listener;
   int buffer_edit_depth = 0;
+  std::string placeholder;
+  std::optional<std::pair<int, int>> grow_rows;
   std::uint64_t caret = 0;
   std::uint64_t caret_line = 0;
   int caret_cell = 0;

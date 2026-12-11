@@ -359,6 +359,48 @@ void TextAreaUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     }
   }
 
+  // The placeholder hint: an empty buffer shows it on the first row. The row
+  // loop above has already painted the end-of-line caret as a blank; the hint
+  // is drawn over it and the caret is restored over the hint's first glyph, so
+  // the caret at offset 0 stays visible the way the text field's does.
+  if (area.buffer->length() == 0 and not area.placeholder.empty()) {
+    auto hint_color = LookAndFeel::get<std::optional<Color>>(c.get(), "TextArea.PlaceholderForegroundColor", std::nullopt).value_or(fg.value_or(Color { 0x80, 0x80, 0x80 }));
+    g.set_background_color(bg);
+    g.set_foreground_color(hint_color);
+    auto first_glyph = char32_t(' ');
+    auto cell = 0;
+    for (auto pos = std::size_t { 0 }; pos < area.placeholder.size() and cell < right;) {
+      auto code = char32_t { };
+      auto len = std::size_t(util::utf8_char_decode(area.placeholder.data() + pos, area.placeholder.size() - pos, &code));
+      auto glyph = code;
+      if (code == '\t') {
+        glyph = ' ';
+      } else if (util::unicode::glyph_width(code) < 0) {
+        glyph = '?';
+      }
+      auto glyph_width = util::unicode::glyph_width(glyph);
+      if (glyph_width <= 0) {
+        glyph = '?';
+        glyph_width = 1;
+      }
+      if (cell == 0) {
+        first_glyph = glyph;
+      }
+      if (cell + glyph_width > right) {
+        break;
+      }
+      if (cell >= left) {
+        draw_cell(Char(glyph), cell, 0);
+      }
+      cell += glyph_width;
+      pos += len;
+    }
+    if (area.is_caret_showing() and area.caret_cell >= left and area.caret_cell < right) {
+      auto caret_attribute = area.caret_form == TextArea::CaretForm::UNDERLINE ? Attribute::UNDERLINE : Attribute::INVERSE;
+      draw_cell(Char(first_glyph), area.caret_cell, 0, caret_attribute);
+    }
+  }
+
   if (bottom_is_message) {
     // The message/search row is the last *visible* row of the viewport (the
     // view row the viewport's bottom edge shows at this scroll position).
