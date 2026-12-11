@@ -114,10 +114,6 @@ struct Sample {
   double red, green, blue, alpha;
 };
 
-struct Error {
-  double red, green, blue;
-};
-
 // Averages the source pixels in one sub-pixel's footprint. A source region
 // larger than one pixel is box-filtered instead of point-sampled, which keeps
 // a downscaled photo from aliasing; a region inside one pixel stays that
@@ -154,8 +150,13 @@ Sample sample_region(Image const &image, double left, double top, double right, 
   return { sum_red / sum_alpha, sum_green / sum_alpha, sum_blue / sum_alpha, sum_alpha / count };
 }
 
-double luminance(Sample const &sample) {
-  return 0.299 * sample.red + 0.587 * sample.green + 0.114 * sample.blue;
+// Squared colour distance with the eye's sensitivity folded in: green carries
+// most of the perceived brightness, red more than blue.
+double color_distance(Sample const &sample, std::array<double, 3> const &color) {
+  auto const red = sample.red - color[0];
+  auto const green = sample.green - color[1];
+  auto const blue = sample.blue - color[2];
+  return 2 * red * red + 4 * green * green + 3 * blue * blue;
 }
 
 uint8_t to_byte(double value) {
@@ -187,16 +188,6 @@ std::vector<ImageCell> TextImageEncoder::encode(Image const &image, Rectangle co
   auto cells = std::vector<ImageCell> { };
   cells.reserve(std::size_t(right - left) * std::size_t(bottom - top));
 
-  // A cell's two colours and ink mask cannot reproduce its 32 samples
-  // exactly. The residual is diffused to the cells to the right and below
-  // (Floyd-Steinberg weights), which keeps a smooth gradient from banding.
-  auto const cell_columns = right - left;
-  auto const cell_rows = bottom - top;
-  auto errors = std::vector<Error>(std::size_t(cell_columns) * cell_rows);
-  auto error_at = [&](int x, int y) -> Error& {
-    return errors[std::size_t(y) * cell_columns + x];
-  };
-
   for (auto cy = top; cy < bottom; ++cy) {
     for (auto cx = left; cx < right; ++cx) {
       auto samples = std::array<Sample, SAMPLES> { };
@@ -227,127 +218,77 @@ std::vector<ImageCell> TextImageEncoder::encode(Image const &image, Rectangle co
         continue;
       }
 
-      // The error this cell inherited from its already-processed neighbours.
-      auto const error_x = cx - left;
-      auto const error_y = cy - top;
-      auto const diffused = error_at(error_x, error_y);
-
-      auto lumas = std::array<double, SAMPLES> { };
-      auto total_luminance = 0.0;
-      for (auto i = 0; i < SAMPLES; ++i) {
-        lumas[i] = luminance(samples[i]);
-        total_luminance += lumas[i];
-      }
-      auto const threshold = total_luminance / SAMPLES;
-
-      auto mask = uint32_t { 0 };
-      auto foreground = std::array<double, 3> { };
-      auto background_sum = std::array<double, 3> { };
-      auto foreground_count = 0;
-      auto background_count = 0;
-      for (auto i = 0; i < SAMPLES; ++i) {
-        auto const &sample = samples[i];
-        if (lumas[i] < threshold) {
-          mask |= uint32_t { 1 } << i;
-          foreground[0] += sample.red;
-          foreground[1] += sample.green;
-          foreground[2] += sample.blue;
-          ++foreground_count;
-        } else {
-          background_sum[0] += sample.red;
-          background_sum[1] += sample.green;
-          background_sum[2] += sample.blue;
-          ++background_count;
-        }
-      }
-      // The average the cell's samples actually have, before the glyph's two
-      // colours and ink mask approximate it.
-      auto const source_average = std::array<double, 3> {
-        (foreground[0] + background_sum[0]) / SAMPLES,
-        (foreground[1] + background_sum[1]) / SAMPLES,
-        (foreground[2] + background_sum[2]) / SAMPLES,
-      };
-
-      if (foreground_count == 0) {
-        foreground = background_sum;
-        foreground_count = background_count;
-      } else if (background_count == 0) {
-        background_sum = foreground;
-        background_count = foreground_count;
-      }
-
+      // The glyph and its two colours are chosen together: a candidate's
+      // colours are the means of the samples under its ink and under its rest,
+      // and the winner is the candidate those colours reproduce with the least
+      // per-sample error -- drawn directly, or with the colours swapped so the
+      // glyph paints its complement. Because the winning means are exact, they
+      // reproduce the cell's average by construction.
       auto best_glyph = &GLYPHS[0];
-      auto best_distance = std::numeric_limits<int>::max();
-      auto inverse = false;
+      auto best_error = std::numeric_limits<double>::max();
+      auto best_foreground = std::array<double, 3> { };
+      auto best_background = std::array<double, 3> { };
       for (auto const &glyph : GLYPHS) {
         if (glyph_set == GlyphSet::SAFE and not glyph.safe) {
           continue;
         }
-        auto const distance = std::popcount(mask ^ glyph.ink);
-        if (distance < best_distance) {
-          best_distance = distance;
-          best_glyph = &glyph;
-          inverse = false;
-          if (distance == 0) {
-            break;
-          }
+
+        auto ink_sum = std::array<double, 3> { };
+        auto rest_sum = std::array<double, 3> { };
+        for (auto i = 0; i < SAMPLES; ++i) {
+          auto &sum = (glyph.ink >> i & 1) ? ink_sum : rest_sum;
+          sum[0] += samples[i].red;
+          sum[1] += samples[i].green;
+          sum[2] += samples[i].blue;
         }
-        // The font draws the glyph's own ink; matching its complement and
-        // swapping the colors is the same picture with the other face.
-        auto const inverted = std::popcount(mask ^ ~glyph.ink);
-        if (inverted < best_distance) {
-          best_distance = inverted;
+        auto const ink_count = int(std::popcount(glyph.ink));
+        auto const rest_count = SAMPLES - ink_count;
+        auto const overall = std::array<double, 3> {
+          (ink_sum[0] + rest_sum[0]) / SAMPLES,
+          (ink_sum[1] + rest_sum[1]) / SAMPLES,
+          (ink_sum[2] + rest_sum[2]) / SAMPLES,
+        };
+        auto const ink_mean = std::array<double, 3> {
+          ink_count > 0 ? ink_sum[0] / ink_count : overall[0],
+          ink_count > 0 ? ink_sum[1] / ink_count : overall[1],
+          ink_count > 0 ? ink_sum[2] / ink_count : overall[2],
+        };
+        auto const rest_mean = std::array<double, 3> {
+          rest_count > 0 ? rest_sum[0] / rest_count : overall[0],
+          rest_count > 0 ? rest_sum[1] / rest_count : overall[1],
+          rest_count > 0 ? rest_sum[2] / rest_count : overall[2],
+        };
+
+        // The error of painting the ink with the ink mean and the rest with
+        // the rest mean, and of the swapped assignment (the complement).
+        auto direct_error = 0.0;
+        auto inverse_error = 0.0;
+        for (auto i = 0; i < SAMPLES; ++i) {
+          auto const under_ink = (glyph.ink >> i & 1) != 0;
+          direct_error += color_distance(samples[i], under_ink ? ink_mean : rest_mean);
+          inverse_error += color_distance(samples[i], under_ink ? rest_mean : ink_mean);
+        }
+        if (direct_error < best_error) {
+          best_error = direct_error;
           best_glyph = &glyph;
-          inverse = true;
-          if (inverted == 0) {
-            break;
-          }
+          best_foreground = ink_mean;
+          best_background = rest_mean;
+        }
+        if (inverse_error < best_error) {
+          best_error = inverse_error;
+          best_glyph = &glyph;
+          best_foreground = rest_mean;
+          best_background = ink_mean;
+        }
+        if (best_error == 0) {
+          break;
         }
       }
 
-      // Apply the inherited error to both faces, then measure what the chosen
-      // glyph will actually average and diffuse the remainder.
-      auto const foreground_average = std::array<double, 3> {
-        std::clamp(foreground[0] / foreground_count + diffused.red, 0.0, 255.0),
-        std::clamp(foreground[1] / foreground_count + diffused.green, 0.0, 255.0),
-        std::clamp(foreground[2] / foreground_count + diffused.blue, 0.0, 255.0),
-      };
-      auto const background_average = std::array<double, 3> {
-        std::clamp(background_sum[0] / background_count + diffused.red, 0.0, 255.0),
-        std::clamp(background_sum[1] / background_count + diffused.green, 0.0, 255.0),
-        std::clamp(background_sum[2] / background_count + diffused.blue, 0.0, 255.0),
-      };
-      auto const ink = std::popcount(best_glyph->ink);
-      auto const output_foreground = inverse ? background_average : foreground_average;
-      auto const output_background = inverse ? foreground_average : background_average;
-      auto const rendered = std::array<double, 3> {
-        (output_foreground[0] * ink + output_background[0] * (SAMPLES - ink)) / SAMPLES,
-        (output_foreground[1] * ink + output_background[1] * (SAMPLES - ink)) / SAMPLES,
-        (output_foreground[2] * ink + output_background[2] * (SAMPLES - ink)) / SAMPLES,
-      };
-      auto const error = Error {
-        source_average[0] - rendered[0],
-        source_average[1] - rendered[1],
-        source_average[2] - rendered[2],
-      };
-      auto add_error = [&](int x, int y, double factor) {
-        if (x < 0 or x >= cell_columns or y < 0 or y >= cell_rows) {
-          return;
-        }
-        auto &target = error_at(x, y);
-        target.red += error.red * factor;
-        target.green += error.green * factor;
-        target.blue += error.blue * factor;
-      };
-      add_error(error_x + 1, error_y, 7.0 / 16.0);
-      add_error(error_x - 1, error_y + 1, 3.0 / 16.0);
-      add_error(error_x, error_y + 1, 5.0 / 16.0);
-      add_error(error_x + 1, error_y + 1, 1.0 / 16.0);
-
       cells.push_back(ImageCell {
           cx, cy, Char { best_glyph->code },
-          Color { to_byte(output_foreground[0]), to_byte(output_foreground[1]), to_byte(output_foreground[2]) },
-          Color { to_byte(output_background[0]), to_byte(output_background[1]), to_byte(output_background[2]) } });
+          Color { to_byte(best_foreground[0]), to_byte(best_foreground[1]), to_byte(best_foreground[2]) },
+          Color { to_byte(best_background[0]), to_byte(best_background[1]), to_byte(best_background[2]) } });
     }
   }
   return cells;

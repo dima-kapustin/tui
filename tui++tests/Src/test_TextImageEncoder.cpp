@@ -1,6 +1,6 @@
-// Exercises the text backend's image renderer: the full-block mask chosen for
-// solid, half, checkerboard and inverse cells, alpha, clipping and
-// downscaling.
+// Exercises the text backend's image renderer: the glyph and its two colours
+// chosen together for solid, half, checkerboard, inverse and colour cells,
+// alpha, clipping and downscaling.
 #include <tui++/Image.h>
 #include <tui++/terminal/text/TextImageEncoder.h>
 
@@ -47,7 +47,7 @@ constexpr uint32_t corner_mask() {
 }
 
 void test_TextImageEncoder() {
-  std::fprintf(stderr, "test_TextImageEncoder: full-block masks, alpha, clipping and scaling\n");
+  std::fprintf(stderr, "test_TextImageEncoder: joint glyph/colour fits, alpha, clipping and scaling\n");
 
   // A cell split into a white top half and a black bottom half: the darker
   // samples are the ink, so the lower half block is an exact match.
@@ -135,20 +135,25 @@ void test_TextImageEncoder() {
     assert(cells[0].foreground.green() > 100);
   }
 
-  // A dark minority the nearest glyph cannot draw makes the cell render off
-  // its source average; the residual is diffused into the next cell, which
-  // therefore differs from the same cell encoded on its own.
+  // The glyph and its two colours are chosen together, so a cell split into
+  // two colours keeps both on the sides the glyph paints them: the left and
+  // right halves are red and blue, the two-colour fit is exact, and an
+  // identical neighbour cell encodes the same way.
   {
-    auto image = make_image(8, 8, [](int x, int y, uint8_t *pixel) {
-      set_gray(pixel, (x % 4 < 2 and y == 0) ? 0 : 100);
+    auto image = make_image(8, 8, [](int x, int, uint8_t *pixel) {
+      auto const red = x % 4 < 2;
+      pixel[0] = red ? 255 : 0;
+      pixel[1] = 0;
+      pixel[2] = red ? 0 : 255;
+      pixel[3] = 255;
     });
     auto cells = TextImageEncoder::encode(*image, { 0, 0, 2, 1 }, { 0, 0, 2, 1 });
     assert(cells.size() == 2);
-    auto lone = TextImageEncoder::encode(*image, { 0, 0, 2, 1 }, { 1, 0, 1, 1 });
-    assert(lone.size() == 1);
-    assert(lone[0].foreground == cells[0].foreground);
-    assert(lone[0].background == cells[0].background);
-    assert(cells[1].foreground != cells[0].foreground or cells[1].background != cells[0].background);
+    for (auto const &cell : cells) {
+      assert(cell.glyph == char32_t(0x258C)); // ▌
+      assert((cell.foreground == Color { 255, 0, 0 }));
+      assert((cell.background == Color { 0, 0, 255 }));
+    }
   }
 
   // The clip keeps only the cells it covers, addressed in screen coordinates.

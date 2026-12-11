@@ -10,9 +10,12 @@
 
 namespace tui {
 
-// One cell of a block-rendered image: `glyph` is the block whose 4x8 ink mask
-// best matches the cell's samples, and the two colors are the averages of the
-// foreground and background sample groups.
+// One cell of a block-rendered image: `glyph` is the block drawn in
+// `foreground` over `background`. The three are chosen together: for each
+// candidate glyph the two colors are the means of the samples under its ink
+// and under the rest, and the candidate whose colors reproduce the cell with
+// the least per-sample error wins (the glyph drawn directly, or with the
+// colors swapped so it paints its complement).
 struct ImageCell {
   int x, y;
   Char glyph;
