@@ -72,5 +72,8 @@ if(TUI_ENABLE_VIDEO)
 endif()
 
 #install ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# PaintSnapshot is a headless test/diagnostic utility, not part of the
+# installed surface.
+list(FILTER HEADERS EXCLUDE REGEX "/util/PaintSnapshot\\.h$")
 install(TARGETS ${PROJECT_NAME} DESTINATION lib)
 install(FILES ${HEADERS} DESTINATION include/${PROJECT_NAME})
