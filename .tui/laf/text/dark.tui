@@ -43,6 +43,7 @@ MenuBar {
 MenuItem {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0
+    DisabledForegroundColor: #808080
     SelectionBackgroundColor: #3a5a8a
     SelectionForegroundColor: #ffffff
     Margin {

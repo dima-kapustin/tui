@@ -170,7 +170,10 @@ void AbstractButton::update_displayed_mnemonic_index(std::string const &text, Ch
 }
 
 void AbstractButton::set_enabled_from_action() {
-  base::set_enabled(this->action->is_enabled());
+  // Through the virtual setter: the button's override syncs the model (and a
+  // menu item's drops its armed state), so an action-disabled row cannot be
+  // armed or clicked through the still-enabled model.
+  set_enabled(this->action->is_enabled());
 }
 
 void AbstractButton::set_selected_from_action() {

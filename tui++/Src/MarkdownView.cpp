@@ -1,6 +1,7 @@
 #include <tui++/MarkdownView.h>
 
 #include <tui++/Border.h>
+#include <tui++/MarkdownPopupMenu.h>
 #include <tui++/Clipboard.h>
 #include <tui++/Graphics.h>
 #include <tui++/Image.h>
@@ -1111,6 +1112,34 @@ void MarkdownView::scroll_to_block(markdown::Block const *block) {
   viewport->set_view_position(viewport->get_view_position().x, *y);
 }
 
+bool MarkdownView::can_select_block() const {
+  if (not this->context_point_set or this->block_ranges.empty()) {
+    return false;
+  }
+  auto block = this->get_block_at(this->context_point.y);
+  return block and this->top_level_index(**block) < this->block_ranges.size();
+}
+
+void MarkdownView::select_block() {
+  auto block = this->get_block_at(this->context_point.y);
+  if (not block) {
+    return;
+  }
+  auto index = this->top_level_index(**block);
+  if (index >= this->block_ranges.size()) {
+    return;
+  }
+  // A block range is [start, end): the last row is end - 1, and the x at the
+  // document's edge takes the whole row.
+  auto const &range = this->block_ranges[index];
+  this->set_selection({ 0, range.start_y }, { std::numeric_limits<int>::max(), std::max(range.start_y, range.end_y - 1) });
+}
+
+Point MarkdownView::get_popup_menu_location() const {
+  auto point = this->context_point_set ? this->context_point : this->selection_caret;
+  return { point.x, point.y };
+}
+
 std::optional<markdown::Block const *> MarkdownView::get_block_at(int y) const {
   if (this->block_ranges.empty() or this->block_layouts.empty()) {
     return std::nullopt;
@@ -1149,6 +1178,10 @@ void MarkdownView::init() {
   add_listener({ MouseOverEvent::MOUSE_ENTERED, MouseOverEvent::MOUSE_EXITED }, [this](MouseOverEvent &e) {
     on_mouse_exited(e);
   });
+
+  // The selection's context menu; a program replaces it by calling
+  // set_component_popup_menu with its own menu.
+  set_component_popup_menu(create_markdown_popup_menu(std::static_pointer_cast<MarkdownView>(shared_from_this())));
 }
 
 void MarkdownView::update_ui() {
@@ -2098,11 +2131,22 @@ void MarkdownView::repaint_link(std::string_view uri) {
 }
 
 void MarkdownView::on_mouse_pressed(MousePressEvent &e) {
-  if (e.id != MousePressEvent::MOUSE_PRESSED or e.button != MouseEvent::LEFT_BUTTON) {
+  if (e.id != MousePressEvent::MOUSE_PRESSED) {
+    return;
+  }
+  // The last press is where the keyboard popup trigger opens and where Select
+  // Block looks; the popup trigger itself leaves the selection alone (the menu
+  // opens after this handler runs).
+  auto point = this->selection_point_at(e.x, e.y);
+  this->context_point = point;
+  this->context_point_set = true;
+  if (e.is_popup_trigger) {
+    return;
+  }
+  if (e.button != MouseEvent::LEFT_BUTTON) {
     return;
   }
   auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-  auto point = this->selection_point_at(e.x, e.y);
   this->selection_dragged = false;
   if (shift) {
     this->set_selection(this->has_selection() ? this->selection_anchor : this->selection_caret, point);

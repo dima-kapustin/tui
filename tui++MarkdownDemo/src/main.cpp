@@ -23,7 +23,9 @@
 // (`example.bmp`, resolved against the demo's assets directory or, for a file
 // argument, the file's directory). An activated link hands its target to the
 // status line. File > Exit or Ctrl+C quits; View > Look and Feel switches the
-// backend live without restarting the program.
+// backend live without restarting the program. A right press (or Shift+F10)
+// opens the view's context menu: Copy, Select Block (the whole block under the
+// pointer) and Select All.
 //
 // View > Outline puts the document's full hierarchy in the split's leading
 // side: heading sections nest by level and quotes, lists and items keep their
@@ -443,6 +445,8 @@ std::string outline_label(markdown::OutlineNode const &node) {
       return node.title.empty() ? "Table" : "Table: " + node.title;
     case markdown::OutlineKind::IMAGE:
       return node.title.empty() ? "Image" : "Image: " + node.title;
+    case markdown::OutlineKind::DIV:
+      return node.title;
   }
   return node.title;
 }

@@ -455,6 +455,15 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     g.fill_rect(0, 0, this->menu_item->get_width(), this->menu_item->get_height());
   }
 
+  // A disabled row paints like a disabled button: its label, indicator and
+  // accelerator take the theme's disabled colour. The menu system skips the
+  // row, so it is not focusable either.
+  if (not this->menu_item->is_enabled()) {
+    if (auto color = LookAndFeel::get<std::optional<Color>>(this->menu_item, "MenuItem.DisabledForegroundColor")) {
+      g.set_foreground_color(*color);
+    }
+  }
+
   auto margin = LookAndFeel::get<Insets>("MenuItem.Margin", Insets { 0, 1, 0, 1 });
   auto metrics = screen.get_text_metrics();
   auto label = displayed_text(*this->menu_item, this->menu_item->get_text());

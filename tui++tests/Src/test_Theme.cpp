@@ -137,6 +137,7 @@ PanelScope {
   // remains.
   laf->load_theme({ });
   assert(laf::LookAndFeel::get<std::optional<Color>>("Popup.BackgroundColor").has_value());
+  assert(laf::LookAndFeel::get<std::optional<Color>>("MenuItem.DisabledForegroundColor").has_value());
   assert(laf::LookAndFeel::find_scoped_key(popup.get(), "Popup.BackgroundColor").empty());
 
   // A component's scope reaches its syntax palette: the key is spelled once
@@ -491,6 +492,7 @@ void test_example_theme_file() {
   assert((theme->get<Insets>("MarkdownView.Class.owner.Padding") == Insets { 0, 1, 0, 1 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Callout.NOTE.BarColor") == Color { 0x00, 0x00, 0x80 }));
   assert((theme->get<std::optional<Color>>("MarkdownView.Callout.WARNING.TitleForegroundColor") == Color { 0x9A, 0x67, 0x00 }));
+  assert((theme->get<std::optional<Color>>("MenuItem.DisabledForegroundColor") == Color { 0x80, 0x80, 0x80 }));
   auto owner_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.Class.owner.Border"));
   assert(owner_border and owner_border->is_rounded());
   assert(owner_border->get_stroke() == Stroke::LIGHT);

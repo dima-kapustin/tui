@@ -17,6 +17,7 @@
 // vacuously; CHECK below aborts regardless, so the test always verifies.
 #include <tui++/Clipboard.h>
 #include <tui++/Frame.h>
+#include <tui++/MarkdownView.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
@@ -378,6 +379,85 @@ static void test_inherited_popup_menu() {
   drain();
 }
 
+// The Markdown view's own context menu: Copy, Select Block (a role block
+// selects as one chat turn) and Select All, enabled from the view's state.
+static void test_markdown_popup_menu() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 80, 24 });
+  auto view = make_component<MarkdownView>();
+  view->set_markdown("::: owner\nhello\n:::");
+  frame->add(view);
+  frame->set_visible(true);
+  drain();
+
+  auto popup = view->get_component_popup_menu();
+  CHECK(popup != nullptr);
+  auto rows = std::vector<std::string> { };
+  for (auto &&component : popup->get_components()) {
+    if (auto item = std::dynamic_pointer_cast<MenuItem>(component)) {
+      rows.push_back(item->get_text());
+    } else {
+      rows.push_back("-");
+    }
+  }
+  CHECK((rows == std::vector<std::string> { "Copy", "-", "Select Block", "Select All" }));
+
+  // The popup trigger on the role block opens the menu; with nothing selected
+  // only Copy is out, Select Block and Select All are live. The built-in theme
+  // has no class blocks, so the paragraph is the block's first row.
+  auto at = view->get_location_on_screen();
+  auto frame_at = frame->get_location_on_screen();
+  auto local = Point { at.x - frame_at.x + 2, at.y - frame_at.y };
+  right_press(frame, local.x, local.y);
+  CHECK(popup->is_popup_showing());
+  CHECK(row(popup, "Copy") and not row(popup, "Copy")->is_enabled());
+  CHECK(row(popup, "Select Block") and row(popup, "Select Block")->is_enabled());
+  CHECK(row(popup, "Select All") and row(popup, "Select All")->is_enabled());
+
+  // A disabled row cannot be armed (the pointer cannot focus it either), and
+  // it is still disabled when the menu is opened again.
+  row(popup, "Copy")->set_armed(true);
+  CHECK(not row(popup, "Copy")->is_armed());
+  CHECK(not row(popup, "Copy")->is_enabled());
+  popup->set_visible(false);
+  right_press(frame, local.x, local.y);
+  CHECK(not row(popup, "Copy")->is_enabled());
+
+  // The disabled Copy is out of the keyboard path: the first Down arms Select
+  // Block (the separator is skipped too), and Enter selects the whole turn.
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN)->consumed);
+  CHECK(armed(popup, "Select Block"));
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ENTER)->consumed);
+  CHECK(view->has_selection());
+  popup->set_visible(false);
+  Clipboard::set_text("");
+  right_press(frame, local.x, local.y);
+  CHECK(row(popup, "Copy")->is_enabled());
+  row(popup, "Copy")->do_click(std::chrono::milliseconds::zero());
+  CHECK(Clipboard::get_text().find("hello") != std::string::npos);
+  popup->set_visible(false);
+
+  // Select All from the menu covers the document.
+  right_press(frame, local.x, local.y);
+  row(popup, "Select All")->do_click(std::chrono::milliseconds::zero());
+  CHECK(view->has_selection());
+  popup->set_visible(false);
+
+  // Shift+F10 opens the same menu at the last press once the view owns the
+  // focus (a left press both focuses it and records the point).
+  left_press(frame, local.x, local.y);
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_F10, InputEvent::SHIFT_DOWN)->consumed);
+  CHECK(popup->is_popup_showing());
+  CHECK(row(popup, "Select Block") and row(popup, "Select Block")->is_enabled());
+  popup->set_visible(false);
+
+  frame->set_visible(false);
+  drain();
+}
+
 static void test_popup_fits_screen() {
   terminal.set_type("text");
   drain();
@@ -415,6 +495,7 @@ void test_ContextMenu() {
   test_standard_text_area_popup();
   test_popup_trigger_key_and_custom_menu();
   test_inherited_popup_menu();
+  test_markdown_popup_menu();
   test_popup_fits_screen();
   std::fprintf(stderr, "test_ContextMenu: ok\n");
 }

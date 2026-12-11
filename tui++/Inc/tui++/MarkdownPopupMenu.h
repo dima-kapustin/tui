@@ -1,0 +1,82 @@
+#pragma once
+
+// MarkdownPopupMenu - the context menu of a MarkdownView:
+//
+//     Copy
+//     ------
+//     Select Block
+//     Select All
+//
+// Copy is always shown and live only with a selection; Select Block selects
+// the top-level block under the popup trigger, so a chat turn's `::: owner`
+// block selects as one message; Select All always runs. The rows re-ask the
+// view whenever the menu is about to show, and the view installs the menu on
+// itself when it is created (see MarkdownView::init).
+
+#include <tui++/AbstractAction.h>
+#include <tui++/PopupMenu.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace tui {
+
+class MarkdownView;
+
+namespace detail {
+
+// One row's action over the view; the enablement is re-asked when the menu is
+// about to show.
+class MarkdownPopupAction: public AbstractAction {
+  std::weak_ptr<MarkdownView> const target;
+  std::function<bool(MarkdownView const &)> const can_do;
+  std::function<void(MarkdownView &)> const do_it;
+
+public:
+  MarkdownPopupAction(std::string const &name, std::shared_ptr<MarkdownView> const &target, std::function<bool(MarkdownView const &)> can_do, std::function<void(MarkdownView &)> do_it) :
+      target(target), can_do(std::move(can_do)), do_it(std::move(do_it)) {
+    set_name(name);
+  }
+
+  void refresh() {
+    if (auto target = this->target.lock()) {
+      set_enabled(this->can_do(*target));
+    } else {
+      set_enabled(false);
+    }
+  }
+
+  virtual void action_performed(ActionEvent &) override {
+    if (auto target = this->target.lock()) {
+      this->do_it(*target);
+    }
+  }
+};
+
+}
+
+class MarkdownPopupMenu: public PopupMenu {
+  std::weak_ptr<MarkdownView> view;
+  std::vector<std::shared_ptr<detail::MarkdownPopupAction>> actions;
+
+protected:
+  MarkdownPopupMenu(std::shared_ptr<MarkdownView> const &view);
+
+  template<typename T, typename ... Args>
+  requires (is_component_v<T>)
+  friend auto make_component(Args&&...);
+
+  virtual void init() override;
+
+private:
+  // Asks the view what it can do right now and publishes the answers to the
+  // rows' actions.
+  void refresh_actions();
+};
+
+std::shared_ptr<MarkdownPopupMenu> create_markdown_popup_menu(std::shared_ptr<MarkdownView> const &view);
+
+}

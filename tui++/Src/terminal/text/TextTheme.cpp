@@ -108,6 +108,7 @@ void TextTheme::init_component_defaults() {
   put("Popup.ForegroundColor", menuText.value_or(BLACK_COLOR));
   put("MenuItem.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("MenuItem.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  put("MenuItem.DisabledForegroundColor", textInactiveText.value_or(GRAY_COLOR));
 
   // A list (the combo box's dropdown included) sits on the menu face, selects
   // a row with the text-highlight pair and keeps one cell beside its text.

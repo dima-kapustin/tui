@@ -30,6 +30,7 @@ class MarkdownViewUI;
 
 class Image;
 class KeyEvent;
+class MarkdownPopupMenu;
 class MarkdownViewDragObserver;
 class MarkdownViewKeyForwarder;
 class MouseClickEvent;
@@ -62,6 +63,10 @@ struct MarkdownViewLayout;
 //     document. Copy renders the selected bands from the measured records, so
 //     it reaches beyond the materialized window; tables and images contribute
 //     no text.
+//   - The popup trigger (the right press, or Shift+F10) opens the view's
+//     context menu: Copy, Select Block and Select All. Select Block selects
+//     the whole top-level block under the trigger, so a chat turn's role block
+//     copies as one message.
 //   - The view tracks the viewport width, so paragraphs, list items and table
 //     cells wrap to it; block heights are measured lazily: the visible band is
 //     measured first and the rest when it is scrolled into view, so a very
@@ -177,6 +182,10 @@ public:
   void select_all();
   void copy();
   void clear_selection();
+
+  // The keyboard popup trigger opens the context menu at the selection caret
+  // (or the last mouse popup point), so Select Block targets that place.
+  Point get_popup_menu_location() const override;
 
   // The block whose measured band contains `y`, for syncing an external
   // navigation pane with the scroll position. Empty until the layout reaches
@@ -343,6 +352,11 @@ private:
   // line.
   SelectionPoint selection_point_at(int x, int y) const;
   void set_selection(SelectionPoint anchor, SelectionPoint caret);
+
+  // The context menu's Select Block row: the top-level block under the last
+  // popup point selects as one range (a role block selects the whole turn).
+  bool can_select_block() const;
+  void select_block();
   void scroll_selection_to_visible() const;
   // The selection's text, materialized from the measured records. Tables and
   // images contribute no text (their children paint themselves).
@@ -465,8 +479,13 @@ private:
   SelectionPoint selection_anchor;
   SelectionPoint selection_caret;
   bool selection_dragged = false;
+  // The point the popup trigger landed on; Select Block targets its block,
+  // and the keyboard trigger opens the menu there when it was set.
+  SelectionPoint context_point;
+  bool context_point_set = false;
   std::shared_ptr<MarkdownViewDragObserver> drag_observer;
 
+  friend class MarkdownPopupMenu;
   friend class MarkdownViewDragObserver;
   friend class MarkdownViewKeyForwarder;
   friend struct MarkdownViewLayout;

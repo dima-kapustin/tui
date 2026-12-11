@@ -289,6 +289,7 @@ int main(int argc, char *argv[]) {
     { "Paste", "Einfügen", "Coller", "Вставить", "粘贴" },
     { "Delete", "Löschen", "Supprimer", "Удалить", "删除" },
     { "Select All", "Alles auswählen", "Tout sélectionner", "Выделить всё", "全选" },
+    { "Select Block", "Block auswählen", "Sélectionner le bloc", "Выделить блок", "选择块" },
 
     // The dialog contents (a window's own title is the program's string, not a
     // toolkit-drawn label, and stays as it is).
