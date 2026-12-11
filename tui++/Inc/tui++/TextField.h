@@ -366,10 +366,17 @@ private:
 
   bool is_focused_owner() const;
 
+protected:
+
   // ---- input ----
 
-  void on_key_pressed(KeyEvent &e);
-  void on_key_typed(KeyEvent &e);
+  // The key entry points the window's forwarder calls. A subclass that owns
+  // the keys of its own gesture (a completion popup, a submit key) overrides
+  // one and calls the base for the rest.
+  virtual void on_key_pressed(KeyEvent &e);
+  virtual void on_key_typed(KeyEvent &e);
+
+private:
 
   void on_mouse_pressed(MousePressEvent &e);
   void on_mouse_click(MouseClickEvent &e);
