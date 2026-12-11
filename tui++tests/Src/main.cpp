@@ -77,6 +77,7 @@ void test_InputTranslation();
 void test_win32_input_decode();
 void test_text_field();
 void test_Widgets();
+void test_BusyIndicator();
 void test_ColorChooser();
 void test_ColorDepth();
 void test_Slider();
@@ -170,6 +171,7 @@ int main(int argc, char *argv[]) {
   test_win32_input_decode();
   test_text_field();
   test_Widgets();
+  test_BusyIndicator();
   test_ColorChooser();
   test_ColorDepth();
   test_Slider();
