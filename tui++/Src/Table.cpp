@@ -1285,6 +1285,18 @@ size_t Table::mapped_column(size_t column, size_t from, size_t to) {
 
 // ---- listeners --------------------------------------------------------------
 
+std::optional<size_t> Table::find_model_row_by_identity(size_t identity) const {
+  if (not this->model) {
+    return std::nullopt;
+  }
+  for (auto row = size_t { 0 }; row < this->model->get_row_count(); ++row) {
+    if (this->model->get_row_identity(row) == identity) {
+      return row;
+    }
+  }
+  return std::nullopt;
+}
+
 void Table::model_changed(ChangeEvent &) {
   // A row has no identity in the model: an insertion above the edited row
   // would leave the field over different data, so any model change cancels
@@ -1294,7 +1306,11 @@ void Table::model_changed(ChangeEvent &) {
   }
 
   auto selected = this->selection_model->get_selected_cell();
-  auto selected_model_row = selected and selected->row < this->row_order.size() ? std::optional<size_t>(this->row_order[selected->row]) : std::nullopt;
+  auto selected_identity = this->selected_row_identity;
+  auto selected_model_row = std::optional<std::size_t> { };
+  if (selected and selected->row < this->row_order.size()) {
+    selected_model_row = this->row_order[selected->row];
+  }
 
   if (this->sort_key and this->sort_key->column >= get_column_count()) {
     this->sort_key.reset();
@@ -1307,6 +1323,16 @@ void Table::model_changed(ChangeEvent &) {
   if (selected) {
     if (selected->column >= get_column_count()) {
       this->selection_model->clear_selection();
+    } else if (selected_identity) {
+      // A sorted or filtered model may have moved the selected data; find the
+      // row that now carries the same identity. A row the change removed from
+      // the view takes the selection with it.
+      auto model_row = find_model_row_by_identity(*selected_identity);
+      if (model_row) {
+        set_selected_model_row(*model_row, selected->column);
+      } else {
+        this->selection_model->clear_selection();
+      }
     } else if (selected_model_row) {
       set_selected_model_row(*selected_model_row, selected->column);
     } else if (selected->row >= get_row_count()) {
@@ -1416,6 +1442,13 @@ void Table::column_model_changed(TableColumnModelEvent &e) {
 }
 
 void Table::selection_changed(TableSelectionEvent &e) {
+  // Remember the selected row's identity while the model its row index refers
+  // to is current; a model change then finds the data after the rebuild.
+  this->selected_row_identity.reset();
+  if (e.new_cell and e.new_cell->row < this->row_order.size() and this->model) {
+    this->selected_row_identity = this->model->get_row_identity(this->row_order[e.new_cell->row]);
+  }
+
   // A program that selects a covered cell still selects the block: the anchor
   // owns the face, the edit and the reveal.
   if (e.new_cell) {

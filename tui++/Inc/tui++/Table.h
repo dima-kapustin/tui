@@ -335,6 +335,11 @@ private:
   std::optional<SortKey> sort_key;
   bool sort_cycle_including_original_order = false;
 
+  // The selected row's data identity, kept up to date by selection_changed.
+  // A model change consults it before the model has rebuilt its rows, so a
+  // proxy that reorders itself can be followed to the row's new place.
+  std::optional<size_t> selected_row_identity;
+
   bool header_focused = false;
   bool header_visible = true;
   size_t header_column = 0;
@@ -390,6 +395,8 @@ private:
   void rebuild_row_order();
   void remap_selection_after_sort(size_t model_row);
   void set_selected_model_row(size_t model_row, size_t column);
+  // The model row carrying `identity`, or nothing when a change removed it.
+  std::optional<size_t> find_model_row_by_identity(size_t identity) const;
   void column_model_changed(TableColumnModelEvent &e);
   void selection_changed(TableSelectionEvent &e);
   void viewport_changed(ChangeEvent &e);

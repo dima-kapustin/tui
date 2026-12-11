@@ -23,6 +23,15 @@ public:
 
   virtual size_t get_row_count() const = 0;
 
+  // An identity for a row that stays with the row's data across a model
+  // change. The view keeps its selection on the same data by remembering this
+  // value before a change and finding it again after (a sorted or filtered
+  // proxy names its source row here). The default is the row index: a plain
+  // model's rows are their data's identity.
+  virtual std::size_t get_row_identity(std::size_t row) const {
+    return row;
+  }
+
   // The value semantics of one column. The default handles the built-in
   // CellValue types; a custom column overrides it with a CellFormat.
   virtual CellFormat const &get_column_format(size_t column) const {
