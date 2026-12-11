@@ -354,6 +354,7 @@ void Terminal::init() {
   set_option(DECModeOption::MOUSE_URXVT_EXT_MODE);
   set_option(DECModeOption::MOUSE_SGR_EXT_MODE);
   set_option(DECModeOption::BRACKETED_PASTE);
+  set_option(DECModeOption::FOCUS_REPORT);
 
   // Keep the terminal's default sixel cursor behaviour: the cursor advances
   // past each image's bottom-right corner (the mode set variant makes some
@@ -384,6 +385,7 @@ void Terminal::deinit() {
   reset_option(DECModeOption::MOUSE_ANY_EVENT);
   reset_option(DECModeOption::MOUSE_VT200);
   reset_option(DECModeOption::BRACKETED_PASTE);
+  reset_option(DECModeOption::FOCUS_REPORT);
   reset_option(DECModeOption::USE_ALTERNATE_SCREEN_BUFFER);
   set_option(DECModeOption::SIXEL_DISPLAY_MODE);
 
@@ -438,6 +440,20 @@ void Terminal::new_paste_event(std::string text) {
     return;
   }
   screen.post_system<PasteEvent>(owner, std::move(text));
+}
+
+void Terminal::new_terminal_focus_event(bool focused) {
+  if (screen.is_terminal_focused() == focused) {
+    return;
+  }
+  screen.terminal_focused = focused;
+  // A focus report is window-level: the focused window hears it and repaints
+  // its caret. With no focused window the state is still updated for the
+  // windows that are shown later.
+  if (auto window = KeyboardFocusManager::single->get_focused_window()) {
+    screen.post_system<TerminalFocusEvent>(window, focused);
+    window->repaint();
+  }
 }
 
 void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Button button, InputEvent::Modifiers key_modifiers, int x, int y) {

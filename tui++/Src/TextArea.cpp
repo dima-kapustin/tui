@@ -765,13 +765,18 @@ void TextArea::repaint_match_rows() {
 // the text cursor: form, blink and the keyboard focus
 
 bool TextArea::is_caret_showing() const {
-  // The caret is painted only while the area is the focus owner; the search
-  // entry replaces the document caret while it is being edited.
-  return this->caret_visible and not this->search_mode and is_focus_owner() //
+  // The caret is painted only while the area is the focus owner and the
+  // terminal window is active; the search entry replaces the document caret
+  // while it is being edited.
+  return this->caret_visible and not this->search_mode and is_focus_owner() and screen.is_terminal_focused() //
       and (this->caret_blink_rate <= std::chrono::milliseconds::zero() or this->caret_on);
 }
 
 void TextArea::blink_tick() {
+  if (not screen.is_terminal_focused()) {
+    // The whole terminal is inactive: nothing on screen is being watched.
+    return;
+  }
   // The caret is only drawn (and therefore only worth repainting) while it
   // is enabled, the area is the focus owner, and the search entry is not up.
   if (this->caret_visible and not this->search_mode and is_focus_owner()) {
@@ -784,7 +789,7 @@ void TextArea::restart_caret_blink() {
   // Every caret move and edit shows the caret solid again and restarts the
   // blink from its "on" phase, so typing never hides the caret mid-word.
   this->caret_on = true;
-  if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focus_owner()) {
+  if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focus_owner() and screen.is_terminal_focused()) {
     this->blink_timer.start();
   }
   if (is_caret_showing()) {

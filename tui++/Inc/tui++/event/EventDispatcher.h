@@ -15,6 +15,10 @@ public:
     listener->paste(e);
   }
 
+  static void dispatch_event(const std::shared_ptr<EventListener<TerminalFocusEvent>> &listener, TerminalFocusEvent &e) {
+    listener->terminal_focus_changed(e);
+  }
+
   static void dispatch_event(const std::shared_ptr<EventListener<KeyEvent>> &listener, KeyEvent &e) {
     switch (e.id) {
     case KeyEvent::KEY_PRESSED:
@@ -124,6 +128,8 @@ public:
     if constexpr (std::is_same_v<ActionEvent, Event>) {
       dispatch_event(listener, e);
     } else if constexpr (std::is_same_v<PasteEvent, Event>) {
+      dispatch_event(listener, e);
+    } else if constexpr (std::is_same_v<TerminalFocusEvent, Event>) {
       dispatch_event(listener, e);
     } else if constexpr (std::is_same_v<KeyEvent, Event>) {
       dispatch_event(listener, e);

@@ -469,6 +469,17 @@ InputEvent::Modifiers Terminal::decode_csi_key_modifiers(std::vector<unsigned> c
   return InputEvent::NO_MODIFIERS;
 }
 
+std::optional<bool> Terminal::decode_terminal_focus_sequence(char selector) {
+  switch (selector) {
+  case 'I':
+    return true;
+  case 'O':
+    return false;
+  default:
+    return std::nullopt;
+  }
+}
+
 std::optional<Terminal::CsiKey> Terminal::decode_csi_key_sequence(std::vector<unsigned> const &params, char selector) {
   auto key_code = decode_csi_key(params, selector);
   if (not key_code) {
@@ -599,6 +610,13 @@ void Terminal::InputParser::parse_csi_selector() {
     this->pasting = true;
     parse_paste();
     return;
+  }
+
+  if (this->csi_params.empty()) {
+    if (auto focused = Terminal::decode_terminal_focus_sequence(selector)) {
+      this->terminal.new_terminal_focus_event(*focused);
+      return;
+    }
   }
 
   switch (selector) {

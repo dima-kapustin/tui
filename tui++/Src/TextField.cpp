@@ -797,18 +797,24 @@ bool TextField::is_focused_owner() const {
 }
 
 bool TextField::is_caret_showing() const {
-  return this->caret_visible and is_focused_owner() and (this->caret_blink_rate <= std::chrono::milliseconds::zero() or this->caret_on);
+  return this->caret_visible and is_focused_owner() and screen.is_terminal_focused()
+         and (this->caret_blink_rate <= std::chrono::milliseconds::zero() or this->caret_on);
 }
 
 void TextField::restart_caret_blink() {
   this->caret_on = true;
-  if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focused_owner() and this->caret_visible) {
+  if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focused_owner() and this->caret_visible
+      and screen.is_terminal_focused()) {
     this->blink_timer.start();
   }
   repaint();
 }
 
 void TextField::blink_tick() {
+  if (not screen.is_terminal_focused()) {
+    // The whole terminal is inactive: nothing on screen is being watched.
+    return;
+  }
   if (is_focused_owner() and this->caret_visible and is_showing()) {
     this->caret_on = not this->caret_on;
     repaint();

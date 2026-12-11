@@ -87,6 +87,11 @@ private:
     // ESC[201~, so the editor can treat it as one data block instead of keys.
     BRACKETED_PASTE = 2004,
 
+    // Focus reporting: while set, the terminal reports its window gaining and
+    // losing the OS focus as ESC[I and ESC[O, so text views can hide their
+    // caret while the user is in another application.
+    FOCUS_REPORT = 1004,
+
     // DECSDM (Sixel Display Mode): when set, the text cursor stays at the
     // top-left corner of a sixel image after it is drawn. It is kept reset
     // (the default): some terminals (Windows Terminal among them) stop
@@ -471,6 +476,11 @@ public:
   };
   static std::optional<CsiKey> decode_csi_key_sequence(std::vector<unsigned> const &params, char selector);
 
+  // The focus report the terminal sends while DECSET 1004 is set: `ESC[I`
+  // means the terminal window gained the OS focus, `ESC[O` that it lost it.
+  // Any other selector is not a focus report.
+  static std::optional<bool> decode_terminal_focus_sequence(char selector);
+
   // One key event of the Windows console's win32-input-mode
   // (`CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`, see DECModeOption::WIN32_INPUT_MODE):
   // the virtual-key code, scan code, UTF-16 code unit, key-down flag, the
@@ -495,6 +505,7 @@ public:
   void new_key_event(const Char &c, InputEvent::Modifiers key_modifiers);
   void new_key_event(KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers);
   void new_paste_event(std::string text);
+  void new_terminal_focus_event(bool focused);
   void new_mouse_event(MousePressEvent::Type type, MousePressEvent::Button button, InputEvent::Modifiers key_modifiers, int x, int y);
   void new_mouse_wheel_event(int wheel_rotation, InputEvent::Modifiers key_modifiers, int x, int y);
   void new_mouse_move_event(InputEvent::Modifiers modifiers, int x, int y);
@@ -653,16 +664,16 @@ public:
 
   // Escape sequence that undoes every piece of terminal state init()
   // changes: the kitty keyboard stack (?>1u), modifyOtherKeys (?>4;1m),
-  // win32-input-mode (?9001h), bracketed paste (?2004h), mouse reporting
-  // (?1000h ?1003h ?1015h ?1006h), the pointer shape (OSC 22), the alternate
-  // screen buffer (?1049h), the hidden cursor (?25l), DECSDM (?80l) and line
-  // wrap (?7l). deinit() sends it on a normal exit. The platform signal
-  // handlers write it directly when the process dies abnormally (Ctrl+C, a
-  // fatal signal or an uncaught exception) after a takeover, so the terminal
-  // is restored even when no destructor runs; a process that never took the
-  // display over has nothing to restore and skips it (see
-  // detail::terminal_taken_over).
-  static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[>4m\x1b[<u\x1b[?9001l\x1b[?2004l\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
+  // win32-input-mode (?9001h), bracketed paste (?2004h), focus reporting
+  // (?1004h), mouse reporting (?1000h ?1003h ?1015h ?1006h), the pointer
+  // shape (OSC 22), the alternate screen buffer (?1049h), the hidden cursor
+  // (?25l), DECSDM (?80l) and line wrap (?7l). deinit() sends it on a normal
+  // exit. The platform signal handlers write it directly when the process
+  // dies abnormally (Ctrl+C, a fatal signal or an uncaught exception) after a
+  // takeover, so the terminal is restored even when no destructor runs; a
+  // process that never took the display over has nothing to restore and
+  // skips it (see detail::terminal_taken_over).
+  static constexpr std::string_view RESTORE_SEQUENCE = "\x1b]22;\x1b\\\x1b[>4m\x1b[<u\x1b[?9001l\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1015l\x1b[?1003l\x1b[?1000l\x1b[?1049l\x1b[?80h\x1b[?25h\x1b[?7h";
 
   void flush();
 

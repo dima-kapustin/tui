@@ -56,6 +56,11 @@ protected:
 
   bool quit = false;
 
+  // True while the terminal window holds the OS focus. The DECSET 1004
+  // reports update it (see Terminal::new_terminal_focus_event); a text view
+  // hides its caret and skips blink repaints while it is false.
+  bool terminal_focused = true;
+
   // Outstanding repaint requests, in screen coordinates. Regions are kept
   // separate when they cover very different parts of the screen and merged
   // when doing so is cheap, so a repaint pass does not flush one huge bounding
@@ -162,6 +167,10 @@ protected:
 public:
   EventQueue& get_event_queue() {
     return event_queue;
+  }
+
+  bool is_terminal_focused() const {
+    return this->terminal_focused;
   }
 
   // Fires the timers whose time has come; the event loops call this on every

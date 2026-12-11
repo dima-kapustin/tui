@@ -79,6 +79,10 @@ bool Window::is_opaque() const {
   return this->background_color.has_value();
 }
 
+bool Window::is_terminal_focused() const {
+  return screen.is_terminal_focused();
+}
+
 std::shared_ptr<Window> Window::get_modal_blocker() const {
   // shared_from_this() hands out the Component identity; the window itself is
   // what the screen's modal filter is asked about.

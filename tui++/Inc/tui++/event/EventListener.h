@@ -24,6 +24,7 @@ class MouseClickEvent;
 class MousePressEvent;
 class MouseWheelEvent;
 class PasteEvent;
+class TerminalFocusEvent;
 class WindowEvent;
 
 template<typename MouseEvent>
@@ -104,6 +105,12 @@ template<>
 class EventListener<PasteEvent> : public BasicEventListener<PasteEvent> {
 public:
   virtual void paste(PasteEvent &e) = 0;
+};
+
+template<>
+class EventListener<TerminalFocusEvent> : public BasicEventListener<TerminalFocusEvent> {
+public:
+  virtual void terminal_focus_changed(TerminalFocusEvent &e) = 0;
 };
 
 template<>

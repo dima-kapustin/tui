@@ -24,6 +24,7 @@ enum class EventType : unsigned {
   HIERARCHY_BOUNDS = HIERARCHY << 1,
   INVOCATION = HIERARCHY_BOUNDS << 1,
   PASTE = INVOCATION << 1,
+  TERMINAL_FOCUS = PASTE << 1,
 };
 
 using EventTypeMask = util::EnumFlags<EventType>;

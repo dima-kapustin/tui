@@ -186,6 +186,11 @@ public:
     return KeyboardFocusManager::single->get_focused_window().get() == this;
   }
 
+  // Whether the terminal window holds the OS focus. A text view hides its
+  // caret while it is false; the DECSET 1004 reports update it (see
+  // Screen::is_terminal_focused).
+  bool is_terminal_focused() const;
+
   std::shared_ptr<Component> get_focus_owner() const;
 
   std::shared_ptr<Component> get_most_recent_focus_owner() const;

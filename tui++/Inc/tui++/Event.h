@@ -13,6 +13,7 @@
 #include <tui++/event/HierarchyBoundsEvent.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/PasteEvent.h>
+#include <tui++/event/TerminalFocusEvent.h>
 
 #include <tui++/event/EventListener.h>
 
@@ -69,6 +70,11 @@ struct event_type<KeyEvent> {
 template<>
 struct event_type<PasteEvent> {
   constexpr static EventType value = EventType::PASTE;
+};
+
+template<>
+struct event_type<TerminalFocusEvent> {
+  constexpr static EventType value = EventType::TERMINAL_FOCUS;
 };
 
 template<>
