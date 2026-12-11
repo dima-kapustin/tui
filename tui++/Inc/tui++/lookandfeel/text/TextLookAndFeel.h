@@ -6,6 +6,7 @@
 
 #include <tui++/lookandfeel/PanelUI.h>
 #include <tui++/lookandfeel/FrameUI.h>
+#include <tui++/lookandfeel/IconButtonUI.h>
 #include <tui++/lookandfeel/DialogUI.h>
 #include <tui++/lookandfeel/ButtonUI.h>
 #include <tui++/lookandfeel/ComboBoxUI.h>
@@ -61,6 +62,10 @@ public:
 
   virtual std::shared_ptr<ButtonUI> create_button_ui(Button *c) override {
     return std::make_shared<ButtonUI>();
+  }
+
+  virtual std::shared_ptr<IconButtonUI> create_icon_button_ui(IconButton *c) override {
+    return std::make_shared<IconButtonUI>();
   }
 
   virtual std::shared_ptr<MenuItemUI> create_menu_item_ui(MenuItem *c) override {

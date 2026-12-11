@@ -68,6 +68,7 @@ void test_TextArea_selection();
 void test_TextArea_find_all();
 void test_TextArea_occurrences();
 void test_ButtonFocus();
+void test_IconButton();
 void test_ToggleFace();
 void test_CheckBoxIndicator();
 void test_IndicatorAlignment();
@@ -160,6 +161,7 @@ int main(int argc, char *argv[]) {
   test_TextArea_find_all();
   test_TextArea_occurrences();
   test_ButtonFocus();
+  test_IconButton();
   test_ToggleFace();
   test_CheckBoxIndicator();
   test_IndicatorAlignment();

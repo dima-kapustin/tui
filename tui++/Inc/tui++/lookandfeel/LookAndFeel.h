@@ -17,6 +17,7 @@ class Border;
 class Button;
 class ComboBox;
 class ColorChooser;
+class IconButton;
 class Dialog;
 class DropDownButton;
 class Menu;
@@ -47,6 +48,7 @@ namespace tui::laf {
 class FrameUI;
 class PanelUI;
 class ButtonUI;
+class IconButtonUI;
 class ComboBoxUI;
 class ColorChooserUI;
 class ComboBoxPopupUI;
@@ -100,6 +102,7 @@ public:
   virtual std::shared_ptr<FrameUI> create_frame_ui(Frame *c) = 0;
   virtual std::shared_ptr<PanelUI> create_panel_ui(Panel *c) = 0;
   virtual std::shared_ptr<ButtonUI> create_button_ui(Button *c) = 0;
+  virtual std::shared_ptr<IconButtonUI> create_icon_button_ui(IconButton *c) = 0;
   virtual std::shared_ptr<MenuItemUI> create_menu_item_ui(MenuItem *c) = 0;
   virtual std::shared_ptr<MenuUI> create_menu_ui(Menu *c) = 0;
   virtual std::shared_ptr<MenuBarUI> create_menu_bar_ui(MenuBar *c) = 0;
@@ -240,6 +243,9 @@ public:
   }
   static std::shared_ptr<ButtonUI> create_ui(Button *c) {
     return get_current()->create_button_ui(c);
+  }
+  static std::shared_ptr<IconButtonUI> create_ui(IconButton *c) {
+    return get_current()->create_icon_button_ui(c);
   }
   static std::shared_ptr<MenuItemUI> create_ui(MenuItem *c) {
     return get_current()->create_menu_item_ui(c);
