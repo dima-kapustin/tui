@@ -135,7 +135,9 @@ protected:
         return;
       }
       if (auto index = list->get_selected_index()) {
-        status->set_text("picked: " + list->get_model()->get_item_at(*index));
+        // The picked row joins the summary instead of replacing it: a click
+        // release must not wipe the selection readout the press just wrote.
+        status->set_text(describe_selection(*list) + " | picked: " + list->get_model()->get_item_at(*index));
       }
     });
 
