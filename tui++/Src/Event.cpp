@@ -275,6 +275,16 @@ std::ostream& operator<<(std::ostream &os, const FocusEvent &event) {
   return os;
 }
 
+std::ostream& operator<<(std::ostream &os, const PasteEvent &event) {
+  os << "Paste " << event.text.size() << " bytes";
+  return os;
+}
+
+std::ostream& operator<<(std::ostream &os, const TerminalFocusEvent &event) {
+  os << "Terminal focus " << (event.focused ? "GAINED" : "LOST");
+  return os;
+}
+
 std::ostream& operator<<(std::ostream &os, const WindowEvent &event) {
   switch (event.id) {
   case WindowEvent::WINDOW_OPENED:
@@ -376,6 +386,12 @@ std::ostream& operator<<(std::ostream &os, const Event &event) {
     break;
   case EventType::WINDOW:
     os << static_cast<const WindowEvent&>(event);
+    break;
+  case EventType::PASTE:
+    os << static_cast<const PasteEvent&>(event);
+    break;
+  case EventType::TERMINAL_FOCUS:
+    os << static_cast<const TerminalFocusEvent&>(event);
     break;
   }
   return os;
