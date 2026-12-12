@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
-# VideoDemo - plays a video file into an ImageView, decoded through FFmpeg.
+# VideoDemo - plays a video file into an ImageView, decoded through FFmpeg;
+# its audio track plays through AudioPlayer when the build has audio support.
 #
 #     VideoDemo [text|sixel] [--loop] file.mp4
 #

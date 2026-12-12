@@ -1,6 +1,7 @@
 // Plays a video file into an ImageView. The decoder runs on a worker thread;
 // the view shows the latest frame as block art on the text backend or at pixel
-// resolution on the sixel backend.
+// resolution on the sixel backend. When the build has TUI_ENABLE_AUDIO and the
+// file carries an audio track, the sound plays in sync with the picture.
 //
 //   VideoDemo [text|sixel] [--loop] file.mp4
 //
@@ -8,7 +9,7 @@
 // `l` toggles looping; `q`, Ctrl+Q and Escape quit.
 #include <tui++/BorderLayout.h>
 #include <tui++/Frame.h>
-#include <tui++/VideoView.h>
+#include <tui++/video/VideoView.h>
 
 #include <tui++/event/KeyEvent.h>
 #include <tui++/terminal/Terminal.h>
@@ -29,6 +30,8 @@ int usage(char const *program) {
                "  text          cell-based escape-sequence terminal (the default)\n"
                "  sixel         pixel-based sixel terminal\n"
                "  --loop        restart at the end (same as pressing l)\n"
+               "\n"
+               "A file with an audio track plays its sound when the build has audio support.\n"
                "\n"
                "  space         pause / resume\n"
                "  left / right  seek 5 seconds back / forward\n"

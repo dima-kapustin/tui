@@ -130,6 +130,51 @@ void test_Slider() {
     drain();
   }
 
+  // The same slider vertical: the thumb travels the height, the pointer maps
+  // the top to the maximum and the bottom to the minimum, and the keys follow
+  // the axis.
+  slider->set_orientation(Orientation::VERTICAL);
+  slider->set_value(0);
+  frame->validate();
+  drain();
+  CHECK(slider->get_orientation() == Orientation::VERTICAL);
+  CHECK(not slider->get_preferred_size().empty());
+  auto vertical_thumb = slider->get_thumb_rect();
+  CHECK(vertical_thumb.width > 0 and vertical_thumb.height > 0);
+  CHECK(vertical_thumb.y + vertical_thumb.height == slider->get_height());
+
+  auto vertical_origin = convert_point_from_screen(slider->get_location_on_screen(), frame);
+  auto const center_x = vertical_origin.x + slider->get_width() / 2;
+  auto const top_y = vertical_origin.y;
+  auto const bottom_y = vertical_origin.y + slider->get_height() - 1;
+
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON,
+                               InputEvent::LEFT_BUTTON_DOWN, center_x, top_y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+  CHECK(slider->get_value() == 255);
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON,
+                               InputEvent::NO_MODIFIERS, center_x, top_y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON,
+                               InputEvent::LEFT_BUTTON_DOWN, center_x, bottom_y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+  CHECK(slider->get_value() == 0);
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON,
+                               InputEvent::NO_MODIFIERS, center_x, bottom_y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+
+  slider->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  press_key(frame, KeyEvent::VK_UP);
+  CHECK(slider->get_value() == 1);
+  press_key(frame, KeyEvent::VK_DOWN);
+  CHECK(slider->get_value() == 0);
+
   frame->set_visible(false);
   drain();
 }

@@ -1,6 +1,7 @@
 #include <tui++/lookandfeel/SliderUI.h>
 
 #include <tui++/Graphics.h>
+#include <tui++/Orientation.h>
 #include <tui++/Slider.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 
@@ -19,7 +20,11 @@ void SliderUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) con
 
   if (auto track = c->get_foreground_color()) {
     g.set_foreground_color(track);
-    g.draw_hline(0, slider.get_height() / 2, slider.get_width());
+    if (slider.get_orientation() == Orientation::VERTICAL) {
+      g.draw_vline(slider.get_width() / 2, 0, slider.get_height());
+    } else {
+      g.draw_hline(0, slider.get_height() / 2, slider.get_width());
+    }
   }
 
   // The thumb is a filled cell in the thumb color; the track color keeps the

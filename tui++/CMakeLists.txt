@@ -5,15 +5,15 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 find_package(Threads REQUIRED)
 
-# VideoView decodes through the FFmpeg libraries. The option is ON by default:
-# a build without them fails with an explicit message instead of silently
-# producing a VideoView that cannot open anything.
-option(TUI_ENABLE_VIDEO "Build the FFmpeg-backed VideoView" ON)
+# VideoView and Sound decode through the FFmpeg libraries. The option is ON by
+# default: a build without them fails with an explicit message instead of
+# silently producing a VideoView or Sound that cannot decode anything.
+option(TUI_ENABLE_VIDEO "Build the FFmpeg-backed VideoView and Sound decoding" ON)
 
 if(TUI_ENABLE_VIDEO)
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
-        pkg_check_modules(FFMPEG QUIET IMPORTED_TARGET libavformat libavcodec libavutil libswscale)
+        pkg_check_modules(FFMPEG QUIET IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
     endif()
     if(NOT FFMPEG_FOUND)
         find_path(FFMPEG_INCLUDE_DIR libavformat/avformat.h)
@@ -21,10 +21,11 @@ if(TUI_ENABLE_VIDEO)
         find_library(AVCODEC_LIBRARY avcodec)
         find_library(AVUTIL_LIBRARY avutil)
         find_library(SWSCALE_LIBRARY swscale)
-        if(FFMPEG_INCLUDE_DIR AND AVFORMAT_LIBRARY AND AVCODEC_LIBRARY AND AVUTIL_LIBRARY AND SWSCALE_LIBRARY)
+        find_library(SWRESAMPLE_LIBRARY swresample)
+        if(FFMPEG_INCLUDE_DIR AND AVFORMAT_LIBRARY AND AVCODEC_LIBRARY AND AVUTIL_LIBRARY AND SWSCALE_LIBRARY AND SWRESAMPLE_LIBRARY)
             set(FFMPEG_FOUND TRUE)
             set(FFMPEG_INCLUDE_DIRS "${FFMPEG_INCLUDE_DIR}")
-            set(FFMPEG_LIBRARIES "${AVFORMAT_LIBRARY}" "${AVCODEC_LIBRARY}" "${AVUTIL_LIBRARY}" "${SWSCALE_LIBRARY}")
+            set(FFMPEG_LIBRARIES "${AVFORMAT_LIBRARY}" "${AVCODEC_LIBRARY}" "${AVUTIL_LIBRARY}" "${SWSCALE_LIBRARY}" "${SWRESAMPLE_LIBRARY}")
         endif()
     endif()
     if(NOT FFMPEG_FOUND)
@@ -32,8 +33,37 @@ if(TUI_ENABLE_VIDEO)
             "TUI_ENABLE_VIDEO is ON but the FFmpeg development libraries were not found.\n"
             "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-ffmpeg\n"
             "  macOS:  brew install ffmpeg pkg-config\n"
-            "  Debian: apt install libavformat-dev libavcodec-dev libavutil-dev libswscale-dev pkg-config\n"
-            "Configure with -DTUI_ENABLE_VIDEO=OFF to build without VideoView.")
+            "  Debian: apt install libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev pkg-config\n"
+            "Configure with -DTUI_ENABLE_VIDEO=OFF to build without VideoView and Sound.")
+    endif()
+endif()
+
+# AudioPlayer and Microphone do device I/O through miniaudio. The option is ON
+# by default: a build without the library fails with an explicit message
+# instead of silently producing audio types that cannot open a device.
+option(TUI_ENABLE_AUDIO "Build the miniaudio-backed playback and capture" ON)
+
+if(TUI_ENABLE_AUDIO)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(MINIAUDIO QUIET IMPORTED_TARGET miniaudio)
+    endif()
+    if(NOT MINIAUDIO_FOUND)
+        find_path(MINIAUDIO_INCLUDE_DIR NAMES miniaudio/miniaudio.h)
+        find_library(MINIAUDIO_LIBRARY NAMES miniaudio)
+        if(MINIAUDIO_INCLUDE_DIR AND MINIAUDIO_LIBRARY)
+            set(MINIAUDIO_FOUND TRUE)
+            set(MINIAUDIO_INCLUDE_DIRS "${MINIAUDIO_INCLUDE_DIR}")
+            set(MINIAUDIO_LIBRARIES "${MINIAUDIO_LIBRARY}")
+        endif()
+    endif()
+    if(NOT MINIAUDIO_FOUND)
+        message(FATAL_ERROR
+            "TUI_ENABLE_AUDIO is ON but miniaudio was not found.\n"
+            "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-miniaudio\n"
+            "  macOS:  brew install miniaudio pkg-config\n"
+            "  Debian: apt install libminiaudio-dev pkg-config\n"
+            "Configure with -DTUI_ENABLE_AUDIO=OFF to build without AudioPlayer and Microphone.")
     endif()
 endif()
 
@@ -68,6 +98,16 @@ if(TUI_ENABLE_VIDEO)
     else()
         target_include_directories(${PROJECT_NAME} PRIVATE ${FFMPEG_INCLUDE_DIRS})
         target_link_libraries(${PROJECT_NAME} PRIVATE ${FFMPEG_LIBRARIES})
+    endif()
+endif()
+
+if(TUI_ENABLE_AUDIO)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE TUI_ENABLE_AUDIO=1)
+    if(TARGET PkgConfig::MINIAUDIO)
+        target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::MINIAUDIO)
+    else()
+        target_include_directories(${PROJECT_NAME} PRIVATE ${MINIAUDIO_INCLUDE_DIRS})
+        target_link_libraries(${PROJECT_NAME} PRIVATE ${MINIAUDIO_LIBRARIES})
     endif()
 endif()
 

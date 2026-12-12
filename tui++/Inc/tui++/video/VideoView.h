@@ -13,6 +13,10 @@ class KeyEvent;
 // Plays a video file into an ImageView, decoding on a worker thread through
 // the FFmpeg libraries. The view shows the latest frame; the worker paces
 // frames by their presentation time and drops a frame more than 300 ms late.
+// When the build has audio support (TUI_ENABLE_AUDIO) and the file carries an
+// audio track, the sound plays through an AudioPlayer, started, paused and
+// flushed with the picture from the same timestamps. A file without audio, or
+// a device that cannot open, plays silently on the same clock.
 class VideoView: public ImageView {
   using base = ImageView;
 

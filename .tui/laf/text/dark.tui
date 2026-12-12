@@ -578,6 +578,11 @@ Slider {
     ThumbColor: #ffffff
 }
 
+LevelBar {
+    TrackColor: #303030
+    LevelColor: #00d000
+}
+
 ScrollBar {
     BackgroundColor: #181818
     ForegroundColor: #a0a0a0

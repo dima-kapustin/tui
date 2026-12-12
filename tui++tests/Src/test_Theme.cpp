@@ -473,6 +473,8 @@ void test_example_theme_file() {
   assert(theme->contains("ComboBox.Popup.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
   assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
+  assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
+  assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x00, 0xA0, 0x00 }));
   assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
   assert(theme->get_border("ColorChooser.Border"));
@@ -532,6 +534,8 @@ void test_example_sixel_theme_file() {
     assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
     assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
+    assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
+    assert(theme->get<std::optional<Color>>("LevelBar.LevelColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
     assert(theme->get_border("ColorChooser.Border"));

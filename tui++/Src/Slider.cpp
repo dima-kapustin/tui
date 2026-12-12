@@ -31,7 +31,8 @@ public:
     if (auto slider = this->slider.lock()) {
       auto from_slider = std::dynamic_pointer_cast<Component>(e.source) == slider;
       if (e.id == MouseDragEvent::MOUSE_DRAGGED and from_slider) {
-        slider->on_drag(static_cast<MouseDragEvent&>(e).x);
+        auto &drag = static_cast<MouseDragEvent&>(e);
+        slider->on_drag(drag.x, drag.y);
       } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_slider) {
         slider->on_release();
         slider->unregister_drag_observer();
@@ -83,12 +84,11 @@ Slider::Slider(int minimum, int maximum) {
 
 void Slider::init() {
   base::init();
-  auto metrics = screen.get_text_metrics();
-  set_preferred_size(Dimension { 10 * metrics->get_char_width('M'), metrics->get_line_height() });
+  update_preferred_size();
   set_focusable(true);
   add_listener([this](MousePressEvent &e) {
     if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      on_press(e.x);
+      on_press(e.x, e.y);
       e.consume();
     } else {
       on_release();
@@ -131,15 +131,47 @@ int Slider::cell_height() const {
   return screen.get_text_metrics()->get_line_height();
 }
 
+void Slider::update_preferred_size() {
+  auto metrics = screen.get_text_metrics();
+  if (not metrics) {
+    return;
+  }
+  auto const cell = metrics->get_char_width('M');
+  auto const line = metrics->get_line_height();
+  if (this->axis == Orientation::VERTICAL) {
+    set_preferred_size(Dimension { cell, 10 * line });
+  } else {
+    set_preferred_size(Dimension { 10 * cell, line });
+  }
+}
+
+void Slider::set_orientation(Orientation new_orientation) {
+  if (this->axis == new_orientation) {
+    return;
+  }
+  this->axis = new_orientation;
+  update_preferred_size();
+  // The thumb moves to the other axis; the whole track is repainted because
+  // the old thumb rect is meaningless in the new orientation.
+  revalidate();
+  repaint();
+}
+
 Rectangle Slider::get_thumb_rect() const {
-  auto thumb = cell_width();
-  auto span = std::max(1, get_width() - thumb);
-  auto range = this->model->get_maximum_value() - this->model->get_minimum();
-  auto origin = this->model->get_value() - this->model->get_minimum();
+  auto const range = this->model->get_maximum_value() - this->model->get_minimum();
+  auto const origin = this->model->get_value() - this->model->get_minimum();
   // Round like set_value_from_pointer: with a floor here and a round there a
   // one-cell pointer step can move the thumb two cells, because the two round
   // trips disagree on the boundary cells.
-  auto offset = range > 0 ? int((std::int64_t(origin) * span + range / 2) / range) : 0;
+  if (this->axis == Orientation::VERTICAL) {
+    auto const thumb = cell_height();
+    auto const span = std::max(1, get_height() - thumb);
+    auto const offset = range > 0 ? int((std::int64_t(origin) * span + range / 2) / range) : 0;
+    return { 0, get_height() - thumb - offset, get_width(), thumb };
+  }
+  auto const thumb = cell_width();
+  auto const span = std::max(1, get_width() - thumb);
+  auto const offset = range > 0 ? int((std::int64_t(origin) * span + range / 2) / range) : 0;
   return { offset, 0, thumb, get_height() };
 }
 
@@ -157,24 +189,34 @@ void Slider::unregister_drag_observer() {
   }
 }
 
-void Slider::set_value_from_pointer(int x) {
-  auto thumb = cell_width();
-  auto span = std::max(1, get_width() - thumb);
-  auto position = std::clamp(x - thumb / 2, 0, span);
-  auto range = this->model->get_maximum_value() - this->model->get_minimum();
-  auto value = this->model->get_minimum() + int((std::int64_t(position) * range + span / 2) / span);
+void Slider::set_value_from_pointer(int x, int y) {
+  auto const range = this->model->get_maximum_value() - this->model->get_minimum();
+  auto position = 0;
+  auto span = 1;
+  if (this->axis == Orientation::VERTICAL) {
+    auto const thumb = cell_height();
+    span = std::max(1, get_height() - thumb);
+    // The thumb's top edge follows the pointer; distance from the bottom is
+    // the model's origin, so the top of the track is the maximum.
+    position = std::clamp(span - (y - thumb / 2), 0, span);
+  } else {
+    auto const thumb = cell_width();
+    span = std::max(1, get_width() - thumb);
+    position = std::clamp(x - thumb / 2, 0, span);
+  }
+  auto const value = this->model->get_minimum() + int((std::int64_t(position) * range + span / 2) / span);
   this->model->set_value(value);
 }
 
-void Slider::on_press(int x) {
+void Slider::on_press(int x, int y) {
   this->dragging = true;
-  set_value_from_pointer(x);
+  set_value_from_pointer(x, y);
   register_drag_observer();
 }
 
-void Slider::on_drag(int x) {
+void Slider::on_drag(int x, int y) {
   if (this->dragging) {
-    set_value_from_pointer(x);
+    set_value_from_pointer(x, y);
   }
 }
 

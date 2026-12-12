@@ -497,6 +497,11 @@ void TextTheme::init_component_defaults() {
   put("Slider.TrackColor", Color { 150, 150, 158 });
   put("Slider.ThumbColor", Color { 0, 0, 0 });
 
+  // The level bar's track stays quiet and its level takes the positive color,
+  // so the meter reads on either a light or a dark face.
+  put("LevelBar.TrackColor", Color { 200, 200, 200 });
+  put("LevelBar.LevelColor", Color { 0, 160, 0 });
+
 //  put( { { "MenuItem.border", margin_border } });
 //
 //  auto border = get_border("MenuItem.border");

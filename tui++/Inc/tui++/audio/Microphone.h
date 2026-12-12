@@ -1,0 +1,60 @@
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string>
+
+namespace tui {
+
+// The default capture device, in the canonical format (see AudioFormat.h).
+//
+// The capture callback only writes the stream ring and an atomic level; the
+// program pulls frames with read() and reads the meter with get_level(), so no
+// user code runs on the audio thread.
+//
+//   - read() is non-blocking: it copies the frames buffered since the last
+//     call and returns how many frames it copied (0 when nothing arrived).
+//   - get_level() is a 0..1 meter: the root-mean-square input mapped from
+//     -60..0 dBFS, with a fast attack and a 250 ms decay.
+//   - set_gain() applies software gain to the captured samples (clipped to
+//     [-1, 1]) and therefore to the level and to read() alike. The default is
+//     1.0.
+class Microphone {
+public:
+  Microphone();
+  ~Microphone();
+
+  Microphone(Microphone const &) = delete;
+  Microphone &operator=(Microphone const &) = delete;
+
+  // True when the build carries the miniaudio-backed device
+  // (TUI_ENABLE_AUDIO).
+  static bool is_available();
+
+  // Opens the default capture device. False means the device is unusable;
+  // get_error() says why.
+  bool open();
+  void close();
+  bool is_open() const;
+  std::string get_error() const;
+
+  bool start();
+  void stop();
+  bool is_active() const;
+
+  // Copies up to `interleaved.size() / AUDIO_CHANNELS` frames, interleaved.
+  std::size_t read(std::span<float> interleaved);
+
+  double get_level() const;
+
+  void set_gain(double gain);
+  double get_gain() const;
+
+  struct Impl;
+
+private:
+  std::unique_ptr<Impl> impl;
+};
+
+}

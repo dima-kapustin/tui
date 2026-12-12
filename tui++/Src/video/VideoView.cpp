@@ -1,6 +1,8 @@
-#include <tui++/VideoView.h>
+#include <tui++/video/VideoView.h>
 
 #include <tui++/Screen.h>
+#include <tui++/audio/AudioFormat.h>
+#include <tui++/audio/AudioPlayer.h>
 #include <tui++/event/KeyEvent.h>
 
 #include <algorithm>
@@ -11,6 +13,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -20,7 +23,9 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/channel_layout.h>
 #include <libavutil/error.h>
+#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
 #endif
@@ -71,6 +76,18 @@ struct VideoView::Impl {
   SwsContext *sws = nullptr;
   int stream_index = -1;
 
+  // The audio track beside the video stream. All of it is optional: a file
+  // without audio, or a failed output device, leaves the picture silent.
+  int audio_stream_index = -1;
+  AVCodecContext *audio_codec = nullptr;
+  AVFrame *audio_decoded = nullptr;
+  SwrContext *audio_swr = nullptr;
+  std::atomic<bool> audio_active { false };
+  std::atomic<bool> audio_origin_pending { false };
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  AudioPlayer player;
+#endif
+
   void run(std::uint64_t generation);
   void release();
 #else
@@ -82,6 +99,21 @@ struct VideoView::Impl {
 #if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
 
 void VideoView::Impl::release() {
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  this->player.close();
+#endif
+  this->audio_active.store(false);
+  this->audio_origin_pending.store(false);
+  if (this->audio_swr) {
+    swr_free(&this->audio_swr);
+  }
+  if (this->audio_decoded) {
+    av_frame_free(&this->audio_decoded);
+  }
+  if (this->audio_codec) {
+    avcodec_free_context(&this->audio_codec);
+  }
+  this->audio_stream_index = -1;
   if (this->sws) {
     sws_freeContext(this->sws);
     this->sws = nullptr;
@@ -125,7 +157,11 @@ void VideoView::Impl::run(std::uint64_t generation) {
   };
 
   // Waits until the frame's presentation time, returns false when a seek or a
-  // stop interrupts the wait. A frame more than 300 ms late is dropped.
+  // stop interrupts the wait. The picture paces on the wall clock; the audio
+  // track is fed from the same packets and started, paused and flushed with
+  // it, so the two run from the same timestamps without the single decode
+  // thread ever blocking on the device. A frame more than 300 ms late is
+  // dropped.
   auto show = [&]() -> bool {
     auto const seconds = pts_seconds();
     if (not clock_started) {
@@ -244,6 +280,68 @@ void VideoView::Impl::run(std::uint64_t generation) {
     }
   };
 
+  // Decodes the audio packets the demuxer routes here and queues them for the
+  // output device. The first frame after open or a seek starts the stream at
+  // that frame's timestamp, so the sound runs from the same media timeline as
+  // the picture. Without a device the track is decoded and dropped.
+  auto feed_audio = [&]() -> bool {
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+    if (not this->audio_codec) {
+      return true;
+    }
+    while (true) {
+      auto const result = avcodec_receive_frame(this->audio_codec, this->audio_decoded);
+      if (result == AVERROR(EAGAIN) or result == AVERROR_EOF) {
+        return true;
+      }
+      if (result < 0) {
+        fail("cannot decode the audio track: " + error_text(result));
+        return false;
+      }
+
+      auto timestamp = this->audio_decoded->best_effort_timestamp;
+      if (timestamp == AV_NOPTS_VALUE) {
+        timestamp = this->audio_decoded->pts;
+      }
+      auto const audio_seconds = timestamp == AV_NOPTS_VALUE or this->audio_stream_index < 0
+          ? 0.0
+          : double(timestamp) * av_q2d(this->format->streams[this->audio_stream_index]->time_base);
+
+      if (this->audio_origin_pending.exchange(false)) {
+        if (this->player.begin_stream(audio_seconds)) {
+          this->audio_active.store(true, std::memory_order_release);
+          auto paused_now = false;
+          {
+            std::lock_guard lock(this->mutex);
+            paused_now = this->paused;
+          }
+          if (paused_now) {
+            this->player.pause();
+          }
+        }
+      }
+
+      if (this->audio_active.load(std::memory_order_acquire)) {
+        auto const out_count = swr_get_out_samples(this->audio_swr, this->audio_decoded->nb_samples);
+        if (out_count > 0) {
+          auto samples = std::vector<float>(std::size_t(out_count) * AUDIO_CHANNELS);
+          uint8_t *destination = reinterpret_cast<uint8_t *>(samples.data());
+          auto const converted = swr_convert(this->audio_swr, &destination, out_count,
+              const_cast<uint8_t const **>(this->audio_decoded->extended_data),
+              this->audio_decoded->nb_samples);
+          if (converted > 0) {
+            this->player.enqueue(std::span<float const>(samples.data(),
+                std::size_t(converted) * AUDIO_CHANNELS));
+          }
+        }
+      }
+      av_frame_unref(this->audio_decoded);
+    }
+#else
+    return true;
+#endif
+  };
+
   while (true) {
     {
       std::unique_lock lock(this->mutex);
@@ -260,6 +358,16 @@ void VideoView::Impl::run(std::uint64_t generation) {
           break;
         }
         avcodec_flush_buffers(this->codec);
+        if (this->audio_codec) {
+          avcodec_flush_buffers(this->audio_codec);
+          swr_close(this->audio_swr);
+          swr_init(this->audio_swr);
+          this->audio_origin_pending.store(true);
+        }
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+        this->audio_active.store(false);
+        this->player.flush_stream();
+#endif
         clock_started = false;
         ended = false;
         lock.lock();
@@ -298,6 +406,12 @@ void VideoView::Impl::run(std::uint64_t generation) {
         fail("cannot decode " + std::string(this->format->url) + ": " + error_text(drained));
         break;
       }
+      if (this->audio_codec) {
+        avcodec_send_packet(this->audio_codec, nullptr);
+        if (not feed_audio()) {
+          break;
+        }
+      }
       if (this->looping) {
         std::lock_guard lock(this->mutex);
         this->seek_target = 0;
@@ -309,6 +423,18 @@ void VideoView::Impl::run(std::uint64_t generation) {
     if (result < 0) {
       fail("cannot read " + std::string(this->format->url) + ": " + error_text(result));
       break;
+    }
+    if (this->packet->stream_index == this->audio_stream_index and this->audio_codec) {
+      auto const send_result = avcodec_send_packet(this->audio_codec, this->packet);
+      av_packet_unref(this->packet);
+      if (send_result < 0) {
+        fail("cannot decode the audio track: " + error_text(send_result));
+        break;
+      }
+      if (not feed_audio()) {
+        break;
+      }
+      continue;
     }
     if (this->packet->stream_index != this->stream_index) {
       av_packet_unref(this->packet);
@@ -415,6 +541,48 @@ bool VideoView::open(std::string const &path) {
     return false;
   }
 
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  // The audio track is optional: everything here may fail and leave the video
+  // playing silently.
+  auto const audio_stream_index = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+  if (audio_stream_index >= 0) {
+    auto *audio_stream = format->streams[audio_stream_index];
+    auto const *audio_decoder = avcodec_find_decoder(audio_stream->codecpar->codec_id);
+    auto *audio_codec = audio_decoder ? avcodec_alloc_context3(audio_decoder) : nullptr;
+    if (audio_codec
+        and avcodec_parameters_to_context(audio_codec, audio_stream->codecpar) >= 0
+        and avcodec_open2(audio_codec, audio_decoder, nullptr) >= 0) {
+      auto *audio_frame = av_frame_alloc();
+      auto out_layout = AVChannelLayout { };
+      av_channel_layout_default(&out_layout, AUDIO_CHANNELS);
+      SwrContext *audio_swr = nullptr;
+      auto const swr_result = swr_alloc_set_opts2(&audio_swr,
+          &out_layout, AV_SAMPLE_FMT_FLT, AUDIO_SAMPLE_RATE,
+          &audio_codec->ch_layout, audio_codec->sample_fmt, audio_codec->sample_rate,
+          0, nullptr);
+      av_channel_layout_uninit(&out_layout);
+      if (audio_frame and swr_result >= 0 and audio_swr and swr_init(audio_swr) >= 0
+          and impl->player.open()) {
+        impl->audio_stream_index = audio_stream_index;
+        impl->audio_codec = audio_codec;
+        impl->audio_decoded = audio_frame;
+        impl->audio_swr = audio_swr;
+        impl->audio_origin_pending.store(true);
+      } else {
+        if (audio_swr) {
+          swr_free(&audio_swr);
+        }
+        if (audio_frame) {
+          av_frame_free(&audio_frame);
+        }
+        avcodec_free_context(&audio_codec);
+      }
+    } else {
+      avcodec_free_context(&audio_codec);
+    }
+  }
+#endif
+
   impl->duration = format->duration > 0 ? double(format->duration) / AV_TIME_BASE : 0;
   impl->position = 0;
   impl->frame.reset();
@@ -455,6 +623,9 @@ void VideoView::close() {
     impl->worker.join();
   }
   impl->worker = std::jthread { };
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  impl->player.close();
+#endif
   {
     std::lock_guard lock(impl->mutex);
     ++impl->generation;
@@ -462,6 +633,8 @@ void VideoView::close() {
     impl->frame.reset();
     impl->position = 0;
     impl->post_pending = false;
+    impl->audio_active.store(false);
+    impl->audio_origin_pending.store(false);
     impl->view.reset();
   }
   set_image(nullptr);
@@ -521,6 +694,7 @@ double VideoView::get_position() const {
 
 void VideoView::play() {
 #if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+  auto resume_audio = false;
   {
     std::lock_guard lock(impl->mutex);
     impl->paused = false;
@@ -530,8 +704,18 @@ void VideoView::play() {
     if (impl->state == State::PAUSED or impl->state == State::ENDED) {
       impl->state = State::PLAYING;
     }
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+    // A pending seek re-arms the stream from its first new frame, so only a
+    // plain pause asks the device to continue here.
+    resume_audio = impl->audio_active.load(std::memory_order_relaxed) and impl->seek_target < 0;
+#endif
   }
   impl->cv.notify_all();
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  if (resume_audio) {
+    impl->player.resume();
+  }
+#endif
 #endif
 }
 
@@ -545,6 +729,9 @@ void VideoView::pause() {
     }
   }
   impl->cv.notify_all();
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  impl->player.pause();
+#endif
 #endif
 }
 
@@ -570,6 +757,13 @@ void VideoView::seek(double seconds) {
     }
   }
   impl->cv.notify_all();
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  // Drop the old stream now; the worker re-arms the clock from the first
+  // audio frame after the seek. Until then the picture runs on its own.
+  impl->audio_active.store(false);
+  impl->audio_origin_pending.store(true);
+  impl->player.flush_stream();
+#endif
 #else
   (void)seconds;
 #endif

@@ -29,6 +29,7 @@ class PopupMenu;
 class PopupMenuSeparator;
 class ScrollBar;
 class Slider;
+class LevelBar;
 class Separator;
 class SplitPane;
 class StatusBar;
@@ -73,6 +74,7 @@ class MarkdownViewUI;
 class ListUI;
 class ScrollBarUI;
 class SliderUI;
+class LevelBarUI;
 class SplitPaneUI;
 class StatusBarUI;
 class TextAreaUI;
@@ -128,6 +130,7 @@ public:
   virtual std::shared_ptr<ColorChooserUI> create_color_chooser_ui(ColorChooser *c) = 0;
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
   virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) = 0;
+  virtual std::shared_ptr<LevelBarUI> create_level_bar_ui(LevelBar *c) = 0;
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) = 0;
   virtual std::shared_ptr<StatusBarUI> create_status_bar_ui(StatusBar *c) = 0;
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
@@ -315,6 +318,9 @@ public:
   }
   static std::shared_ptr<SliderUI> create_ui(Slider *c) {
     return get_current()->create_slider_ui(c);
+  }
+  static std::shared_ptr<LevelBarUI> create_ui(LevelBar *c) {
+    return get_current()->create_level_bar_ui(c);
   }
   static std::shared_ptr<SplitPaneUI> create_ui(SplitPane *c) {
     return get_current()->create_split_pane_ui(c);
