@@ -13,6 +13,7 @@
 
 #include <tui++/Insets.h>
 #include <tui++/Shadow.h>
+#include <tui++/Symbols.h>
 
 #include <tui++/Font.h>
 
@@ -84,39 +85,35 @@ void TextTheme::init_component_defaults() {
   auto info = get_color(SystemColorKeys::INFO);
   auto infoText = get_color(SystemColorKeys::INFO_TEXT);
 
-  // Hovered/selected menu text (both top-level menus and popup menu items)
-  // is painted on these colors; the graphic theme inherits them.
-  put("MenuItem.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
-  put("MenuItem.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
-
-  // The menu chrome: the menu bar and popup menu are painted on the system
-  // menu background and their items on the system menu text color
-  // ("MenuBar.BackgroundColor", "PopupMenu.BackgroundColor" and
-  // "MenuItem.BackgroundColor", each with its Foreground pair). Without
-  // them an opaque menu bar or popup paints no background, so its items float
-  // over the frame beneath it and black text would be unreadable on a dark
-  // frame. Every key is a theme property, so a program can override any of
-  // them or call set_background_color / set_foreground_color directly.
-  put("MenuBar.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
-  put("MenuBar.ForegroundColor", menuText.value_or(BLACK_COLOR));
-  // The status bar's face and its message severity colors: the bar shares the
-  // menu face, and each severity has a color that reads on it. A theme may
-  // override every key.
+  // The menu system shares the window chrome's accent: the menu bar, the
+  // top-level menus (which are menu items) and the popup menus paint on one
+  // face, and a selected row takes the border's line color. The shortcut
+  // column has its own color ("MenuItem.AcceleratorForegroundColor") so the
+  // accelerators read apart from the labels. Every key is a theme property, so
+  // a program or a theme file overrides any of them.
+  put("MenuItem.SelectionBackgroundColor", ACCENT_LINE);
+  put("MenuItem.SelectionForegroundColor", Color { 0x03, 0x24, 0x3D });
+  put("MenuBar.BackgroundColor", ACCENT_FACE);
+  put("MenuBar.ForegroundColor", ACCENT_TEXT);
+  // The status bar's face and its message severity colors: the bar sits on the
+  // system menu face, and each severity has a color that reads on it. A theme
+  // may override every key.
   put("StatusBar.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("StatusBar.ForegroundColor", menuText.value_or(BLACK_COLOR));
   put("StatusBar.InfoForegroundColor", BLUE_COLOR);
   put("StatusBar.WarnForegroundColor", Color { 0x9A, 0x67, 0x00 });
   put("StatusBar.ErrorForegroundColor", RED_COLOR);
-  put("PopupMenu.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
-  put("PopupMenu.ForegroundColor", menuText.value_or(BLACK_COLOR));
+  put("PopupMenu.BackgroundColor", ACCENT_FACE);
+  put("PopupMenu.ForegroundColor", ACCENT_TEXT);
   // The combo box's dropdown has its own keys so a theme can style it apart
-  // from a standalone popup menu (see ComboBoxPopupUI); the defaults match
-  // the popup menu's.
+  // from a standalone popup menu (see ComboBoxPopupUI); the defaults keep the
+  // system menu face, not the menu accent.
   put("Popup.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
   put("Popup.ForegroundColor", menuText.value_or(BLACK_COLOR));
-  put("MenuItem.BackgroundColor", menu.value_or(Color { 0xC0, 0xC0, 0xC0 }));
-  put("MenuItem.ForegroundColor", menuText.value_or(BLACK_COLOR));
-  put("MenuItem.DisabledForegroundColor", textInactiveText.value_or(GRAY_COLOR));
+  put("MenuItem.BackgroundColor", ACCENT_FACE);
+  put("MenuItem.ForegroundColor", ACCENT_TEXT);
+  put("MenuItem.DisabledForegroundColor", ACCENT_MUTED);
+  put("MenuItem.AcceleratorForegroundColor", ACCENT_LINE);
 
   // A list (the combo box's dropdown included) sits on the menu face, selects
   // a row with the text-highlight pair and keeps one cell beside its text.
@@ -152,27 +149,32 @@ void TextTheme::init_component_defaults() {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, BLACK_COLOR);
   } };
 
-  // The dialog's frame is one character cell thick: a double-line box around
-  // the dialog's face (and its shadow) is what a window reads as. The pixel
-  // backend draws the same double line in pixels (see SixelTheme).
-  auto dialog_border = BorderFactory { [this, windowBorder] {
-    return make_shared_resource<LineBorder>(Stroke::DOUBLE, windowBorder);
+  // The dialog's frame is one character cell thick: a double-line box in the
+  // window accent around the dialog's face (and its shadow) is what a window
+  // reads as. The pixel backend draws the same double line in pixels (see
+  // SixelTheme).
+  auto dialog_border = BorderFactory { [this] {
+    return make_shared_resource<LineBorder>(Stroke::DOUBLE, ACCENT_LINE, ACCENT_FACE);
   } };
 
-  // The popup menus and combo box drop-downs share one single-line box: one
-  // character cell thick here, one pixel thick on the sixel screen.
-  auto popup_menu_border = BorderFactory { [this, windowBorder] {
+  // The popup menus take the accent's line for their one-cell box; the combo
+  // box drop-down, the tooltip and the color chooser keep the system window
+  // border: they are not part of the menu accent.
+  auto popup_menu_border = BorderFactory { [this] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, ACCENT_LINE);
+  } };
+  auto popup_border = BorderFactory { [this, windowBorder] {
     return make_shared_resource<LineBorder>(Stroke::LIGHT, windowBorder);
   } };
   put("PopupMenu.Border", popup_menu_border);
-  put("Popup.Border", popup_menu_border);
+  put("Popup.Border", popup_border);
 
   // The tooltip: the system info face and text, a box like the popup menus,
   // and one cell beside the text. The pixel theme keeps the box and widens
   // the margin (see SixelTheme).
   put("ToolTip.BackgroundColor", info.value_or(Color { 0xE0, 0xE0, 0x00 }));
   put("ToolTip.ForegroundColor", infoText.value_or(BLACK_COLOR));
-  put("ToolTip.Border", popup_menu_border);
+  put("ToolTip.Border", popup_border);
   put("ToolTip.Margin", make_resource<Insets>(0, 1, 0, 1));
 
   auto focusCellHighlightBorder = BorderFactory { [this] {
@@ -259,7 +261,7 @@ void TextTheme::init_component_defaults() {
   // the editor under its popup and reads as a view of its own in a dialog.
   put("ColorChooser.BackgroundColor", control);
   put("ColorChooser.ForegroundColor", controlText);
-  put("ColorChooser.Border", popup_menu_border);
+  put("ColorChooser.Border", popup_border);
   // The gap between the standard buttons: a unit-less spacing scale (NARROW,
   // MEDIUM, WIDE) resolved against the glyph cell, so the same theme value
   // reads as cells on the text screen and as pixels on the graphic one.
@@ -272,10 +274,46 @@ void TextTheme::init_component_defaults() {
   put("Frame.ForegroundColor", controlText);
   // The built-in frame edge is a double line; a theme that names a
   // Frame.Border replaces it. The factory returns shared_ptr<Border> because
-  // Theme::get_lazy looks the value up by that exact type.
+  // Theme::get_lazy looks the value up by that exact type. The border is
+  // installed on the root pane (see RootPane::install_decoration), where the
+  // chrome's title strip shares the top row.
   put("Frame.Border", BorderFactory { [this] {
-    return make_shared_resource<LineBorder>(Stroke::DOUBLE, Color { 0, 255, 255 }, Color { 0, 0, 255 });
+    return make_shared_resource<LineBorder>(Stroke::DOUBLE, ACCENT_LINE, ACCENT_FACE);
   } });
+
+  // The window chrome (see RootPaneUI): the title strip's metrics and colors,
+  // the close and maximize controls and the bottom-right grow grip. Every
+  // glyph, color and spacing the chrome draws is a theme value; the title font
+  // is "RootPane.Title.Font" with the window font as the fallback when a theme
+  // leaves it unset.
+  auto symbol_text = [](Char const &symbol) {
+    return std::string(std::string_view(symbol));
+  };
+  auto bracketed = [&symbol_text](Char const &symbol) {
+    return "[" + symbol_text(symbol) + "]";
+  };
+  put("RootPane.Title.Height", 1);
+  put("RootPane.Title.Alignment", std::string("CENTER"));
+  put("RootPane.Title.Padding", std::string("NARROW"));
+  put("RootPane.Title.Fill", false);
+  put("RootPane.Title.BackgroundColor", std::optional<Color> { ACCENT_FACE });
+  put("RootPane.Title.ForegroundColor", std::optional<Color> { ACCENT_TEXT });
+  put("RootPane.Control.Padding", std::string("NONE"));
+  put("RootPane.Control.Gap", std::string("NONE"));
+  put("RootPane.Close.Glyph", bracketed(::tui::Symbols::MULTIPLICATION_SIGN));
+  put("RootPane.Close.BackgroundColor", std::optional<Color> { });
+  put("RootPane.Close.ForegroundColor", std::optional<Color> { });
+  put("RootPane.Close.PressedBackgroundColor", std::optional<Color> { });
+  put("RootPane.Close.PressedForegroundColor", std::optional<Color> { });
+  put("RootPane.Maximize.Glyph", bracketed(::tui::Symbols::ARROW_UP));
+  put("RootPane.Maximize.RestoreGlyph", bracketed(::tui::Symbols::ARROW_DOWN));
+  put("RootPane.Maximize.BackgroundColor", std::optional<Color> { });
+  put("RootPane.Maximize.ForegroundColor", std::optional<Color> { });
+  put("RootPane.Maximize.PressedBackgroundColor", std::optional<Color> { });
+  put("RootPane.Maximize.PressedForegroundColor", std::optional<Color> { });
+  put("RootPane.Grip.Glyph", symbol_text(::tui::Symbols::UP_AND_LEFT_LIGHT));
+  put("RootPane.Grip.BackgroundColor", std::optional<Color> { });
+  put("RootPane.Grip.ForegroundColor", std::optional<Color> { });
 
   // Drop shadows (see Shadow): the floating windows -- a popup menu (a menu
   // bar's dropdown and every submenu), a combo box dropdown, a dialog and a

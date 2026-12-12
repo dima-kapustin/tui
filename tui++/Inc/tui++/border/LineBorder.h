@@ -32,6 +32,10 @@ public:
     return this->line_color;
   }
 
+  std::optional<Color> const& get_background_color() const {
+    return this->background_color;
+  }
+
   bool is_rounded() const {
     return this->rounded;
   }

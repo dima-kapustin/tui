@@ -553,18 +553,19 @@ void SixelScreen::event_loop_iteration() {
   auto ts = terminal.get_size();
   auto pixel_size = Dimension { ts.width * this->cell_width, std::max(1, ts.height - 1) * this->cell_height };
   if (pixel_size != this->size) {
+    auto old_size = this->size;
     log_resize_ln("sixel screen " << this->size.width << 'x' << this->size.height << " px -> " << pixel_size.width << 'x' << pixel_size.height << " px");
     this->size = pixel_size;
     resize_buffer();
 
-    // Top-level windows track the screen size so the layout fills the new
-    // terminal instead of leaving stale, mis-sized frames behind. Popup
-    // windows keep their own size and position (see TextScreen::resized).
+    // A maximized window and one that filled the old screen follow the
+    // terminal; other windows keep the size the program gave them (see
+    // TextScreen::resized). Popups keep their own size and position.
     {
       std::unique_lock lock(this->windows_mutex);
       log_resize_ln("screen resize: " << this->windows.size() << " top-level window(s) to " << pixel_size.width << 'x' << pixel_size.height);
       for (auto &&window : this->windows) {
-        if (window->get_type() != WindowType::POPUP) {
+        if (window->get_type() != WindowType::POPUP and (window->is_maximized() or window->get_size() == old_size)) {
           window->set_size(pixel_size);
         }
       }

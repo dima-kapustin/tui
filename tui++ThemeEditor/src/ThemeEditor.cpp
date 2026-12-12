@@ -235,54 +235,7 @@ std::shared_ptr<Component> pointer_target(std::shared_ptr<Component> const &samp
   return target;
 }
 
-// A press on a top-level menu closes its already-open popup immediately; the
-// release must remember that press so the menu does not reopen it. A press on
-// a closed menu closes the other top-level popups first.
-void wire_menu_popup_toggle(std::shared_ptr<Menu> const &menu, std::initializer_list<std::shared_ptr<Menu>> others) {
-  auto weak_self = std::weak_ptr<Menu> { menu };
-  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-  for (auto const &other : others) {
-    weak_others.emplace_back(other);
-  }
-  auto open_at_press = std::make_shared<bool>(false);
-  menu->add_listener([weak_self, weak_others, open_at_press](MousePressEvent &e) {
-    auto self = weak_self.lock();
-    if (not self) {
-      return;
-    }
-    if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      *open_at_press = self->is_popup_menu_visible();
-      if (*open_at_press) {
-        self->set_popup_menu_visible(false);
-        self->set_armed(true);
-        self->repaint();
-        e.consume();
-      }
-      return;
-    }
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    if (*open_at_press) {
-      *open_at_press = false;
-      e.consume();
-      return;
-    }
-    if (not self->is_popup_menu_visible()) {
-      for (auto const &weak_other : weak_others) {
-        if (auto other = weak_other.lock()) {
-          other->set_popup_menu_visible(false);
-        }
-      }
-      self->set_popup_menu_visible(true);
-    }
-    self->set_armed(true);
-    self->repaint();
-    e.consume();
-  });
-}
-
-}
+} // namespace
 
 class StatusLine: public Panel {
 public:
@@ -323,6 +276,11 @@ ThemeEditor::ThemeEditor(std::string backend, std::shared_ptr<std::string> reque
 
 void ThemeEditor::build_ui() {
   this->frame = make_component<Frame>();
+  this->frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   this->frame->set_name("theme editor frame");
   this->frame->set_size(screen.get_size());
 
@@ -594,10 +552,6 @@ void ThemeEditor::build_menu() {
   menu_bar->add(laf_choice.menu);
   this->frame->set_menu_bar(menu_bar);
   menu_bar->set_name("theme menu bar");
-  wire_menu_popup_toggle(file_menu, { edit_menu, view_menu, laf_choice.menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu, view_menu, laf_choice.menu });
-  wire_menu_popup_toggle(view_menu, { file_menu, edit_menu, laf_choice.menu });
-  wire_menu_popup_toggle(laf_choice.menu, { file_menu, edit_menu, view_menu });
 }
 
 bool ThemeEditor::load_document(std::string name) {

@@ -39,6 +39,19 @@ class Window: public ComponentExtension<Component, WindowEvent>, public RootPane
   // the click that dismisses it.
   Property<bool> mouse_transparent { this, "MouseTransparent", false };
 
+  // What the window chrome lets a pointer do (see RootPaneUI). A popup has no
+  // decoration and ignores all three; a Frame and a Dialog default to all of
+  // them.
+  Property<bool> resizable { this, "Resizable", true };
+  Property<bool> movable { this, "Movable", true };
+  Property<bool> closable { this, "Closable", true };
+
+  // The bounds to return to when a maximized window is restored. Only
+  // set_maximized writes it: a program that resizes a maximized window keeps
+  // the saved bounds, and the next restore returns to them.
+  std::optional<Rectangle> restore_bounds;
+  bool maximized = false;
+
   // The window's drop shadow, installed from the theme by its kind (see
   // get_shadow_key) and overridable per window (set_shadow).
   Property<std::optional<Shadow>> shadow { this, "Shadow" };
@@ -53,6 +66,10 @@ class Window: public ComponentExtension<Component, WindowEvent>, public RootPane
 
 protected:
   std::shared_ptr<RootPane> root_pane;
+
+  // What close() does once no listener vetoed it. A window hides itself; a
+  // dialog records its cancel-like standard button first.
+  virtual void do_default_close();
 
 protected:
   Window(WindowType type = WindowType::NORMAL) :
@@ -125,8 +142,60 @@ public:
   }
 
   void set_title(const std::string &title) {
+    if (this->title == title) {
+      return;
+    }
     this->title = title;
+    // The title is part of the window chrome, painted by the root pane's
+    // delegate; the window has no repaint of its own to request.
+    this->chrome_changed();
   }
+
+  // Whether the user may resize, move and close the window through its chrome.
+  // A window without a decoration ignores them.
+  bool is_resizable() const {
+    return this->resizable;
+  }
+  void set_resizable(bool value);
+
+  bool is_movable() const {
+    return this->movable;
+  }
+  void set_movable(bool value);
+
+  bool is_closable() const {
+    return this->closable;
+  }
+  void set_closable(bool value);
+
+  // Whether the window fills the screen because the user (or the program)
+  // maximized it. The flag is changed by set_maximized alone; a program that
+  // resizes a maximized window keeps it set until the window is restored.
+  bool is_maximized() const {
+    return this->maximized;
+  }
+
+  // Maximizes the window to the screen, saving its bounds; false restores the
+  // saved bounds (clamped to the current screen). Maximizing is offered only to
+  // a resizable window; restoring always works, even after the program turned
+  // resizing off. WINDOW_STATE_CHANGED is fired after the bounds moved.
+  void set_maximized(bool value);
+
+  // Takes the window down through its close path: the window's WINDOW_CLOSING
+  // listeners run first and one may consume the event to veto the close; then
+  // do_default_close runs (a window hides itself, a dialog records its
+  // cancel-like standard button) and WINDOW_CLOSED is fired. A window that does
+  // not allow closing ignores the call.
+  void close();
+
+  // Moves and resizes the window, damaging the area it left and the area it
+  // took (a window has no parent that would repaint it, so Component::set_bounds
+  // alone would leave the old cells on screen).
+  virtual void set_bounds(int x, int y, int width, int height) override;
+
+  // Brings the window to the front of the screen's stack; the window must be
+  // showing.
+  void to_front();
 
   // "tui::Frame(My App)": windows identify themselves by their title
   // (an explicit name still wins).
@@ -225,6 +294,10 @@ public:
   void pack();
 
 private:
+  // The chrome (title, controls, grip) reads the window's state, so a change to
+  // one of the flags repaints the root pane's chrome.
+  void chrome_changed();
+
   std::shared_ptr<Component> get_temporary_lost_component() const {
     return this->temporary_lost_component.lock();
   }
@@ -240,8 +313,6 @@ private:
     }
     return prev;
   }
-
-  void to_front();
 
   // The screen rectangle the window's shadow covers (empty when it casts
   // none).

@@ -25,6 +25,7 @@ class MenuItemUI: public ComponentUI {
 
 protected:
   MouseOveredListener mouse_overed_listener = std::bind(&MenuItemUI::mouse_overed, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener = std::bind(&MenuItemUI::mouse_pressed, this, std::placeholders::_1);
   MousePressedListener mouse_released_listener = std::bind(&MenuItemUI::mouse_released, this, std::placeholders::_1);
   MenuDragMouseOveredListener menu_drag_mouse_overed_listener = std::bind(&MenuItemUI::menu_drag_mouse_overed, this, std::placeholders::_1);
   MenuDragMouseDraggedListener menu_drag_mouse_dragged_listener = std::bind(&MenuItemUI::menu_drag_mouse_dragged, this, std::placeholders::_1);
@@ -58,6 +59,7 @@ protected:
   static Color get_selection_foreground(MenuItem const *item);
 
 protected:
+  virtual void mouse_pressed(MousePressEvent &e);
   virtual void mouse_released(MousePressEvent &e);
   virtual void mouse_overed(MouseOverEvent &e);
   virtual void menu_drag_mouse_released(MenuDragMouseEvent<MousePressEvent> &e);
@@ -72,6 +74,10 @@ protected:
   static void load_action_map(LazyActionMap &map);
 
 private:
+  // A press on a top-level menu's title dismissed its open pulldown: the
+  // release that completes the click must not open it again.
+  bool dismissed_on_press = false;
+
   void update_accelerator_binding();
   void update_check_icon();
 

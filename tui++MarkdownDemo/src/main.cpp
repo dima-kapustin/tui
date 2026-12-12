@@ -643,56 +643,6 @@ std::shared_ptr<CheckBoxMenuItem> add_check_item(const std::shared_ptr<Menu> &me
   return item;
 }
 
-// A click on a top-level menu opens its popup (closing every other menu's).
-// A press on the menu whose popup is already open closes it immediately; the
-// release must remember the press state because the menu's own release
-// handling closes an open popup through the selection manager, which would
-// otherwise make this wiring reopen it.
-void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
-  auto weak_self = std::weak_ptr<Menu> { menu };
-  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-  weak_others.reserve(others.size());
-  for (auto &&other : others) {
-    weak_others.emplace_back(other);
-  }
-  auto open_at_press = std::make_shared<bool>(false);
-  menu->add_listener([weak_self, weak_others, open_at_press](MousePressEvent &e) {
-    auto self = weak_self.lock();
-    if (not self) {
-      return;
-    }
-    if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      *open_at_press = self->is_popup_menu_visible();
-      if (*open_at_press) {
-        self->set_popup_menu_visible(false);
-        self->set_armed(true);
-        self->repaint();
-        e.consume();
-      }
-      return;
-    }
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    if (*open_at_press) {
-      *open_at_press = false;
-      e.consume();
-      return;
-    }
-    if (not self->is_popup_menu_visible()) {
-      for (auto &&weak_other : weak_others) {
-        if (auto other = weak_other.lock()) {
-          other->set_popup_menu_visible(false);
-        }
-      }
-      self->set_popup_menu_visible(true);
-    }
-    self->set_armed(true);
-    self->repaint();
-    e.consume();
-  });
-}
-
 MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown, std::string base_path, std::string note,
                                  std::shared_ptr<std::string> requested_backend,
                                  std::filesystem::path const &stream_path = { }, std::size_t stream_rate = 0,
@@ -702,6 +652,11 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
   state->note = std::move(note);
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   state->frame = frame;
   frame->set_size(screen.get_size());
   frame->set_name("markdown demo frame");
@@ -859,23 +814,6 @@ MarkdownDemo build_markdown_demo(std::string_view backend, std::string markdown,
   menu_bar->add(view_menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { view_menu });
-  wire_menu_popup_toggle(view_menu, { file_menu });
-
-  // A click on the document dismisses an open menu; the view still gets the
-  // click for its link hit test.
-  auto dismiss_menus = [file_menu, view_menu, laf = laf_menu.menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : { file_menu, view_menu, laf }) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  };
-  view->add_listener(dismiss_menus);
-  outline_tree->add_listener(dismiss_menus);
 
   frame->set_visible(true);
   view->request_focus(FocusEvent::Cause::ACTIVATION);

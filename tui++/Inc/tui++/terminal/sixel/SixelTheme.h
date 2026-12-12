@@ -110,7 +110,7 @@ protected:
     put("ToggleButton.FocusForegroundColor", std::optional<Color> { });
 
     auto dialog_border = BorderFactory { [this] {
-      return make_shared_resource<LineBorder>(Stroke::DOUBLE, get_color(SystemColorKeys::WINDOW_BORDER));
+      return make_shared_resource<LineBorder>(Stroke::DOUBLE, ACCENT_LINE, ACCENT_FACE);
     } };
     put("Dialog.Border", dialog_border);
   }

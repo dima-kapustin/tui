@@ -5,6 +5,7 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/MenuKeyboardManager.h>
+#include <tui++/Screen.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 
@@ -172,6 +173,110 @@ void Window::set_mouse_transparent(bool value) {
 
 void Window::to_front() {
   screen.to_front(std::dynamic_pointer_cast<Window>(shared_from_this()));
+}
+
+void Window::chrome_changed() {
+  if (this->root_pane) {
+    // The chrome is the root pane's top row; nothing about the window's layout
+    // depends on these flags, so a repaint is the whole update.
+    this->root_pane->repaint();
+  }
+}
+
+void Window::set_resizable(bool value) {
+  if (this->resizable == value) {
+    return;
+  }
+  this->resizable = value;
+  chrome_changed();
+}
+
+void Window::set_movable(bool value) {
+  if (this->movable == value) {
+    return;
+  }
+  this->movable = value;
+  chrome_changed();
+}
+
+void Window::set_closable(bool value) {
+  if (this->closable == value) {
+    return;
+  }
+  this->closable = value;
+  chrome_changed();
+}
+
+void Window::set_maximized(bool value) {
+  if (value == this->maximized or (value and not is_resizable())) {
+    return;
+  }
+
+  auto self = std::static_pointer_cast<Window>(shared_from_this());
+  if (value) {
+    this->restore_bounds = get_bounds();
+    this->maximized = true;
+    set_bounds(0, 0, screen.get_width(), screen.get_height());
+    fire_event<WindowEvent>(self, WindowEvent::WINDOW_STATE_CHANGED);
+    return;
+  }
+
+  auto restore = this->restore_bounds.value_or(Rectangle { });
+  this->maximized = false;
+  this->restore_bounds.reset();
+  if (restore.width > 0 and restore.height > 0) {
+    // The screen may have shrunk while the window was maximized: the saved
+    // rectangle must still land on it.
+    auto area = screen.get_size();
+    restore.width = std::min(restore.width, area.width);
+    restore.height = std::min(restore.height, area.height);
+    restore.x = std::clamp(restore.x, 0, std::max(0, area.width - restore.width));
+    restore.y = std::clamp(restore.y, 0, std::max(0, area.height - restore.height));
+    set_bounds(restore.x, restore.y, restore.width, restore.height);
+  }
+  fire_event<WindowEvent>(self, WindowEvent::WINDOW_STATE_CHANGED);
+}
+
+void Window::close() {
+  if (not is_showing() or not is_closable()) {
+    return;
+  }
+
+  auto self = std::static_pointer_cast<Window>(shared_from_this());
+  WindowEvent closing(self, WindowEvent::WINDOW_CLOSING);
+  // The window's own WINDOW_* listeners are the notification source for a
+  // close (the extension's event set, not Component's dispatch); a listener
+  // consumes the event to veto the close.
+  fire_event<WindowEvent>(closing);
+  if (closing.consumed) {
+    return;
+  }
+
+  do_default_close();
+  fire_event<WindowEvent>(self, WindowEvent::WINDOW_CLOSED);
+}
+
+void Window::do_default_close() {
+  set_visible(false);
+}
+
+void Window::set_bounds(int x, int y, int width, int height) {
+  auto next = Rectangle { x, y, width, height };
+  if (get_bounds() == next) {
+    return;
+  }
+
+  // A window has no parent to have it repaint the cells it leaves: the screen
+  // takes that role, so both the old and the new rectangle (and the shadow
+  // outside either) are recorded as damage before the caller repaints.
+  auto old_area = get_bounds() | get_shadow_area();
+  base::set_bounds(x, y, width, height);
+  if (is_showing()) {
+    auto area = old_area | get_bounds() | get_shadow_area();
+    if (not area.empty()) {
+      screen.add_damage(area, shared_from_this());
+    }
+  }
 }
 
 void Window::show() {

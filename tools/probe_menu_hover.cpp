@@ -233,17 +233,6 @@ int main() {
   menu_bar->add(edit_menu);
   frame->set_menu_bar(menu_bar);
 
-  // The demo's popup toggle: a release on the top-level menu opens the popup.
-  probe.file_menu->add_listener([file_menu = probe.file_menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    file_menu->set_popup_menu_visible(not file_menu->is_popup_menu_visible());
-    file_menu->set_armed(true);
-    file_menu->repaint();
-    e.consume();
-  });
-
   frame->set_visible(true);
 
   std::thread loop([] {

@@ -5,8 +5,15 @@
 #include <tui++/MenuBar.h>
 #include <tui++/LayeredPane.h>
 #include <tui++/BorderLayout.h>
+#include <tui++/Screen.h>
+#include <tui++/TextMetrics.h>
+#include <tui++/Font.h>
 
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/RootPaneUI.h>
+
+#include <algorithm>
+#include <limits>
 
 namespace tui {
 
@@ -16,7 +23,7 @@ public:
     auto root_pane = std::static_pointer_cast<const RootPane>(target);
     auto size = root_pane->content_pane ? root_pane->content_pane->get_preferred_size() : root_pane->get_size();
     auto menu_bar_size = root_pane->menu_bar and root_pane->menu_bar->is_visible() ? root_pane->menu_bar->get_preferred_size() : Dimension::zero();
-    auto insets = root_pane->get_insets();
+    auto insets = root_pane->get_content_insets();
     return Dimension { std::max(size.width, menu_bar_size.width) + insets.left + insets.right, size.height + menu_bar_size.height + insets.top + insets.bottom };
   }
 
@@ -24,14 +31,14 @@ public:
     auto root_pane = std::static_pointer_cast<const RootPane>(target);
     auto size = root_pane->content_pane ? root_pane->content_pane->get_minimum_size() : root_pane->get_size();
     auto menu_bar_size = root_pane->menu_bar and root_pane->menu_bar->is_visible() ? root_pane->menu_bar->get_minimum_size() : Dimension::zero();
-    auto insets = root_pane->get_insets();
+    auto insets = root_pane->get_content_insets();
     return Dimension { std::max(size.width, menu_bar_size.width) + insets.left + insets.right, size.height + menu_bar_size.height + insets.top + insets.bottom };
   }
 
   virtual std::optional<Dimension> get_maximum_layout_size(const std::shared_ptr<const Component> &target) override {
     auto root_pane = std::static_pointer_cast<const RootPane>(target);
     auto menu_bar_size = root_pane->menu_bar and root_pane->menu_bar->is_visible() ? root_pane->menu_bar->get_maximum_size() : Dimension::zero();
-    auto insets = root_pane->get_insets();
+    auto insets = root_pane->get_content_insets();
     auto size = root_pane->content_pane ? root_pane->content_pane->get_maximum_size() : Dimension { std::numeric_limits<int>::max(), std::numeric_limits<int>::max() - insets.top - insets.bottom - menu_bar_size.height - 1 };
     return Dimension { std::max(size.width, menu_bar_size.width) + insets.left + insets.right, size.height + menu_bar_size.height + insets.top + insets.bottom };
   }
@@ -39,7 +46,7 @@ public:
   virtual void layout(const std::shared_ptr<Component> &target) override {
     auto root_pane = std::static_pointer_cast<RootPane>(target);
     auto bounds = root_pane->get_bounds();
-    auto insets = root_pane->get_insets();
+    auto insets = root_pane->get_content_insets();
     auto content_y = 0;
 
     auto w = bounds.width - insets.right - insets.left;
@@ -83,6 +90,73 @@ public:
   virtual void invalidate_layout(const std::shared_ptr<const Component> &target) override {
   }
 };
+
+void RootPane::set_window_decoration_style(WindowDecorationStyle style) {
+  if (get_window_decoration_style() == style) {
+    return;
+  }
+  this->window_decoration_style = style;
+  // The style decides the border and the chrome; re-installing the delegate
+  // re-reads them. Dialog::init and Frame::init set the style after the window
+  // (and so this root pane) exists.
+  update_ui();
+}
+
+void RootPane::update_ui() {
+  Component::update_ui();
+  install_decoration();
+}
+
+void RootPane::install_decoration() {
+  if (get_window_decoration_style() == NONE) {
+    return;
+  }
+
+  // The chrome's gestures need the press (the delegate's listener also asks
+  // for it) and the drag, which a component cannot listen for: the window only
+  // forwards drags whose mask it was told about, and the delegate watches the
+  // screen for them while a gesture is live.
+  enable_events(EventType::MOUSE_PRESS | EventType::MOUSE_DRAG);
+
+  switch (get_window_decoration_style()) {
+  case FRAME:
+    laf::LookAndFeel::install_border(this, "Frame.Border");
+    break;
+  default:
+    laf::LookAndFeel::install_border(this, "Dialog.Border");
+    break;
+  }
+}
+
+std::shared_ptr<TextMetrics> RootPane::get_title_metrics() const {
+  auto base = screen.get_text_metrics();
+  auto font = laf::LookAndFeel::get<Font>(this, "RootPane.Title.Font", base ? base->get_font() : Font { });
+  return screen.get_text_metrics(font);
+}
+
+Insets RootPane::get_content_insets() const {
+  auto insets = get_insets();
+  if (get_window_decoration_style() == NONE) {
+    return insets;
+  }
+
+  // The title strip is at least one line of the title font and always covers
+  // the border's top row: the content panes start below it, not behind it.
+  auto lines = std::max(1, laf::LookAndFeel::get<int>(this, "RootPane.Title.Height", 1));
+  if (auto metrics = get_title_metrics()) {
+    insets.top = std::max(insets.top, lines * metrics->get_line_height());
+  }
+  return insets;
+}
+
+void RootPane::paint(Graphics &g) {
+  base::paint(g);
+  if (get_window_decoration_style() != NONE) {
+    if (auto ui = get_ui()) {
+      ui->paint_chrome(g, *this);
+    }
+  }
+}
 
 void RootPane::init() {
   // The root pane's UI: Component::init installs it, the way every other

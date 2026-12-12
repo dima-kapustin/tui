@@ -192,6 +192,11 @@ Demo build_demo(std::shared_ptr<Settings> const &settings) {
   auto line = metrics->get_line_height();
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_size(screen.get_size());
 
   // ---- the menu bar: File > Quit, plus the Look & Feel switch ----
@@ -215,53 +220,6 @@ Demo build_demo(std::shared_ptr<Settings> const &settings) {
   menu_bar->add(file_menu);
   menu_bar->add(laf_menu.menu);
   frame->set_menu_bar(menu_bar);
-
-  // Demo-style popup wiring (see the MenuBar demo): a click on a top-level
-  // menu opens its popup and closes the other's; a re-click of a menu whose
-  // popup this wiring opened closes it again. A popup the hover-switch opened
-  // stays open: by the time the pointer reaches a menu the user is about to
-  // click, its popup may already be showing, and that click must not close it.
-  auto menus = std::vector<std::shared_ptr<Menu>> { file_menu, laf_menu.menu };
-  for (auto &&menu : menus) {
-    auto weak_self = std::weak_ptr<Menu> { menu };
-    auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-    for (auto &&other : menus) {
-      if (other != menu) {
-        weak_others.emplace_back(other);
-      }
-    }
-    auto clicked_open = std::make_shared<bool>(false);
-    if (auto popup_menu = menu->get_popup_menu()) {
-      popup_menu->add_listener([clicked_open](PopupMenuEvent &e) {
-        if (e.id == PopupMenuEvent::BECOMES_INVISIBLE) {
-          *clicked_open = false;
-        }
-      });
-    }
-    menu->add_listener([weak_self, weak_others, clicked_open](MousePressEvent &e) {
-      if (e.id != MousePressEvent::MOUSE_RELEASED) {
-        return;
-      }
-      auto self = weak_self.lock();
-      if (not self) {
-        return;
-      }
-      if (self->is_popup_menu_visible() and *clicked_open) {
-        self->set_popup_menu_visible(false);
-      } else if (not self->is_popup_menu_visible()) {
-        for (auto &&weak_other : weak_others) {
-          if (auto other = weak_other.lock()) {
-            other->set_popup_menu_visible(false);
-          }
-        }
-        self->set_popup_menu_visible(true);
-        *clicked_open = true;
-      }
-      self->set_armed(true);
-      self->repaint();
-      e.consume();
-    });
-  }
 
   // ---- the content ----
   auto content = frame->get_content_pane();
@@ -582,17 +540,6 @@ Demo build_demo(std::shared_ptr<Settings> const &settings) {
 
   content->add(panel, BorderLayout::CENTER);
   content->add(status, BorderLayout::SOUTH);
-
-  content->add_listener([menus](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : menus) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  });
 
   // ---- default button, then show and focus ----
   if (settings->default_button) {

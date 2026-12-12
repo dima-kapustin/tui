@@ -139,6 +139,15 @@ constexpr Char TRIANGLE_LEFT_POINTING_MEDIUM_BLACK = L'⏴'; // U+23F4
 constexpr Char TRIANGLE_UP_POINTING_MEDIUM_BLACK = L'⏶'; // U+23F6
 constexpr Char TRIANGLE_DOWN_POINTING_MEDIUM_BLACK = L'⏷'; // U+23F7
 
+// An optional window grow grip (U+25E2). The built-in default is the
+// single-line corner (UP_AND_LEFT_LIGHT), which every terminal font carries;
+// this triangle is for a theme whose font has it.
+constexpr Char TRIANGLE_LOWER_RIGHT_BLACK = L'◢';
+
+// The close control's glyph inside the brackets a theme may keep or drop. U+00D7
+// is Latin-1, so every terminal font carries it.
+constexpr Char MULTIPLICATION_SIGN = L'×';
+
 constexpr Char PLUS_MINUS = L'±';
 constexpr Char SQUARED_PLUS = L'⊞'; // U+229E
 constexpr Char SQUARED_MINUS = L'⊟'; // U+229F

@@ -350,6 +350,14 @@ int main(int argc, char *argv[]) {
   }
 
   auto frame = make_component<Frame>();
+  // The frame's close control takes the application down; a window close only
+  // hides the window, which for the application's frame leaves an empty
+  // terminal behind.
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   // 80x24 cells is the demo's fixed character layout; the sixel screen lays
   // out in pixels, so it takes the measured screen size instead.
   frame->set_size(type == "sixel" ? screen.get_size() : Dimension { 80, 24 });
@@ -659,40 +667,6 @@ int main(int argc, char *argv[]) {
   menu_bar->add(theme_menu);
   frame->set_menu_bar(menu_bar);
 
-  // Demo-style popup wiring (see the MenuBar demo): a click on a top-level
-  // menu opens its popup and closes the others; a click on the content area
-  // dismisses an open popup.
-  auto menus = std::vector<std::shared_ptr<Menu>> { file_menu, view_menu, dialogs_menu, language_menu, laf_choice.menu, theme_menu };
-  for (auto &&menu : menus) {
-    auto weak_self = std::weak_ptr<Menu> { menu };
-    auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-    for (auto &&other : menus) {
-      if (other != menu) {
-        weak_others.emplace_back(other);
-      }
-    }
-    menu->add_listener([weak_self, weak_others](MousePressEvent &e) {
-      if (e.id != MousePressEvent::MOUSE_RELEASED) {
-        return;
-      }
-      auto self = weak_self.lock();
-      if (not self) {
-        return;
-      }
-      if (self->is_popup_menu_visible()) {
-        self->set_popup_menu_visible(false);
-      } else {
-        for (auto &&weak_other : weak_others) {
-          if (auto other = weak_other.lock()) {
-            other->set_popup_menu_visible(false);
-          }
-        }
-        self->set_popup_menu_visible(true);
-      }
-      self->set_armed(true);
-    });
-  }
-
   // ---- the control panel ----
   auto content = frame->get_content_pane();
   content->set_layout(std::make_shared<BorderLayout>());
@@ -842,18 +816,6 @@ int main(int argc, char *argv[]) {
 
   content->add(panel, BorderLayout::CENTER);
   content->add(status, BorderLayout::SOUTH);
-
-  // A click outside an open popup dismisses it.
-  content->add_listener([menus](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : menus) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  });
 
   refresh_status();
   frame->set_visible(true);

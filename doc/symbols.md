@@ -38,6 +38,28 @@ already uses. The sixel tree draws the guides and elbows as pixel lines and
 the handles from the embedded outline face. Both are listed in `SymbolTest`,
 which is the font-coverage check for the terminal in use.
 
+## Window chrome
+
+The window chrome (see `RootPaneUI`) is drawn in the top border row: the title
+is embedded in the rule and the close/maximize controls sit at its right edge.
+The bottom-right corner carries the grow grip. The default glyphs are theme
+values, so a theme or a program replaces them without touching the chrome:
+
+- `RootPane.Close.Glyph`, `RootPane.Maximize.Glyph` and
+  `RootPane.Maximize.RestoreGlyph` default to `[×]` (U+00D7), `[↑]` (U+2191) and
+  `[↓]` (U+2193); a theme may drop the brackets;
+- `RootPane.Grip.Glyph` defaults to `┘` (U+2518), the single-line corner every
+  terminal font carries. A theme may use the frame's own corner glyph (`╝` for
+  a double border, `╯` for a rounded light one) so the grip recolors the corner
+  instead of replacing it, or `◢` (U+25E2) where the font has it.
+
+The controls and the grip draw in the frame border's colors by default;
+`RootPane.Close.*`, `RootPane.Maximize.*` and `RootPane.Grip.*` color keys
+(background, foreground, and the controls' pressed pair) override them.
+
+All are listed in `SymbolTest` with their code points; a font that lacks them
+shows the terminal's placeholder.
+
 ## Image block glyphs
 
 The text backend draws an image as 4x8 block art (`TextImageEncoder`). Its

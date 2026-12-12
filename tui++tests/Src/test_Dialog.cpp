@@ -590,6 +590,81 @@ static void test_dialog_buttons_and_caption() {
   drain();
 }
 
+// The close control goes through Window::close: WINDOW_CLOSING is vetoable,
+// then a dialog with a cancel-like standard button records it as the result,
+// and WINDOW_CLOSED follows. A dialog with closing turned off ignores both the
+// control and close().
+static void test_dialog_close_paths() {
+  terminal.set_type("text");
+  drain();
+  auto frame = make_frame();
+
+  auto dialog = make_component<Dialog>(frame, "Closing", Dialog::ModalityType::MODELESS);
+  auto content = make_component<Panel>();
+  content->set_preferred_size(Dimension { 16, 3 });
+  dialog->add(content);
+  dialog->set_buttons(Dialog::ButtonSet::OK_CANCEL);
+
+  // One-cell controls with no padding or gap: the close box is the last cell
+  // before the dialog's right border.
+  auto root = dialog->get_root_pane();
+  root->set_client_property("RootPane.Close.Glyph", std::string("x"));
+  root->set_client_property("RootPane.Maximize.Glyph", std::string("m"));
+  root->set_client_property("RootPane.Grip.Glyph", std::string("g"));
+  root->set_client_property("RootPane.Control.Padding", std::string("NONE"));
+  root->set_client_property("RootPane.Control.Gap", std::string("NONE"));
+  root->set_client_property("RootPane.Title.Padding", std::string("NONE"));
+
+  dialog->pack();
+  dialog->set_visible(true);
+  pump();
+  auto close_x = dialog->get_width() - root->get_insets().right - 1;
+
+  auto closed = 0;
+  auto veto = false;
+  std::function<void(WindowEvent &)> watcher = [&closed, &veto](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSING and veto) {
+      e.consume();
+    } else if (e.id == WindowEvent::WINDOW_CLOSED) {
+      ++closed;
+    }
+  };
+  dialog->add_listener(watcher);
+
+  // A vetoed close leaves the dialog up and the result alone.
+  veto = true;
+  click(dialog, close_x, 0);
+  pump();
+  CHECK(dialog->is_showing());
+  CHECK(dialog->get_result() == Dialog::StandardButton::NONE);
+  CHECK(closed == 0);
+
+  // Without the veto the close records the cancel-like button and fires
+  // WINDOW_CLOSED.
+  veto = false;
+  click(dialog, close_x, 0);
+  pump();
+  CHECK(not dialog->is_showing());
+  CHECK(dialog->get_result() == Dialog::StandardButton::CANCEL);
+  CHECK(closed == 1);
+
+  // A dialog that does not allow closing ignores the control and close().
+  dialog->set_closable(false);
+  dialog->set_visible(true);
+  pump();
+  click(dialog, close_x, 0);
+  pump();
+  CHECK(dialog->is_showing());
+  dialog->close();
+  pump();
+  CHECK(dialog->is_showing());
+
+  dialog->remove_listener(watcher);
+  dialog->dispose();
+  frame->set_visible(false);
+  drain();
+}
+
 void test_Dialog() {
   std::fprintf(stderr, "test_Dialog: dialogs, modality and the modal event pump\n");
   test_dialog_show_and_pack();
@@ -599,5 +674,6 @@ void test_Dialog() {
   test_modal_event_pump();
   test_dialog_paints_at_its_own_place();
   test_dialog_buttons_and_caption();
+  test_dialog_close_paths();
   std::fprintf(stderr, "test_Dialog: ok\n");
 }

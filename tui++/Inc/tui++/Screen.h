@@ -92,6 +92,12 @@ protected:
   mutable std::recursive_mutex windows_mutex;
   std::list<std::shared_ptr<Window>> windows;
 
+  // The window the pointer's drags and release go to wherever the pointer is:
+  // a window whose chrome started a move or resize captures the mouse so the
+  // gesture survives the pointer leaving its bounds (see set_mouse_capture).
+  // A weak reference, so a window taken down mid-gesture is not kept alive.
+  std::weak_ptr<Window> mouse_capture_window;
+
   Dimension size { };
 
 private:
@@ -248,6 +254,16 @@ public:
   std::shared_ptr<Window> get_window_at(const Point &p) const {
     return get_window_at(p.x, p.y);
   }
+
+  // Captures the mouse for `window`: the terminal then routes pointer drags
+  // and the button release to it wherever the pointer is, the way a mouse
+  // capture works. The chrome's move and resize gestures take it on the press
+  // and release it on the release (a null capture), so a title dragged past the
+  // window's edge or a border dragged past the screen keeps the gesture alive.
+  // Hiding the window drops the capture too. The window list lock guards it:
+  // the terminal translates reports on the input thread.
+  void set_mouse_capture(const std::shared_ptr<Window> &window);
+  std::shared_ptr<Window> get_mouse_capture() const;
 
   // The showing modal window that blocks `window`, or null. The topmost blocker
   // is the one reported: it is the window the user is working with. The caller

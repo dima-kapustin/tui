@@ -313,11 +313,9 @@ void apply_metric_sizes(DemoState const &state) {
   state.results_pane->set_border(std::make_shared<EmptyBorder>(0, cell_w, 0, cell_w));
 }
 
-// Menu helpers, following the MenuBarDemo wiring: an item's pick closes its
-// popup and runs the action; a click on a top-level menu opens its popup and
-// closes every other menu's (see wire_menu_popup_toggle). An optional
-// `accelerator` gives the item a shortcut shown right-aligned in the popup's
-// accelerator column.
+// Menu helpers: an item's pick closes its popup and runs the action. An
+// optional `accelerator` gives the item a shortcut shown right-aligned in the
+// popup's accelerator column.
 std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::string text, char mnemonic, std::optional<KeyStroke> const &accelerator, std::function<void()> action) {
   auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic }) : make_component<MenuItem>(std::move(text));
   if (accelerator) {
@@ -332,60 +330,6 @@ std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::strin
   });
   menu->add(item);
   return item;
-}
-
-// A click on a top-level menu opens its popup (closing every other menu's); a
-// re-click of a menu whose popup this wiring opened with an earlier click
-// closes it again. The bar's hover behavior complicates the toggle: gliding
-// over another top-level menu while a popup is open switches the open popup
-// to it, so by the time the pointer reaches a menu the user is about to
-// click, that menu's popup may already be showing -- and a click must not
-// close what the hover just opened, or clicking a menu the pointer crossed
-// could never display its popup. Only a popup opened by a click counts as
-// "open" for the toggle; the click that follows a hover-open keeps the popup.
-// Any other dismissal (picking an item, clicking the content) clears the flag
-// through the popup's BECOMES_INVISIBLE event.
-void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
-  auto weak_self = std::weak_ptr<Menu> { menu };
-  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-  weak_others.reserve(others.size());
-  for (auto &&other : others) {
-    weak_others.emplace_back(other);
-  }
-  auto clicked_open = std::make_shared<bool>(false);
-  if (auto popup_menu = menu->get_popup_menu()) {
-    popup_menu->add_listener([clicked_open](PopupMenuEvent &e) {
-      if (e.id == PopupMenuEvent::BECOMES_INVISIBLE) {
-        *clicked_open = false;
-      }
-    });
-  }
-  menu->add_listener([weak_self, weak_others, clicked_open](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    auto self = weak_self.lock();
-    if (not self) {
-      return;
-    }
-    if (self->is_popup_menu_visible() and *clicked_open) {
-      // The deliberate re-click of the menu this wiring opened: close it.
-      self->set_popup_menu_visible(false);
-    } else if (not self->is_popup_menu_visible()) {
-      for (auto &&weak_other : weak_others) {
-        if (auto other = weak_other.lock()) {
-          other->set_popup_menu_visible(false);
-        }
-      }
-      self->set_popup_menu_visible(true);
-      *clicked_open = true;
-    }
-    // A popup the hover-switch already opened stays open: the click confirms
-    // the menu the pointer settled on.
-    self->set_armed(true);
-    self->repaint();
-    e.consume();
-  });
 }
 
 // The longest prefix of `text` of at most `max_bytes` bytes that ends on a
@@ -680,6 +624,11 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
   };
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_background_color(Color { 14, 16, 24 });
   frame->set_size(screen.get_size());
   frame->set_name("text area demo frame");
@@ -980,24 +929,6 @@ DemoApp build_text_area_demo(std::shared_ptr<TextBuffer> const &buffer, std::str
   menu_bar->add(look_and_feel.menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { edit_menu, look_and_feel.menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu, look_and_feel.menu });
-  wire_menu_popup_toggle(look_and_feel.menu, { file_menu, edit_menu });
-
-  // A click on the content (outside the open popup) dismisses the menu:
-  // both text areas are "the content".
-  auto dismiss_menus = [file_menu, edit_menu, look_and_feel_menu = look_and_feel.menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : { file_menu, edit_menu, look_and_feel_menu }) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  };
-  area->add_listener(dismiss_menus);
-  results_area->add_listener(dismiss_menus);
 
   // The caret/scroll changes caused by mouse presses and releases in the
   // area (a release ends a drag selection, whose caret the status mirrors).

@@ -366,17 +366,19 @@ void TextScreen::resize_view() {
 }
 
 void TextScreen::resized() {
+  auto old_size = this->size;
   resize_view();
-  // Top-level windows track the terminal size so the layout fills the new
-  // screen instead of leaving stale, mis-sized frames behind. Popup windows
-  // keep their own size and position: stretching one to the screen size would
-  // paint the open menu (and its selection highlight) across the whole
-  // window, covering the frame beneath it.
+  // A maximized window fills the new terminal, and a window that filled the
+  // old one was the application's frame; every other window -- a dialog the
+  // program placed, a frame it deliberately made smaller -- keeps the size it
+  // was given. Popups keep their own size and position: stretching one to the
+  // screen size would paint the open menu (and its selection highlight) across
+  // the whole window, covering the frame beneath it.
   {
     std::unique_lock lock(this->windows_mutex);
     log_resize_ln("screen resize: " << this->windows.size() << " top-level window(s) to " << this->size.width << 'x' << this->size.height);
     for (auto &&window : this->windows) {
-      if (window->get_type() != WindowType::POPUP) {
+      if (window->get_type() != WindowType::POPUP and (window->is_maximized() or window->get_size() == old_size)) {
         window->set_size(this->size);
       }
     }

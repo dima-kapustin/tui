@@ -731,7 +731,6 @@ std::optional<Color> ColorChooser::show_dialog(std::shared_ptr<Frame> const &own
   auto dialog = make_component<Dialog>(owner, title, Dialog::ModalityType::APPLICATION_MODAL);
   auto chooser = make_component<ColorChooser>();
   chooser->set_color(initial);
-  dialog->set_caption(title);
   dialog->add(chooser);
   dialog->set_buttons(Dialog::ButtonSet::OK_CANCEL);
 

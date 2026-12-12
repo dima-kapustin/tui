@@ -69,6 +69,11 @@ int main(int argc, char *argv[]) {
   terminal.set_type(backend);
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_size(screen.get_size());
 
   auto content = frame->get_content_pane();

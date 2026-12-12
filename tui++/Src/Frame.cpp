@@ -10,6 +10,8 @@ namespace tui {
 void Frame::init() {
   Window::init();
   enable_events(KEY_EVENT_MASK | WINDOW_EVENT_MASK);
+  // The root pane installs the frame's border ("Frame.Border") and the window
+  // chrome; the frame itself is only the window's face.
   this->root_pane->set_window_decoration_style(RootPane::FRAME);
 }
 

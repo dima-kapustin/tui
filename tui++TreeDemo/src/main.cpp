@@ -254,56 +254,6 @@ std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::strin
   return item;
 }
 
-// A click on a top-level menu opens its popup (closing every other menu's).
-// A press on the menu whose popup is already open closes it immediately; the
-// release must remember the press state because the menu's own release
-// handling closes an open popup through the selection manager, which would
-// otherwise make this wiring reopen it.
-void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
-  auto weak_self = std::weak_ptr<Menu> { menu };
-  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-  weak_others.reserve(others.size());
-  for (auto &&other : others) {
-    weak_others.emplace_back(other);
-  }
-  auto open_at_press = std::make_shared<bool>(false);
-  menu->add_listener([weak_self, weak_others, open_at_press](MousePressEvent &e) {
-    auto self = weak_self.lock();
-    if (not self) {
-      return;
-    }
-    if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      *open_at_press = self->is_popup_menu_visible();
-      if (*open_at_press) {
-        self->set_popup_menu_visible(false);
-        self->set_armed(true);
-        self->repaint();
-        e.consume();
-      }
-      return;
-    }
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    if (*open_at_press) {
-      *open_at_press = false;
-      e.consume();
-      return;
-    }
-    if (not self->is_popup_menu_visible()) {
-      for (auto &&weak_other : weak_others) {
-        if (auto other = weak_other.lock()) {
-          other->set_popup_menu_visible(false);
-        }
-      }
-      self->set_popup_menu_visible(true);
-    }
-    self->set_armed(true);
-    self->repaint();
-    e.consume();
-  });
-}
-
 TreeDemo build_tree_demo(std::string_view backend, std::shared_ptr<std::string> requested_backend) {
   auto state = std::make_shared<DemoState>();
   state->backend = backend;
@@ -319,6 +269,11 @@ TreeDemo build_tree_demo(std::string_view backend, std::shared_ptr<std::string> 
   tree->set_cell_renderer(std::make_shared<MarkerTreeCellRenderer>());
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_background_color(Color { 14, 16, 24 });
   frame->set_size(screen.get_size());
   frame->set_name("tree demo frame");
@@ -384,22 +339,6 @@ TreeDemo build_tree_demo(std::string_view backend, std::shared_ptr<std::string> 
   menu_bar->add(laf_menu.menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { edit_menu, laf_menu.menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu, laf_menu.menu });
-  wire_menu_popup_toggle(laf_menu.menu, { file_menu, edit_menu });
-
-  // A click on the tree dismisses an open menu; the tree still gets the click
-  // for its selection and toggles.
-  tree->add_listener([file_menu, edit_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : { file_menu, edit_menu, laf_menu_menu }) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  });
 
   frame->set_visible(true);
   tree->request_focus(FocusEvent::Cause::ACTIVATION);

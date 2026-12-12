@@ -116,14 +116,6 @@ void test_Menu() {
   menu_bar->add(file_menu);
   frame->set_menu_bar(menu_bar);
 
-  // Demo-style click-to-toggle on the top-level menu.
-  file_menu->add_listener([file_menu](MousePressEvent &e) {
-    if (e.id == MousePressEvent::MOUSE_RELEASED) {
-      file_menu->set_popup_menu_visible(not file_menu->is_popup_menu_visible());
-      e.consume();
-    }
-  });
-
   frame->set_visible(true);
   drain();
 
@@ -169,6 +161,16 @@ void test_Menu() {
   screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, local.x, local.y, false);
   dispatch_mouse(frame, screen.get_event_queue().pop());
   CHECK(file_menu->is_popup_menu_visible());
+
+  // A second click on the open menu's title dismisses it: the press closes the
+  // pulldown and the release that completes the click must not open it again.
+  drain();
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, local.x, local.y, false);
+  dispatch_mouse(frame, screen.get_event_queue().pop());
+  CHECK(not file_menu->is_popup_menu_visible());
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, local.x, local.y, false);
+  dispatch_mouse(frame, screen.get_event_queue().pop());
+  CHECK(not file_menu->is_popup_menu_visible());
 
   // Opening the menu shows a popup window on the screen.
   file_menu->set_popup_menu_visible(true);
@@ -710,14 +712,6 @@ void test_MenuSubmenu() {
   scheme_menu->add(system);
   file_menu->add(scheme_menu);
 
-  // Demo-style click-to-toggle on the top-level menu.
-  file_menu->add_listener([file_menu](MousePressEvent &e) {
-    if (e.id == MousePressEvent::MOUSE_RELEASED) {
-      file_menu->set_popup_menu_visible(not file_menu->is_popup_menu_visible());
-      e.consume();
-    }
-  });
-
   frame->set_visible(true);
   drain();
 
@@ -943,6 +937,56 @@ void test_MenuSubmenu() {
 // input map, and the window offers it to the item after the focused
 // component's own bindings. A changed accelerator moves the binding, and an
 // item that leaves the window stops answering to it.
+// Hovering another top-level menu while one pulldown is open switches the
+// open popup to the hovered menu: the old one closes as the pointer leaves,
+// the new one opens on enter. With no popup open a hover only highlights the
+// menu (the click wiring opens popups, as the demos do).
+void test_MenuBarHoverSwitch() {
+  terminal.set_type("text");
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 80, 24 });
+
+  auto menu_bar = make_component<MenuBar>();
+  auto file_menu = make_component<Menu>("File");
+  auto edit_menu = make_component<Menu>("Edit");
+  file_menu->add(make_component<MenuItem>("Open"));
+  edit_menu->add(make_component<MenuItem>("Copy"));
+  menu_bar->add(file_menu);
+  menu_bar->add(edit_menu);
+  frame->set_menu_bar(menu_bar);
+  frame->set_visible(true);
+  drain();
+
+  auto center = [](std::shared_ptr<Component> const &c, std::shared_ptr<Component> const &target) {
+    auto loc = c->get_location_on_screen();
+    auto sz = c->get_size();
+    return convert_point_from_screen(Point { loc.x + sz.width / 2, loc.y + sz.height / 2 }, target);
+  };
+  auto const file_point = center(file_menu, frame);
+  auto const edit_point = center(edit_menu, frame);
+
+  // No popup open: hovering a top-level menu only highlights it.
+  hover(frame, file_point);
+  CHECK(file_menu->is_armed());
+  CHECK(not file_menu->is_popup_menu_visible());
+
+  // The click wiring opens File's pulldown; the pointer stays on File.
+  file_menu->set_popup_menu_visible(true);
+  drain();
+  CHECK(file_menu->is_popup_menu_visible());
+
+  // Moving onto Edit closes File's pulldown and opens Edit's.
+  hover(frame, edit_point);
+  CHECK(not file_menu->is_popup_menu_visible());
+  CHECK(edit_menu->is_popup_menu_visible());
+  CHECK(edit_menu->is_armed());
+
+  edit_menu->set_popup_menu_visible(false);
+  frame->set_visible(false);
+  drain();
+}
+
 void test_MenuAccelerators() {
   terminal.set_type("text");
 
@@ -994,6 +1038,25 @@ void test_MenuAccelerators() {
   CHECK(opens == 1);
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_T, InputEvent::CTRL_DOWN);
   CHECK(opens == 2);
+
+  // The shortcut column has its own theme colour: a unique client-property
+  // colour proves the accelerator text (and not the label) takes it.
+  constexpr auto accelerator_color = Color { 1, 2, 3 };
+  open_item->set_client_property("MenuItem.AcceleratorForegroundColor", std::optional<Color> { accelerator_color });
+  file_menu->set_popup_menu_visible(true);
+  drain();
+  {
+    auto capture = std::ostringstream { };
+    auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+    dynamic_cast<TextScreen&>(screen).clear();
+    screen.refresh();
+    std::cout.rdbuf(old_cout);
+    auto bytes = capture.str();
+    CHECK(bytes.find("Ctrl+T") != std::string::npos);
+    CHECK(bytes.find("\x1b[38;2;1;2;3m") != std::string::npos);
+  }
+  file_menu->set_popup_menu_visible(false);
+  drain();
 
   // An item that leaves the window stops answering to its stroke.
   file_menu->remove(open_item);

@@ -35,6 +35,37 @@ Frame {
     }
 }
 
+// The window chrome: the title embedded in the top border row, the close and
+// maximize controls to its right, and the grow grip on the bottom-right
+// corner. Every glyph, color and spacing is a theme value; the title font
+// (RootPane.Title.Font) falls back to the window font when it is not set, and
+// the controls and the grip take the border's colors unless their sub-blocks
+// set their own.
+RootPane {
+    Title {
+        Height: 1
+        Alignment: CENTER
+        Padding: NARROW
+        Fill: false
+        BackgroundColor: #303030
+        ForegroundColor: #e0e0e0
+    }
+    Control {
+        Padding: NONE
+        Gap: NONE
+    }
+    Close {
+        Glyph: "[×]"
+    }
+    Maximize {
+        Glyph: "[↑]"
+        RestoreGlyph: "[↓]"
+    }
+    Grip {
+        Glyph: "┘"
+    }
+}
+
 Panel {
     ForegroundColor: #e0e0e0
 }
@@ -56,6 +87,7 @@ MenuItem {
     BackgroundColor: #202020
     ForegroundColor: #e0e0e0
     DisabledForegroundColor: #808080
+    AcceleratorForegroundColor: #8ab4f8
     SelectionBackgroundColor: #3a5a8a
     SelectionForegroundColor: #ffffff
     Margin {

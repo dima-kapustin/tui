@@ -82,6 +82,11 @@ std::shared_ptr<Panel> make_row(int gap = 2) {
 
 std::shared_ptr<Frame> build_demo() {
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_size(screen.get_size());
   auto content = frame->get_content_pane();
   content->set_layout(std::make_shared<BorderLayout>());

@@ -124,6 +124,16 @@ std::shared_ptr<Window> Screen::get_window_at(int x, int y) const {
   return { };
 }
 
+void Screen::set_mouse_capture(const std::shared_ptr<Window> &window) {
+  std::unique_lock lock(this->windows_mutex);
+  this->mouse_capture_window = window;
+}
+
+std::shared_ptr<Window> Screen::get_mouse_capture() const {
+  std::unique_lock lock(this->windows_mutex);
+  return this->mouse_capture_window.lock();
+}
+
 std::shared_ptr<Window> Screen::get_modal_blocker(const std::shared_ptr<Window> &window) const {
   std::unique_lock lock(this->windows_mutex);
   for (auto i = this->windows.rbegin(); i != this->windows.rend(); ++i) {
@@ -171,6 +181,12 @@ void Screen::hide_window(const std::shared_ptr<Window> &window) {
   // them (and their bounds, so a model-based screen can drop their cells) and
   // trim the list before taking them down.
   auto going_off = std::vector<std::shared_ptr<Window>> { pos, this->windows.end() };
+
+  // A window that goes down cannot hold the pointer any longer.
+  if (auto capture = this->mouse_capture_window.lock(); capture and std::find(going_off.begin(), going_off.end(), capture) != going_off.end()) {
+    this->mouse_capture_window.reset();
+  }
+
   auto area = Rectangle { };
   for (auto &&off : going_off) {
     area = area.empty() ? off->get_bounds() : area | off->get_bounds();

@@ -230,6 +230,11 @@ void run_font_visual_test() {
   terminal.set_type("sixel");
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_size(screen.get_size());
 
   auto panel = make_component<FontTestPanel>();

@@ -135,6 +135,11 @@ public:
   std::shared_ptr<laf::DialogUI> get_ui() const;
 
 protected:
+  // A close without a veto dismisses a dialog through its cancel-like standard
+  // button (Cancel, else No) so the result is recorded; a dialog without one
+  // hides, leaving the result as it was.
+  virtual void do_default_close() override;
+
   Dialog(std::shared_ptr<Dialog> const &owner);
   Dialog(std::shared_ptr<Frame> const &owner);
   Dialog(std::shared_ptr<Window> const &owner);
@@ -160,6 +165,8 @@ protected:
 
 private:
   void finish(StandardButton button);
+
+  StandardButton get_cancel_button() const;
 
   ButtonSet button_set = ButtonSet::NONE;
   StandardButton result = StandardButton::NONE;

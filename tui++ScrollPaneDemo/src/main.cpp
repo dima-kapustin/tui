@@ -500,52 +500,15 @@ std::shared_ptr<MenuItem> add_item(const std::shared_ptr<Menu> &menu, std::strin
   return item;
 }
 
-// A click on a top-level menu toggles its popup (closing every other menu's);
-// a re-click of a menu whose popup this wiring opened closes it again.
-void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
-  auto weak_self = std::weak_ptr<Menu> { menu };
-  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-  weak_others.reserve(others.size());
-  for (auto &&other : others) {
-    weak_others.emplace_back(other);
-  }
-  auto clicked_open = std::make_shared<bool>(false);
-  if (auto popup_menu = menu->get_popup_menu()) {
-    popup_menu->add_listener([clicked_open](PopupMenuEvent &e) {
-      if (e.id == PopupMenuEvent::BECOMES_INVISIBLE) {
-        *clicked_open = false;
-      }
-    });
-  }
-  menu->add_listener([weak_self, weak_others, clicked_open](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    auto self = weak_self.lock();
-    if (not self) {
-      return;
-    }
-    if (self->is_popup_menu_visible() and *clicked_open) {
-      self->set_popup_menu_visible(false);
-    } else if (not self->is_popup_menu_visible()) {
-      for (auto &&weak_other : weak_others) {
-        if (auto other = weak_other.lock()) {
-          other->set_popup_menu_visible(false);
-        }
-      }
-      self->set_popup_menu_visible(true);
-      *clicked_open = true;
-    }
-    self->set_armed(true);
-    self->repaint();
-    e.consume();
-  });
-}
-
 ScrollPaneDemo build_scroll_pane_demo(std::string_view backend, std::shared_ptr<std::string> requested_backend) {
   auto state = std::make_shared<DemoState>();
 
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_background_color(Color { 14, 16, 24 });
   frame->set_size(screen.get_size());
   frame->set_name("scroll pane demo frame");
@@ -608,20 +571,6 @@ ScrollPaneDemo build_scroll_pane_demo(std::string_view backend, std::shared_ptr<
   menu_bar->add(laf_menu.menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-  wire_menu_popup_toggle(file_menu, { laf_menu.menu });
-  wire_menu_popup_toggle(laf_menu.menu, { file_menu });
-
-  // A click on the log content dismisses an open menu.
-  view->add_listener([file_menu, laf_menu_menu = laf_menu.menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : { file_menu, laf_menu_menu }) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  });
 
   // Keys that move the cursor without scrolling (arrows within the viewport)
   // do not touch the bar models; refresh the status after every key. Added

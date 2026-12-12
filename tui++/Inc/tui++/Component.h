@@ -775,7 +775,7 @@ public:
     set_bounds(this->location.x, this->location.y, width, height);
   }
 
-  void set_bounds(int x, int y, int width, int height);
+  virtual void set_bounds(int x, int y, int width, int height);
 
   std::shared_ptr<Layout> const& get_layout() const {
     return this->layout;

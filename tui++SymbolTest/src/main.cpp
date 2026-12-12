@@ -192,6 +192,8 @@ constexpr SheetEntry SHAPES_AND_MARKS[] = {
     { Symbols::CIRCLE_INVERSE_WHITE, "CIRCLE_INVERSE_WHITE" },
     { Symbols::CHECK_MARK, "CHECK_MARK" },
     { Symbols::SQUARE_ROOT, "SQUARE_ROOT" },
+    { Symbols::MULTIPLICATION_SIGN, "MULTIPLICATION_SIGN" },
+    { Symbols::TRIANGLE_LOWER_RIGHT_BLACK, "TRIANGLE_LOWER_RIGHT_BLACK" },
     { Symbols::BALLOT_BOX, "BALLOT_BOX" },
     { Symbols::BALLOT_BOX_WITH_CHECK, "BALLOT_BOX_WITH_CHECK" },
     { Symbols::BALLOT_BOX_WITH_X, "BALLOT_BOX_WITH_X" },
@@ -335,6 +337,11 @@ std::string make_sheet(std::string_view backend) {
 
 SymbolTestApp build_symbol_test(std::string_view backend, std::function<void(std::string)> request) {
   auto frame = make_component<Frame>();
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_size(screen.get_size());
   frame->set_name("symbol test frame");
 
@@ -369,29 +376,6 @@ SymbolTestApp build_symbol_test(std::string_view backend, std::function<void(std
   menu_bar->add(laf_choice.menu);
   menu_bar->set_name("menu bar");
   frame->set_menu_bar(menu_bar);
-
-  // A click on a top-level menu opens its popup and closes the other's; a
-  // re-click of the open menu closes it again.
-  auto wire_toggle = [](std::shared_ptr<Menu> const &menu, std::shared_ptr<Menu> const &other) {
-    auto weak_self = std::weak_ptr<Menu> { menu };
-    auto weak_other = std::weak_ptr<Menu> { other };
-    menu->add_listener([weak_self, weak_other](MousePressEvent &e) {
-      if (e.id != MousePressEvent::MOUSE_RELEASED) {
-        return;
-      }
-      auto self = weak_self.lock();
-      if (not self) {
-        return;
-      }
-      if (auto other = weak_other.lock()) {
-        other->set_popup_menu_visible(false);
-      }
-      self->set_popup_menu_visible(not self->is_popup_menu_visible());
-      e.consume();
-    });
-  };
-  wire_toggle(file_menu, laf_choice.menu);
-  wire_toggle(laf_choice.menu, file_menu);
 
   // Ctrl+C is delivered as a key by Terminal::set_ctrl_c_as_key (see main),
   // so the text area copies it like any other text component; Ctrl+Q is the

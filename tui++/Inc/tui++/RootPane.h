@@ -10,6 +10,7 @@ class RootPaneUI;
 class Button;
 class MenuBar;
 class LayeredPane;
+class TextMetrics;
 
 class RootPane: public Component {
   using base = Component;
@@ -60,9 +61,25 @@ public:
     return this->window_decoration_style;
   }
 
-  void set_window_decoration_style(WindowDecorationStyle window_decoration_style) {
-    this->window_decoration_style = window_decoration_style;
-  }
+  // The style decides the border and the chrome the root pane installs (see
+  // install_decoration). Setting it re-installs the root pane's delegate; the
+  // window (Frame/Dialog) names its style once, after Window::init.
+  void set_window_decoration_style(WindowDecorationStyle window_decoration_style);
+
+  // The root pane's own insets with the window chrome's height: the content
+  // panes start below the title strip, which may be taller than the border on
+  // the pixel backend. get_insets() stays the border's, so the border and the
+  // chrome stay distinguishable.
+  Insets get_content_insets() const;
+
+  // The metrics the chrome's text is measured and painted with: the theme's
+  // "RootPane.Title.Font" or the window font.
+  std::shared_ptr<TextMetrics> get_title_metrics() const;
+
+  // Paints the window chrome (title, close/maximize controls, corner grip)
+  // after the root pane's border and children: the chrome's strip occupies the
+  // top border row and the content panes sit below it.
+  virtual void paint(Graphics &g) override;
 
   std::shared_ptr<laf::RootPaneUI> get_ui() const;
 
@@ -77,12 +94,21 @@ protected:
 protected:
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 
+  // Re-installs the decoration on a theme switch (the border object is the
+  // theme's) and after the style is set.
+  virtual void update_ui() override;
+
   virtual void init() override;
 
   virtual std::shared_ptr<Component> create_class_pane() const;
   virtual std::shared_ptr<LayeredPane> create_layered_pane() const;
   virtual std::shared_ptr<Component> create_content_pane() const;
   virtual std::shared_ptr<Layout> create_root_layout() const;
+
+  // Installs the border the decoration style names: "Frame.Border" for a
+  // frame, "Dialog.Border" for the dialog styles. LookAndFeel::install_border
+  // keeps a border the program set itself.
+  void install_decoration();
 
 private:
   Property<WindowDecorationStyle> window_decoration_style { this, "WindowSecorationStyle", WindowDecorationStyle::NONE };

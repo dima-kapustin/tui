@@ -91,16 +91,10 @@ void Dialog::init() {
   enable_events(KEY_EVENT_MASK | WINDOW_EVENT_MASK);
 
   // The dialog's decoration: the root pane knows it belongs to a dialog (the
-  // "plain dialog" style), which a look-and-feel may paint a title bar for,
-  // and the dialog's own face, border and shadow come from the theme.
+  // "plain dialog" style), which installs the dialog border and the window
+  // chrome (title, close/maximize controls and the corner grip) where the
+  // content panes begin. The dialog's own face and shadow come from the theme.
   this->root_pane->set_window_decoration_style(RootPane::PLAIN_DIALOG);
-
-  // The root pane owns the window decorations, so the dialog's border is
-  // installed there: the root pane's insets are what the root layout keeps the
-  // content panes inside -- the dialog's content lands inside the box -- and
-  // the border is painted over the root pane's face. (A frame's delegate paints
-  // its border on the window itself, the older way.)
-  laf::LookAndFeel::install_border(this->root_pane.get(), "Dialog.Border");
 
   // A dialog is focusable even before it has a focusable component: the
   // keyboard belongs to the dialog the moment it opens (its default button,
@@ -111,12 +105,10 @@ void Dialog::init() {
   // when it has one, else No). A dialog without the set leaves Escape alone:
   // its program decides what closing means.
   add_listener([this](KeyEvent &e) {
-    if (e.id != KeyEvent::KEY_PRESSED or e.get_key_code() != KeyEvent::VK_ESCAPE or this->button_set == ButtonSet::NONE) {
+    if (e.id != KeyEvent::KEY_PRESSED or e.get_key_code() != KeyEvent::VK_ESCAPE) {
       return;
     }
-    auto cancel = get_button(StandardButton::CANCEL) ? StandardButton::CANCEL
-        : get_button(StandardButton::NO) ? StandardButton::NO
-                                         : StandardButton::NONE;
+    auto cancel = get_cancel_button();
     if (cancel != StandardButton::NONE) {
       finish(cancel);
       e.consume();
@@ -306,6 +298,27 @@ void Dialog::set_caption(std::string const &caption) {
 void Dialog::finish(StandardButton button) {
   this->result = button;
   set_visible(false);
+}
+
+Dialog::StandardButton Dialog::get_cancel_button() const {
+  if (this->button_set == ButtonSet::NONE) {
+    return StandardButton::NONE;
+  }
+  if (get_button(StandardButton::CANCEL)) {
+    return StandardButton::CANCEL;
+  }
+  if (get_button(StandardButton::NO)) {
+    return StandardButton::NO;
+  }
+  return StandardButton::NONE;
+}
+
+void Dialog::do_default_close() {
+  if (auto cancel = get_cancel_button(); cancel != StandardButton::NONE) {
+    finish(cancel);
+  } else {
+    Window::do_default_close();
+  }
 }
 
 }

@@ -191,17 +191,6 @@ int main(int argc, char *argv[]) {
   menu_bar->add(edit_menu);
   frame->set_menu_bar(menu_bar);
 
-  // The demo's click-to-toggle on the top-level menu.
-  file_menu->add_listener([file_menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    file_menu->set_popup_menu_visible(not file_menu->is_popup_menu_visible());
-    file_menu->set_armed(true);
-    file_menu->repaint();
-    e.consume();
-  });
-
   frame->set_visible(true);
 
   std::thread loop([] {

@@ -175,6 +175,7 @@ void MenuItemUI::install_defaults() {
 
 void MenuItemUI::install_listeners() {
   this->menu_item->add_listener(this->mouse_overed_listener);
+  this->menu_item->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->menu_item->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
   this->menu_item->add_listener(this->menu_drag_mouse_overed_listener);
   this->menu_item->add_listener(this->menu_drag_mouse_dragged_listener);
@@ -191,6 +192,7 @@ void MenuItemUI::uninstall_listeners() {
   this->menu_item->remove_listener(this->menu_drag_mouse_dragged_listener);
   this->menu_item->remove_listener(this->menu_drag_mouse_overed_listener);
   this->menu_item->remove_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
+  this->menu_item->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->menu_item->remove_listener(this->mouse_overed_listener);
 }
 
@@ -288,6 +290,30 @@ std::vector<std::shared_ptr<MenuElement>> MenuItemUI::get_path() const {
   return new_path;
 }
 
+void MenuItemUI::mouse_pressed(MousePressEvent &e) {
+  if (e.button != MouseEvent::LEFT_BUTTON) {
+    return;
+  }
+  auto menu = dynamic_cast<Menu*>(this->menu_item);
+  if (not menu or not menu->is_top_level_menu()) {
+    return;
+  }
+
+  this->dismissed_on_press = false;
+  if (menu->is_popup_menu_visible()) {
+    // A press on the open menu's title dismisses the pulldown. Clearing the
+    // selection path hides it and drops the row highlight; the title under
+    // the pointer takes the highlight back. dismissed_on_press keeps the
+    // release that completes this click from opening it again.
+    this->dismissed_on_press = true;
+    MenuSelectionManager::single->clear_selected_path();
+    menu->set_popup_menu_visible(false);
+    menu->set_armed(true);
+    menu->repaint();
+    e.consume();
+  }
+}
+
 void MenuItemUI::mouse_released(MousePressEvent &e) {
   // Only the left button picks a row: the right button's release is the tail
   // of the popup trigger (a context menu over a menu, or a click on a menu
@@ -296,6 +322,29 @@ void MenuItemUI::mouse_released(MousePressEvent &e) {
     auto &&p = e.point;
     if (p.x >= 0 and p.x < this->menu_item->get_width() and //
         p.y >= 0 and p.y < this->menu_item->get_height()) {
+      // A click on a top-level menu toggles its pulldown: the press already
+      // dismissed an open one, so a release that did not dismiss opens it
+      // here (closing the other menus of the bar); a release after such a
+      // dismissal only keeps the title highlighted.
+      if (auto menu = dynamic_cast<Menu*>(this->menu_item); menu and menu->is_top_level_menu()) {
+        auto dismissed = this->dismissed_on_press;
+        this->dismissed_on_press = false;
+        if (not dismissed and not menu->is_popup_menu_visible()) {
+          if (auto parent = menu->get_parent()) {
+            for (auto &&sibling : parent->get_components()) {
+              if (auto other = std::dynamic_pointer_cast<Menu>(sibling); other and other.get() != menu and other->is_popup_menu_visible()) {
+                other->set_popup_menu_visible(false);
+              }
+            }
+          }
+          menu->set_popup_menu_visible(true);
+        }
+        menu->set_armed(true);
+        menu->repaint();
+        e.consume();
+        return;
+      }
+
       // A click on a submenu row opens its popup (a click never "activates"
       // the row, which is why menus have no action of their own). The hover
       // already opened it in the common case; opening is idempotent, so a
@@ -318,9 +367,9 @@ void MenuItemUI::mouse_overed(MouseOverEvent &e) {
   }
 
   // Hover highlight: the menu/menu item under the mouse is armed, so the
-  // look-and-feel paints it selected. This covers items of popups that were
-  // opened directly (as the demos do) and are therefore not part of the
-  // MenuSelectionManager's selection path.
+  // look-and-feel paints it selected. This covers items of popups a program
+  // opened directly, which are not part of the MenuSelectionManager's
+  // selection path.
   auto entered = e.id == MouseOverEvent::MOUSE_ENTERED;
   if (this->menu_item->is_armed() != entered) {
     this->menu_item->set_armed(entered);
@@ -329,10 +378,28 @@ void MenuItemUI::mouse_overed(MouseOverEvent &e) {
 
   auto &&manager = MenuSelectionManager::single;
   if (entered) {
+    // A hover on another top-level menu switches an open pulldown to it. The
+    // open popup has to be found -- and closed -- before the selection path
+    // replacement below: replacing the path takes the popup off it and hides
+    // it, so the sibling would look closed already by the time the switch was
+    // decided.
+    auto top_level = dynamic_cast<Menu*>(this->menu_item);
+    auto switch_popup = false;
+    if (top_level and top_level->is_top_level_menu()) {
+      if (auto parent = top_level->get_parent()) {
+        for (auto &&sibling : parent->get_components()) {
+          if (auto other = std::dynamic_pointer_cast<Menu>(sibling); other and other.get() != top_level and other->is_popup_menu_visible()) {
+            switch_popup = true;
+            other->set_popup_menu_visible(false);
+          }
+        }
+      }
+    }
+
     manager->set_selected_path(get_path());
 
     // Hovering a row of a popup dismisses the popup of any other submenu row
-    // of the same popup (top-level menus of a bar are handled below).
+    // of the same popup.
     if (auto parent = this->menu_item->get_parent(); is_a<PopupMenu>(parent.get())) {
       close_sibling_submenus(parent, submenu_row(this->menu_item));
     }
@@ -342,22 +409,11 @@ void MenuItemUI::mouse_overed(MouseOverEvent &e) {
       submenu->set_popup_menu_visible(true);
     }
 
-    // Hovering another top-level menu while a popup of the same menu bar is
-    // open switches the open popup to the hovered menu; with no popup open a
-    // hover only highlights the menu.
-    if (auto menu = dynamic_cast<Menu*>(this->menu_item); menu and menu->is_top_level_menu()) {
-      auto other_open = false;
-      if (auto parent = menu->get_parent()) {
-        for (auto &&sibling : parent->get_components()) {
-          if (auto other = std::dynamic_pointer_cast<Menu>(sibling); other and other.get() != menu and other->is_popup_menu_visible()) {
-            other_open = true;
-            other->set_popup_menu_visible(false);
-          }
-        }
-      }
-      if (other_open) {
-        menu->set_popup_menu_visible(true);
-      }
+    // A popup of the bar was open: the switch above closed it, and the
+    // hovered menu's popup opens in its place. With none open the hover only
+    // highlighted the menu.
+    if (switch_popup) {
+      top_level->set_popup_menu_visible(true);
     }
   } else {
     auto &&path = manager->get_selected_path();
@@ -499,7 +555,9 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   }
 
   // The accelerator ("Ctrl+Z") is right-aligned in the row. The rows of a
-  // popup share its width, so the right edges line up into one column.
+  // popup share its width, so the right edges line up into one column. The
+  // shortcut column has its own theme colour in the normal state; a selected
+  // row keeps the selection face and a disabled row the disabled colour.
   auto const &accelerator = this->menu_item->get_accelerator();
   if (accelerator and this->menu_item->get_width() > 0) {
     auto metrics = screen.get_text_metrics();
@@ -509,7 +567,14 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
     // only happen with a manual size; the layout reserves the room).
     auto title_width = label.empty() ? 0 : metrics->get_width(label);
     if (x >= label_x + title_width) {
+      auto previous = g.get_foreground_color();
+      if (this->menu_item->is_enabled() and not this->menu_item->is_armed()) {
+        if (auto color = LookAndFeel::get<std::optional<Color>>(this->menu_item, "MenuItem.AcceleratorForegroundColor")) {
+          g.set_foreground_color(*color);
+        }
+      }
       g.draw_string(text, x, top);
+      g.set_foreground_color(previous);
     }
   }
 

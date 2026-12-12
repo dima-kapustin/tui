@@ -50,6 +50,17 @@ auto scan(char const *text, char const *format, Args... args) -> int {
 #endif
 }
 
+// The window a mouse report belongs to: the window that captured the pointer
+// while a gesture that may leave it is live (the chrome's move and resize), else
+// the one under the pointer. With no window, the posted coordinates stay in
+// screen space.
+auto mouse_event_window(tui::Point const &point) -> std::shared_ptr<tui::Window> {
+  if (auto capture = tui::screen.get_mouse_capture()) {
+    return capture;
+  }
+  return tui::screen.get_window_at(point);
+}
+
 } // namespace
 
 using namespace std::string_view_literals;
@@ -478,7 +489,7 @@ void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Butt
 
   auto p = screen.convert_mouse_point(x, y);
 
-  auto window = screen.get_window_at(p);
+  auto window = mouse_event_window(p);
   if (window) {
     p = convert_point_from_screen(p, window);
   }
@@ -541,6 +552,11 @@ void Terminal::new_mouse_move_event(InputEvent::Modifiers key_modifiers, int x, 
   // the pointer (the symptom that made menu popups impossible to open).
   modifiers = (modifiers & ~(InputEvent::SHIFT_DOWN | InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN | InputEvent::LEFT_BUTTON_DOWN | InputEvent::MIDDLE_BUTTON_DOWN | InputEvent::RIGHT_BUTTON_DOWN)) | key_modifiers;
 
+  // No button is held, so no window gesture can be live: a capture still set
+  // here belongs to a gesture whose release was never reported, and keeping it
+  // would route the next press to the old window.
+  screen.set_mouse_capture({ });
+
   auto p = screen.convert_mouse_point(x, y);
   auto window = screen.get_window_at(p);
   if (window) {
@@ -554,7 +570,8 @@ void Terminal::new_mouse_drag_event(MousePressEvent::Button button, InputEvent::
   modifiers = (modifiers & ~(InputEvent::SHIFT_DOWN | InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN)) | key_modifiers | to_modifiers(button);
 
   auto p = screen.convert_mouse_point(x, y);
-  auto window = screen.get_window_at(p);
+
+  auto window = mouse_event_window(p);
   if (window) {
     p = convert_point_from_screen(p, window);
   }

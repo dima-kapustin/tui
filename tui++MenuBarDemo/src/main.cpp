@@ -190,62 +190,6 @@ std::shared_ptr<RadioButtonMenuItem> add_radio_item(const std::shared_ptr<Menu> 
   return item;
 }
 
-// A click on a top-level menu opens its popup (closing every other menu's); a
-// re-click of a menu whose popup this wiring opened with an earlier click
-// closes it again. The bar's hover behavior complicates the toggle: gliding
-// over another top-level menu while a popup is open switches the open popup
-// to it, so by the time the pointer reaches a menu the user is about to
-// click, that menu's popup may already be showing -- and a click must not
-// close what the hover just opened, or clicking a menu the pointer crossed
-// could never display its popup. Only a popup opened by a click counts as
-// "open" for the toggle; the click that follows a hover-open keeps the popup.
-// Any other dismissal (picking an item, clicking the content) clears the flag
-// through the popup's BECOMES_INVISIBLE event.
-void wire_menu_popup_toggle(const std::shared_ptr<Menu> &menu, const std::initializer_list<std::shared_ptr<Menu>> &others) {
-  auto weak_self = std::weak_ptr<Menu> { menu };
-  auto weak_others = std::vector<std::weak_ptr<Menu>> { };
-  weak_others.reserve(others.size());
-  for (auto &&other : others) {
-    weak_others.emplace_back(other);
-  }
-  auto clicked_open = std::make_shared<bool>(false);
-  if (auto popup_menu = menu->get_popup_menu()) {
-    popup_menu->add_listener([clicked_open](PopupMenuEvent &e) {
-      if (e.id == PopupMenuEvent::BECOMES_INVISIBLE) {
-        *clicked_open = false;
-      }
-    });
-  }
-  menu->add_listener([weak_self, weak_others, clicked_open](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_RELEASED) {
-      return;
-    }
-    auto self = weak_self.lock();
-    if (not self) {
-      return;
-    }
-    if (self->is_popup_menu_visible() and *clicked_open) {
-      // The deliberate re-click of the menu this wiring opened: close it.
-      self->set_popup_menu_visible(false);
-    } else if (not self->is_popup_menu_visible()) {
-      for (auto &&weak_other : weak_others) {
-        if (auto other = weak_other.lock()) {
-          other->set_popup_menu_visible(false);
-        }
-      }
-      self->set_popup_menu_visible(true);
-      *clicked_open = true;
-    }
-    // A popup the hover-switch already opened stays open: the click confirms
-    // the menu the pointer settled on. The item UI's do_click un-arms the
-    // menu after the release; the pointer is still on the menu, so re-arm it
-    // to keep the hover highlight shown while its popup stays open.
-    self->set_armed(true);
-    self->repaint();
-    e.consume();
-  });
-}
-
 // Diagnostic state shared by the hover tracker and the status panel.
 struct HoverInfo {
   std::shared_ptr<Component> component;
@@ -462,6 +406,14 @@ MenuBarDemoApp build_menu_bar_demo(std::string_view backend, std::function<void(
   auto cell = screen.get_text_metrics()->get_line_height();
 
   auto frame = make_component<Frame>();
+  // The frame's close control takes the application down; a window close only
+  // hides the window, which for the application's frame leaves an empty
+  // terminal behind.
+  frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
+      terminal.shutdown();
+    }
+  });
   frame->set_background_color(GREEN_COLOR);
   frame->set_size(screen.get_size());
   // Named for the event log (the frame has no title that would give it a
@@ -577,23 +529,6 @@ MenuBarDemoApp build_menu_bar_demo(std::string_view backend, std::function<void(
   menu_bar->add(laf_menu);
   frame->set_menu_bar(menu_bar);
   menu_bar->set_name("menu bar");
-
-  wire_menu_popup_toggle(file_menu, { edit_menu, laf_menu });
-  wire_menu_popup_toggle(edit_menu, { file_menu, laf_menu });
-  wire_menu_popup_toggle(laf_menu, { file_menu, edit_menu });
-
-  // A click on the content (that is, anywhere outside the open popup)
-  // dismisses the popup again.
-  content->add_listener([file_menu, edit_menu, laf_menu](MousePressEvent &e) {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    for (auto &&menu : { file_menu, edit_menu, laf_menu }) {
-      if (menu->is_popup_menu_visible()) {
-        menu->set_popup_menu_visible(false);
-      }
-    }
-  });
 
   // Diagnostic status bar: shows the component currently under the pointer,
   // its bounds and the pointer position (updated by the hover tracker below).

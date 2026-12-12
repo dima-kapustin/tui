@@ -419,6 +419,29 @@ Panel {
   assert(border and border->get_stroke() == Stroke::LIGHT);
 }
 
+void test_root_pane_chrome_defaults() {
+  // A bare built-in theme still carries every chrome key, so RootPaneUI never
+  // falls back to a hardcoded glyph or color.
+  auto laf = screen.get_look_and_feel();
+  assert(laf->load_theme({ }));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Close.Glyph") == "[×]"));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Maximize.Glyph") == "[↑]"));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Maximize.RestoreGlyph") == "[↓]"));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Grip.Glyph") == "┘"));
+  assert(laf::LookAndFeel::get<int>("RootPane.Title.Height") == 1);
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Title.Alignment") == "CENTER"));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Title.Padding") == "NARROW"));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Control.Padding") == "NONE"));
+  assert((laf::LookAndFeel::get<std::string>("RootPane.Control.Gap") == "NONE"));
+  assert(not laf::LookAndFeel::get<bool>("RootPane.Title.Fill"));
+  assert((laf::LookAndFeel::get<std::optional<Color>>("RootPane.Title.BackgroundColor") == Color { 0x02, 0x3E, 0x8A }));
+  assert((laf::LookAndFeel::get<std::optional<Color>>("RootPane.Title.ForegroundColor") == Color { 0xE8, 0xF1, 0xF8 }));
+  assert((laf::LookAndFeel::get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor") == Color { 0x90, 0xE0, 0xEF }));
+  assert(not laf::LookAndFeel::get<std::optional<Color>>("RootPane.Close.BackgroundColor"));
+  assert(not laf::LookAndFeel::get<std::optional<Color>>("RootPane.Close.ForegroundColor"));
+  assert(not laf::LookAndFeel::get<std::optional<Color>>("RootPane.Grip.ForegroundColor"));
+}
+
 void test_example_theme_file() {
   auto path = find_theme_file("default");
   assert(not path.empty());
@@ -459,6 +482,18 @@ void test_example_theme_file() {
   assert((theme->get<std::optional<Color>>("StatusBar.ErrorForegroundColor") == Color { 0x80, 0x00, 0x00 }));
   auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
   assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
+  // The window chrome keys: the title strip, the controls and the grip are
+  // all theme data, including their glyph strings.
+  assert(theme->get<int>("RootPane.Title.Height") == 1);
+  assert((theme->get<std::string>("RootPane.Title.Alignment") == "CENTER"));
+  assert(not theme->get<bool>("RootPane.Title.Fill"));
+  assert((theme->get<std::optional<Color>>("RootPane.Title.BackgroundColor") == Color { 0xC0, 0xC0, 0xC0 }));
+  assert((theme->get<std::string>("RootPane.Control.Padding") == "NONE"));
+  assert((theme->get<std::string>("RootPane.Close.Glyph") == "[×]"));
+  assert((theme->get<std::string>("RootPane.Maximize.Glyph") == "[↑]"));
+  assert((theme->get<std::string>("RootPane.Maximize.RestoreGlyph") == "[↓]"));
+  assert((theme->get<std::string>("RootPane.Grip.Glyph") == "┘"));
+  assert((theme->get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor") == Color { 0x00, 0x00, 0x80 }));
   assert(not theme->get_border("MenuBar.Border"));
   assert(not theme->get_border("MenuItem.Border"));
   assert((theme->get<Insets>("PopupMenuSeparator.Margin") == Insets { 0, 1, 0, 1 }));
@@ -529,6 +564,7 @@ void test_example_sixel_theme_file() {
     assert((theme->get<std::optional<Color>>("TextField.PlaceholderColor") == Color { 0x80, 0x80, 0x80 }));
     // The pixel metrics replace the text theme's cell counts.
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
+    assert(theme->get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor"));
     assert(theme->get<int>("TextAntialiasing") == 16);
     assert(not theme->get<std::optional<Shadow>>("Button.Shadow"));
     assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
@@ -720,6 +756,7 @@ void test_Theme() {
   test_border_types();
   test_none_border_and_margin();
   test_stroke_none();
+  test_root_pane_chrome_defaults();
   test_example_theme_file();
   test_example_sixel_theme_file();
   test_theme_text_install();
