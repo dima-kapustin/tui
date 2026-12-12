@@ -58,7 +58,7 @@ public:
   }
 
   std::optional<OpenRequest> get_open_request() const override {
-    return OpenRequest { "Open image", { "png", "jpg", "jpeg", "bmp", "gif", "tga" } };
+    return OpenRequest { "Open image", "Image files", { "png", "jpg", "jpeg", "bmp", "gif", "tga" } };
   }
 
   void open_file(std::filesystem::path const &path) override {

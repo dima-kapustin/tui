@@ -19,11 +19,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tui {
 
 class TableCellEditor;
+class TableColumnResizeObserver;
 class TableKeyForwarder;
 class Viewport;
 
@@ -35,12 +37,14 @@ class Viewport;
 // so every row scrolls under it while the header stays put. Like Tree, the
 // table expects to be the viewport's direct view (a ScrollPane's view): the
 // pinned offset and the scroll-to-cell geometry are in the view's coordinates.
-// The header owns focus, sorting and column reordering:
+// The header owns focus, sorting, column reordering and column resizing:
 //   - a click focuses the clicked column and sorts it (ascending, then
 //     descending; the optional cycle also restores the original order);
 //   - Up from the first row focuses the header, Down or Escape returns;
 //   - Left/Right move the focused header column, Ctrl+Left/Right reorder it,
-//     Enter or Space sorts the focused column.
+//     Enter or Space sorts the focused column;
+//   - a drag on a column's right edge resizes it; the press pins a weighted
+//     or auto-width column first, as resize_column does.
 //
 // Table is also the base for TreeTable, which overrides the public cell
 // accessors (get_row_count, get_value_at, get_text_at, is_cell_editable,
@@ -118,6 +122,12 @@ public:
   // construction and keeps it across a reorder, so a display->model lookup
   // uses this rather than the displayed index.
   size_t get_model_column(size_t column) const;
+
+  // The header text drawn for `column`: the column title looked up in the
+  // translation bundles unless the table opted out with
+  // Messages::TRANSLATABLE_PROPERTY. The view points into the bundle; a
+  // bundle change invalidates it.
+  std::string_view get_column_title(size_t column) const;
 
   // ---- geometry --------------------------------------------------------
 
@@ -346,6 +356,15 @@ private:
   bool row_selection = false;
   int visible_row_count = 10;
 
+  // The column-resize gesture: the column whose right edge was grabbed, the
+  // x it started at, and the delta already applied in cells. The press also
+  // swallows the click that would otherwise sort the header.
+  std::optional<size_t> resizing_column;
+  int resize_start_x = 0;
+  int resize_applied_cells = 0;
+  bool suppress_header_click = false;
+  std::shared_ptr<TableColumnResizeObserver> resize_observer;
+
   // Set while the table scrolls a cell into view itself: the viewport
   // listener must not read an intermediate position as the user scrolling the
   // edit under the pinned header.
@@ -403,6 +422,11 @@ private:
   void notify_scroll_pane();
   std::shared_ptr<Viewport> get_viewport() const;
   bool is_header_at(int y) const;
+  // The column whose right edge is the header boundary under `x`, if any.
+  std::optional<size_t> get_resize_column_at(int x) const;
+  void begin_column_resize(size_t column, int x);
+  void drag_column_resize(int x);
+  void end_column_resize();
   void clear_header_focus();
   void move_selection(int row_delta, int column_delta);
   void repaint_cell(std::optional<TableCell> const &cell);
@@ -412,6 +436,7 @@ private:
   void adopt_editor(std::shared_ptr<TableCellEditor> const &editor);
 
   friend class TableKeyForwarder;
+  friend class TableColumnResizeObserver;
   friend class TableCellEditor;
 
   template<typename T, typename ... Args>

@@ -1,7 +1,7 @@
-// Tests of FileChooser: the directory listing, filters, navigation, the list
-// and table views (with sorting), places, selection mapping and Cancel. The
-// cases run against temporary directories; the dialog is driven directly
-// rather than through its modal show().
+// Tests of FileChooser: the directory listing, extension filters, navigation,
+// the list and table views (with sorting), places, selection mapping and
+// Cancel. The cases run against temporary directories; the dialog is driven
+// directly rather than through its modal show().
 
 #include <tui++/Button.h>
 #include <tui++/CellValue.h>
@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -98,7 +99,7 @@ std::vector<std::string> names_of(std::vector<fs::path> const &paths) {
 }
 
 void test_FileChooser() {
-  std::fprintf(stderr, "test_FileChooser: listing, modes, sorting, places and cancel\n");
+  std::fprintf(stderr, "test_FileChooser: listing, filters, modes, sorting, places and cancel\n");
   auto temp = TempDir { };
 
   auto frame = make_component<Frame>();
@@ -107,6 +108,7 @@ void test_FileChooser() {
   drain();
 
   auto options = FileChooser::Options { };
+  options.mode = FileChooser::Mode::LIST;
   options.favourites = { temp.path / "beta" };
   options.recent = { temp.path / "alpha", temp.path / "beta" };
   auto chooser = make_component<FileChooser>(frame, "Open", options);
@@ -129,21 +131,56 @@ void test_FileChooser() {
   CHECK(chooser->get_directory() == temp.path / "alpha");
   CHECK(names_of(chooser->get_entries()) == std::vector<std::string> { "nested.txt" });
 
+  // Going up selects the directory left behind, so Enter opens it again.
+  chooser->open_parent();
+  CHECK(chooser->get_directory() == temp.path);
+  chooser->open_selected();
+  CHECK(chooser->get_directory() == temp.path / "alpha");
+
   // Navigation through the list: the first row (a directory) opens it.
   chooser->set_directory(temp.path);
   chooser->open_selected();
   CHECK(chooser->get_directory() == temp.path / "alpha");
   chooser->set_directory(temp.path);
 
-  // The extension filter.
+  // The path tree popup stays closed until its arrow asks for it and closes
+  // again when navigation moves the dialog.
+  CHECK(not chooser->is_path_tree_visible());
+  chooser->set_directory(temp.path / "alpha");
+  CHECK(not chooser->is_path_tree_visible());
+  chooser->set_directory(temp.path);
+
+  // A sort keeps the selected path.
+  auto sorted_entries = chooser->get_entries();
+  auto b_index = std::size_t(std::distance(sorted_entries.begin(), std::ranges::find(sorted_entries, temp.path / "b.txt")));
+  chooser->get_list()->set_selected_index(b_index);
+  chooser->sort_by(0, false);
+  CHECK(chooser->get_selected_path() == temp.path / "b.txt");
+
+  // The files pane shows the active mode's view; the other one is unmounted.
+  CHECK(chooser->get_list()->get_width() > 0);
+  chooser->set_mode(FileChooser::Mode::TABLE);
+  drain();
+  CHECK(chooser->get_table()->get_width() > 0);
+  chooser->set_mode(FileChooser::Mode::LIST);
+  drain();
+  CHECK(chooser->get_list()->get_width() > 0);
+
+  // The extension filter and the appended all-files choice.
   auto filtered = FileChooser::Options { };
-  filtered.extensions = { "md" };
+  filtered.filters = { { "", { "md" } } };
   auto md_chooser = make_component<FileChooser>(frame, "Markdown", filtered);
   md_chooser->set_directory(temp.path);
   auto md_names = names_of(md_chooser->get_entries());
   CHECK(std::find(md_names.begin(), md_names.end(), "c.md") != md_names.end());
   CHECK(std::find(md_names.begin(), md_names.end(), "a.txt") == md_names.end());
   CHECK(std::find(md_names.begin(), md_names.end(), "alpha") != md_names.end());
+  md_chooser->set_filter(1);
+  auto all_names = names_of(md_chooser->get_entries());
+  CHECK(std::find(all_names.begin(), all_names.end(), "a.txt") != all_names.end());
+  md_chooser->set_filter(0);
+  auto filtered_names = names_of(md_chooser->get_entries());
+  CHECK(std::find(filtered_names.begin(), filtered_names.end(), "a.txt") == filtered_names.end());
 
   // Table mode: the header sort reorders the displayed rows and get_entries
   // follows it; a selected displayed row maps back to its file.
@@ -152,18 +189,23 @@ void test_FileChooser() {
   auto table_chooser = make_component<FileChooser>(frame, "Table", table_options);
   table_chooser->set_directory(temp.path);
   CHECK(table_chooser->get_mode() == FileChooser::Mode::TABLE);
+  auto table = table_chooser->get_table();
+  auto const &first_value = table->get_value_at(0, 0);
+  CHECK(std::string(table->get_text_at(0, 0, first_value)) == "alpha/");
+  CHECK(not table->is_cell_editable(0, 0));
+  CHECK(std::string(table->get_text_at(0, 2, table->get_value_at(0, 2))).size() == 16);
   table_chooser->sort_by(0, false);
   auto descending = names_of(table_chooser->get_entries());
   CHECK(descending.front() == "sub");
-  table_chooser->sort_by(2, false); // size, largest first
+  table_chooser->sort_by(1, false); // size, largest first
   auto by_size = names_of(table_chooser->get_entries());
   CHECK(by_size.front() == "c.md");
-  auto table = table_chooser->get_table();
+  CHECK(std::string(table->get_text_at(0, 1, table->get_value_at(0, 1))) == "10 B");
   CHECK(table->get_sort_key().has_value());
   auto b_row = std::size_t { 0 };
   for (auto row = std::size_t { 0 }; row < table->get_row_count(); ++row) {
-    auto text = std::string { };
-    format_cell_value(table->get_value_at(row, 0), text);
+    auto const &value = table->get_value_at(row, 0);
+    auto text = std::string(table->get_text_at(row, 0, value));
     if (text == "b.txt") {
       b_row = row;
       break;

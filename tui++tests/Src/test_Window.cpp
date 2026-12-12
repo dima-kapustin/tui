@@ -216,6 +216,31 @@ static void test_frame_move() {
   drain();
 }
 
+// Two drag reports read before the first move is applied: the terminal
+// translated both against the window's old position, so the screen cell each
+// carries is what keeps the second from adding the first move again.
+static void test_frame_move_queued_drags() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_frame(30, 8, 5, 4);
+  auto origin = frame->get_location();
+
+  terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 8, 4);
+  pump();
+  CHECK(screen.get_mouse_capture() == frame);
+
+  terminal.new_mouse_drag_event(MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 9, 4);
+  terminal.new_mouse_drag_event(MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 10, 4);
+  pump();
+  CHECK(frame->get_x() == origin.x + 2);
+
+  terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 10, 4);
+  pump();
+  frame->set_visible(false);
+  drain();
+}
+
 // The chrome's gestures capture the pointer: dragging a title upward crosses
 // the window's top edge before the window has followed, so without capture the
 // terminal hit-tests the pointer outside every window and the frame stops
@@ -417,6 +442,7 @@ void test_Window() {
   std::fprintf(stderr, "test_Window: frame chrome, move, capture, resize, maximize and terminal resize\n");
   test_frame_chrome();
   test_frame_move();
+  test_frame_move_queued_drags();
   test_frame_drag_capture();
   test_frame_resize();
   test_frame_maximize_restore();

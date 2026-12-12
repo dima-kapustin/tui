@@ -16,10 +16,12 @@ class Menu;
 
 namespace demo {
 
-// What File > Open offers on a page that reads a file: the chooser title and
-// the file extensions it lists. A page without a request gets no Open item.
+// What File > Open offers on a page that reads a file: the chooser title, the
+// filter combo's label for the extension group, and the extensions it lists.
+// A page without a request gets no Open item.
 struct OpenRequest {
   std::string title;
+  std::string filter;
   std::vector<std::string> extensions;
 };
 

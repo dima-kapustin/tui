@@ -18,6 +18,7 @@ look-and-feel paints.
 | button/toggle/check/radio label | yes | `ButtonUI`, `ToggleButtonUI` |
 | menu bar, menu, menu item label | yes | `MenuBarUI`, `MenuUI`, `MenuItemUI` |
 | switch text | yes | `SwitchUI` |
+| table column header | yes | `Table::get_column_title` (`TableUI`, and sixel through it) |
 | window/dialog title | no - program data | the program sets it |
 | text field / text area content | no - program data | never touched |
 | a program's own headings and status lines | no, unless the program looks them up | `Messages::get` by hand |

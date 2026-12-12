@@ -315,11 +315,14 @@ void DemoApp::open_file() {
   }
 
   auto options = FileChooser::Options { };
-  options.extensions = request->extensions;
+  if (not request->extensions.empty()) {
+    options.filters.push_back(FileChooser::Filter { request->filter, request->extensions });
+  }
   options.recent = { this->last_directory };
   options.favourites = { home_directory() };
 
-  auto picked = FileChooser::show_dialog(this->frame, request->title, this->last_directory, options);
+  auto title = std::string(Messages::get(request->title));
+  auto picked = FileChooser::show_dialog(this->frame, title, this->last_directory, options);
   if (not picked) {
     return;
   }

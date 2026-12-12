@@ -371,7 +371,7 @@ std::string status_text(DemoState const &state) {
 
   if (table->is_sortable()) {
     if (auto key = table->get_sort_key()) {
-      text += "  sort: " + table->get_column_model()->get_column(key->column).title + (key->ascending ? " asc" : " desc");
+      text += "  sort: " + std::string(table->get_column_title(key->column)) + (key->ascending ? " asc" : " desc");
     } else {
       text += "  sort: none";
     }
@@ -380,7 +380,7 @@ std::string status_text(DemoState const &state) {
   }
 
   if (table->is_header_focused()) {
-    text += "  header: " + table->get_column_model()->get_column(table->get_header_focused_column()).title;
+    text += "  header: " + std::string(table->get_column_title(table->get_header_focused_column()));
   } else {
     text += "  header: none";
   }

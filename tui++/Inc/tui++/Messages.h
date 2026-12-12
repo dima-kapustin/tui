@@ -34,8 +34,8 @@ namespace tui {
  *
  * A program can load a translator's file instead (see load). Only the strings
  * the toolkit itself displays are looked up: the labels of buttons, toggles,
- * switches, menu items and menus. What a text field or a text area shows is
- * the program's content and is never touched.
+ * switches, menu items and menus, and a table's column titles. What a text
+ * field or a text area shows is the program's content and is never touched.
  */
 class Messages {
 public:

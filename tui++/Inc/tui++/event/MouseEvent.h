@@ -3,6 +3,8 @@
 #include <tui++/event/InputEvent.h>
 #include <tui++/Point.h>
 
+#include <optional>
+
 namespace tui {
 
 class MouseEvent: public InputEvent {
@@ -22,6 +24,13 @@ public:
     };
     Point point;
   };
+
+  // The pointer's position in screen coordinates when the terminal produced
+  // the event; empty for an event a program constructed. A window move uses
+  // this instead of converting its local x/y back at dispatch, because the
+  // terminal translated them against the window's position at read time and
+  // the window may have moved since.
+  std::optional<Point> screen_position;
 
 public:
   bool was_button_down_before() const;

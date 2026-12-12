@@ -760,7 +760,7 @@ public:
   }
 
   std::optional<OpenRequest> get_open_request() const override {
-    return OpenRequest { "Open Markdown file", { "md", "markdown", "txt" } };
+    return OpenRequest { "Open Markdown file", "Markdown files", { "md", "markdown", "txt" } };
   }
 
   void open_file(std::filesystem::path const &path) override {

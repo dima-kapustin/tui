@@ -488,20 +488,26 @@ void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Butt
   }
 
   auto p = screen.convert_mouse_point(x, y);
+  auto screen_point = p;
 
   auto window = mouse_event_window(p);
   if (window) {
     p = convert_point_from_screen(p, window);
   }
 
+  auto post = [&](std::shared_ptr<MouseEvent> event) {
+    event->screen_position = screen_point;
+    screen.post_system(event);
+  };
+
   if (motion) {
     if (type == MousePressEvent::MOUSE_PRESSED and button != MousePressEvent::NO_BUTTON) {
-      screen.post_system<MouseDragEvent>(window, button, modifiers, p.x, p.y);
+      post(std::make_shared<MouseDragEvent>(window, button, modifiers, p.x, p.y));
     } else {
-      screen.post_system<MouseMoveEvent>(window, modifiers, p.x, p.y);
+      post(std::make_shared<MouseMoveEvent>(window, modifiers, p.x, p.y));
     }
   } else {
-    screen.post_system<MousePressEvent>(window, type, button, modifiers, p.x, p.y, is_popup_trigger(type, button));
+    post(std::make_shared<MousePressEvent>(window, type, button, modifiers, p.x, p.y, is_popup_trigger(type, button)));
 
     if (type == MousePressEvent::MOUSE_PRESSED) {
       prev_mouse_press_time = Clock::now();
@@ -520,7 +526,7 @@ void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Butt
           prev_mouse_click.y = y;
           prev_mouse_click.button = button;
         }
-        screen.post_system<MouseClickEvent>(window, button, modifiers, p.x, p.y, click_count, is_popup_trigger(type, button));
+        post(std::make_shared<MouseClickEvent>(window, button, modifiers, p.x, p.y, click_count, is_popup_trigger(type, button)));
       }
     }
   }
@@ -533,13 +539,16 @@ void Terminal::new_mouse_event(MousePressEvent::Type type, MousePressEvent::Butt
 
 void Terminal::new_mouse_wheel_event(int wheel_rotation, InputEvent::Modifiers key_modifiers, int x, int y) {
   auto p = screen.convert_mouse_point(x, y);
+  auto screen_point = p;
 
   auto window = screen.get_window_at(p);
   if (window) {
     p = convert_point_from_screen(p, window);
   }
 
-  screen.post_system<MouseWheelEvent>(window, key_modifiers, p.x, p.y, wheel_rotation);
+  auto event = std::make_shared<MouseWheelEvent>(window, key_modifiers, p.x, p.y, wheel_rotation);
+  event->screen_position = screen_point;
+  screen.post_system(event);
 }
 
 void Terminal::new_mouse_move_event(InputEvent::Modifiers key_modifiers, int x, int y) {
@@ -558,25 +567,31 @@ void Terminal::new_mouse_move_event(InputEvent::Modifiers key_modifiers, int x, 
   screen.set_mouse_capture({ });
 
   auto p = screen.convert_mouse_point(x, y);
+  auto screen_point = p;
   auto window = screen.get_window_at(p);
   if (window) {
     p = convert_point_from_screen(p, window);
   }
 
-  screen.post_system<MouseMoveEvent>(window, modifiers, p.x, p.y);
+  auto event = std::make_shared<MouseMoveEvent>(window, modifiers, p.x, p.y);
+  event->screen_position = screen_point;
+  screen.post_system(event);
 }
 
 void Terminal::new_mouse_drag_event(MousePressEvent::Button button, InputEvent::Modifiers key_modifiers, int x, int y) {
   modifiers = (modifiers & ~(InputEvent::SHIFT_DOWN | InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN)) | key_modifiers | to_modifiers(button);
 
   auto p = screen.convert_mouse_point(x, y);
+  auto screen_point = p;
 
   auto window = mouse_event_window(p);
   if (window) {
     p = convert_point_from_screen(p, window);
   }
 
-  screen.post_system<MouseDragEvent>(window, button, modifiers, p.x, p.y);
+  auto event = std::make_shared<MouseDragEvent>(window, button, modifiers, p.x, p.y);
+  event->screen_position = screen_point;
+  screen.post_system(event);
 }
 
 Screen& Terminal::get_screen() {

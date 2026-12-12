@@ -114,6 +114,30 @@ void install_translations() {
       "Dialogues modaux et non modaux :",
       "Модальные и немодальные диалоги:",
       "模态与非模态对话框：" },
+
+    // The file chooser and its Open dialogs.
+    { "Open File", "Datei öffnen", "Ouvrir un fichier", "Открыть файл", "打开文件" },
+    { "Choose Folder", "Ordner wählen", "Choisir un dossier", "Выбрать папку", "选择文件夹" },
+    { "Up", "Aufwärts", "Monter", "Вверх", "向上" },
+    { "Path", "Pfad", "Chemin", "Путь", "路径" },
+    { "Places", "Orte", "Lieux", "Места", "位置" },
+    { "Files", "Dateien", "Fichiers", "Файлы", "文件" },
+    { "All files", "Alle Dateien", "Tous les fichiers", "Все файлы", "所有文件" },
+    { "Text files", "Textdateien", "Fichiers texte", "Текстовые файлы", "文本文件" },
+    { "Markdown files", "Markdown-Dateien", "Fichiers Markdown", "Файлы Markdown", "Markdown 文件" },
+    { "Image files", "Bilddateien", "Fichiers image", "Файлы изображений", "图片文件" },
+    { "Sound files", "Audiodateien", "Fichiers audio", "Аудиофайлы", "音频文件" },
+    { "Video files", "Videodateien", "Fichiers vidéo", "Видеофайлы", "视频文件" },
+    { "Table view", "Tabellenansicht", "Vue tableau", "Табличный вид", "表格视图" },
+    { "Name", "Name", "Nom", "Имя", "名称" },
+    { "Size", "Größe", "Taille", "Размер", "大小" },
+    { "Modified", "Geändert", "Modifié", "Изменён", "修改时间" },
+    { "Last choice:", "Letzte Auswahl:", "Dernier choix :", "Последний выбор:", "上次选择：" },
+    { "Open image", "Bild öffnen", "Ouvrir une image", "Открыть изображение", "打开图片" },
+    { "Open Markdown file", "Markdown-Datei öffnen", "Ouvrir un fichier Markdown", "Открыть файл Markdown", "打开 Markdown 文件" },
+    { "Open sound", "Ton öffnen", "Ouvrir un son", "Открыть звук", "打开声音" },
+    { "Open text file", "Textdatei öffnen", "Ouvrir un fichier texte", "Открыть текстовый файл", "打开文本文件" },
+    { "Open video", "Video öffnen", "Ouvrir une vidéo", "Открыть видео", "打开视频" },
   };
 
   for (auto &&translation : translations) {

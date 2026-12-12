@@ -26,8 +26,9 @@ class SplitPaneDragObserver;
 //     its stroke, color and thickness, and "SplitPane.BackgroundColor" fills
 //     the band.
 //   - The divider location is the leading component's extent in screen units.
-//     The layout clamps it to the components' minimum sizes without changing
-//     the request; an explicit zero or maximum collapses that side.
+//     It is clamped only to the pane's extent, so either side can be dragged
+//     to zero (collapsed) and the components' minimum sizes do not limit the
+//     gesture.
 //   - The resize weight shares the extra space of a resize: 0 gives it all to
 //     the trailing component, 1 to the leading one, 0.5 splits it.
 //   - One-touch expandable puts two arrows on the divider: one collapses the
@@ -108,7 +109,6 @@ private:
   // The layout entry point (invoked by SplitPaneLayout::layout).
   void layout_split();
   int content_extent() const;
-  int minimum_extent(Component const &component) const;
   // Rounds a location to the split axis's cell grid: the mouse reports cell
   // centres, so a divider between cells could not be clicked on sixel.
   int snap_location(int location) const;

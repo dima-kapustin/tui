@@ -39,7 +39,7 @@ public:
   }
 
   std::optional<OpenRequest> get_open_request() const override {
-    return OpenRequest { "Open video", { "mp4", "mkv", "webm", "avi", "mov", "m4v" } };
+    return OpenRequest { "Open video", "Video files", { "mp4", "mkv", "webm", "avi", "mov", "m4v" } };
   }
 
   void open_file(std::filesystem::path const &path) override {

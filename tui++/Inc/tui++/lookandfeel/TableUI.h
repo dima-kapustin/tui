@@ -289,7 +289,7 @@ protected:
       }
       title_graphics->set_foreground_color(column_focused ? focus_foreground : header_foreground);
 
-      auto const &title = table.get_column_model()->get_column(column).title;
+      auto title = table.get_column_title(column);
       // A sorted column reserves the right padding cell for the direction
       // glyph; the title keeps the left padding and is clipped at the cell.
       auto title_width = std::max(0, bounds.width - 2 * padding - (sort and sort->column == column ? cell_width : 0));

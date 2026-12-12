@@ -147,13 +147,7 @@ void SplitPane::set_one_touch_expandable(bool expandable) {
 }
 
 int SplitPane::content_extent() const {
-  auto insets = get_insets();
-  return std::max(0, (this->orientation == Orientation::HORIZONTAL ? get_width() - insets.left - insets.right : get_height() - insets.top - insets.bottom));
-}
-
-int SplitPane::minimum_extent(Component const &component) const {
-  auto minimum = component.get_minimum_size();
-  return std::max(0, this->orientation == Orientation::HORIZONTAL ? minimum.width : minimum.height);
+  return this->orientation == Orientation::HORIZONTAL ? get_width() - get_insets().left - get_insets().right : get_height() - get_insets().top - get_insets().bottom;
 }
 
 int SplitPane::snap_location(int location) const {
@@ -419,12 +413,6 @@ void SplitPane::layout_split() {
   this->last_extent = extent;
 
   auto location = std::clamp(this->divider_location, 0, available);
-  if (location > 0 and location < available) {
-    auto leading_minimum = std::min(available, minimum_extent(*leading));
-    auto trailing_minimum = std::min(available - leading_minimum, minimum_extent(*trailing));
-    location = std::clamp(location, leading_minimum, available - trailing_minimum);
-  }
-
   if (horizontal) {
     leading->set_bounds(x0, y0, location, height);
     trailing->set_bounds(x0 + location + divider, y0, available - location, height);

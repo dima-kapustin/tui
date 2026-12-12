@@ -9,8 +9,9 @@ class Component;
 namespace laf {
 
 /**
- * The text the look-and-feel draws for a widget: the widget's own text looked
- * up in the translation bundles (see Messages).
+ * The text the look-and-feel draws for a widget or a table header: the
+ * widget's own text or the column title looked up in the translation bundles
+ * (see Messages).
  *
  * The lookup happens here, where the text is measured and painted, so the
  * translation is orthogonal to the components: no component carries

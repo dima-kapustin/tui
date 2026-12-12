@@ -50,13 +50,14 @@ void test_horizontal() {
   assert(divider.x == 20 and divider.y == 0 and divider.width == 1 and divider.height == 10);
   assert(right->get_bounds().x == 21 and right->get_bounds().width == 19);
 
-  // The minimum sizes bound a location that is not a collapse.
+  // The components' minimum sizes do not bound the drag: an intermediate
+  // location is kept as asked, so either side can be dragged narrow.
   pane->set_divider_location(1);
   relayout(pane);
-  assert(left->get_bounds().width == 5);
+  assert(left->get_bounds().width == 1);
   pane->set_divider_location(38);
   relayout(pane);
-  assert(right->get_bounds().width == 7);
+  assert(right->get_bounds().width == 1);
 
   // An explicit edge collapses that side (the one-touch arrows use this).
   pane->set_divider_location(0);

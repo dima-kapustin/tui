@@ -825,7 +825,7 @@ public:
   }
 
   std::optional<OpenRequest> get_open_request() const override {
-    return OpenRequest { "Open text file", { } };
+    return OpenRequest { "Open text file", "Text files", { } };
   }
 
   void open_file(std::filesystem::path const &path) override {

@@ -484,7 +484,7 @@ void RootPaneUI::on_mouse_press(MousePressEvent &e) {
   }
 
   auto self = root_pane->shared_from_this();
-  auto screen_point = convert_point_to_screen(e.x, e.y, self);
+  auto screen_point = e.screen_position ? *e.screen_position : convert_point_to_screen(e.x, e.y, self);
 
   this->drag = Drag::NONE;
   this->pressed_control = Control::NONE;
@@ -586,7 +586,10 @@ void RootPaneUI::on_mouse_drag(MouseDragEvent &e) {
   }
 
   auto self = root_pane->shared_from_this();
-  auto point = convert_point_to_screen(e.x, e.y, self);
+  // The terminal's screen point is what the window follows; converting the
+  // event's window-local x/y back would add any move already applied since
+  // the terminal translated it, and a queued pair of drags would jump.
+  auto point = e.screen_position ? *e.screen_position : convert_point_to_screen(e.x, e.y, self);
 
   if (this->drag == Drag::CONTROL) {
     // Only the control the press landed on shows the pressed face; dragging

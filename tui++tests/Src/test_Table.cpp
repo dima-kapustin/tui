@@ -4,6 +4,7 @@
 // the in-place editor and custom column formats. The LaF painting is covered by
 // test_TableUI.
 #include <tui++/Frame.h>
+#include <tui++/Messages.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -1082,6 +1083,57 @@ void test_Table() {
   dispatch_key(fixed_frame, KeyEvent::VK_RIGHT);
   CHECK(fixed->get_header_focused_column() == 1);
   fixed_frame->set_visible(false);
+
+  // ---- a drag on a header boundary resizes the column beside it ----
+  auto resize_frame = make_component<Frame>();
+  resize_frame->set_size(screen.get_size());
+  auto resize_pane = make_component<ScrollPane>();
+  resize_frame->add(resize_pane);
+  auto resize_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "a", "b" },
+  });
+  auto resized = make_component<Table>();
+  resized->set_model(resize_model);
+  resized->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "A", 8, { } },
+      { "B", 8, { } },
+  }));
+  resize_pane->set_viewport_view(resized);
+  resize_frame->set_visible(true);
+  drain();
+  auto resize_header_y = row_height / 2;
+  auto resize_boundary = resized->get_column_x(0) + resized->get_column_width(0);
+  auto resize_width_before = resized->get_column_width(0);
+  dispatch_press(resized, resize_boundary, resize_header_y);
+  CHECK(not resized->is_header_focused());
+  auto drag = MouseDragEvent { resized, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), resize_boundary + 3 * cell, resize_header_y };
+  screen.notify_listeners(drag);
+  auto release = MousePressEvent { resized, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), resize_boundary + 3 * cell, resize_header_y, false };
+  screen.notify_listeners(release);
+  drain();
+  CHECK(resized->get_column_width(0) == resize_width_before + 3 * cell);
+  // The click that ends the gesture is a resize, not a header sort.
+  dispatch_click(resized, resize_boundary, resize_header_y, 1);
+  CHECK(not resized->get_sort_key());
+  resize_frame->set_visible(false);
+  drain();
+
+  // ---- column titles are translated, and the table can opt out ----
+  auto localized = make_component<Table>();
+  localized->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Name", 8, { } },
+      { "Size", 6, { } },
+  }));
+  auto previous_locale = std::string(Messages::get_locale());
+  Messages::put("table_test", "Name", "Nom");
+  Messages::set_locale("table_test");
+  CHECK(localized->get_column_title(0) == "Nom");
+  CHECK(localized->get_column_title(1) == "Size");
+  localized->set_client_property(Messages::TRANSLATABLE_PROPERTY, false);
+  CHECK(localized->get_column_title(0) == "Name");
+  Messages::set_locale(previous_locale);
+  Messages::clear("table_test");
+  drain();
 
   frame->set_visible(false);
 }

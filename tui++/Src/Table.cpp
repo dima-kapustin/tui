@@ -10,6 +10,7 @@
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TableUI.h>
+#include <tui++/lookandfeel/Translations.h>
 
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/DefaultTableModel.h>
@@ -20,6 +21,7 @@
 #include <tui++/event/MouseEvent.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <numeric>
@@ -51,6 +53,38 @@ public:
   }
 };
 
+// Drags are retargeted to the component that received the press, but a
+// Component hands them to its screen listeners only (see
+// WindowMouseEventDispatcher); the same shape SplitPane and the scroll bars
+// use for their gestures. The observer lives while a column edge is dragged.
+class TableColumnResizeObserver final: public EventListener<Event>, public std::enable_shared_from_this<TableColumnResizeObserver> {
+  std::weak_ptr<Table> table;
+
+public:
+  explicit TableColumnResizeObserver(std::weak_ptr<Table> const &table) :
+      table(table) {
+  }
+
+  void event_dispatched(Event &e) override {
+    auto table = this->table.lock();
+    if (not table) {
+      screen.remove_listener(shared_from_this());
+      return;
+    }
+    if (std::dynamic_pointer_cast<Component>(e.source) != table) {
+      return;
+    }
+    if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
+      auto &mouse = static_cast<MouseDragEvent &>(e);
+      table->drag_column_resize(mouse.x);
+      e.consume();
+    } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+      table->end_column_resize();
+      e.consume();
+    }
+  }
+};
+
 Table::Table() :
     model(std::make_shared<DefaultTableModel>()),
     column_model(std::make_shared<DefaultTableColumnModel>()),
@@ -63,6 +97,9 @@ Table::~Table() {
   this->model->remove_listener(this->model_listener);
   this->column_model->remove_listener(this->column_model_listener);
   this->selection_model->remove_listener(this->selection_listener);
+  if (this->resize_observer) {
+    screen.remove_listener(this->resize_observer);
+  }
 }
 
 void Table::init() {
@@ -360,6 +397,13 @@ size_t Table::get_model_column(size_t column) const {
   return column;
 }
 
+std::string_view Table::get_column_title(size_t column) const {
+  if (column >= get_column_count()) {
+    return { };
+  }
+  return laf::displayed_text(*this, this->column_model->get_column(column).title);
+}
+
 size_t Table::map_row(size_t row) const {
   return row < this->row_order.size() ? this->row_order[row] : row;
 }
@@ -470,7 +514,7 @@ int Table::natural_column_width(size_t column, bool measure_cells) const {
   auto cell = std::max(1, get_cell_width());
   auto title_width = 0;
   if (auto metrics = screen.get_text_metrics()) {
-    title_width = metrics->get_width(data.title);
+    title_width = metrics->get_width(get_column_title(column));
   }
   auto width = 0;
   if (data.auto_width) {
@@ -1188,6 +1232,55 @@ bool Table::is_header_at(int y) const {
   return height > 0 and y >= top and y < top + height;
 }
 
+std::optional<size_t> Table::get_resize_column_at(int x) const {
+  auto columns = get_column_count();
+  if (columns == 0) {
+    return std::nullopt;
+  }
+  // A boundary takes the cell on either side of it, so the separator line the
+  // header draws is a target and not only the padding after it.
+  auto margin = std::max(1, get_cell_width());
+  for (auto column = size_t { 0 }; column < columns; ++column) {
+    auto boundary = get_column_x(column) + get_column_width(column);
+    if (x >= boundary - margin and x <= boundary + margin) {
+      return column;
+    }
+  }
+  return std::nullopt;
+}
+
+void Table::begin_column_resize(size_t column, int x) {
+  this->resizing_column = column;
+  this->resize_start_x = x;
+  this->resize_applied_cells = 0;
+  this->suppress_header_click = true;
+  if (not this->resize_observer) {
+    this->resize_observer = std::make_shared<TableColumnResizeObserver>(std::static_pointer_cast<Table>(shared_from_this()));
+    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->resize_observer);
+  }
+}
+
+void Table::drag_column_resize(int x) {
+  if (not this->resizing_column) {
+    return;
+  }
+  auto cell = std::max(1, get_cell_width());
+  auto cells = int(std::lround(double(x - this->resize_start_x) / cell));
+  if (cells == this->resize_applied_cells) {
+    return;
+  }
+  resize_column(*this->resizing_column, cells - this->resize_applied_cells);
+  this->resize_applied_cells = cells;
+}
+
+void Table::end_column_resize() {
+  this->resizing_column.reset();
+  if (this->resize_observer) {
+    screen.remove_listener(this->resize_observer);
+    this->resize_observer.reset();
+  }
+}
+
 void Table::clear_header_focus() {
   if (not this->header_focused) {
     return;
@@ -1537,10 +1630,18 @@ void Table::on_mouse_pressed(MousePressEvent &e) {
     return;
   }
 
+  // A fresh press owns the click that follows it; only a resize press swallows
+  // that click.
+  this->suppress_header_click = false;
   if (is_header_at(e.y)) {
     // A header press commits the cell being edited before focusing the header.
     if (is_editing()) {
       stop_editing(true);
+    }
+    if (auto column = get_resize_column_at(e.x)) {
+      begin_column_resize(*column, e.x);
+      e.consume();
+      return;
     }
     request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
     auto column = get_column_at(e.x);
@@ -1585,6 +1686,13 @@ void Table::on_mouse_pressed(MousePressEvent &e) {
 
 void Table::on_mouse_clicked(MouseClickEvent &e) {
   if (e.button != MouseEvent::LEFT_BUTTON) {
+    return;
+  }
+
+  // The release of a column-edge drag is a resize, never a header sort.
+  if (this->suppress_header_click) {
+    this->suppress_header_click = false;
+    e.consume();
     return;
   }
 
@@ -1651,6 +1759,10 @@ void Table::move_selection(int row_delta, int column_delta) {
 }
 
 void Table::on_key_pressed(KeyEvent &e) {
+  // Alt chords belong to the window's shortcuts, not to cell navigation.
+  if (e.modifiers & (InputEvent::ALT_DOWN | InputEvent::META_DOWN)) {
+    return;
+  }
   auto page = std::max(1, this->visible_row_count - 1);
   if (auto viewport = get_viewport()) {
     page = std::max(1, viewport->get_height() / get_row_height() - 1);

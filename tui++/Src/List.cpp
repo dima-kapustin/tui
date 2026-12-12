@@ -291,6 +291,10 @@ void List::on_mouse_pressed(MousePressEvent &e) {
 }
 
 void List::on_key_pressed(KeyEvent &e) {
+  // Alt chords belong to the window's shortcuts, not to row navigation.
+  if (e.modifiers & (InputEvent::ALT_DOWN | InputEvent::META_DOWN)) {
+    return;
+  }
   auto count = get_item_count();
   if (count == 0) {
     return;

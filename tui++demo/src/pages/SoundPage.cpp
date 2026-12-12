@@ -46,7 +46,7 @@ public:
   }
 
   std::optional<OpenRequest> get_open_request() const override {
-    return OpenRequest { "Open sound", { "wav", "mp3", "ogg", "flac", "m4a" } };
+    return OpenRequest { "Open sound", "Sound files", { "wav", "mp3", "ogg", "flac", "m4a" } };
   }
 
   void open_file(std::filesystem::path const &path) override {
