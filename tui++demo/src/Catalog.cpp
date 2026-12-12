@@ -4,9 +4,47 @@
 
 #include <tui++/tree/DefaultMutableTreeNode.h>
 
+#include <algorithm>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace demo {
+
+namespace {
+
+std::string_view node_text(std::shared_ptr<tui::TreeNode> const &node) {
+  if (auto mutable_node = std::dynamic_pointer_cast<tui::DefaultMutableTreeNode>(node)) {
+    if (auto const *text = mutable_node->get_value().get_if<std::string>()) {
+      return *text;
+    }
+  }
+  return { };
+}
+
+// Sorts each level by its node text and recurses into the groups, so the
+// browser reads alphabetically from the root down.
+void sort_tree(std::shared_ptr<tui::DefaultMutableTreeNode> const &node) {
+  auto children = std::vector<std::shared_ptr<tui::TreeNode>> { };
+  auto count = node->get_child_count();
+  children.reserve(count);
+  for (auto i = std::size_t { 0 }; i != count; ++i) {
+    children.push_back(node->get_child(i));
+  }
+
+  node->remove_all();
+  std::sort(children.begin(), children.end(), [](auto const &left, auto const &right) {
+    return node_text(left) < node_text(right);
+  });
+  for (auto &&child : children) {
+    node->add(child);
+    if (auto mutable_child = std::dynamic_pointer_cast<tui::DefaultMutableTreeNode>(child)) {
+      sort_tree(mutable_child);
+    }
+  }
+}
+
+}
 
 Catalog make_catalog() {
   auto catalog = Catalog { };
@@ -88,6 +126,7 @@ Catalog make_catalog() {
 #endif
 
   catalog.default_page = "text-style";
+  sort_tree(catalog.root);
   return catalog;
 }
 
