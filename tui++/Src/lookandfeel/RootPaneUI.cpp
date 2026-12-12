@@ -337,7 +337,7 @@ RootPaneUI::Chrome RootPaneUI::chrome(RootPane const &root_pane) const {
       right = c.close_box.x - gap;
     }
   }
-  if (window->is_resizable() and not maximize_glyph.empty()) {
+  if (window->is_maximizable() and not maximize_glyph.empty()) {
     auto width = metrics->get_width(maximize_glyph) + 2 * c.control_padding;
     if (right - width >= c.strip.x) {
       c.maximize_glyph = maximize_glyph;
@@ -353,10 +353,11 @@ RootPaneUI::Chrome RootPaneUI::chrome(RootPane const &root_pane) const {
       c.strip.height };
 
   // The grip sits in the bottom-right corner and is not painted while the
-  // window is maximized (it has nothing to grow). The glyph needs a full cell
-  // even on the pixel backend, where the border is one to three pixels thick,
-  // so the box reaches inward as far as the glyph does.
-  if (window->is_resizable() and not window->is_maximized() and not grip_glyph.empty()) {
+  // window is maximized (it has nothing to grow), or when the window or the
+  // theme turns it off. The glyph needs a full cell even on the pixel backend,
+  // where the border is one to three pixels thick, so the box reaches inward
+  // as far as the glyph does.
+  if (window->is_resizable() and window->is_grip() and not window->is_maximized() and not grip_glyph.empty()) {
     auto width = std::max(c.border.right, metrics->get_width(grip_glyph));
     auto height = std::max(c.border.bottom, c.line_height);
     c.grip_glyph = grip_glyph;

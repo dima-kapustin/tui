@@ -55,9 +55,10 @@ static void drain() {
   }
 }
 
-// A press or release of the left button at (x, y) window-local. The queued
-// repaint is pumped, so the frame's layout follows a resize before the next
-// hit test (the running loop paints between two pointer events too).
+// A press or release of the left button at (x, y) window-local. Queued
+// events are pumped around the dispatch, so work a handler posts (a deferred
+// validation, a close) runs before the next pointer event, as it would in the
+// running loop.
 static void mouse_button(std::shared_ptr<Window> const &window, MousePressEvent::Type type, int x, int y) {
   pump();
   auto modifiers = type == MousePressEvent::MOUSE_PRESSED ? InputEvent::LEFT_BUTTON_DOWN : InputEvent::NO_MODIFIERS;
@@ -103,7 +104,7 @@ static std::string foreground_code(Color const &color) {
 // can name their cells. The defaults are theme values, exercised elsewhere.
 static void compact_chrome(std::shared_ptr<RootPane> const &root) {
   root->set_client_property("RootPane.Close.Glyph", std::string("x"));
-  root->set_client_property("RootPane.Maximize.Glyph", std::string("m"));
+  root->set_client_property("RootPane.Maximize.Glyph", std::string("M"));
   root->set_client_property("RootPane.Maximize.RestoreGlyph", std::string("r"));
   root->set_client_property("RootPane.Grip.Glyph", std::string("g"));
   root->set_client_property("RootPane.Control.Padding", std::string("NONE"));
@@ -135,7 +136,7 @@ static void test_frame_chrome() {
   CHECK(border and border->get_stroke() == Stroke::DOUBLE);
   CHECK(root->get_insets().top == 1);
   CHECK(root->get_content_insets().top == 1);
-  CHECK(frame->is_resizable() and frame->is_movable() and frame->is_closable());
+  CHECK(frame->is_resizable() and frame->is_maximizable() and frame->is_movable() and frame->is_closable() and frame->is_grip());
 
   // The controls and the grip default to the border's colors; known border
   // colors keep the assertion independent of the ambient theme.
@@ -156,7 +157,7 @@ static void test_frame_chrome() {
   CHECK(close_cell.find(background_code(close_color)) != std::string::npos);
   CHECK(close_cell.find(foreground_code(line_color)) != std::string::npos);
   auto maximize_cell = cell_capture(frame->get_x() + maximize_x, frame->get_y());
-  CHECK(maximize_cell.find("m") != std::string::npos);
+  CHECK(maximize_cell.find("M") != std::string::npos);
   CHECK(maximize_cell.find(foreground_code(line_color)) != std::string::npos);
   CHECK(maximize_cell.find(background_code(maximize_color)) != std::string::npos);
   auto grip_cell = cell_capture(frame->get_x() + frame->get_width() - 1, frame->get_y() + frame->get_height() - 1);
@@ -165,6 +166,22 @@ static void test_frame_chrome() {
   // The grip draws its glyph alone; the last control's background must not
   // fill the corner cell.
   CHECK(grip_cell.find(background_code(maximize_color)) == std::string::npos);
+
+  // The maximize control follows its own flag (Swing's maximizable), not
+  // resizing: it disappears while the close control stays where it was.
+  frame->set_maximizable(false);
+  CHECK(cell_capture(frame->get_x() + maximize_x, frame->get_y()).find("M") == std::string::npos);
+  CHECK(cell_capture(frame->get_x() + close_x, frame->get_y()).find("x") != std::string::npos);
+  click(frame, maximize_x, 0);
+  CHECK(not frame->is_maximized());
+  frame->set_maximizable(true);
+  CHECK(cell_capture(frame->get_x() + maximize_x, frame->get_y()).find("M") != std::string::npos);
+
+  // The grip is optional too; hiding it does not take the border's resize
+  // gesture away.
+  frame->set_grip(false);
+  CHECK(cell_capture(frame->get_x() + frame->get_width() - 1, frame->get_y() + frame->get_height() - 1).find("g") == std::string::npos);
+  frame->set_grip(true);
 
   frame->set_visible(false);
   drain();
@@ -340,18 +357,23 @@ static void test_frame_maximize_restore() {
   CHECK(frame->get_y() == 5);
   mouse_button(frame, MousePressEvent::MOUSE_RELEASED, 30, 5);
 
-  // A non-resizable window does not maximize; a maximize already in place can
-  // still be restored after the program turns resizing off.
+  // Maximizing is its own flag, the way Swing's maximizable sits apart from
+  // resizable: turning resizing off keeps maximize and restore working, a
+  // maximize already in place still restores after maximizing is turned off,
+  // and a window that does not allow maximizing refuses to.
   auto before_disabling = frame->get_bounds();
+  frame->set_resizable(false);
   frame->set_maximized(true);
   CHECK(frame->is_maximized());
-  frame->set_resizable(false);
+  frame->set_maximizable(false);
   CHECK(frame->is_maximized());
   frame->set_maximized(false);
   CHECK(not frame->is_maximized());
   CHECK(frame->get_bounds() == before_disabling);
   frame->set_maximized(true);
   CHECK(not frame->is_maximized());
+  frame->set_maximizable(true);
+  frame->set_resizable(true);
 
   frame->remove_listener(counter);
   frame->set_visible(false);

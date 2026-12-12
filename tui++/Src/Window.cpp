@@ -191,6 +191,22 @@ void Window::set_resizable(bool value) {
   chrome_changed();
 }
 
+void Window::set_maximizable(bool value) {
+  if (this->maximizable == value) {
+    return;
+  }
+  this->maximizable = value;
+  chrome_changed();
+}
+
+void Window::set_grip(bool value) {
+  if (this->grip == value) {
+    return;
+  }
+  this->grip = value;
+  chrome_changed();
+}
+
 void Window::set_movable(bool value) {
   if (this->movable == value) {
     return;
@@ -208,7 +224,7 @@ void Window::set_closable(bool value) {
 }
 
 void Window::set_maximized(bool value) {
-  if (value == this->maximized or (value and not is_resizable())) {
+  if (value == this->maximized or (value and not is_maximizable())) {
     return;
   }
 
@@ -269,8 +285,15 @@ void Window::set_bounds(int x, int y, int width, int height) {
   // A window has no parent to have it repaint the cells it leaves: the screen
   // takes that role, so both the old and the new rectangle (and the shadow
   // outside either) are recorded as damage before the caller repaints.
+  auto resized = get_width() != width or get_height() != height;
   auto old_area = get_bounds() | get_shadow_area();
   base::set_bounds(x, y, width, height);
+  if (resized) {
+    // The window is the validation root of its tree: nothing above it will
+    // validate the new bounds, and a resize drag hit-tests its own edges
+    // between two pointer events (the next press of the gesture).
+    validate();
+  }
   if (is_showing()) {
     auto area = old_area | get_bounds() | get_shadow_area();
     if (not area.empty()) {

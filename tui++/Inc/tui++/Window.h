@@ -40,11 +40,17 @@ class Window: public ComponentExtension<Component, WindowEvent>, public RootPane
   Property<bool> mouse_transparent { this, "MouseTransparent", false };
 
   // What the window chrome lets a pointer do (see RootPaneUI). A popup has no
-  // decoration and ignores all three; a Frame and a Dialog default to all of
-  // them.
+  // decoration and ignores all of them; a Frame and a Dialog default to all of
+  // them. Maximizing is a property of its own, the way Swing's JInternalFrame
+  // keeps maximizable apart from resizable: a fixed-size window may still be
+  // maximized, and a resizable one may refuse to.
   Property<bool> resizable { this, "Resizable", true };
+  Property<bool> maximizable { this, "Maximizable", true };
   Property<bool> movable { this, "Movable", true };
   Property<bool> closable { this, "Closable", true };
+  // Whether the bottom-right grow grip is painted; the window's borders and
+  // corners still resize. A theme can hide the grip with an empty glyph too.
+  Property<bool> grip { this, "Grip", true };
 
   // The bounds to return to when a maximized window is restored. Only
   // set_maximized writes it: a program that resizes a maximized window keeps
@@ -151,12 +157,18 @@ public:
     this->chrome_changed();
   }
 
-  // Whether the user may resize, move and close the window through its chrome.
-  // A window without a decoration ignores them.
+  // Whether the user may resize the window by dragging its border or
+  // corners; the grow grip is a separate flag. A window without a decoration
+  // ignores it.
   bool is_resizable() const {
     return this->resizable;
   }
   void set_resizable(bool value);
+
+  bool is_maximizable() const {
+    return this->maximizable;
+  }
+  void set_maximizable(bool value);
 
   bool is_movable() const {
     return this->movable;
@@ -168,6 +180,11 @@ public:
   }
   void set_closable(bool value);
 
+  bool is_grip() const {
+    return this->grip;
+  }
+  void set_grip(bool value);
+
   // Whether the window fills the screen because the user (or the program)
   // maximized it. The flag is changed by set_maximized alone; a program that
   // resizes a maximized window keeps it set until the window is restored.
@@ -177,8 +194,8 @@ public:
 
   // Maximizes the window to the screen, saving its bounds; false restores the
   // saved bounds (clamped to the current screen). Maximizing is offered only to
-  // a resizable window; restoring always works, even after the program turned
-  // resizing off. WINDOW_STATE_CHANGED is fired after the bounds moved.
+  // a maximizable window; restoring always works, even after the program turned
+  // maximizing off. WINDOW_STATE_CHANGED is fired after the bounds moved.
   void set_maximized(bool value);
 
   // Takes the window down through its close path: the window's WINDOW_CLOSING
