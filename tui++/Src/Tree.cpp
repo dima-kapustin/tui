@@ -278,15 +278,42 @@ void Tree::selection_changed(TreeSelectionEvent &e) {
 // ---- rows ------------------------------------------------------------------
 
 void Tree::rebuild_rows() {
-  auto flattening = flatten_tree_rows(this->model->get_root(), this->expanded_nodes);
+  auto root = this->model->get_root();
+  // The hidden root must stay open: its children are the top-level rows, and
+  // collapsing it would leave the tree blank.
+  if (not this->root_visible and root) {
+    this->expanded_nodes.insert(root.get());
+  }
+  auto flattening = flatten_tree_rows(root, this->expanded_nodes);
   this->rows = std::move(flattening.rows);
+  if (not this->root_visible and not this->rows.empty() and this->rows.front().node == root) {
+    this->rows.erase(this->rows.begin());
+    for (auto &row : this->rows) {
+      if (row.depth > 0) {
+        --row.depth;
+      }
+    }
+  }
 
-  // A selection may be hidden under a collapsed ancestor; it is cleared only
-  // when the node is gone from the model.
+  // A selection may be hidden under a collapsed ancestor, or be the root
+  // that has no row; it is cleared only when the node is gone from the view.
   auto selected = this->selection_model->get_selected_node();
-  if (selected and not flattening.reachable.contains(selected.get())) {
+  if (selected and (not flattening.reachable.contains(selected.get()) or (selected == root and not this->root_visible))) {
     this->selection_model->clear_selection();
   }
+}
+
+void Tree::set_root_visible(bool visible) {
+  if (this->root_visible == visible) {
+    return;
+  }
+  this->root_visible = visible;
+  if (is_editing()) {
+    stop_editing(false);
+  }
+  rebuild_rows();
+  refresh_content_size();
+  repaint();
 }
 
 size_t Tree::get_row_count() const {
@@ -342,6 +369,9 @@ bool Tree::is_expanded(std::shared_ptr<TreeNode> const &node) const {
 
 void Tree::set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded) {
   if (not node or node->is_leaf() or is_expanded(node) == expanded) {
+    return;
+  }
+  if (not this->root_visible and node == this->model->get_root()) {
     return;
   }
 

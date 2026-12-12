@@ -6,14 +6,15 @@
 // directories) and the directory's entries as a List or a sortable Table. Each
 // pane is framed and titled.
 // The Up button and Alt+Up/Backspace go to the parent directory; the path's
-// arrow opens an ancestor tree up to the filesystem root; OK dismisses with
-// the selected path, Cancel with nothing.
+// arrow (the combo box's own DropDownButton) opens an ancestor tree up to the
+// filesystem root; OK dismisses with the selected path, Cancel with nothing.
 //
 // Both views use the same std::filesystem listing: directories come first,
 // the active filter's extensions apply to files only, and an unreadable or
 // missing directory simply lists nothing. The table's "Name", "Size" and
-// "Modified" columns sort through the table's own sort key; the list sorts by
-// name. A directory is marked by a trailing '/' in both views.
+// "Modified" columns sort through the table's own sort key; a
+// directories-only chooser leaves "Size" out. The list sorts by name. A
+// directory is marked by a trailing '/' in both views.
 //
 // The chooser is platform-neutral: it reads std::filesystem and never calls a
 // shell. show_dialog() is the one-call form that creates, shows and disposes
@@ -36,6 +37,7 @@ namespace tui {
 class ComboBox;
 class DefaultListModel;
 class DefaultTableModel;
+class DropDownButton;
 class IconButton;
 class List;
 class Popup;
@@ -194,7 +196,7 @@ private:
 
   std::shared_ptr<PathField> path_field;
   std::shared_ptr<IconButton> up_button;
-  std::shared_ptr<IconButton> path_button;
+  std::shared_ptr<DropDownButton> path_button;
   std::shared_ptr<ComboBox> filter_combo;
   std::shared_ptr<Tree> path_tree;
   std::shared_ptr<ScrollPane> path_tree_scroll;

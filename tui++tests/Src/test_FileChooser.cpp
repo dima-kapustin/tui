@@ -182,6 +182,14 @@ void test_FileChooser() {
   auto filtered_names = names_of(md_chooser->get_entries());
   CHECK(std::find(filtered_names.begin(), filtered_names.end(), "a.txt") == filtered_names.end());
 
+  // Folder mode drops the Size column: a directory has no size to compare.
+  auto folder_options = FileChooser::Options { };
+  folder_options.directories_only = true;
+  auto folder_chooser = make_component<FileChooser>(frame, "Folder", folder_options);
+  folder_chooser->set_directory(temp.path);
+  CHECK(folder_chooser->get_table()->get_column_count() == 2);
+  CHECK(folder_chooser->get_table()->get_model_column(1) == 2);
+
   // Table mode: the header sort reorders the displayed rows and get_entries
   // follows it; a selected displayed row maps back to its file.
   auto table_options = FileChooser::Options { };
@@ -238,6 +246,7 @@ void test_FileChooser() {
   CHECK(not table_chooser->get_selected_path());
 
   md_chooser->dispose();
+  folder_chooser->dispose();
   table_chooser->dispose();
   chooser->dispose();
   frame->set_visible(false);

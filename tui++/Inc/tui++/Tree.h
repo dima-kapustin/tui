@@ -38,6 +38,14 @@ public:
   void set_model(std::shared_ptr<TreeModel> model);
   std::shared_ptr<TreeModel> get_model() const;
 
+  // Whether the model's root paints as a row. A hidden root's children are
+  // the top-level rows; the root itself stays expanded and its selection is
+  // cleared, because it has no row to show it on.
+  void set_root_visible(bool visible);
+  bool is_root_visible() const {
+    return this->root_visible;
+  }
+
   // The value one node shows: empty for a null node, else the model's value.
   // The reference points into the model's storage; a model change invalidates
   // it.
@@ -130,6 +138,7 @@ private:
   std::vector<TreeRow> rows;
   mutable std::string text_scratch;
   std::unordered_set<TreeNode const *> expanded_nodes;
+  bool root_visible = true;
   int visible_row_count = 20;
 
   // The effective layout: per-row heights and the row prefix sums (index 0 is

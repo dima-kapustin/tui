@@ -770,6 +770,37 @@ void test_Tree() {
   wrap_frame->set_visible(false);
   drain();
 
+  // ---- a hidden root puts its children at the top level ----
+  auto rootless_tree = make_component<Tree>();
+  auto rootless_root = make_tree_node("root");
+  auto rootless_first = make_tree_node("first");
+  rootless_first->add(make_tree_node("first child"));
+  rootless_root->add(rootless_first);
+  rootless_root->add(make_tree_node("second"));
+  rootless_tree->set_model(std::make_shared<DefaultTreeModel>(rootless_root));
+  CHECK(rootless_tree->is_root_visible());
+  CHECK(rootless_tree->get_row_count() == 3);
+  rootless_tree->set_root_visible(false);
+  CHECK(not rootless_tree->is_root_visible());
+  CHECK(rootless_tree->get_row_count() == 2);
+  CHECK(rootless_tree->get_node_for_row(0) == rootless_first);
+  CHECK(rootless_tree->get_row_depth(0) == 0);
+  CHECK(rootless_tree->get_row_for_node(rootless_root) == -1);
+
+  // The hidden root stays expanded; a collapse cannot leave the tree blank.
+  rootless_tree->set_expanded(rootless_root, false);
+  CHECK(rootless_tree->is_expanded(rootless_root));
+  CHECK(rootless_tree->get_row_count() == 2);
+
+  // A root selection has no row to show on, so hiding the root clears it.
+  rootless_tree->set_root_visible(true);
+  CHECK(rootless_tree->get_row_count() == 3);
+  rootless_tree->select_row(0);
+  CHECK(rootless_tree->get_selection_model()->get_selected_node() == rootless_root);
+  rootless_tree->set_root_visible(false);
+  CHECK(not rootless_tree->get_selection_model()->get_selected_node());
+  CHECK(rootless_tree->get_row_count() == 2);
+
   frame->set_visible(false);
   drain();
 }

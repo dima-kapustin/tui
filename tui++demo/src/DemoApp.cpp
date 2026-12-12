@@ -137,6 +137,9 @@ void DemoApp::build_ui() {
 
 void DemoApp::build_tree() {
   this->tree->set_model(std::make_shared<DefaultTreeModel>(this->catalog.root));
+  // The catalog shares one root only to hold the categories together; the
+  // browser starts at the categories themselves.
+  this->tree->set_root_visible(false);
   this->tree->set_expanded(this->catalog.root, true);
   for (auto i = size_t { 0 }; i != this->catalog.root->get_child_count(); ++i) {
     this->tree->set_expanded(this->catalog.root->get_child(i), true);

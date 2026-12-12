@@ -3,6 +3,7 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/CellValue.h>
 #include <tui++/ComboBox.h>
+#include <tui++/DropDownButton.h>
 #include <tui++/IconButton.h>
 #include <tui++/InputMap.h>
 #include <tui++/KeyStroke.h>
@@ -437,19 +438,26 @@ void FileChooser::init() {
     open_parent();
   });
 
-  this->path_button = make_component<IconButton>(symbol_text(Symbols::TRIANGLE_DOWN_POINTING_BLACK), 1, 1);
+  this->path_button = make_component<DropDownButton>();
   this->path_button->set_tool_tip_text(std::string(Messages::get("Path")));
-  this->path_button->set_action([this] {
+  this->path_button->add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
+    if (e.button != MouseEvent::LEFT_BUTTON) {
+      return;
+    }
     if (is_path_tree_visible()) {
       hide_path_tree();
     } else {
       show_path_tree();
     }
+    e.consume();
   });
 
   auto metrics = screen.get_text_metrics();
   auto cell = metrics->get_char_width('M');
   auto line = metrics->get_line_height();
+  // The combo's arrow measures to nothing without the combo's margin; give it
+  // the same two-cell strip the combo lays it out in.
+  this->path_button->set_preferred_size(Dimension { 2 * cell, line });
 
   // A cell of leading room keeps the glyph off the dialog's edge.
   auto up_row = make_component<Panel>();
@@ -517,11 +525,14 @@ void FileChooser::init() {
   file_table->set_activation([this] {
     open_selected();
   });
-  file_table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
-      { .title = "Name", .width = 18, .weight = 1 },
-      { .title = "Size", .width = 10, .renderer = std::make_shared<RightAlignedRenderer>() },
-      { .title = "Modified", .width = 18 },
-  }));
+  auto columns = std::vector<TableColumn> {
+      { .title = "Name", .width = 18, .model_column = 0, .weight = 1 },
+  };
+  if (not this->options.directories_only) {
+    columns.push_back({ .title = "Size", .width = 10, .renderer = std::make_shared<RightAlignedRenderer>(), .model_column = 1 });
+  }
+  columns.push_back({ .title = "Modified", .width = 18, .model_column = 2 });
+  file_table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::move(columns)));
   this->table = file_table;
   this->table_model->set_column_format(0, cell_format_of<Entry>(
       [](Entry const &entry, std::string &out) {
@@ -1001,9 +1012,10 @@ void FileChooser::show_path_tree() {
   }
 
   auto metrics = screen.get_text_metrics();
-  auto cell = metrics->get_char_width('M');
   auto line = metrics->get_line_height();
-  auto width = std::clamp(this->path_tree->get_preferred_size().width + 2 * cell, 24 * cell, 48 * cell);
+  // The popup reads as part of the path control: its width is the field's,
+  // not the tree's longest row, so opening it does not resize the dialog.
+  auto width = this->path_field->get_width();
   auto height = std::max(1, std::min(int(chain.size()), 10)) * line;
   this->path_tree_scroll->set_preferred_size(Dimension { width, height });
 
