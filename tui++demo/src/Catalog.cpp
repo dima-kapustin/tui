@@ -50,6 +50,7 @@ Catalog make_catalog() {
   add_page(controls, "dialogs", "Dialogs", [] {
     return make_widgets_page(WidgetGroup::DIALOGS);
   });
+  add_page(controls, "color-chooser", "Color chooser", make_color_chooser_page);
   add_page(controls, "button", "Button", make_button_page);
   add_page(controls, "list", "List", make_list_page);
 

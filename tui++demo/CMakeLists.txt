@@ -35,6 +35,7 @@ add_executable(${PROJECT_NAME}
     src/Translations.cpp
     src/pages/BackgroundPage.cpp
     src/pages/ButtonPage.cpp
+    src/pages/ColorChooserPage.cpp
     src/pages/FileChooserPage.cpp
     src/pages/ImageViewPage.cpp
     src/pages/ListPage.cpp
