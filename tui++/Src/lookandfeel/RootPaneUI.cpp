@@ -423,17 +423,21 @@ void RootPaneUI::paint_chrome(Graphics &g, RootPane const &root_pane) const {
       control_pair(root_pane, border_colors, "RootPane.Maximize", pressed_control == Control::MAXIMIZE));
 
   if (not c.grip.empty() and not c.grip_glyph.empty()) {
-    auto background = color_key(root_pane, "RootPane.Grip.BackgroundColor");
-    auto foreground = color_key(root_pane, "RootPane.Grip.ForegroundColor").value_or(border_colors.foreground);
-    if (background) {
+    if (auto background = color_key(root_pane, "RootPane.Grip.BackgroundColor")) {
       g.set_background_color(*background);
       g.fill_rect(c.grip);
     }
+    auto foreground = color_key(root_pane, "RootPane.Grip.ForegroundColor").value_or(border_colors.foreground);
+    // The glyph alone: the corner's face was painted by the border and content
+    // passes, and the last control's background must not fill the grip cell.
+    auto old_background = g.get_background_color();
+    g.set_background_color(std::nullopt);
     g.set_foreground_color(foreground);
     auto old_clip = g.get_clip_rect();
     g.clip_rect(c.grip);
     g.draw_string(c.grip_glyph, c.grip.right() - metrics->get_width(c.grip_glyph), c.grip.bottom() - c.line_height);
     g.set_clip_rect(old_clip);
+    g.set_background_color(old_background);
   }
 }
 

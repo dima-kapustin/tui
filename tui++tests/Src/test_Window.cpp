@@ -144,6 +144,8 @@ static void test_frame_chrome() {
   root->set_border(std::make_shared<LineBorder>(Stroke::DOUBLE, line_color, border_background));
   compact_chrome(root);
   root->set_client_property("RootPane.Close.BackgroundColor", std::optional<Color> { close_color });
+  constexpr auto maximize_color = Color { 0, 90, 0 };
+  root->set_client_property("RootPane.Maximize.BackgroundColor", std::optional<Color> { maximize_color });
 
   // The close control is the last cell before the right border; the maximize
   // control sits one cell to its left; the grip is the bottom-right corner.
@@ -156,10 +158,13 @@ static void test_frame_chrome() {
   auto maximize_cell = cell_capture(frame->get_x() + maximize_x, frame->get_y());
   CHECK(maximize_cell.find("m") != std::string::npos);
   CHECK(maximize_cell.find(foreground_code(line_color)) != std::string::npos);
-  CHECK(maximize_cell.find(background_code(border_background)) != std::string::npos);
+  CHECK(maximize_cell.find(background_code(maximize_color)) != std::string::npos);
   auto grip_cell = cell_capture(frame->get_x() + frame->get_width() - 1, frame->get_y() + frame->get_height() - 1);
   CHECK(grip_cell.find("g") != std::string::npos);
   CHECK(grip_cell.find(foreground_code(line_color)) != std::string::npos);
+  // The grip draws its glyph alone; the last control's background must not
+  // fill the corner cell.
+  CHECK(grip_cell.find(background_code(maximize_color)) == std::string::npos);
 
   frame->set_visible(false);
   drain();
