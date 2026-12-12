@@ -104,6 +104,8 @@ Collect these in order; each one rules out a layer:
 | Scroll bars 1 px thin, thumb invisible, arrows/rows 1 px apart, view 4002 px tall | widgets sized in terminal cells while the screen lays out in pixels | convert with `TextMetrics` in `ScrollPane`, `ScrollBar`, `TextArea`; minimum thumb one cell; mouse / cell size |
 | Caret missing on sixel | `SixelGraphics` ignored `INVERSE`/`UNDERLINE` | implement both in `draw_char`/`blit_glyph` (block = fg fill + bg glyph; underline = bottom row) |
 | Caret visible but never blinks on sixel | `SixelScreen::event_loop_iteration` never called `run_pending_timers()` | shared `Screen::run_timers_and_repaint()` in both loops |
+| Text-to-sixel switch leaves the terminal black | the new screen re-entered the alternate buffer after the pre-loop reattach repaint, then trusted the stale sent mirror and emitted nothing | reset the buffer only when the display was already taken over; after the reset `forget_terminal_content()` and `refresh()` |
+| Split divider cannot be grabbed in sixel | the divider band is one cell, but the frame's pixel inset makes a child overlap the reported cell edge; the deeper child wins the whole cell | `SplitPane::find_mouse_event_target` claims a cell centred on the divider (plus half a cell of margin) before recursing into the children |
 | Colours a few steps off | encoder palette truncated instead of rounded | `(v*100+127)/255` |
 | A click near a cell edge does nothing (the switch reacts only in the upper half of its track) | the terminal reports a whole cell, `convert_mouse_point` maps it to the cell centre, and the hit test used only that point; the pixel layout's boxes straddle cells (pixel margins, borders, shadows) | hit-test the whole reported cell: the deepest accepting component overlapping it wins (`Component::get_mouse_event_target(Rectangle)`, `Screen::get_mouse_cell_size`) |
 | "The 6-pixel band must be the problem" | partial sixel bands encode correctly; the artifact was never in the encoder | reproduce and decode before touching `SixelEncoder` |
@@ -116,7 +118,7 @@ Capture and render the real demo (it writes sixel to stdout):
 # Use a Windows-visible path: render_sixel.py runs under Windows Python and
 # cannot see an MSYS /tmp path.
 mkdir -p C:/Users/Dima/AppData/Local/Temp/sixel-study
-timeout 3 ./build/tui++TextAreaDemo/TextAreaDemo.exe sixel \
+timeout 3 ./build/tui++demo/tui++demo.exe sixel --page text-area \
     > C:/Users/Dima/AppData/Local/Temp/sixel-study/out.bin \
     2> C:/Users/Dima/AppData/Local/Temp/sixel-study/out.log
 python tools/render_sixel.py C:/Users/Dima/AppData/Local/Temp/sixel-study/out.bin out.png

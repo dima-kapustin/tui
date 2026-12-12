@@ -5,12 +5,12 @@ the text metrics (see `tui++/Inc/tui++/Symbols.h`). A text terminal draws a
 character only when its font carries it; otherwise it shows a placeholder (a
 boxed question mark, a rectangle, a dotted box, depending on the terminal).
 
-`tui++SymbolTest` renders the symbols the toolkit uses, one line per glyph with
+The `symbols` page of `tui++demo` renders the symbols the toolkit uses, one line per glyph with
 its code point, its UTF-8 bytes and its name, so the coverage of a terminal and
 font can be checked directly:
 
 ```
-build/tui++SymbolTest/SymbolTest.exe [text|sixel]
+build/tui++demo/tui++demo.exe [text|sixel] --page symbols
 ```
 
 `Ctrl+A` selects the sheet, `Ctrl+C` copies it (the toolkit's `Clipboard`
@@ -35,7 +35,7 @@ The text tree draws its expand/collapse handles with `▸` (U+25B8) and `▾`
 `└` (U+2514) and `─` (U+2500). The box-drawing glyphs are the toolkit's
 existing border symbols; the small triangles are the ones the menu arrow
 already uses. The sixel tree draws the guides and elbows as pixel lines and
-the handles from the embedded outline face. Both are listed in `SymbolTest`,
+the handles from the embedded outline face. Both are listed in the symbols page,
 which is the font-coverage check for the terminal in use.
 
 ## Window chrome
@@ -57,7 +57,7 @@ The controls and the grip draw in the frame border's colors by default;
 `RootPane.Close.*`, `RootPane.Maximize.*` and `RootPane.Grip.*` color keys
 (background, foreground, and the controls' pressed pair) override them.
 
-All are listed in `SymbolTest` with their code points; a font that lacks them
+All are listed in the symbols page with their code points; a font that lacks them
 shows the terminal's placeholder.
 
 ## Image block glyphs
@@ -74,18 +74,18 @@ TextImage {
 }
 ```
 
-in `.tui/laf/text/default.tui` or `dark.tui`, or with
+in `.tui/laf/text/light.tui` or `dark.tui`, or with
 `TUI_IMAGE_GLYPHS=FULL` for one run. The full set adds the vertical and
 horizontal eighths, the quadrants and `▪`; a font without those ranges shows
 the terminal's placeholder instead. The `image block glyphs (full set)`
-section of `SymbolTest` lists every code point the renderer can emit.
+section of the symbols page lists every code point the renderer can emit.
 
 The observed coverage below was recorded before the image glyphs were added;
-run `SymbolTest` with the terminal font in use to check the image set.
+run the symbols page with the terminal font in use to check the image set.
 
 ## Observed coverage
 
-Checked with `SymbolTest` on the fonts below. A code point in the lists is
+Checked with the symbols page on the fonts below. A code point in the lists is
 missing from the font and shows the terminal's placeholder instead of the
 glyph.
 

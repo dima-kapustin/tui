@@ -3,12 +3,11 @@
 // Without arguments every unit test runs, then the program exits. Arguments do
 // not run anything: they print where the interactive tools live.
 //
-//   MenuBarDemo [text|sixel]                      menu bar and windows
-//   SixelFontDemo                                 glyph visual test
+//   tui++demo [text|sixel] [--page ID]            the component browser
+//   tui++themes [text|sixel]                      the theme editor
 //
-// The interactive MenuBar demo used to live here as the default mode (a
-// "sixel" argument selected the pixel backend). The font tools used to run as
-// `font` and `fontedit`; both are now their own projects.
+// The interactive demos live in the tui++demo browser; the font tools run as
+// its Symbols and Sixel font pages.
 
 #include <tui++/Clipboard.h>
 #include <tui++/terminal/Terminal.h>
@@ -222,11 +221,11 @@ int main(int argc, char *argv[]) {
     // The modes that used to run here point at their new homes instead of
     // failing silently.
     std::fprintf(stderr, "The interactive tools are separate projects:\n"
-                         "  MenuBarDemo [text|sixel]\n"
-                         "  SixelFontDemo\n");
+                         "  tui++demo [text|sixel] [--page ID]\n"
+                         "  tui++themes [text|sixel]\n");
     return 0;
   }
 
-  std::fprintf(stderr, "Interactive tools: MenuBarDemo [text|sixel], SixelFontDemo.\n");
+  std::fprintf(stderr, "Interactive tools: tui++demo, tui++themes.\n");
   return 0;
 }

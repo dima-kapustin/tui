@@ -900,7 +900,7 @@ void Terminal::set_type(std::string_view type) {
     screen.~Screen();
 
     if (type == "sixel") {
-      ::new (&screen) SixelScreen();
+      ::new (&screen) SixelScreen(this->taken_over);
     } else {
       ::new (&screen) TextScreen();
     }

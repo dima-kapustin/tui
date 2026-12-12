@@ -123,7 +123,7 @@ CycleB: CycleA {
 
 void test_round_trip_files() {
   for (auto &&backend : { "text", "sixel" }) {
-    for (auto &&name : { "default", "dark" }) {
+    for (auto &&name : { "light", "dark" }) {
       auto path = find_theme_file(name, backend);
       if (path.empty()) {
         continue;

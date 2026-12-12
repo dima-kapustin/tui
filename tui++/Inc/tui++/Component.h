@@ -411,7 +411,7 @@ protected:
     int overlap = 0;  // pixels the target shares with the reported cell
   };
 
-  MouseHit find_mouse_event_target(Rectangle const &cell) const;
+  virtual MouseHit find_mouse_event_target(Rectangle const &cell) const;
 
   bool can_be_focus_owner_recursively();
   bool can_contain_focus_owner(const std::shared_ptr<Component> &candidate);

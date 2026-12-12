@@ -1,0 +1,683 @@
+// tui++ text theme: light
+//
+// A warm-paper palette. Every named color declaration keeps one value per
+// role, and the components below name a role instead of repeating its hex
+// value. The top-level system color keys (window, control, text, ...) style
+// the built-in borders and bevels the toolkit composes.
+//
+// One property is one key on one line; a block nests its properties and a
+// nested block scopes its keys to the components inside it. `Key: none`
+// clears a value.
+
+Canvas: Color #faf4ed
+Surface: Color #fffaf3
+Overlay: Color #f2e9e1
+Ink: Color #464261
+Subtle: Color #6a6682
+Muted: Color #9893a5
+Love: Color #b4637a
+LoveDeep: Color #9c4a63
+Gold: Color #ea9d34
+GoldDeep: Color #965d0d
+Rose: Color #d7827e
+RoseDeep: Color #a34e4a
+Pine: Color #286983
+Foam: Color #56949f
+FoamDeep: Color #3a727b
+Iris: Color #907aa9
+IrisDeep: Color #7a5c9e
+Leaf: Color #3f7f5f
+Pearl: Color #fffdf8
+ToolTipFace: Color #f7e8cc
+ToolTipInk: Color #5a3d10
+OwnerFace: Color #f7e3e6
+AssistantFace: Color #e4eff0
+
+window: Canvas
+windowText: Ink
+windowBorder: Iris
+menu: Surface
+menuText: Ink
+text: Surface
+textText: Ink
+textHighlight: Pine
+textHighlightText: Surface
+textInactiveText: Muted
+control: Overlay
+controlText: Ink
+controlHighlight: Pearl
+controlLtHighlight: Pearl
+controlShadow: Muted
+controlDkShadow: Subtle
+scrollbar: Overlay
+info: ToolTipFace
+infoText: ToolTipInk
+
+Font {
+    Family: "Monospaced"
+    Size: 16
+    Style: PLAIN
+}
+
+Shadow {
+    Enabled: true
+}
+
+// The text backend's block-art renderer: SAFE uses the symbols the toolkit
+// already draws with, FULL adds the vertical/horizontal eighths and the
+// quadrants for a font that carries the whole Block Elements range.
+TextImage {
+    Glyphs: "SAFE"
+}
+
+Frame {
+    BackgroundColor: Canvas
+    ForegroundColor: Ink
+    Border {
+        Stroke: DOUBLE
+        Color: Iris
+    }
+}
+
+// The window chrome: the title in the top border row, the close and maximize
+// controls, and the grow grip on the bottom-right corner. The title font
+// (RootPane.Title.Font) falls back to the window font when it is not set, and
+// the controls and the grip take the border's colors unless their sub-blocks
+// set their own.
+RootPane {
+    Title {
+        Height: 1
+        Alignment: CENTER
+        Padding: NARROW
+        Fill: true
+        BackgroundColor: Pine
+        ForegroundColor: Surface
+    }
+    Control {
+        Padding: NONE
+        Gap: NONE
+    }
+    Close {
+        Glyph: "[×]"
+        BackgroundColor: Pine
+        ForegroundColor: Surface
+    }
+    Maximize {
+        Glyph: "[↑]"
+        RestoreGlyph: "[↓]"
+        BackgroundColor: Pine
+        ForegroundColor: Surface
+    }
+    Grip {
+        Glyph: "┘"
+    }
+}
+
+Panel {
+    ForegroundColor: Ink
+}
+
+MenuBar {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+}
+
+StatusBar {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    InfoForegroundColor: Pine
+    WarnForegroundColor: GoldDeep
+    ErrorForegroundColor: LoveDeep
+}
+
+MenuItem {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    AcceleratorForegroundColor: IrisDeep
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+PopupMenuSeparator {
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+PopupMenu {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    Border {
+        Stroke: LIGHT
+        Color: Iris
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
+}
+
+Popup {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    Border {
+        Stroke: LIGHT
+        Color: Iris
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
+}
+
+ToolTip {
+    BackgroundColor: ToolTipFace
+    ForegroundColor: ToolTipInk
+    Border {
+        Stroke: LIGHT
+        Color: Gold
+    }
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
+}
+
+List {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+Button {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    FocusBackgroundColor: Pine
+    FocusForegroundColor: Surface
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    Shadow: none
+}
+
+ToggleButton {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    FocusBackgroundColor: Pine
+    FocusForegroundColor: Surface
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    Shadow: none
+}
+
+CheckBox {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+}
+
+RadioButton {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+}
+
+DropDownButton: Button {
+}
+
+ComboBox {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+
+    DropDownButton {
+        BackgroundColor: Overlay
+        ForegroundColor: Ink
+        DisabledForegroundColor: Muted
+    }
+
+    // A combo box's dropdown, from the combo box's own scope. The popup is
+    // the whole dropdown: its rows use the List block above.
+    Popup {
+        BackgroundColor: Surface
+        ForegroundColor: Ink
+        Border {
+            Stroke: LIGHT
+            Color: Iris
+        }
+        Shadow {
+            Color: #000000
+            Opacity: 0.5
+            Offset {
+                X: 2
+                Y: 1
+            }
+            Spread: 0
+        }
+    }
+}
+
+Switch {
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    TrackColor: Muted
+    TrackSelectedColor: Pine
+    ThumbColor: Surface
+    TrackWidth: 3
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+TextField {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    PlaceholderColor: Muted
+    Margin {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+}
+
+TextArea {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    MatchBackgroundColor: #f7e3b8
+    OccurrenceBackgroundColor: #f2e9d8
+    MessageForegroundColor: LoveDeep
+    PlaceholderForegroundColor: Muted
+    Syntax {
+        Keyword {
+            ForegroundColor: IrisDeep
+            Font {
+                Style: BOLD
+            }
+        }
+        Type {
+            ForegroundColor: Pine
+        }
+        Namespace {
+            ForegroundColor: LoveDeep
+        }
+        Function {
+            ForegroundColor: GoldDeep
+        }
+        MemberFunction {
+            ForegroundColor: RoseDeep
+        }
+        MemberData {
+            ForegroundColor: Ink
+        }
+        Constant {
+            ForegroundColor: LoveDeep
+        }
+        String {
+            ForegroundColor: RoseDeep
+        }
+        Number {
+            ForegroundColor: FoamDeep
+        }
+        Comment {
+            ForegroundColor: Subtle
+            Font {
+                Style: ITALIC
+            }
+        }
+        Preprocessor {
+            ForegroundColor: IrisDeep
+        }
+    }
+}
+
+Tree {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    InactiveSelectionBackgroundColor: Overlay
+    InactiveSelectionForegroundColor: Ink
+    HashColor: Muted
+}
+
+Table {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    HeaderBackgroundColor: Overlay
+    HeaderForegroundColor: Pine
+    HeaderFocusBackgroundColor: Pine
+    HeaderFocusForegroundColor: Surface
+    Grid {
+        Vertical {
+            Stroke: LIGHT
+            Color: Overlay
+        }
+        Horizontal {
+            Stroke: LIGHT
+            Color: Overlay
+        }
+    }
+    ShowVerticalLines: true
+    ShowHorizontalLines: false
+}
+
+MarkdownView {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    HeadingForegroundColor: Ink
+    LinkForegroundColor: Pine
+    CodeBackgroundColor: Overlay
+    CodeForegroundColor: Ink
+    Syntax {
+        Keyword {
+            ForegroundColor: IrisDeep
+            Font {
+                Style: BOLD
+            }
+        }
+        Type {
+            ForegroundColor: Pine
+        }
+        Namespace {
+            ForegroundColor: LoveDeep
+        }
+        Function {
+            ForegroundColor: GoldDeep
+        }
+        MemberFunction {
+            ForegroundColor: RoseDeep
+        }
+        MemberData {
+            ForegroundColor: Ink
+        }
+        Constant {
+            ForegroundColor: LoveDeep
+        }
+        String {
+            ForegroundColor: RoseDeep
+        }
+        Number {
+            ForegroundColor: FoamDeep
+        }
+        Comment {
+            ForegroundColor: Subtle
+            Font {
+                Style: ITALIC
+            }
+        }
+        Preprocessor {
+            ForegroundColor: IrisDeep
+        }
+    }
+    QuoteBar {
+        Stroke: HEAVY
+        Color: Iris
+    }
+    MarkerForegroundColor: Muted
+    RuleColor: Muted
+    QuoteForegroundColor: Subtle
+    QuoteBackgroundColor: Overlay
+    QuotePadding {
+        Top: 0
+        Left: 1
+        Bottom: 0
+        Right: 1
+    }
+    ContentWidth: 0
+    ContentAlignment: LEFT
+    BlockSpacing: 1
+    SelectionBackgroundColor: Pine
+    SelectionForegroundColor: Surface
+    Callout {
+        NOTE {
+            BarColor: Pine
+            TitleForegroundColor: Pine
+        }
+        TIP {
+            BarColor: Leaf
+            TitleForegroundColor: Leaf
+        }
+        IMPORTANT {
+            BarColor: IrisDeep
+            TitleForegroundColor: IrisDeep
+        }
+        WARNING {
+            BarColor: GoldDeep
+            TitleForegroundColor: GoldDeep
+        }
+        CAUTION {
+            BarColor: LoveDeep
+            TitleForegroundColor: LoveDeep
+        }
+    }
+    Class {
+        owner {
+            ForegroundColor: LoveDeep
+            BackgroundColor: OwnerFace
+            BarColor: Love
+            Border: LineBorder {
+                Stroke: LIGHT
+                Color: Love
+                Rounded: true
+            }
+            Alignment: RIGHT
+            Padding {
+                Top: 0
+                Left: 1
+                Bottom: 0
+                Right: 1
+            }
+        }
+        assistant {
+            ForegroundColor: Pine
+            BackgroundColor: AssistantFace
+            BarColor: Pine
+            Border: LineBorder {
+                Stroke: LIGHT
+                Color: Pine
+                Rounded: true
+            }
+            Alignment: LEFT
+            Padding {
+                Top: 0
+                Left: 1
+                Bottom: 0
+                Right: 1
+            }
+        }
+    }
+    Image {
+        MaxHeight: 20
+        Border {
+            Stroke: LIGHT
+            Color: Muted
+        }
+    }
+
+    // The heading levels, from the top: the level's style and decoration carry
+    // the hierarchy; no marker is drawn.
+    Heading1 {
+        ForegroundColor: Pine
+        Font {
+            Style: BOLD
+        }
+        Underline: DOUBLE
+        Caps: true
+    }
+
+    Heading2 {
+        ForegroundColor: LoveDeep
+        Font {
+            Style: BOLD
+        }
+        Underline: SINGLE
+        Caps: true
+    }
+
+    Heading3 {
+        ForegroundColor: IrisDeep
+        Font {
+            Style: BOLD
+        }
+        Underline: SINGLE
+    }
+
+    Heading4 {
+        Font {
+            Style: BOLD
+        }
+    }
+
+    Heading5 {
+        Font {
+            Style: ITALIC
+        }
+        Underline: SINGLE
+    }
+
+    Heading6 {
+        Font {
+            Style: ITALIC
+        }
+    }
+
+    // The tables a markdown document embeds, from the view's own scope.
+    Table {
+        BackgroundColor: Surface
+        ForegroundColor: Ink
+        SelectionBackgroundColor: Pine
+        SelectionForegroundColor: Surface
+        HeaderBackgroundColor: Overlay
+        HeaderForegroundColor: Pine
+        HeaderFocusBackgroundColor: Pine
+        HeaderFocusForegroundColor: Surface
+        Grid {
+            Vertical {
+                Stroke: LIGHT
+                Color: Overlay
+            }
+            Horizontal {
+                Stroke: LIGHT
+                Color: Overlay
+            }
+        }
+        ShowVerticalLines: true
+        ShowHorizontalLines: false
+    }
+}
+
+SplitPane {
+    BackgroundColor: Canvas
+    ForegroundColor: Subtle
+    Divider {
+        Stroke: LIGHT
+        Color: Iris
+    }
+}
+
+ColorChooser {
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    Border {
+        Stroke: LIGHT
+        Color: Iris
+    }
+}
+
+Dialog {
+    ButtonGap: MEDIUM
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    Border {
+        Stroke: DOUBLE
+        Color: Iris
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.5
+        Offset {
+            X: 2
+            Y: 1
+        }
+        Spread: 0
+    }
+}
+
+Slider {
+    TrackColor: Muted
+    ThumbColor: Pine
+}
+
+LevelBar {
+    TrackColor: Overlay
+    LevelColor: Leaf
+}
+
+ScrollBar {
+    BackgroundColor: Overlay
+    ForegroundColor: Subtle
+}

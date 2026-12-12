@@ -734,7 +734,7 @@ void test_TextScreen_popup_over_scroll() {
 }
 
 // A status line below the pane repaints when the scroll model moves (the
-// TextAreaDemo does this to show "row=N"). That damage is a separate region
+// the text-area page does this to show "row=N"). That damage is a separate region
 // from the viewport, so a scroll repaints the viewport band and the status
 // line as separate regions in place -- the terminal-side scroll (whose
 // full-width band would drag the fixed rows with the content) is disabled
@@ -780,7 +780,7 @@ void test_TextScreen_scroll_keeps_fixed_ui_out_of_band() {
   pane->set_viewport_view(area);
 
   // A one-row status line below the pane, repainted when the scroll bar model
-  // moves (exactly the TextAreaDemo's status line).
+  // moves (exactly the text-area page's status line).
   auto status = make_component<Panel>();
   status->set_preferred_size(Dimension { 0, 1 });
   status->set_background_color(Color { 8, 10, 15 });
@@ -828,7 +828,7 @@ void test_TextScreen_scroll_keeps_fixed_ui_out_of_band() {
 
 // Closing a popup must erase its rows from the terminal even when the content
 // beneath it paints nothing (a combo dropdown over the empty tail of a
-// WidgetDemo-style panel). The repaint of the windows underneath only
+// widgets-page-style panel). The repaint of the windows underneath only
 // overwrites the cells they draw, so the closed dropdown's rows used to stay
 // in the screen's back buffer and on the terminal forever; the state after a
 // close must equal the pre-open image, row for row.

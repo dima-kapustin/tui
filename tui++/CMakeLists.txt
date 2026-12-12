@@ -92,7 +92,9 @@ target_link_libraries(${PROJECT_NAME}
 )
 
 if(TUI_ENABLE_VIDEO)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE TUI_ENABLE_VIDEO=1)
+    # PUBLIC: a consumer's demo or test may need to know whether the build
+    # carries the FFmpeg-backed types (see VideoView.h and Sound.h).
+    target_compile_definitions(${PROJECT_NAME} PUBLIC TUI_ENABLE_VIDEO=1)
     if(TARGET PkgConfig::FFMPEG)
         target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::FFMPEG)
     else()
@@ -102,7 +104,8 @@ if(TUI_ENABLE_VIDEO)
 endif()
 
 if(TUI_ENABLE_AUDIO)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE TUI_ENABLE_AUDIO=1)
+    # PUBLIC for the same reason as TUI_ENABLE_VIDEO.
+    target_compile_definitions(${PROJECT_NAME} PUBLIC TUI_ENABLE_AUDIO=1)
     if(TARGET PkgConfig::MINIAUDIO)
         target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::MINIAUDIO)
     else()

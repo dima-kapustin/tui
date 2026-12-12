@@ -363,6 +363,11 @@ void TextTheme::init_component_defaults() {
   put("Tree.ForegroundColor", textText);          // already an std::optional<Color>
   put("Tree.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
   put("Tree.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+  // The selected row keeps a quieter band while another component holds the
+  // keyboard focus, so the active page stays readable without reading as the
+  // focused selection.
+  put("Tree.InactiveSelectionBackgroundColor", control.value_or(Color { 192, 192, 192 }));
+  put("Tree.InactiveSelectionForegroundColor", textText.value_or(BLACK_COLOR));
   put("Tree.HashColor", controlDkShadow.value_or(GRAY_COLOR));
 
   // The table's rows sit on the window colors and its selection on the text

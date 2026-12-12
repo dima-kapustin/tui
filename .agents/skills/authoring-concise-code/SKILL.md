@@ -120,7 +120,7 @@ behind that says what enforces the invariant now.
     when it paints. In the same change:
     - give every key it reads a built-in default in `TextTheme::init_component_defaults()` (the sixel
       theme overrides pixel values), so a bare theme works without a file;
-    - add the block to every theme file, `.tui/laf/{text,sixel}/{default,dark}.tui`, with a nested block
+    - add the block to every theme file, `.tui/laf/{text,sixel}/{light,dark}.tui`, with a nested block
       for each sub-part the component owns (`ComboBox { Popup { ... } }`);
     - have its `ComponentUI` install the values (`install_colors`, `install_border`,
       `LookAndFeel::install`) and read them through `LookAndFeel`/`Theme`, never from a hardcoded color;

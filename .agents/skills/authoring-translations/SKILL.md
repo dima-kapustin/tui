@@ -76,10 +76,10 @@ stand for themselves. The file is read as UTF-8. A line without a separator is a
 translation. `load` returns false when the file cannot be read and leaves the bundles as they were; the
 translations of a file that is read replace the locale's entries for the same keys.
 
-`WidgetDemo` installs its four non-English bundles (`de`, `fr`, `ru`, `zh`) with `put()` at startup;
+`tui++demo` installs its four non-English bundles (`de`, `fr`, `ru`, `zh`) with `put()` at startup;
 English is the keys themselves, so the base bundle `""` stays empty. The Language menu then calls
-`Messages::set_locale`. Use the demo as the worked example - it shows the menu bar, the controls, the
-standard text menu and the dialog contents translated from one table.
+`Messages::set_locale`. Use the `widgets` page as the worked example - it shows the menu bar, the
+controls, the standard text menu and the dialog contents translated from one table.
 
 ## When a label is added, changed or removed
 
@@ -90,15 +90,15 @@ standard text menu and the dialog contents translated from one table.
    bundle entry.
 4. Run the regression pack; `tui++tests/Src/test_Widgets.cpp` covers `put`, `load`, `get`, `has`, `size`,
    `clear`, the locale and default-locale chain, the subtag fallback and the opt-out property.
-5. Run WidgetDemo and switch through every language in the Language menu: the label, its measured size and
-   the popup placement must follow (see `running-demos`).
+5. Run `tui++demo --page widgets` and switch through every language in the Language menu: the label, its
+   measured size and the popup placement must follow (see `running-demos`).
 
 ## Verify
 
 ```sh
 ./build.sh
 cmake --build build --target tui++tests_regression
-build/tui++WidgetDemo/WidgetDemo.exe text
+build/tui++demo/tui++demo.exe text --page widgets
 ```
 
 - `test_Widgets.cpp` is the automated check; it restores every locale and bundle it touches, so it leaves

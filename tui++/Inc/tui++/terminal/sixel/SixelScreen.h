@@ -98,9 +98,10 @@ private:
   size_t skipped_tiles = 0;
   size_t emitted_tiles = 0;
 
-  // Whether the alternate buffer was re-entered for this screen (see
-  // run_event_loop): a screen constructed after an earlier loop took the
-  // display over inherits a possibly scrolled buffer.
+  // Whether the alternate buffer was reset for this screen (see
+  // run_event_loop): a screen built to replace a running loop inherits a
+  // possibly scrolled buffer; one built before the first takeover starts
+  // fresh.
   bool buffer_reset = false;
 
 private:
@@ -148,7 +149,7 @@ private:
   void run_event_loop() override;
 
 public:
-  SixelScreen();
+  SixelScreen(bool display_taken_over = false);
 
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) override;
 

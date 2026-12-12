@@ -33,7 +33,12 @@ constexpr std::chrono::milliseconds WAIT_EVENT_TIMEOUT { 30 };
 // then repaints once, covering the whole batch.
 constexpr int MAX_EVENTS_PER_TICK = 64;
 
-SixelScreen::SixelScreen() {
+SixelScreen::SixelScreen(bool display_taken_over) {
+  // A screen built before the first takeover starts on a fresh alternate
+  // buffer; one built to replace a running loop inherits its scroll state and
+  // must reset the buffer once before its first image (see run_event_loop).
+  this->buffer_reset = not display_taken_over;
+
   // The terminal reports its cell size in pixels (CSI 16 t). The pixel theme
   // sizes its font and menu insets from it, so query it before the theme.
   if (auto cell_size = terminal.query_cell_size()) {
@@ -509,6 +514,8 @@ void SixelScreen::add_pass_rect(Rectangle const &rect) {
 }
 
 void SixelScreen::run_event_loop() {
+  event_dispatching_thread_id = std::this_thread::get_id();
+
   // A screen constructed after an earlier loop already took the display over
   // (a text-to-sixel switch) inherits a scrolled alternate buffer: cursor row
   // 1 is no longer the visible top row, so the first image -- and every
@@ -519,9 +526,16 @@ void SixelScreen::run_event_loop() {
     this->buffer_reset = true;
     terminal << "\x1b[?1049l\x1b[?1049h"sv;
     terminal.flush();
-  }
 
-  event_dispatching_thread_id = std::this_thread::get_id();
+    // The caller may have painted the frame while the loop was stopped (a
+    // backend switch reattaches it before starting the loop). That image went
+    // into the buffer just left, so the mirror no longer describes the display
+    // and the fresh buffer must receive a full repaint; without this the
+    // switch paints, clears the buffer, and leaves the screen black until the
+    // next damage.
+    forget_terminal_content();
+    refresh();
+  }
 
   // A shutdown stops this loop; a caller that stopped it to reload a theme
   // runs it again, so the new invocation starts with a clean stop flag.

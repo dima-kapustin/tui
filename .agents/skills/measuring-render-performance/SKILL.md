@@ -6,7 +6,7 @@ description: Measure a tui++ emission or repaint change with tui++PerfProbe - by
 # Measuring render performance
 
 The emission path is `TextScreen::print_rows_region` plus the terminal flush. `tui++PerfProbe` replaces
-stdout with a counting sink and replays MenuBarDemo-style scenarios, reporting per scenario the bytes
+stdout with a counting sink and replays menu-bar-style scenarios, reporting per scenario the bytes
 emitted, the number of flushes (`pubsync`) and the elapsed milliseconds:
 
 ```

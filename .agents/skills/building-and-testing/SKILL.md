@@ -37,8 +37,8 @@ Every project is also a self-contained CMake project that pulls in the sibling `
 configured on its own:
 
 ```sh
-cmake -S tui++MenuBarDemo -B tui++MenuBarDemo/build
-cmake --build tui++MenuBarDemo/build --parallel 16
+cmake -S tui++demo -B tui++demo/build
+cmake --build tui++demo/build --parallel 16
 ```
 
 Use the standalone form only when the change is confined to that project; the super-build is what proves
@@ -73,9 +73,9 @@ JOBS=16 ./build.sh   # one of two builds running together
 | `tui++/Src` or `tui++/Inc` | the super-build; `tui++tests` links the library and every demo compiles against it |
 | a public header | the super-build - every demo and the tests include it |
 | `tui++tests/Src` | the super-build, or `cmake --build build --target tui++tests` |
-| one demo or probe | that project, standalone or through the super-build |
+| one page of `tui++demo` | `tui++demo`, standalone or through the super-build |
 | `cmake/TuiCommon.cmake`, `CMakeLists.txt`, `build.sh` | reconfigure the super-build (`./build.sh`) |
-| a translation bundle or lookup (`Messages`) | `tui++WidgetDemo` plus `tui++tests` |
+| a translation bundle or lookup (`Messages`) | `tui++demo` (`--page widgets`) plus `tui++tests` |
 | the emission/repaint path | `tui++PerfProbe` and `tui++tests` (see `measuring-render-performance`) |
 
 The tests executable is built and run by the super-build. Its regression pack runs as a POST_BUILD step
@@ -91,11 +91,13 @@ The suite is assert-based and re-enables `NDEBUG` with `-UNDEBUG` in every confi
 build still checks. To keep the suite out of a build loop, configure with
 `-DTUI_RUN_REGRESSION_ON_BUILD=OFF` (`CMAKE_ARGS=-DTUI_RUN_REGRESSION_ON_BUILD=OFF ./build.sh`).
 
-The tests executable also has interactive modes that are never run by the suite. The interactive font
-tools used to run as `tui++tests font` / `fontedit`; they are their own programs now:
+The interactive tools are separate programs now; the component browser hosts the demos and the
+font visual tests as pages:
 
 ```sh
-build/tui++SixelFontDemo/SixelFontDemo.exe
+build/tui++demo/tui++demo.exe
+build/tui++demo/tui++demo.exe sixel --page sixel-font
+build/tui++themes/tui++themes.exe
 ```
 
 ## "Make tests" means

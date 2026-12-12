@@ -106,7 +106,7 @@ The terminal's crash routine restores the console (alternate screen, cursor, wra
 before the process dies. Ctrl+C in a sixel demo exercises that path:
 
 ```sh
-build/tui++SixelFontDemo/SixelFontDemo.exe
+build/tui++demo/tui++demo.exe sixel --page sixel-font
 ```
 
 Press Ctrl+C after the first frame and check that the cursor, colors, wrap and the alternate screen come

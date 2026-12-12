@@ -1,6 +1,6 @@
 // Resize reproduction probe for the text screen.
 //
-// Mirrors MenuBarDemo (frame + menu bar + bordered content panel), runs the
+// Mirrors the menu-bar page (frame + menu bar + bordered content panel), runs the
 // real text-screen event loop in a thread, optionally opens a popup menu,
 // then resizes the process console and feeds the resize through the real
 // path (screen.resized(), posted on the event queue so it runs on the
@@ -163,7 +163,7 @@ int main(int argc, char *argv[]) {
 
   auto cell = screen.get_text_metrics()->get_line_height();
 
-  // MenuBarDemo's tree, on the cobalt/ice palette (cyan border).
+  // The menu-bar page's tree, on the cobalt/ice palette (cyan border).
   auto frame = make_component<Frame>();
   frame->set_background_color(GREEN_COLOR);
   frame->set_size(screen.get_size());

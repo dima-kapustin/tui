@@ -202,6 +202,37 @@ int SplitPane::get_divider_width() const {
   return std::max(0, std::max(thickness, cell));
 }
 
+Rectangle SplitPane::get_divider_hit_bounds() const {
+  auto divider = get_divider_bounds();
+  if (divider.empty()) {
+    return { };
+  }
+  // The band is one cell thick, but the pane's origin can be a few pixels off
+  // the terminal cell grid (the frame border). A reported cell then straddles
+  // the band and a child; half a cell of margin on either side keeps both
+  // adjacent cells inside the divider's target.
+  auto cell = screen.get_mouse_cell_size();
+  if (this->orientation == Orientation::HORIZONTAL) {
+    auto margin = std::max(0, cell.width / 2);
+    divider.x -= margin;
+    divider.width += 2 * margin;
+  } else {
+    auto margin = std::max(0, cell.height / 2);
+    divider.y -= margin;
+    divider.height += 2 * margin;
+  }
+  return divider & Rectangle { 0, 0, get_width(), get_height() };
+}
+
+Component::MouseHit SplitPane::find_mouse_event_target(Rectangle const &cell) const {
+  auto divider = get_divider_hit_bounds();
+  if (not divider.empty() and divider.contains(cell.x + cell.width / 2, cell.y + cell.height / 2)) {
+    auto overlap = cell & divider;
+    return MouseHit { const_cast<SplitPane *>(this)->shared_from_this(), 0, true, overlap.width * overlap.height };
+  }
+  return Component::find_mouse_event_target(cell);
+}
+
 std::optional<SplitPane::OneTouch> SplitPane::get_one_touch() const {
   if (not this->one_touch or this->last_extent <= 0 or not this->left or not this->right or not this->left->is_visible() or not this->right->is_visible()) {
     return std::nullopt;
@@ -286,11 +317,12 @@ void SplitPane::toggle_trailing() {
 
 bool SplitPane::on_press(int x, int y) {
   auto divider = get_divider_bounds();
+  auto hit = get_divider_hit_bounds();
   if (auto touch = get_one_touch()) {
     if (touch->leading_collapsed or touch->trailing_collapsed) {
       // A collapsed side leaves the divider at its edge; the whole band
       // restores it, so the click does not have to find the one arrow.
-      if (not divider.empty() and divider.contains(x, y)) {
+      if (not hit.empty() and hit.contains(x, y)) {
         if (touch->leading_collapsed) {
           toggle_leading();
         } else {
@@ -306,7 +338,7 @@ bool SplitPane::on_press(int x, int y) {
       return true;
     }
   }
-  if (divider.empty() or not divider.contains(x, y)) {
+  if (hit.empty() or not hit.contains(x, y)) {
     return false;
   }
   auto horizontal = this->orientation == Orientation::HORIZONTAL;

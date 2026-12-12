@@ -1,14 +1,54 @@
 // tui++ sixel theme: dark
 //
-// The sixel look-and-feel starts from the text theme and lays components out
-// in pixels: the font fills one cell, the insets and the shadows are pixel
-// values, and the antialiasing shade count drives the encoder's palette. This
-// file keeps the text palette's dark faces and overrides the pixel metrics.
+// The sixel look-and-feel keeps the dark text theme's palette and overrides
+// its pixel metrics: the font fills one cell, the insets and the shadows are
+// pixel values, and the antialiasing shade count drives the encoder's palette.
 //
 // A structured value is a block of its own fields: Font { Family, Size, Style
 // }, Margin { Top, Left, Bottom, Right }, Shadow { Color, Opacity, Offset
 // { X, Y }, Spread }, Border { Stroke, Color } and Grid { Vertical { Stroke,
-// Color } Horizontal { Stroke, Color } }.
+// Color } Horizontal { Stroke, Color } }. Blocks may inherit and top-level
+// declarations name reusable values.
+
+// The palette, shared with the text theme.
+Canvas: Color #232136
+Surface: Color #2a273f
+Overlay: Color #393552
+Ink: Color #e0def4
+Subtle: Color #a5a1bf
+Muted: Color #6e6a86
+Love: Color #f27d9e
+Gold: Color #f6c177
+Rose: Color #ea9a97
+Pine: Color #3e8fb0
+Foam: Color #9ccfd8
+Iris: Color #c4a7e7
+Leaf: Color #9ecf9a
+ToolTipFace: Color #3a3226
+ToolTipInk: Color #f6c177
+OwnerFace: Color #3a2533
+AssistantFace: Color #22323a
+
+// The system colors, in the text theme's roles.
+window: Canvas
+windowText: Ink
+windowBorder: Iris
+menu: Surface
+menuText: Ink
+text: Canvas
+textText: Ink
+textHighlight: Foam
+textHighlightText: Canvas
+textInactiveText: Muted
+control: Overlay
+controlText: Ink
+controlHighlight: #4a4665
+controlLtHighlight: #56526e
+controlShadow: Surface
+controlDkShadow: #191724
+scrollbar: Surface
+info: ToolTipFace
+infoText: ToolTipInk
 
 Font {
     Family: "Monospaced"
@@ -16,38 +56,40 @@ Font {
     Style: PLAIN
 }
 
+// Antialiasing shades per glyph; 0 draws hard-edged text. The stem darkening
+// (0..100 percent) gives the outline face the weight of the terminal's hinted
+// cell font.
 TextAntialiasing: 16
 TextStemDarkening: 50
 
-Screen.BackgroundColor: #202020
+// The color of a pixel no window paints, when the terminal does not report
+// its own background.
+Screen.BackgroundColor: Canvas
 
 Shadow {
     Enabled: true
 }
 
 Frame {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
+    BackgroundColor: Canvas
+    ForegroundColor: Ink
     Border {
         Stroke: DOUBLE
-        Color: #606060
+        Color: Iris
     }
 }
 
 // The window chrome: the title embedded in the top border row, the close and
 // maximize controls to its right, and the grow grip on the bottom-right
-// corner. Every glyph, color and spacing is a theme value; the title font
-// (RootPane.Title.Font) falls back to the window font when it is not set, and
-// the controls and the grip take the border's colors unless their sub-blocks
-// set their own.
+// corner.
 RootPane {
     Title {
         Height: 1
         Alignment: CENTER
         Padding: NARROW
-        Fill: false
-        BackgroundColor: #303030
-        ForegroundColor: #e0e0e0
+        Fill: true
+        BackgroundColor: Foam
+        ForegroundColor: Canvas
     }
     Control {
         Padding: NONE
@@ -55,10 +97,14 @@ RootPane {
     }
     Close {
         Glyph: "[×]"
+        BackgroundColor: Foam
+        ForegroundColor: Canvas
     }
     Maximize {
         Glyph: "[↑]"
         RestoreGlyph: "[↓]"
+        BackgroundColor: Foam
+        ForegroundColor: Canvas
     }
     Grip {
         Glyph: "┘"
@@ -66,29 +112,29 @@ RootPane {
 }
 
 Panel {
-    ForegroundColor: #e0e0e0
+    ForegroundColor: Ink
 }
 
 MenuBar {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
+    BackgroundColor: Surface
+    ForegroundColor: Ink
 }
 
 StatusBar {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
-    InfoForegroundColor: #8ab4f8
-    WarnForegroundColor: #e3b341
-    ErrorForegroundColor: #ff7b72
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    InfoForegroundColor: Foam
+    WarnForegroundColor: Gold
+    ErrorForegroundColor: Love
 }
 
 MenuItem {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
-    AcceleratorForegroundColor: #8ab4f8
-    SelectionBackgroundColor: #3a5a8a
-    SelectionForegroundColor: #ffffff
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    AcceleratorForegroundColor: Iris
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
     Margin {
         Top: 2
         Left: 16
@@ -107,11 +153,11 @@ Menu {
 }
 
 PopupMenu {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
+    BackgroundColor: Surface
+    ForegroundColor: Ink
     Border {
         Stroke: LIGHT
-        Color: #606060
+        Color: Iris
     }
     Shadow {
         Color: #000000
@@ -125,20 +171,29 @@ PopupMenu {
 }
 
 Popup {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
+    BackgroundColor: Surface
+    ForegroundColor: Ink
     Border {
         Stroke: LIGHT
-        Color: #606060
+        Color: Iris
+    }
+    Shadow {
+        Color: #000000
+        Opacity: 0.6
+        Offset {
+            X: 8
+            Y: 6
+        }
+        Spread: 0
     }
 }
 
 ToolTip {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
+    BackgroundColor: ToolTipFace
+    ForegroundColor: ToolTipInk
     Border {
         Stroke: LIGHT
-        Color: #606060
+        Color: Gold
     }
     Margin {
         Top: 2
@@ -167,10 +222,10 @@ PopupMenuSeparator {
 }
 
 List {
-    BackgroundColor: #202020
-    ForegroundColor: #e0e0e0
-    SelectionBackgroundColor: #3a5a8a
-    SelectionForegroundColor: #ffffff
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
     Margin {
         Top: 0
         Left: 1
@@ -180,45 +235,42 @@ List {
 }
 
 Button {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
     FocusBackgroundColor: none
     FocusForegroundColor: none
     Shadow: none
 }
 
 ToggleButton {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
     FocusBackgroundColor: none
     FocusForegroundColor: none
     Shadow: none
 }
 
 CheckBox {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
 }
 
 RadioButton {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
 }
 
 DropDownButton: Button {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
 }
 
 ComboBox {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
     Margin {
         Top: 2
         Left: 2
@@ -227,17 +279,19 @@ ComboBox {
     }
 
     DropDownButton {
-        BackgroundColor: #303030
-        ForegroundColor: #e0e0e0
-        DisabledForegroundColor: #808080
+        BackgroundColor: Overlay
+        ForegroundColor: Ink
+        DisabledForegroundColor: Muted
     }
 
+    // A combo box's dropdown, from the combo box's own scope. The popup is
+    // the whole dropdown: its rows use the List block above.
     Popup {
-        BackgroundColor: #202020
-        ForegroundColor: #e0e0e0
+        BackgroundColor: Surface
+        ForegroundColor: Ink
         Border {
             Stroke: LIGHT
-            Color: #606060
+            Color: Iris
         }
         Shadow {
             Color: #000000
@@ -252,98 +306,102 @@ ComboBox {
 }
 
 Switch {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
-    DisabledForegroundColor: #808080
-    TrackColor: #606060
-    TrackSelectedColor: #3a5a8a
-    ThumbColor: #e0e0e0
+    BackgroundColor: Overlay
+    ForegroundColor: Ink
+    DisabledForegroundColor: Muted
+    TrackColor: Muted
+    TrackSelectedColor: Foam
+    ThumbColor: Canvas
     TrackWidth: 3
 }
 
 TextField {
-    BackgroundColor: #181818
-    ForegroundColor: #e0e0e0
-    SelectionBackgroundColor: #3a5a8a
-    SelectionForegroundColor: #ffffff
-    PlaceholderColor: #808080
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
+    PlaceholderColor: Muted
 }
 
 TextArea {
-    BackgroundColor: #0c0c10
-    ForegroundColor: #c8c8d0
-    SelectionBackgroundColor: #3a5a8a
-    MatchBackgroundColor: #704010
-    OccurrenceBackgroundColor: #503c18
-    MessageForegroundColor: #f0c85a
+    BackgroundColor: Canvas
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
+    MatchBackgroundColor: #4a3d22
+    OccurrenceBackgroundColor: #3a3327
+    MessageForegroundColor: Gold
+    PlaceholderForegroundColor: Muted
     Syntax {
         Keyword {
-            ForegroundColor: #569cd6
+            ForegroundColor: Iris
             Font {
                 Style: BOLD
             }
         }
         Type {
-            ForegroundColor: #4ec9b0
+            ForegroundColor: Foam
         }
         Namespace {
-            ForegroundColor: #c586c0
+            ForegroundColor: Love
         }
         Function {
-            ForegroundColor: #dcdcaa
+            ForegroundColor: Gold
         }
         MemberFunction {
-            ForegroundColor: #dcdcaa
+            ForegroundColor: Rose
         }
         MemberData {
-            ForegroundColor: #9cdcfe
+            ForegroundColor: Ink
         }
         Constant {
-            ForegroundColor: #4fc1ff
+            ForegroundColor: Love
         }
         String {
-            ForegroundColor: #ce9178
+            ForegroundColor: Rose
         }
         Number {
-            ForegroundColor: #b5cea8
+            ForegroundColor: Foam
         }
         Comment {
-            ForegroundColor: #6a9955
+            ForegroundColor: Subtle
             Font {
                 Style: ITALIC
             }
         }
         Preprocessor {
-            ForegroundColor: #c586c0
+            ForegroundColor: Iris
         }
     }
 }
 
 Tree {
-    BackgroundColor: #181818
-    ForegroundColor: #e0e0e0
-    SelectionBackgroundColor: #3a5a8a
-    SelectionForegroundColor: #ffffff
-    HashColor: #606060
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
+    InactiveSelectionBackgroundColor: Overlay
+    InactiveSelectionForegroundColor: Ink
+    HashColor: Muted
 }
 
 Table {
-    BackgroundColor: #181818
-    ForegroundColor: #e0e0e0
-    SelectionBackgroundColor: #3a5a8a
-    SelectionForegroundColor: #ffffff
-    HeaderBackgroundColor: #303030
-    HeaderForegroundColor: #e0e0e0
-    HeaderFocusBackgroundColor: #3a5a8a
-    HeaderFocusForegroundColor: #ffffff
+    BackgroundColor: Surface
+    ForegroundColor: Ink
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
+    HeaderBackgroundColor: Overlay
+    HeaderForegroundColor: Foam
+    HeaderFocusBackgroundColor: Foam
+    HeaderFocusForegroundColor: Canvas
     Grid {
         Vertical {
             Stroke: LIGHT
-            Color: #606060
+            Color: Overlay
         }
         Horizontal {
             Stroke: LIGHT
-            Color: #606060
+            Color: Overlay
         }
     }
     ShowVerticalLines: true
@@ -351,61 +409,61 @@ Table {
 }
 
 MarkdownView {
-    BackgroundColor: #181818
-    ForegroundColor: #e0e0e0
-    HeadingForegroundColor: #ffffff
-    LinkForegroundColor: #8ab4f8
-    CodeBackgroundColor: #303030
-    CodeForegroundColor: #e0e0e0
+    BackgroundColor: Canvas
+    ForegroundColor: Ink
+    HeadingForegroundColor: Ink
+    LinkForegroundColor: Foam
+    CodeBackgroundColor: Overlay
+    CodeForegroundColor: Ink
     Syntax {
         Keyword {
-            ForegroundColor: #569cd6
+            ForegroundColor: Iris
             Font {
                 Style: BOLD
             }
         }
         Type {
-            ForegroundColor: #4ec9b0
+            ForegroundColor: Foam
         }
         Namespace {
-            ForegroundColor: #c586c0
+            ForegroundColor: Love
         }
         Function {
-            ForegroundColor: #dcdcaa
+            ForegroundColor: Gold
         }
         MemberFunction {
-            ForegroundColor: #dcdcaa
+            ForegroundColor: Rose
         }
         MemberData {
-            ForegroundColor: #9cdcfe
+            ForegroundColor: Ink
         }
         Constant {
-            ForegroundColor: #4fc1ff
+            ForegroundColor: Love
         }
         String {
-            ForegroundColor: #ce9178
+            ForegroundColor: Rose
         }
         Number {
-            ForegroundColor: #b5cea8
+            ForegroundColor: Foam
         }
         Comment {
-            ForegroundColor: #6a9955
+            ForegroundColor: Subtle
             Font {
                 Style: ITALIC
             }
         }
         Preprocessor {
-            ForegroundColor: #c586c0
+            ForegroundColor: Iris
         }
     }
     QuoteBar {
         Stroke: LIGHT
-        Color: #606060
+        Color: Iris
     }
-    MarkerForegroundColor: #808080
-    RuleColor: #606060
-    QuoteForegroundColor: #d0d8e8
-    QuoteBackgroundColor: #20242a
+    MarkerForegroundColor: Muted
+    RuleColor: Muted
+    QuoteForegroundColor: Subtle
+    QuoteBackgroundColor: Surface
     QuotePadding {
         Top: 0
         Left: 1
@@ -415,38 +473,38 @@ MarkdownView {
     ContentWidth: 0
     ContentAlignment: LEFT
     BlockSpacing: 1
-    SelectionBackgroundColor: #3a5a8a
-    SelectionForegroundColor: #ffffff
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
     Callout {
         NOTE {
-            BarColor: #8ab4f8
-            TitleForegroundColor: #8ab4f8
+            BarColor: Foam
+            TitleForegroundColor: Foam
         }
         TIP {
-            BarColor: #5fc77a
-            TitleForegroundColor: #5fc77a
+            BarColor: Leaf
+            TitleForegroundColor: Leaf
         }
         IMPORTANT {
-            BarColor: #c792ea
-            TitleForegroundColor: #c792ea
+            BarColor: Iris
+            TitleForegroundColor: Iris
         }
         WARNING {
-            BarColor: #e0b050
-            TitleForegroundColor: #e0b050
+            BarColor: Gold
+            TitleForegroundColor: Gold
         }
         CAUTION {
-            BarColor: #f07178
-            TitleForegroundColor: #f07178
+            BarColor: Love
+            TitleForegroundColor: Love
         }
     }
     Class {
         owner {
-            ForegroundColor: #8ab4f8
-            BackgroundColor: #1e2a3a
-            BarColor: #8ab4f8
+            ForegroundColor: Love
+            BackgroundColor: OwnerFace
+            BarColor: Love
             Border: LineBorder {
                 Stroke: LIGHT
-                Color: #8ab4f8
+                Color: Love
                 Rounded: true
             }
             Alignment: RIGHT
@@ -458,12 +516,12 @@ MarkdownView {
             }
         }
         assistant {
-            ForegroundColor: #5fc77a
-            BackgroundColor: #1e2a22
-            BarColor: #5fc77a
+            ForegroundColor: Foam
+            BackgroundColor: AssistantFace
+            BarColor: Foam
             Border: LineBorder {
                 Stroke: LIGHT
-                Color: #5fc77a
+                Color: Foam
                 Rounded: true
             }
             Alignment: LEFT
@@ -479,12 +537,14 @@ MarkdownView {
         MaxHeight: 20
         Border {
             Stroke: LIGHT
-            Color: #606060
+            Color: Muted
         }
     }
 
+    // The heading levels, from the top: the level's pixel size carries the
+    // hierarchy; no marker is drawn.
     Heading1 {
-        ForegroundColor: #8ab4f8
+        ForegroundColor: Foam
         Font {
             Size: 32
             Style: BOLD
@@ -494,7 +554,7 @@ MarkdownView {
     }
 
     Heading2 {
-        ForegroundColor: #7aa6e8
+        ForegroundColor: Love
         Font {
             Size: 28
             Style: BOLD
@@ -504,7 +564,7 @@ MarkdownView {
     }
 
     Heading3 {
-        ForegroundColor: #6f9fd8
+        ForegroundColor: Iris
         Font {
             Size: 24
             Style: BOLD
@@ -534,23 +594,24 @@ MarkdownView {
         }
     }
 
+    // The tables a markdown document embeds, from the view's own scope.
     Table {
-        BackgroundColor: #181818
-        ForegroundColor: #e0e0e0
-        SelectionBackgroundColor: #3a5a8a
-        SelectionForegroundColor: #ffffff
-        HeaderBackgroundColor: #303030
-        HeaderForegroundColor: #e0e0e0
-        HeaderFocusBackgroundColor: #3a5a8a
-        HeaderFocusForegroundColor: #ffffff
+        BackgroundColor: Surface
+        ForegroundColor: Ink
+        SelectionBackgroundColor: Foam
+        SelectionForegroundColor: Canvas
+        HeaderBackgroundColor: Overlay
+        HeaderForegroundColor: Foam
+        HeaderFocusBackgroundColor: Foam
+        HeaderFocusForegroundColor: Canvas
         Grid {
             Vertical {
                 Stroke: LIGHT
-                Color: #404040
+                Color: Overlay
             }
             Horizontal {
                 Stroke: LIGHT
-                Color: #404040
+                Color: Overlay
             }
         }
         ShowVerticalLines: true
@@ -559,30 +620,30 @@ MarkdownView {
 }
 
 SplitPane {
-    BackgroundColor: #303030
-    ForegroundColor: #606060
+    BackgroundColor: Canvas
+    ForegroundColor: Subtle
     Divider {
         Stroke: LIGHT
-        Color: #606060
+        Color: Iris
     }
 }
 
 ColorChooser {
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
+    BackgroundColor: Surface
+    ForegroundColor: Ink
     Border {
         Stroke: LIGHT
-        Color: #606060
+        Color: Iris
     }
 }
 
 Dialog {
     ButtonGap: MEDIUM
-    BackgroundColor: #303030
-    ForegroundColor: #e0e0e0
+    BackgroundColor: Surface
+    ForegroundColor: Ink
     Border {
         Stroke: DOUBLE
-        Color: #606060
+        Color: Iris
     }
     Shadow {
         Color: #000000
@@ -596,16 +657,16 @@ Dialog {
 }
 
 Slider {
-    TrackColor: #a0a0a0
-    ThumbColor: #ffffff
+    TrackColor: Overlay
+    ThumbColor: Foam
 }
 
 LevelBar {
-    TrackColor: #303030
-    LevelColor: #00d000
+    TrackColor: Overlay
+    LevelColor: Leaf
 }
 
 ScrollBar {
-    BackgroundColor: #181818
-    ForegroundColor: #a0a0a0
+    BackgroundColor: Surface
+    ForegroundColor: Subtle
 }

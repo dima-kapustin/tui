@@ -12,8 +12,8 @@ endif()
 
 # The tests executable: the unit-test pack. Its entry point (main.cpp) sits
 # directly in Src; the font visual test is a separate project
-# (tui++SixelFontDemo) like the other standalone programs (e.g.
-# tui++MenuBarDemo) and is built from the top-level CMakeLists.txt instead.
+# (tui++demo's sixel-font page) like the other standalone programs and is
+# built from the top-level CMakeLists.txt instead.
 file(GLOB SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/Src/*.cpp"
 )

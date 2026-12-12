@@ -1,0 +1,119 @@
+#include "Translations.h"
+
+#include <tui++/Messages.h>
+
+#include <string_view>
+
+using namespace tui;
+
+namespace demo {
+
+void install_translations() {
+  struct Translation {
+    std::string_view key;
+    std::string_view de;
+    std::string_view fr;
+    std::string_view ru;
+    std::string_view zh; // Simplified Chinese
+  };
+
+  static constexpr Translation translations[] = {
+    // The menu bar and its rows.
+    { "File", "Datei", "Fichier", "Файл", "文件" },
+    { "Edit", "Bearbeiten", "Édition", "Правка", "编辑" },
+    { "View", "Ansicht", "Affichage", "Вид", "视图" },
+    { "Dialogs", "Dialoge", "Dialogues", "Диалоги", "对话框" },
+    { "Language", "Sprache", "Langue", "Язык", "语言" },
+    { "Look and Feel", "Erscheinungsbild", "Apparence", "Внешний вид", "外观" },
+    { "Text", "Text", "Texte", "Текст", "文本" },
+    { "Sixel", "Sixel", "Sixel", "Sixel", "Sixel" },
+    { "Open...", "Öffnen...", "Ouvrir...", "Открыть...", "打开..." },
+    { "Exit", "Beenden", "Quitter", "Выход", "退出" },
+    { "Quit", "Beenden", "Quitter", "Выход", "退出" },
+    { "Word wrap", "Zeilenumbruch", "Retour à la ligne", "Перенос по словам", "自动换行" },
+    { "Density", "Dichte", "Densité", "Плотность", "密度" },
+    { "Compact", "Kompakt", "Compact", "Компактный", "紧凑" },
+    { "Comfortable", "Komfortabel", "Confortable", "Удобный", "舒适" },
+    { "Roomier", "Geräumig", "Spacieux", "Просторный", "宽松" },
+    { "Modal Dialog...", "Modaler Dialog...", "Dialogue modal...", "Модальный диалог...", "模态对话框..." },
+    { "Modeless Dialog...", "Nichtmodaler Dialog...", "Dialogue non modal...", "Не модальный диалог...", "非模态对话框..." },
+
+    // The controls on the widget panel.
+    { "Bold", "Fett", "Gras", "Полужирный", "粗体" },
+    { "Italic", "Kursiv", "Italique", "Курсив", "斜体" },
+    { "Underline", "Unterstrichen", "Souligné", "Подчёркнутый", "下划线" },
+    { "Align Left", "Linksbündig", "Aligné à gauche", "По левому краю", "左对齐" },
+    { "Align Center", "Zentriert", "Centré", "По центру", "居中" },
+    { "Align Right", "Rechtsbündig", "Aligné à droite", "По правому краю", "右对齐" },
+    { "Snap to grid", "Am Raster ausrichten", "Aimantation à la grille", "Привязать к сетке", "对齐网格" },
+    { "Show guides", "Hilfslinien anzeigen", "Afficher les repères", "Показывать направляющие", "显示参考线" },
+    { "Reset", "Zurücksetzen", "Réinitialiser", "Сбросить", "重置" },
+
+    // The standard text menu every text component carries.
+    { "Undo", "Rückgängig", "Annuler", "Отменить", "撤销" },
+    { "Redo", "Wiederholen", "Rétablir", "Повторить", "重做" },
+    { "Cut", "Ausschneiden", "Couper", "Вырезать", "剪切" },
+    { "Copy", "Kopieren", "Copier", "Копировать", "复制" },
+    { "Paste", "Einfügen", "Coller", "Вставить", "粘贴" },
+    { "Delete", "Löschen", "Supprimer", "Удалить", "删除" },
+    { "Select All", "Alles auswählen", "Tout sélectionner", "Выделить всё", "全选" },
+    { "Select Block", "Block auswählen", "Sélectionner le bloc", "Выделить блок", "选择块" },
+
+    // The dialog contents.
+    { "The comment line:", "Die Kommentarzeile:", "La ligne de commentaire :", "Строка комментария:", "注释行：" },
+    { "OK", "OK", "OK", "ОК", "确定" },
+    { "Cancel", "Abbrechen", "Annuler", "Отмена", "取消" },
+    { "The dialog and the frame stay live:",
+      "Der Dialog und das Hauptfenster bleiben aktiv:",
+      "Le dialogue et la fenêtre restent actifs :",
+      "Диалог и главное окно остаются активными:",
+      "对话框与主窗口保持活动：" },
+    { "Close", "Schließen", "Fermer", "Закрыть", "关闭" },
+
+    // The rows of the widget page's context menu.
+    { "Select All in Comment", "Alles im Kommentar auswählen", "Tout sélectionner dans le commentaire", "Выделить всё в комментарии", "全选注释" },
+    { "Clear Comment", "Kommentar löschen", "Effacer le commentaire", "Очистить комментарий", "清除注释" },
+    { "Alignment", "Ausrichtung", "Alignement", "Выравнивание", "对齐" },
+
+    // The widget page's headings.
+    { "Text style (toggle button, check boxes):",
+      "Textstil (Umschalter, Kontrollkästchen):",
+      "Style du texte (bouton bascule, cases à cocher) :",
+      "Стиль текста (кнопка-переключатель, флажки):",
+      "文本样式（切换按钮、复选框）：" },
+    { "Alignment (radio buttons in one group):",
+      "Ausrichtung (Optionsfelder einer Gruppe):",
+      "Alignement (boutons radio d'un groupe) :",
+      "Выравнивание (переключатели в одной группе):",
+      "对齐（同组单选按钮）：" },
+    { "Snapping (grouped check boxes):",
+      "Einrasten (gruppierte Kontrollkästchen):",
+      "Aimantation (cases à cocher groupées) :",
+      "Привязка (сгруппированные флажки):",
+      "吸附（分组复选框）：" },
+    { "Combo boxes (editable lookup / dropdown):",
+      "Kombinationsfelder (editierbare Suche / Dropdown):",
+      "Listes déroulantes (recherche éditable / menu) :",
+      "Комбинированные списки (поиск с вводом / раскрытие):",
+      "组合框（可编辑查找 / 下拉）：" },
+    { "Text field (caret, selection, clipboard, context menu):",
+      "Textfeld (Cursor, Auswahl, Zwischenablage, Kontextmenü):",
+      "Champ de texte (curseur, sélection, presse-papiers, menu contextuel) :",
+      "Текстовое поле (курсор, выделение, буфер обмена, контекстное меню):",
+      "文本框（光标、选择、剪贴板、上下文菜单）：" },
+    { "Switch (rounded track) and a shadowed button:",
+      "Schalter (runde Spur) und ein schattierter Knopf:",
+      "Interrupteur (piste arrondie) et un bouton ombré :",
+      "Переключатель (округлая дорожка) и кнопка с тенью:",
+      "开关（圆角轨道）与带阴影的按钮：" },
+  };
+
+  for (auto &&translation : translations) {
+    Messages::put("de", translation.key, translation.de);
+    Messages::put("fr", translation.key, translation.fr);
+    Messages::put("ru", translation.key, translation.ru);
+    Messages::put("zh", translation.key, translation.zh);
+  }
+}
+
+}

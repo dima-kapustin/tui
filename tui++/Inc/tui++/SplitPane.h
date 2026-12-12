@@ -100,6 +100,10 @@ protected:
   void init() override;
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 
+  // The divider is the pane's own control: a reported cell whose centre lands
+  // on its band targets the pane, not a child that overlaps the cell's edge.
+  virtual MouseHit find_mouse_event_target(Rectangle const &cell) const override;
+
 private:
   // The layout entry point (invoked by SplitPaneLayout::layout).
   void layout_split();
@@ -108,6 +112,7 @@ private:
   // Rounds a location to the split axis's cell grid: the mouse reports cell
   // centres, so a divider between cells could not be clicked on sixel.
   int snap_location(int location) const;
+  Rectangle get_divider_hit_bounds() const;
   bool on_press(int x, int y);
   void drag_to(int x, int y);
   void end_drag();

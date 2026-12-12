@@ -1,7 +1,7 @@
 // The terminal reports the mouse as a whole cell, while the sixel screen lays
 // components out in pixels with pixel-sized margins, borders and shadows. A
 // widget's box therefore straddles two terminal cells, and the centre of the
-// cell the pointer was reported in can fall just past the box (the WidgetDemo
+// cell the pointer was reported in can fall just past the box (the widgets page
 // switch: a 20 px box at y=250 has the lower cell's centre at y=270). The hit
 // test must treat the reported cell as the pointer's region: the deepest
 // accepting component overlapping the cell is the target, so the widget stays
@@ -11,6 +11,7 @@
 
 #include <tui++/Component.h>
 #include <tui++/Panel.h>
+#include <tui++/SplitPane.h>
 #include <tui++/event/MouseEvent.h>
 
 #include <cassert>
@@ -74,6 +75,22 @@ void test_MouseCellHit() {
   root->add(left);
   root->add(right);
   assert(root->get_mouse_event_target(Rectangle { 0, 0, 20, 10 }) == right && "the widget containing the cell centre wins between siblings");
+
+  // A split pane's divider is one cell wide, but the pane's origin can be a
+  // few pixels off the terminal cell grid (the frame border). A reported cell
+  // then straddles the divider and both children by a few pixels; the cell's
+  // centre is on the divider, so the pane must keep the press instead of a
+  // deeper child. Without this the divider is not grabbable on sixel.
+  auto split = make_component<SplitPane>();
+  split->set_orientation(Orientation::HORIZONTAL);
+  split->set_left_component(make_widget(0, 0, 0, 0));
+  split->set_right_component(make_widget(0, 0, 0, 0));
+  split->set_bounds(0, 0, 100, 100);
+  split->set_divider_location(50);
+  split->invalidate();
+  split->validate();
+  auto divider_target = split->get_mouse_event_target(Rectangle { 42, 34, 16, 32 });
+  assert(divider_target.get() == split.get() && "a cell centred on the divider targets the split pane, not a child edge");
 
   std::fprintf(stderr, "test_MouseCellHit: ok\n");
 }

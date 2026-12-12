@@ -9,7 +9,7 @@
 // Results go to stderr; stdout carries the terminal's own escape stream
 // (separate the two when redirecting).
 //
-// Scenarios mirror the MenuBarDemo interactions:
+// Scenarios mirror the menu-bar page interactions:
 //   S1  first full paint of the frame (show)
 //   S2  full refresh with NOTHING changed           (dup emission?)
 //   S3  region repaint of the status panel, unchanged content

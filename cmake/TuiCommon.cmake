@@ -1,7 +1,7 @@
 # Shared build environment for every project in the tui tree.
 #
 # Every CMakeLists.txt includes this module, so the super-build and any
-# standalone configuration (cmake -S tui++MenuBarDemo -B ...) use exactly the
+# standalone configuration (cmake -S tui++demo -B ...) use exactly the
 # same language level, platform definitions and link options.
 
 set(CMAKE_CXX_STANDARD 26)

@@ -1,10 +1,10 @@
-// Tests of the TextAreaDemo find-all results panel wiring: the find-all
+// Tests of the text-area page's find-all results panel wiring: the find-all
 // results pane (a hidden ScrollPane in a BorderLayout bottom strip) opening
 // over the file view, the read-only results TextArea listing one hit per
 // row, and the mouse/keyboard preview flow (click a row or walk it with the
 // caret keys to jump the file view, Enter previews and closes, Esc closes,
 // F9 re-runs). The demo's logic is replicated here (it lives in
-// TextAreaDemo/src/main.cpp, which no test target links), so this guards the
+// tui++demo/src/pages/TextAreaPage.cpp, which no test target links), so this guards the
 // framework behaviors the demo leans on: a window with TWO TextAreas routes
 // keys to the focus owner through its forwarders while window listeners run
 // after the area's own handling; a ScrollPane hidden in a BorderLayout region
@@ -67,7 +67,7 @@ std::string content_of(TextArea const &area) {
   return buffer->read(0, buffer->length());
 }
 
-// The demo's hit list and helpers, kept 1:1 with TextAreaDemo/src/main.cpp.
+// The demo's hit list and helpers, kept 1:1 with tui++demo/src/pages/TextAreaPage.cpp.
 struct FindHit {
   std::uint64_t offset;
   std::uint64_t line;

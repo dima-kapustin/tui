@@ -57,7 +57,7 @@ protected:
       // text backend stores it with each glyph, so a row painted after the
       // selection would otherwise keep the selection band's color.
       if (selected) {
-        g.set_background_color(LookAndFeel::get<Color>(&tree, "Tree.SelectionBackgroundColor", Color { 0, 0, 128 }));
+        g.set_background_color(selection_background(tree));
         g.fill_rect(bounds);
       } else {
         g.set_background_color(tree.get_background_color());
@@ -75,7 +75,7 @@ protected:
     auto indent = tree.get_indent();
     auto cell = tree.get_cell_width();
     auto foreground = selected
-        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForegroundColor", Color { WHITE_COLOR })
+        ? selection_foreground(tree)
         : tree.get_foreground_color().value_or(Color { WHITE_COLOR });
 
     g.set_foreground_color(LookAndFeel::get<Color>(&tree, "Tree.HashColor", Color { 128, 128, 128 }));
@@ -86,6 +86,20 @@ protected:
 
     tree.get_cell_renderer()->paint_cell(g, //
         TreeCellContext { tree, *node, value, text, bounds, tree.get_text_x(depth), tree.get_cell_text_width(row), row, depth, selected, tree.is_expanded(node), tree.is_focus_owner() });
+  }
+
+  // The selection follows the keyboard focus: the focused pair while the tree
+  // owns it, the quieter inactive pair while another component does.
+  Color selection_background(Tree const &tree) const {
+    return tree.is_focus_owner()
+        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionBackgroundColor", Color { 0, 0, 128 })
+        : LookAndFeel::get<Color>(&tree, "Tree.InactiveSelectionBackgroundColor", Color { 192, 192, 192 });
+  }
+
+  Color selection_foreground(Tree const &tree) const {
+    return tree.is_focus_owner()
+        ? LookAndFeel::get<Color>(&tree, "Tree.SelectionForegroundColor", Color { WHITE_COLOR })
+        : LookAndFeel::get<Color>(&tree, "Tree.InactiveSelectionForegroundColor", Color { BLACK_COLOR });
   }
 };
 

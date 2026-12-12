@@ -1,6 +1,6 @@
 // Menu hover probe for the sixel screen.
 //
-// Reproduces the MenuBarDemo interaction sequence -- click a top-level menu,
+// Reproduces the menu-bar page's interaction sequence -- click a top-level menu,
 // hover several popup items, leave the popup -- by driving the REAL input
 // path (Terminal::new_mouse_event / new_mouse_move_event) into the REAL event
 // loop, and checks the framebuffer after every step:
@@ -202,7 +202,7 @@ int main() {
 
   auto probe = Probe { };
 
-  // The same component tree shape as MenuBarDemo (frame + menu bar + content).
+  // The same component tree shape as the menu-bar page (frame + menu bar + content).
   auto cell = screen.get_text_metrics()->get_line_height();
   auto frame = make_component<Frame>();
   frame->set_background_color(GREEN_COLOR);
