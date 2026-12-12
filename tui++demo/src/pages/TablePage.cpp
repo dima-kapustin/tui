@@ -1,8 +1,9 @@
-// The table page: a 24-row file table, an 18-node project tree table and a
-// four-row layout table share one ScrollPane. View swaps the view and toggles
-// the grid and row selection, Columns resizes and restores the order, Rows
-// weights the layout table's heights. The status line follows the cell, sort
-// key, header focus, expansion and backend.
+// The table pages: the `Table` node is a 24-row file table, and its children
+// are the 18-node project tree table (`Tree table`) and the four-row layout
+// table (`Cell spans`). Each page fixes its view; View toggles the grid and
+// row selection, Columns resizes and restores the order on the file and tree
+// tables, and Rows weights the cell-spans table's heights. The status line
+// follows the cell, sort key, header focus, expansion and backend.
 
 #include "../DemoPage.h"
 #include "../MenuUtil.h"
@@ -356,7 +357,7 @@ std::shared_ptr<Table> active_table(DemoState const &state) {
 
 std::string status_text(DemoState const &state) {
   auto table = active_table(state);
-  auto view_name = state.view == View::TREE ? "tree table" : state.view == View::LAYOUT ? "layout table" : "table";
+  auto view_name = state.view == View::TREE ? "tree table" : state.view == View::LAYOUT ? "cell spans" : "table";
   auto text = "view: " + std::string(view_name);
 
   if (auto selected = table->get_selection_model()->get_selected_cell()) {
@@ -406,21 +407,6 @@ void apply_metric_sizes(DemoState const &state) {
   state.status->set_preferred_size(Dimension { 0, metrics->get_line_height() });
 }
 
-// Swaps the single ScrollPane's viewport view; the widgets stay alive in the
-// state and keep their own selection, expansion and column widths.
-void switch_view(DemoState &state, View view) {
-  if (state.view == view) {
-    active_table(state)->request_focus(FocusEvent::Cause::ACTIVATION);
-    state.status->refresh();
-    return;
-  }
-  active_table(state)->stop_editing(true);
-  state.view = view;
-  auto table = active_table(state);
-  state.pane->set_viewport_view(table);
-  table->request_focus(FocusEvent::Cause::ACTIVATION);
-  state.status->refresh();
-}
 
 // Columns > Wider/Narrower: resize the header-focused column, else the column
 // of the selected cell. The table adjusts a weighted column's share and pins a
@@ -490,14 +476,40 @@ void apply_row_selection(DemoState &state) {
 
 class TablePage final: public DemoPage {
 public:
+  explicit TablePage(View view) :
+      initial(view) {
+  }
+
   std::string get_title() const override {
+    switch (this->initial) {
+    case View::TREE:
+      return "Tree table";
+    case View::LAYOUT:
+      return "Cell spans";
+    case View::TABLE:
+      break;
+    }
     return "Table";
   }
 
   std::vector<std::string> description() const override {
+    switch (this->initial) {
+    case View::TREE:
+      return {
+        "TreeTable: a project hierarchy in table cells, expanded with Right and",
+        "collapsed with Left; the same selection, sort and in-place editors.",
+      };
+    case View::LAYOUT:
+      return {
+        "A layout table: fixed and weighted rows, merged cells (spans) and",
+        "alignments, with Rows > Proportional Height sharing the spare height.",
+      };
+    case View::TABLE:
+      break;
+    }
     return {
-      "Table, TreeTable and a layout table share one ScrollPane: sorting,",
-      "header focus and reordering, in-place editors, merged cells and weights.",
+      "A 24-row file table: sorting, header focus and reordering, per-column",
+      "renderers, in-place editors and proportional column widths.",
     };
   }
 
@@ -516,23 +528,6 @@ public:
 
     auto view = make_component<Menu>("View");
     view->set_mnemonic('V');
-    auto group = std::make_shared<ButtonGroup>();
-    add_radio_item(view, group, "Table", 0, state->view == View::TABLE, [this] {
-      if (this->state) {
-        switch_view(*this->state, View::TABLE);
-      }
-    });
-    add_radio_item(view, group, "Tree table", 0, state->view == View::TREE, [this] {
-      if (this->state) {
-        switch_view(*this->state, View::TREE);
-      }
-    });
-    add_radio_item(view, group, "Layout table", 0, state->view == View::LAYOUT, [this] {
-      if (this->state) {
-        switch_view(*this->state, View::LAYOUT);
-      }
-    });
-    view->add_separator();
     add_check_item(view, "Grid", 'G', state->grid_on, [this](bool selected) {
       if (this->state) {
         this->state->grid_on = selected;
@@ -547,42 +542,46 @@ public:
     });
     menus.push_back(view);
 
-    auto columns = make_component<Menu>("Columns");
-    columns->set_mnemonic('C');
-    add_item(columns, "Wider", 'W', [this] {
-      if (this->state) {
-        adjust_column_width(*this->state, 2);
-      }
-    });
-    add_item(columns, "Narrower", 'N', [this] {
-      if (this->state) {
-        adjust_column_width(*this->state, -2);
-      }
-    });
-    add_check_item(columns, "Proportional Width", 'P', state->proportional_on, [this](bool selected) {
-      if (this->state) {
-        this->state->proportional_on = selected;
-        apply_proportional_column_width(*this->state);
-      }
-    });
-    columns->add_separator();
-    add_item(columns, "Restore Original Order", 'O', [this] {
-      if (this->state) {
-        active_table(*this->state)->clear_sort();
-        this->state->status->refresh();
-      }
-    });
-    menus.push_back(columns);
+    if (this->initial != View::LAYOUT) {
+      auto columns = make_component<Menu>("Columns");
+      columns->set_mnemonic('C');
+      add_item(columns, "Wider", 'W', [this] {
+        if (this->state) {
+          adjust_column_width(*this->state, 2);
+        }
+      });
+      add_item(columns, "Narrower", 'N', [this] {
+        if (this->state) {
+          adjust_column_width(*this->state, -2);
+        }
+      });
+      add_check_item(columns, "Proportional Width", 'P', state->proportional_on, [this](bool selected) {
+        if (this->state) {
+          this->state->proportional_on = selected;
+          apply_proportional_column_width(*this->state);
+        }
+      });
+      columns->add_separator();
+      add_item(columns, "Restore Original Order", 'O', [this] {
+        if (this->state) {
+          active_table(*this->state)->clear_sort();
+          this->state->status->refresh();
+        }
+      });
+      menus.push_back(columns);
+    }
 
-    auto rows = make_component<Menu>("Rows");
-    rows->set_mnemonic('R');
-    add_check_item(rows, "Proportional Height", 'P', state->rows_proportional_on, [this](bool selected) {
-      if (this->state) {
-        this->state->rows_proportional_on = selected;
-        apply_proportional_row_height(*this->state);
-      }
-    });
-    menus.push_back(rows);
+    if (this->initial == View::LAYOUT) {
+      auto rows = make_component<Menu>("Rows");
+      rows->set_mnemonic('R');
+      add_check_item(rows, "Proportional Height", 'P', state->rows_proportional_on, [this](bool selected) {
+        if (this->state) {
+          this->state->rows_proportional_on = selected;
+          apply_proportional_row_height(*this->state);
+        }
+      });
+      menus.push_back(rows);
+    }
 
     return menus;
   }
@@ -592,6 +591,7 @@ protected:
     set_layout(std::make_shared<BorderLayout>());
     this->state = std::make_shared<DemoState>();
     this->state->backend = get_backend();
+    this->state->view = this->initial;
 
     auto table = make_component<DemoTable>();
     this->state->table = table;
@@ -691,7 +691,7 @@ protected:
     this->state->pane = pane;
     pane->set_name("table scroll pane");
     pane->set_background_color(Color { 10, 12, 18 });
-    pane->set_viewport_view(table);
+    pane->set_viewport_view(active_table(*this->state));
     add(pane, BorderLayout::CENTER);
 
     auto status = make_component<StatusLine>();
@@ -751,13 +751,22 @@ protected:
   }
 
 private:
+  View initial;
   std::shared_ptr<DemoState> state;
 };
 
 }
 
 std::shared_ptr<DemoPage> make_table_page() {
-  return make_component<TablePage>();
+  return make_component<TablePage>(View::TABLE);
+}
+
+std::shared_ptr<DemoPage> make_tree_table_page() {
+  return make_component<TablePage>(View::TREE);
+}
+
+std::shared_ptr<DemoPage> make_cell_spans_page() {
+  return make_component<TablePage>(View::LAYOUT);
 }
 
 }

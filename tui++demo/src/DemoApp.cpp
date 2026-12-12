@@ -141,6 +141,12 @@ void DemoApp::build_tree() {
   for (auto i = size_t { 0 }; i != this->catalog.root->get_child_count(); ++i) {
     this->tree->set_expanded(this->catalog.root->get_child(i), true);
   }
+  // A page that carries child pages (Table) opens with them visible.
+  for (auto const &entry : this->catalog.pages) {
+    if (entry.node and entry.node->get_child_count() > 0) {
+      this->tree->set_expanded(entry.node, true);
+    }
+  }
 
   this->tree->get_selection_model()->add_listener([this](TreeSelectionEvent &e) {
     if (not e.new_node) {

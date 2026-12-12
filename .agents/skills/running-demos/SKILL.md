@@ -21,11 +21,13 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | tests | `build/tui++tests/tui++tests.exe` | the regression pack, then exit |
 
 `tui++demo` takes `text` or `sixel`; `text` is the default and `sixel` draws through the pixel
-backend. Its pages are: `widgets`, `button`, `list`, `tree`, `table`, `text-area`, `markdown`,
-`scroll-pane`, `menu-bar`, `status-bar`, `file-chooser`, `background`, `image-view`, `symbols`,
-`sixel-font`, and - when the library was built with the media options, both ON by default -
-`video`, `microphone` and `sound`. `--page ID` opens a page directly; without it the tree starts on
-`widgets`. The Look and Feel menu (Text / Sixel radio items) switches the backend live without
+backend. Its pages are: `text-style`, `alignment`, `snapping`, `combo-boxes`, `text-field`,
+`switch`, `dialogs`, `button`, `list`, `tree`, `table`, `tree-table`, `cell-spans`,
+`text-area`, `markdown`, `scroll-pane`, `menu-bar`, `status-bar`, `file-chooser`, `background`,
+`image-view`, `symbols`, `sixel-font`, and - when the library was built with the media options,
+both ON by default - `video`, `microphone` and `sound`. The `Table` node in the tree is itself the
+file table and carries the `tree-table` and `cell-spans` pages as children. `--page ID` opens a page
+directly; without it the tree starts on `text-style`. The Look and Feel menu (Text / Sixel radio items) switches the backend live without
 restarting: the frame is reattached and the tree re-themed in place. File > Open appears only on a
 page that reads files and runs the FileChooser with that page's filter. `--log-events` (`-v`)
 enables the event/resize/graphics logs on stderr; stdout stays the terminal's own escape stream, so
@@ -61,7 +63,7 @@ pages open their device only while selected and close it when the selection move
   tab order says.
 - **Sixel backend**: the same component tree with `sixel`. A repaint or clipping change that passes on
   text can still leave stale pixels there, because the sixel screen keeps a pixel buffer and emits tiles.
-- **Translations**: `tui++demo --page widgets` and its Language menu switch every live widget through
+- **Translations**: `tui++demo --page text-style` and its Language menu switch every live widget through
   `Messages::set_locale`. A label that does not change is either a missed bundle entry or a widget
   whose text is program data (`authoring-translations`).
 - **Event log**: run with `--log-events` and read stderr. It is an ordered, timestamped history of what

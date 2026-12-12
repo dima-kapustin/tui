@@ -78,7 +78,7 @@ translations of a file that is read replace the locale's entries for the same ke
 
 `tui++demo` installs its four non-English bundles (`de`, `fr`, `ru`, `zh`) with `put()` at startup;
 English is the keys themselves, so the base bundle `""` stays empty. The Language menu then calls
-`Messages::set_locale`. Use the `widgets` page as the worked example - it shows the menu bar, the
+`Messages::set_locale`. Use the `text-style` page as the worked example - it shows the menu bar, the
 controls, the standard text menu and the dialog contents translated from one table.
 
 ## When a label is added, changed or removed
@@ -90,7 +90,7 @@ controls, the standard text menu and the dialog contents translated from one tab
    bundle entry.
 4. Run the regression pack; `tui++tests/Src/test_Widgets.cpp` covers `put`, `load`, `get`, `has`, `size`,
    `clear`, the locale and default-locale chain, the subtag fallback and the opt-out property.
-5. Run `tui++demo --page widgets` and switch through every language in the Language menu: the label, its
+5. Run `tui++demo --page text-style` and switch through every language in the Language menu: the label, its
    measured size and the popup placement must follow (see `running-demos`).
 
 ## Verify
@@ -98,7 +98,7 @@ controls, the standard text menu and the dialog contents translated from one tab
 ```sh
 ./build.sh
 cmake --build build --target tui++tests_regression
-build/tui++demo/tui++demo.exe text --page widgets
+build/tui++demo/tui++demo.exe text --page text-style
 ```
 
 - `test_Widgets.cpp` is the automated check; it restores every locale and bundle it touches, so it leaves

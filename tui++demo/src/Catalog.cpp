@@ -24,7 +24,8 @@ Catalog make_catalog() {
     category->add(node);
     auto index = catalog.pages.size();
     catalog.node_page[node.get()] = index;
-    catalog.pages.push_back(PageEntry { std::move(id), std::move(title), std::move(make), std::move(node) });
+    catalog.pages.push_back(PageEntry { std::move(id), std::move(title), std::move(make), node });
+    return node;
   };
 
   auto controls = add_category("Controls");
@@ -54,7 +55,9 @@ Catalog make_catalog() {
 
   auto views = add_category("Views");
   add_page(views, "tree", "Tree", make_tree_page);
-  add_page(views, "table", "Table", make_table_page);
+  auto table = add_page(views, "table", "Table", make_table_page);
+  add_page(table, "tree-table", "Tree table", make_tree_table_page);
+  add_page(table, "cell-spans", "Cell spans", make_cell_spans_page);
   add_page(views, "text-area", "Text area", make_text_area_page);
   add_page(views, "markdown", "Markdown", make_markdown_page);
   add_page(views, "scroll-pane", "Scroll pane", make_scroll_pane_page);

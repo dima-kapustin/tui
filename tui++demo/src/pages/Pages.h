@@ -30,6 +30,8 @@ std::shared_ptr<DemoPage> make_sound_page();
 std::shared_ptr<DemoPage> make_status_bar_page();
 std::shared_ptr<DemoPage> make_symbols_page();
 std::shared_ptr<DemoPage> make_table_page();
+std::shared_ptr<DemoPage> make_tree_table_page();
+std::shared_ptr<DemoPage> make_cell_spans_page();
 std::shared_ptr<DemoPage> make_text_area_page();
 std::shared_ptr<DemoPage> make_tree_page();
 std::shared_ptr<DemoPage> make_video_page();
