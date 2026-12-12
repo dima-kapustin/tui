@@ -7,6 +7,7 @@
 #include "Pages.h"
 
 #include <tui++/BorderLayout.h>
+#include <tui++/BoxLayout.h>
 #include <tui++/Button.h>
 #include <tui++/FlowLayout.h>
 #include <tui++/Menu.h>
@@ -120,7 +121,6 @@ protected:
     });
     controls->add(play);
     controls->add(stop);
-    add(controls, BorderLayout::NORTH);
 
     auto volume = make_component<Slider>(0, 100);
     volume->set_value(80);
@@ -130,7 +130,18 @@ protected:
         this->player->set_volume(volume->get_value() / 100.0);
       }
     });
-    add(volume, BorderLayout::CENTER);
+    this->volume = volume;
+
+    // The controls and the volume row share the top band: the slider must not
+    // fill the center, where its track would run down the whole page.
+    auto top = make_component<Panel>();
+    top->set_layout(std::make_shared<BoxLayout>(top.get(), BoxLayout::Y));
+    top->add(controls);
+    auto volume_row = make_component<Panel>();
+    volume_row->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, 2, 0));
+    volume_row->add(volume);
+    top->add(volume_row);
+    add(top, BorderLayout::NORTH);
 
     this->status = make_component<TextLine>(std::vector<std::string> { "File > Open loads a sound file" });
     add(this->status, BorderLayout::SOUTH);
@@ -153,14 +164,20 @@ private:
   }
 
   void apply_metric_sizes() {
+    auto metrics = screen.get_text_metrics();
+    auto line_height = metrics ? metrics->get_line_height() : 1;
+    if (this->volume) {
+      auto width = metrics ? 30 * metrics->get_char_width('M') : 30;
+      this->volume->set_preferred_size(Dimension { width, line_height });
+    }
     if (this->status) {
-      auto metrics = screen.get_text_metrics();
-      this->status->set_preferred_size(Dimension { 0, metrics ? metrics->get_line_height() : 1 });
+      this->status->set_preferred_size(Dimension { 0, line_height });
     }
   }
 
   std::shared_ptr<Sound> sound;
   std::shared_ptr<AudioPlayer> player;
+  std::shared_ptr<Slider> volume;
   std::shared_ptr<TextLine> status;
   std::filesystem::path path;
   bool looping = false;

@@ -33,6 +33,22 @@ void TextLine::set_text(std::string text) {
   repaint();
 }
 
+void TextLine::set_attributes(Attributes attributes) {
+  if (this->attributes == attributes) {
+    return;
+  }
+  this->attributes = attributes;
+  repaint();
+}
+
+void TextLine::set_alignment(HorizontalAlignment alignment) {
+  if (this->alignment == alignment) {
+    return;
+  }
+  this->alignment = alignment;
+  repaint();
+}
+
 void TextLine::measure() {
   auto metrics = screen.get_text_metrics();
   if (not metrics) {
@@ -56,7 +72,14 @@ void TextLine::paint(tui::Graphics &g) {
   }
   auto line_height = metrics->get_line_height();
   for (auto i = size_t { 0 }; i != this->lines.size(); ++i) {
-    g.draw_string(this->lines[i], 0, int(i) * line_height);
+    auto width = metrics->get_width(this->lines[i]);
+    auto x = 0;
+    if (this->alignment == HorizontalAlignment::CENTER) {
+      x = (get_width() - width) / 2;
+    } else if (this->alignment == HorizontalAlignment::RIGHT or this->alignment == HorizontalAlignment::TRAILING) {
+      x = get_width() - width;
+    }
+    g.draw_string(this->lines[i], std::max(0, x), int(i) * line_height, this->attributes);
   }
 }
 

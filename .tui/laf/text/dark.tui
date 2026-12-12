@@ -675,3 +675,9 @@ ScrollBar {
     BackgroundColor: Surface
     ForegroundColor: Subtle
 }
+
+// The cells a scroll view leaves uncovered take the text face, so a short
+// view and the rows beside it read as one surface.
+Viewport {
+    BackgroundColor: Surface
+}

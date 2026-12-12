@@ -41,7 +41,7 @@ int usage(char const *program) {
                "  text          cell-based escape-sequence terminal (default)\n"
                "  sixel         pixel-based sixel terminal\n"
                "  --theme NAME  a .tui file in .tui/laf/<backend> (default: built-in)\n"
-               "  --page ID     open a page directly (e.g. table, text-area, widgets)\n"
+               "  --page ID     open a page directly (e.g. table, text-area, text-style)\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
                "  --record FILE record the terminal output to FILE\n"
                "\n"
@@ -133,6 +133,7 @@ int main(int argc, char *argv[]) {
       load_theme(type);
       app->set_backend(type);
       laf::update_ui_tree(*app->get_frame());
+      app->refresh_tree_face();
       laf::reattach_frame(app->get_frame());
       continue;
     }
@@ -142,6 +143,7 @@ int main(int argc, char *argv[]) {
       load_theme(type);
       app->apply_theme(theme);
       laf::update_ui_tree(*app->get_frame());
+      app->refresh_tree_face();
       laf::reattach_frame(app->get_frame());
       continue;
     }

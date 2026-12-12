@@ -52,7 +52,6 @@ infoText: ToolTipInk
 
 Font {
     Family: "Monospaced"
-    Size: 16
     Style: PLAIN
 }
 
@@ -546,7 +545,6 @@ MarkdownView {
     Heading1 {
         ForegroundColor: Foam
         Font {
-            Size: 32
             Style: BOLD
         }
         Underline: DOUBLE
@@ -556,7 +554,6 @@ MarkdownView {
     Heading2 {
         ForegroundColor: Love
         Font {
-            Size: 28
             Style: BOLD
         }
         Underline: SINGLE
@@ -566,7 +563,6 @@ MarkdownView {
     Heading3 {
         ForegroundColor: Iris
         Font {
-            Size: 24
             Style: BOLD
         }
         Underline: SINGLE
@@ -574,14 +570,12 @@ MarkdownView {
 
     Heading4 {
         Font {
-            Size: 20
             Style: BOLD
         }
     }
 
     Heading5 {
         Font {
-            Size: 18
             Style: ITALIC
         }
         Underline: SINGLE
@@ -589,7 +583,6 @@ MarkdownView {
 
     Heading6 {
         Font {
-            Size: 16
             Style: ITALIC
         }
     }
@@ -669,4 +662,10 @@ LevelBar {
 ScrollBar {
     BackgroundColor: Surface
     ForegroundColor: Subtle
+}
+
+// The cells a scroll view leaves uncovered take the text face, so a short
+// view and the rows beside it read as one surface.
+Viewport {
+    BackgroundColor: Surface
 }

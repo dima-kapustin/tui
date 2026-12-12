@@ -28,7 +28,27 @@ Catalog make_catalog() {
   };
 
   auto controls = add_category("Controls");
-  add_page(controls, "widgets", "Widgets", make_widgets_page);
+  add_page(controls, "text-style", "Text style", [] {
+    return make_widgets_page(WidgetGroup::TEXT_STYLE);
+  });
+  add_page(controls, "alignment", "Alignment", [] {
+    return make_widgets_page(WidgetGroup::ALIGNMENT);
+  });
+  add_page(controls, "snapping", "Snapping", [] {
+    return make_widgets_page(WidgetGroup::SNAPPING);
+  });
+  add_page(controls, "combo-boxes", "Combo boxes", [] {
+    return make_widgets_page(WidgetGroup::COMBO_BOXES);
+  });
+  add_page(controls, "text-field", "Text field", [] {
+    return make_widgets_page(WidgetGroup::TEXT_FIELD);
+  });
+  add_page(controls, "switch", "Switch and button", [] {
+    return make_widgets_page(WidgetGroup::SWITCH_BUTTON);
+  });
+  add_page(controls, "dialogs", "Dialogs", [] {
+    return make_widgets_page(WidgetGroup::DIALOGS);
+  });
   add_page(controls, "button", "Button", make_button_page);
   add_page(controls, "list", "List", make_list_page);
 
@@ -63,7 +83,7 @@ Catalog make_catalog() {
 #endif
 #endif
 
-  catalog.default_page = "widgets";
+  catalog.default_page = "text-style";
   return catalog;
 }
 

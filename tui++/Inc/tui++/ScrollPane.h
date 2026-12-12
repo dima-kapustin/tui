@@ -33,8 +33,6 @@ public:
   };
 
 public:
-  ScrollPane();
-
   std::shared_ptr<Viewport> get_viewport() const {
     return this->viewport;
   }

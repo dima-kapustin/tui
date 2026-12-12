@@ -16,6 +16,8 @@ class Frame;
 class KeyEvent;
 class Menu;
 class MenuBar;
+class Panel;
+class ScrollPane;
 class SplitPane;
 class Tree;
 }
@@ -51,6 +53,10 @@ public:
   // Called after the theme was loaded into the look-and-feel.
   void apply_theme(std::string name);
 
+  // Reinstalls the tree's face after a frame-wide update_ui_tree walk, which
+  // resets the viewport to its generic theme color.
+  void refresh_tree_face();
+
   std::optional<std::string> take_backend_request();
   std::optional<std::string> take_theme_request();
 
@@ -65,6 +71,7 @@ private:
   void update_title();
   void update_description();
   void apply_divider_size();
+  void apply_tree_face();
 
   std::shared_ptr<DemoPage> active_page() const {
     return this->active;
@@ -78,6 +85,8 @@ private:
   std::shared_ptr<tui::Frame> frame;
   std::shared_ptr<tui::SplitPane> split;
   std::shared_ptr<tui::Tree> tree;
+  std::shared_ptr<tui::Panel> tree_panel;
+  std::shared_ptr<tui::ScrollPane> tree_scroll;
   std::shared_ptr<TextLine> description;
 
   std::unordered_map<std::string, std::shared_ptr<DemoPage>> pages;

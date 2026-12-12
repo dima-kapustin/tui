@@ -28,6 +28,7 @@
 #include <tui++/event/TreeSelectionEvent.h>
 #include <tui++/event/WindowEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/tree/DefaultTreeModel.h>
 
@@ -98,10 +99,13 @@ void DemoApp::build_ui() {
   pane->set_horizontal_scroll_bar_policy(ScrollPane::HORIZONTAL_SCROLLBAR_NEVER);
   pane->set_viewport_view(this->tree);
   left->add(pane, BorderLayout::CENTER);
+  this->tree_panel = left;
+  this->tree_scroll = pane;
 
   this->description = make_component<TextLine>();
   this->description->set_name("page description");
   left->add(this->description, BorderLayout::SOUTH);
+  apply_tree_face();
 
   this->split->set_left_component(left);
 
@@ -330,6 +334,7 @@ void DemoApp::prepare_backend_switch() {
 void DemoApp::set_backend(std::string backend) {
   this->backend = std::move(backend);
   apply_divider_size();
+  apply_tree_face();
   if (this->active) {
     this->active->set_backend(this->backend);
     this->active->update_theme();
@@ -344,17 +349,41 @@ void DemoApp::set_backend(std::string backend) {
 
 void DemoApp::apply_theme(std::string name) {
   this->theme_name = std::move(name);
+  apply_tree_face();
   if (this->active) {
     this->active->update_theme();
   }
   rebuild_menu_bar();
 }
 
+void DemoApp::refresh_tree_face() {
+  apply_tree_face();
+}
+
 void DemoApp::apply_divider_size() {
-  if (not this->split or not screen.get_text_metrics()) {
+  auto metrics = screen.get_text_metrics();
+  if (not this->split or not metrics) {
     return;
   }
-  this->split->set_divider_location(24 * screen.get_text_metrics()->get_char_width('M'));
+  // 24 tree cells, but never more than half the screen: on a sixel cell wider
+  // than the terminal's text cell the fixed count would otherwise hand the
+  // whole frame to the tree.
+  auto location = std::min(24 * metrics->get_char_width('M'), screen.get_size().width / 2);
+  this->split->set_divider_location(location);
+}
+
+void DemoApp::apply_tree_face() {
+  // The tree's rows sit on Tree.BackgroundColor; the scroll pane's viewport
+  // paints the cells below the last row, so it takes the same face instead of
+  // the theme's generic viewport color.
+  auto face = laf::LookAndFeel::get<std::optional<Color>>("Tree.BackgroundColor");
+  if (this->tree_scroll) {
+    this->tree_scroll->set_background_color(face);
+    this->tree_scroll->get_viewport()->set_background_color(face);
+  }
+  if (this->tree_panel) {
+    this->tree_panel->set_background_color(face);
+  }
 }
 
 void DemoApp::update_title() {

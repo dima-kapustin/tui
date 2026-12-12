@@ -9,6 +9,7 @@
 #include "Pages.h"
 
 #include <tui++/AbstractButton.h>
+#include <tui++/Attributes.h>
 #include <tui++/BorderLayout.h>
 #include <tui++/BoxLayout.h>
 #include <tui++/Button.h>
@@ -18,6 +19,7 @@
 #include <tui++/ComboBox.h>
 #include <tui++/Dialog.h>
 #include <tui++/FlowLayout.h>
+#include <tui++/HorizontalAlignment.h>
 #include <tui++/Menu.h>
 #include <tui++/Messages.h>
 #include <tui++/Panel.h>
@@ -25,8 +27,10 @@
 #include <tui++/Shadow.h>
 #include <tui++/RadioButton.h>
 #include <tui++/RadioButtonMenuItem.h>
+#include <tui++/Screen.h>
 #include <tui++/Switch.h>
 #include <tui++/TextField.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/ToggleButton.h>
 #include <tui++/border/EmptyBorder.h>
 
@@ -36,6 +40,7 @@
 #include <tui++/event/PopupMenuEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -53,43 +58,76 @@ std::string on_off(bool value) {
   return value ? "on" : "off";
 }
 
+std::string group_title(WidgetGroup group) {
+  switch (group) {
+  case WidgetGroup::TEXT_STYLE:
+    return "Text style";
+  case WidgetGroup::ALIGNMENT:
+    return "Alignment";
+  case WidgetGroup::SNAPPING:
+    return "Snapping";
+  case WidgetGroup::COMBO_BOXES:
+    return "Combo boxes";
+  case WidgetGroup::TEXT_FIELD:
+    return "Text field";
+  case WidgetGroup::SWITCH_BUTTON:
+    return "Switch and button";
+  case WidgetGroup::DIALOGS:
+    return "Dialogs";
+  }
+  return "Widgets";
+}
+
+std::vector<std::string> group_description(WidgetGroup group) {
+  switch (group) {
+  case WidgetGroup::TEXT_STYLE:
+    return { "Bold, italic and underline toggles over a live preview.", "View > Density spaces the heading, controls and preview." };
+  case WidgetGroup::ALIGNMENT:
+    return { "Radio buttons in one group align the sample text.", "View > Density spaces the heading, controls and preview." };
+  case WidgetGroup::SNAPPING:
+    return { "Grouped check boxes for grid snapping and guides.", "View > Density spaces the heading and controls." };
+  case WidgetGroup::COMBO_BOXES:
+    return { "An editable lookup and a fixed dropdown, both with", "the keyboard and mouse paths." };
+  case WidgetGroup::TEXT_FIELD:
+    return { "Caret, selection, clipboard and the context menu on a", "text field; the dialogs edit the same comment." };
+  case WidgetGroup::SWITCH_BUTTON:
+    return { "A rounded switch and a shadowed button side by side." };
+  case WidgetGroup::DIALOGS:
+    return { "Modal and modeless dialogs owned by the frame;", "the status row tracks the state they edit." };
+  }
+  return { };
+}
+
 class WidgetsPage final: public DemoPage {
 public:
+  explicit WidgetsPage(WidgetGroup group) :
+      group(group) {
+  }
+
   std::string get_title() const override {
-    return "Widgets";
+    return group_title(this->group);
   }
 
   std::vector<std::string> description() const override {
-    return {
-      "Toggles, check boxes, radio buttons, the switch, combo boxes, a text",
-      "field, context menus and the modal/modeless dialogs on one page.",
-    };
+    return group_description(this->group);
   }
 
   std::vector<std::shared_ptr<Menu>> create_menus() override {
     auto view = make_component<Menu>("View");
     view->set_mnemonic('V');
-    add_check_item(view, "Word wrap", 'W', this->wrap_on, [this](bool selected) {
-      this->wrap_on = selected;
-      refresh_status();
-    });
-    view->add_separator();
     auto density = make_component<Menu>("Density");
-    auto group = std::make_shared<ButtonGroup>();
-    add_radio_item(density, group, "Compact", 0, this->density == 0, [this] {
-      this->density = 0;
-      refresh_status();
+    auto density_group = std::make_shared<ButtonGroup>();
+    add_radio_item(density, density_group, "Compact", 0, this->density == 0, [this] {
+      set_density(0);
     });
-    add_radio_item(density, group, "Comfortable", 0, this->density == 1, [this] {
-      this->density = 1;
-      refresh_status();
+    add_radio_item(density, density_group, "Comfortable", 0, this->density == 1, [this] {
+      set_density(1);
     });
-    add_radio_item(density, group, "Roomier", 0, this->density == 2, [this] {
-      this->density = 2;
-      refresh_status();
+    add_radio_item(density, density_group, "Roomier", 0, this->density == 2, [this] {
+      set_density(2);
     });
     view->add(density);
-    this->density_group = std::move(group);
+    this->density_group = std::move(density_group);
 
     auto dialogs = make_component<Menu>("Dialogs");
     dialogs->set_mnemonic('D');
@@ -123,9 +161,16 @@ public:
   // The controls keep their state across a backend switch; the host's
   // update_ui_tree re-measures them in place (the dialogs through update_theme).
   void apply_backend() override {
+    for (auto &&label : this->labels) {
+      label->measure();
+    }
+    if (this->preview) {
+      this->preview->measure();
+    }
     if (this->status) {
       this->status->measure();
     }
+    apply_density();
   }
 
 protected:
@@ -171,6 +216,9 @@ protected:
     auto comment = make_component<TextField>("", 34);
     comment->set_placeholder("type here");
 
+    auto preview = make_component<TextLine>(std::vector<std::string> { "The quick brown fox jumps over the lazy dog." });
+    this->preview = preview;
+
     bold->set_tool_tip_text("Toggle bold text");
     guides->set_tool_tip_text("Show alignment guides");
     this->guides_box = guides;
@@ -179,12 +227,31 @@ protected:
 
     auto status = make_component<TextLine>();
     this->status = status;
-    auto refresh = [=] {
+    auto update_preview = [preview, bold, italic, underline, align_left, align_center, align_right] {
+      auto attributes = Attributes { };
+      if (bold->is_selected()) {
+        attributes |= Attribute::BOLD;
+      }
+      if (italic->is_selected()) {
+        attributes |= Attribute::ITALIC;
+      }
+      if (underline->is_selected()) {
+        attributes |= Attribute::UNDERLINE;
+      }
+      preview->set_attributes(attributes);
+      auto alignment = align_center->is_selected() ? HorizontalAlignment::CENTER
+          : align_right->is_selected()         ? HorizontalAlignment::RIGHT
+                                                : HorizontalAlignment::LEFT;
+      preview->set_alignment(alignment);
+    };
+    auto refresh = [this, update_preview, bold, italic, underline, align_left, align_center, align_right, snap, guides, city, size, comment, status] {
+      update_preview();
       auto text = std::string { "bold=" + on_off(bold->is_selected()) + " italic=" + on_off(italic->is_selected()) + " underline=" + on_off(underline->is_selected()) };
       text += " | align=" + std::string(align_left->is_selected() ? "left" : align_center->is_selected() ? "center" : align_right->is_selected() ? "right" : "none");
       text += " | snap=" + on_off(snap->is_selected()) + " guides=" + on_off(guides->is_selected());
       text += " | city=" + city->get_field_text() + " size=" + size->get_selected_item();
       text += " | text=\"" + comment->get_text() + "\"";
+      text += " | density=" + density_name();
       auto locale = Messages::get_locale();
       text += " | lang=" + (locale.empty() ? std::string { "en" } : locale);
       status->set_text(text);
@@ -223,8 +290,14 @@ protected:
       refresh();
     });
 
+    // View > Density owns the blank rows between the leaf's blocks: each
+    // spacer's height is the density count times the backend's line height.
+    this->gaps.clear();
+    this->labels.clear();
     auto panel = make_component<Panel>();
     panel->set_layout(std::make_shared<BoxLayout>(panel.get(), BoxLayout::Y));
+    this->blocks = panel;
+    auto line_height = screen.get_text_metrics() ? screen.get_text_metrics()->get_line_height() : 1;
     auto heading = [](std::string text) {
       return make_component<TextLine>(std::vector<std::string> { std::move(text) });
     };
@@ -233,43 +306,86 @@ protected:
       row->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, 2, 0));
       return row;
     };
+    auto gap = [this, line_height] {
+      auto spacer = make_component<Panel>();
+      auto height = this->density * line_height;
+      spacer->set_preferred_size(Dimension { 0, height });
+      spacer->set_maximum_size(Dimension { Dimension::max().width, height });
+      this->gaps.push_back(spacer);
+      return spacer;
+    };
+    auto block = [&](std::string text, std::shared_ptr<Component> const &content) {
+      auto label = heading(std::move(text));
+      this->labels.push_back(label);
+      panel->add(label);
+      panel->add(gap());
+      panel->add(content);
+    };
 
     auto row1 = row();
     row1->add(bold);
     row1->add(italic);
     row1->add(underline);
-    panel->add(heading("Text style (toggle button, check boxes):"));
-    panel->add(row1);
 
     auto row2 = row();
     row2->add(align_left);
     row2->add(align_center);
     row2->add(align_right);
-    panel->add(heading("Alignment (radio buttons in one group):"));
-    panel->add(row2);
 
     auto row3 = row();
     row3->add(snap);
     row3->add(guides);
-    panel->add(heading("Snapping (grouped check boxes):"));
-    panel->add(row3);
 
     auto row4 = row();
     row4->add(city);
     row4->add(size);
-    panel->add(heading("Combo boxes (editable lookup / dropdown):"));
-    panel->add(row4);
 
     auto row5 = row();
     row5->add(comment);
-    panel->add(heading("Text field (caret, selection, clipboard, context menu):"));
-    panel->add(row5);
 
     auto row6 = row();
     row6->add(switch_guides);
     row6->add(reset);
-    panel->add(heading("Switch (rounded track) and a shadowed button:"));
-    panel->add(row6);
+
+    switch (this->group) {
+    case WidgetGroup::TEXT_STYLE:
+      block("Bold, italic and underline (toggle button, check boxes):", row1);
+      panel->add(gap());
+      panel->add(preview);
+      break;
+    case WidgetGroup::ALIGNMENT:
+      block("Alignment (radio buttons in one group):", row2);
+      panel->add(gap());
+      panel->add(preview);
+      break;
+    case WidgetGroup::SNAPPING:
+      block("Snapping (grouped check boxes):", row3);
+      break;
+    case WidgetGroup::COMBO_BOXES:
+      block("Combo boxes (editable lookup / dropdown):", row4);
+      break;
+    case WidgetGroup::TEXT_FIELD:
+      block("Text field (caret, selection, clipboard, context menu):", row5);
+      break;
+    case WidgetGroup::SWITCH_BUTTON:
+      block("Switch (rounded track) and a shadowed button:", row6);
+      break;
+    case WidgetGroup::DIALOGS: {
+      auto dialogs_row = row();
+      auto modal = make_component<Button>("Modal Dialog...");
+      modal->add_listener([this](ActionEvent &) {
+        show_edit_comment();
+      });
+      auto modeless = make_component<Button>("Modeless Dialog...");
+      modeless->add_listener([this](ActionEvent &) {
+        show_guides();
+      });
+      dialogs_row->add(modal);
+      dialogs_row->add(modeless);
+      block("Modal and modeless dialogs:", dialogs_row);
+      break;
+    }
+    }
 
     // The context menu: a check row, plain rows, a separator, a radio
     // submenu and the dialog rows.
@@ -428,6 +544,43 @@ private:
     this->guides_dialog->set_visible(true);
   }
 
+  void set_density(int value) {
+    if (this->density == value) {
+      return;
+    }
+    this->density = value;
+    apply_density();
+    refresh_status();
+  }
+
+  // Re-sizes every spacer from the current density and the backend's line
+  // height; called when either changes.
+  void apply_density() {
+    auto line_height = screen.get_text_metrics() ? screen.get_text_metrics()->get_line_height() : 1;
+    auto height = this->density * line_height;
+    for (auto &&gap : this->gaps) {
+      gap->set_preferred_size(Dimension { 0, height });
+      // The spacer must not absorb the page's spare height: its maximum keeps
+      // the gap exactly the density's size, so the setting is visible.
+      gap->set_maximum_size(Dimension { Dimension::max().width, height });
+    }
+    if (this->blocks) {
+      this->blocks->invalidate();
+    }
+    revalidate();
+  }
+
+  std::string density_name() const {
+    switch (this->density) {
+    case 0:
+      return "compact";
+    case 2:
+      return "roomier";
+    default:
+      return "comfortable";
+    }
+  }
+
   void refresh_status() {
     if (this->refresh_fn) {
       this->refresh_fn();
@@ -441,16 +594,20 @@ private:
   std::shared_ptr<CheckBox> guides_box;
   std::shared_ptr<CheckBox> dialog_guides;
   std::shared_ptr<TextLine> status;
+  std::shared_ptr<TextLine> preview;
+  std::shared_ptr<Panel> blocks;
   std::shared_ptr<ButtonGroup> density_group;
   std::function<void()> refresh_fn;
-  bool wrap_on = true;
+  std::vector<std::shared_ptr<TextLine>> labels;
+  std::vector<std::shared_ptr<Panel>> gaps;
+  WidgetGroup group;
   int density = 1;
 };
 
 }
 
-std::shared_ptr<DemoPage> make_widgets_page() {
-  return make_component<WidgetsPage>();
+std::shared_ptr<DemoPage> make_widgets_page(WidgetGroup group) {
+  return make_component<WidgetsPage>(group);
 }
 
 }

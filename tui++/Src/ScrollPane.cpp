@@ -31,10 +31,6 @@ constexpr int MAX_LAYOUT_PASSES = 4;
 
 }
 
-ScrollPane::ScrollPane() {
-  set_background_color(Color { 8, 8, 12 });
-}
-
 void ScrollPane::init() {
   base::init();
   // The children are created here (not in the constructor): their own init()

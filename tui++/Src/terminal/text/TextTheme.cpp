@@ -535,6 +535,12 @@ void TextTheme::init_component_defaults() {
   put("ScrollBar.BackgroundColor", Color { 42, 44, 52 });
   put("ScrollBar.ForegroundColor", Color { 150, 150, 158 });
 
+  // The cells a view leaves uncovered take the text area's near-black face,
+  // so the area's own cells and the exposed column read as one surface. A
+  // theme or a program may override the key to paint the exposed cells in the
+  // view's own color instead.
+  put("Viewport.BackgroundColor", Color { 12, 12, 16 });
+
   // The slider paints its track as a quiet line and its thumb as the text
   // color, so the value reads against either a light or a dark face.
   put("Slider.TrackColor", Color { 150, 150, 158 });

@@ -76,11 +76,11 @@ void install_translations() {
     { "Alignment", "Ausrichtung", "Alignement", "Выравнивание", "对齐" },
 
     // The widget page's headings.
-    { "Text style (toggle button, check boxes):",
-      "Textstil (Umschalter, Kontrollkästchen):",
-      "Style du texte (bouton bascule, cases à cocher) :",
-      "Стиль текста (кнопка-переключатель, флажки):",
-      "文本样式（切换按钮、复选框）：" },
+    { "Bold, italic and underline (toggle button, check boxes):",
+      "Fett, kursiv und unterstrichen (Umschalter, Kontrollkästchen):",
+      "Gras, italique et souligné (bouton bascule, cases à cocher) :",
+      "Полужирный, курсив и подчёркивание (кнопка-переключатель, флажки):",
+      "粗体、斜体与下划线（切换按钮、复选框）：" },
     { "Alignment (radio buttons in one group):",
       "Ausrichtung (Optionsfelder einer Gruppe):",
       "Alignement (boutons radio d'un groupe) :",
@@ -106,6 +106,11 @@ void install_translations() {
       "Interrupteur (piste arrondie) et un bouton ombré :",
       "Переключатель (округлая дорожка) и кнопка с тенью:",
       "开关（圆角轨道）与带阴影的按钮：" },
+    { "Modal and modeless dialogs:",
+      "Modale und nichtmodale Dialoge:",
+      "Dialogues modaux et non modaux :",
+      "Модальные и немодальные диалоги:",
+      "模态与非模态对话框：" },
   };
 
   for (auto &&translation : translations) {

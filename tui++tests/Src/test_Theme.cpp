@@ -33,6 +33,7 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/SyntaxStyle.h>
+#include <tui++/lookandfeel/sixel/SixelLookAndFeel.h>
 
 #include <tui++/MenuSelectionManager.h>
 #include <tui++/event/MouseEvent.h>
@@ -511,6 +512,7 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
   assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
   assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x3F, 0x7F, 0x5F }));
+  assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
   assert(theme->get_border("ColorChooser.Border"));
@@ -559,8 +561,12 @@ void test_example_sixel_theme_file() {
       continue;
     }
 
-    auto theme = std::make_shared<SixelTheme>();
-    assert(theme->load_file(path));
+    // The pixel metrics the sixel theme derives are applied by its look-and-
+    // feel, so initialize it the way the terminal does before loading the
+    // file over it.
+    auto laf = laf::SixelLookAndFeel { };
+    assert(laf.load_theme(path));
+    auto theme = laf.get_theme();
     assert(theme->get<Font>("Font").get_size() == 16);
     auto placeholder = theme->get<std::optional<Color>>("TextField.PlaceholderColor");
     assert(placeholder);
@@ -579,6 +585,7 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.LevelColor"));
+    assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
     assert(theme->get_border("ColorChooser.Border"));
@@ -660,6 +667,7 @@ void test_theme_palette_matches_across_backends() {
       "Slider.ThumbColor",
       "LevelBar.LevelColor",
       "ScrollBar.BackgroundColor",
+      "Viewport.BackgroundColor",
   };
   for (auto &&name : { "light", "dark" }) {
     auto text_path = find_theme_file(name);

@@ -1,11 +1,13 @@
 #include <tui++/Viewport.h>
 #include <tui++/Component.h>
 #include <tui++/Graphics.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 
 namespace tui {
 
-Viewport::Viewport() {
-  set_background_color(Color { 12, 12, 16 });
+void Viewport::update_ui() {
+  base::update_ui();
+  set_background_color(laf::LookAndFeel::get<std::optional<Color>>("Viewport.BackgroundColor"));
 }
 
 void Viewport::fire_state_changed() {

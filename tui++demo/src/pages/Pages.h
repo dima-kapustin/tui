@@ -6,6 +6,16 @@ namespace demo {
 
 class DemoPage;
 
+enum class WidgetGroup {
+  TEXT_STYLE,
+  ALIGNMENT,
+  SNAPPING,
+  COMBO_BOXES,
+  TEXT_FIELD,
+  SWITCH_BUTTON,
+  DIALOGS,
+};
+
 std::shared_ptr<DemoPage> make_background_page();
 std::shared_ptr<DemoPage> make_button_page();
 std::shared_ptr<DemoPage> make_file_chooser_page();
@@ -23,6 +33,6 @@ std::shared_ptr<DemoPage> make_table_page();
 std::shared_ptr<DemoPage> make_text_area_page();
 std::shared_ptr<DemoPage> make_tree_page();
 std::shared_ptr<DemoPage> make_video_page();
-std::shared_ptr<DemoPage> make_widgets_page();
+std::shared_ptr<DemoPage> make_widgets_page(WidgetGroup group);
 
 }

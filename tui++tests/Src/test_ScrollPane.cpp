@@ -12,6 +12,7 @@
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <cassert>
@@ -264,6 +265,18 @@ void test_viewport_extent_changes() {
   assert(events == 1);
 }
 
+void test_viewport_face() {
+  // The cells a view leaves uncovered take the theme's viewport color; the
+  // pane's own viewport is installed the same way.
+  terminal.set_type("text");
+  auto face = laf::LookAndFeel::get<std::optional<Color>>("Viewport.BackgroundColor");
+  assert(face);
+  auto viewport = make_component<Viewport>();
+  assert(viewport->get_background_color() == face);
+  auto pane = make_pane();
+  assert(pane->get_viewport()->get_background_color() == face);
+}
+
 void test_model_invariants() {
   // DefaultBoundedRangeModel invariants: value in
   // [minimum, maximum - extent]; adjusting one property adjusts the others.
@@ -508,6 +521,7 @@ void test_ScrollPane() {
   test_scroll_sync();
   test_view_size_growth();
   test_viewport_extent_changes();
+  test_viewport_face();
   test_model_invariants();
   test_scrollbar_mouse_drag();
   test_text_area_horizontal_scroll();

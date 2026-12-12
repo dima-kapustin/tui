@@ -19,7 +19,9 @@ class Viewport: public ComponentExtension<Component, ChangeEvent> {
   using base = ComponentExtension<Component, ChangeEvent>;
 
 public:
-  Viewport();
+  // The exposed cells take the theme's viewport color; re-read on a live
+  // look-and-feel switch through update_ui.
+  void update_ui() override;
 
   // The component displayed through this viewport (at most one).
   void set_view(const std::shared_ptr<Component> &view);
