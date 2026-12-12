@@ -497,6 +497,17 @@ public:
   };
   static std::optional<Win32InputKey> decode_win32_input_key(std::vector<unsigned> const &params);
 
+  // The text of a bracketed paste after win32-input-mode encoded it: Windows
+  // Terminal's ConPTY delivers the payload's control characters (a pasted line
+  // break among them) as `CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _` reports, which
+  // the raw paste accumulator keeps as data. Decode each six-field report back
+  // to the text it stands for:
+  //   - Enter, Tab and Space -> '\n', '\t' and ' ';
+  //   - a printable Uc -> its UTF-8 bytes, surrogate pairs combined;
+  //   - a key-up or another special key -> nothing.
+  // Every other byte, ANSI styling included, passes through unchanged.
+  static std::string decode_win32_paste(std::string_view text);
+
   // Posts an input event on the screen queue, the way the parser does after
   // decoding one report/sequence. The keyboard entry points target the
   // focused window; the mouse ones retarget to the component under the

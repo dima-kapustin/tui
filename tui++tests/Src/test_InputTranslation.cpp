@@ -357,6 +357,46 @@ void test_win32_input_decode() {
   auto repeat = decode({ 13, 28, 13, 1, 0, 3 });
   CHECK(repeat.has_value());
   CHECK(repeat->repeat == 3);
+
+  // A bracketed paste in win32-input-mode carries its line breaks and other
+  // control characters as reports; the paste decoder turns them back into text
+  // instead of leaving the report bytes in the document (the Windows
+  // Terminal/ConPTY case, microsoft/terminal#17656).
+  auto paste = [](std::string_view text) {
+    return Terminal::decode_win32_paste(text);
+  };
+
+  // Enter down/up becomes one newline; the line break is preserved, not
+  // stripped.
+  CHECK(paste("a\x1b[13;28;13;1;0;1_\x1b[13;28;13;0;0;1_b") == "a\nb");
+
+  // The repeat count applies to the decoded text too.
+  CHECK(paste("a\x1b[13;28;13;1;0;2_b") == "a\n\nb");
+
+  // Printable records carry their character; Tab and Space are text too.
+  CHECK(paste("a\x1b[0;0;97;1;0;1_b") == "aab");
+  CHECK(paste("a\x1b[0;0;9;1;0;1_b") == "a\tb");
+  CHECK(paste("a\x1b[0;0;32;1;0;1_b") == "a b");
+
+  // A UTF-16 surrogate pair arrives as two records and becomes one code point.
+  CHECK(paste("a\x1b[0;0;55357;1;0;1_\x1b[0;0;56832;1;0;1_b") == "a\xF0\x9F\x98\x80" "b");
+
+  // A key-up record alone stands for no text.
+  CHECK(paste("\x1b[13;28;13;0;0;1_").empty());
+
+  // Everything that is not an exact six-field report is left alone: plain
+  // text, CRLF, UTF-8, ANSI styling, the literal '?' of a rendered ESC, and a
+  // report cut off before its terminator.
+  CHECK(paste("a\r\nb\tc ?[not a report]") == "a\r\nb\tc ?[not a report]");
+  CHECK(paste("h\xC3\xA9llo, \xE4\xB8\x96\xE7\x95\x8C") == "h\xC3\xA9llo, \xE4\xB8\x96\xE7\x95\x8C");
+  CHECK(paste("a\x1b[1;31mred\x1b[0m") == "a\x1b[1;31mred\x1b[0m");
+  CHECK(paste("a?[13;28;13;1;0;1_b") == "a?[13;28;13;1;0;1_b");
+  CHECK(paste("a\x1b[13;28") == "a\x1b[13;28");
+
+  // A six-field report that names no key is dropped rather than left as
+  // escape data; a seventh field makes it ordinary text again.
+  CHECK(paste("a\x1b[1;2;3;4;0;6_b") == "ab");
+  CHECK(paste("a\x1b[13;28;13;1;0;1;2_b") == "a\x1b[13;28;13;1;0;1;2_b");
 }
 
 // ---------------------------------------------------------------------------

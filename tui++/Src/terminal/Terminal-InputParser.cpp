@@ -603,6 +603,93 @@ std::optional<Terminal::Win32InputKey> Terminal::decode_win32_input_key(std::vec
   return std::nullopt;
 }
 
+std::string Terminal::decode_win32_paste(std::string_view text) {
+  auto result = std::string { };
+  result.reserve(text.size());
+  auto params = std::vector<unsigned> { };
+  params.reserve(6);
+  auto pending_high_surrogate = char32_t { 0 };
+
+  auto append = [&](Win32InputKey const &key) {
+    auto repeat = key.repeat ? key.repeat : 1;
+    if (key.typed) {
+      auto code = key.char_code.get_code();
+      if (code >= 0xD800 and code <= 0xDBFF) {
+        pending_high_surrogate = code;
+        return;
+      }
+      if (code >= 0xDC00 and code <= 0xDFFF) {
+        if (not pending_high_surrogate) {
+          return;
+        }
+        code = 0x10000 + ((pending_high_surrogate - 0xD800) << 10) + (code - 0xDC00);
+      }
+      pending_high_surrogate = 0;
+      auto bytes = util::to_utf8(code);
+      for (auto i = 0u; i < repeat; ++i) {
+        result += bytes;
+      }
+      return;
+    }
+    switch (key.key_code) {
+    case KeyEvent::VK_ENTER:
+      result.append(repeat, '\n');
+      break;
+    case KeyEvent::VK_TAB:
+      result.append(repeat, '\t');
+      break;
+    case KeyEvent::VK_SPACE:
+      result.append(repeat, ' ');
+      break;
+    default:
+      break;
+    }
+  };
+
+  for (auto i = std::size_t { 0 }; i < text.size();) {
+    // Only an exact six-field `CSI ... _` report is decoded; any other byte,
+    // ANSI styling included, is copied as it is.
+    if (text[i] != '\x1b' or i + 1 >= text.size() or text[i + 1] != '[') {
+      result.push_back(text[i++]);
+      continue;
+    }
+
+    auto next = i + 2;
+    params.clear();
+    auto report = true;
+    for (auto field = 0; field < 6; ++field) {
+      if (field > 0) {
+        if (next >= text.size() or text[next] != ';') {
+          report = false;
+          break;
+        }
+        ++next;
+      }
+      auto value = 0u;
+      auto digits = next;
+      while (next < text.size() and text[next] >= '0' and text[next] <= '9') {
+        value = value * 10 + unsigned(text[next] - '0');
+        ++next;
+      }
+      if (next == digits) {
+        report = false;
+        break;
+      }
+      params.push_back(value);
+    }
+    if (not report or next >= text.size() or text[next] != '_') {
+      result.push_back(text[i++]);
+      continue;
+    }
+
+    if (auto key = decode_win32_input_key(params)) {
+      append(*key);
+    }
+    i = next + 1;
+  }
+  return result;
+}
+
 void Terminal::InputParser::parse_csi_selector() {
   auto selector = consume();
   if (selector == '~' and this->csi_params.size() == 1 and this->csi_params[0] == 200) {
@@ -657,7 +744,10 @@ void Terminal::InputParser::parse_paste() {
     }
     if (this->paste.feed(c)) {
       this->pasting = false;
-      this->terminal.new_paste_event(this->paste.take());
+      // ConPTY in win32-input-mode encodes the payload's control characters
+      // (a pasted line break among them) as key reports; decode them back to
+      // text before the text components see the payload.
+      this->terminal.new_paste_event(Terminal::decode_win32_paste(this->paste.take()));
       return;
     }
   }

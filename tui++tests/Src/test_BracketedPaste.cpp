@@ -8,6 +8,7 @@
 #include <tui++/TextField.h>
 #include <tui++/event/PasteEvent.h>
 #include <tui++/terminal/BracketedPaste.h>
+#include <tui++/terminal/Terminal.h>
 
 #include <chrono>
 #include <cstdio>
@@ -74,6 +75,55 @@ void test_payload() {
   CHECK(decode("abcdef\x1b[201~", 4) == "abcd");
 }
 
+void test_win32_paste_reports() {
+  // A Windows Terminal/ConPTY paste in win32-input-mode keeps the real paste
+  // markers but encodes the payload's line breaks as key reports. The parser
+  // consumes ESC[200~; the accumulator sees only the payload. It keeps the
+  // report bytes, and the decoder restores the newline before the text
+  // components insert the block.
+  auto const enter_down = std::string_view { "\x1b[13;28;13;1;0;1_" };
+  auto const enter_up = std::string_view { "\x1b[13;28;13;0;0;1_" };
+  auto block = std::string { "a" };
+  block += enter_down;
+  block += enter_up;
+  block += "b\x1b[201~";
+
+  auto paste = BracketedPaste { };
+  for (auto c : block) {
+    if (paste.feed(c)) {
+      break;
+    }
+  }
+  CHECK(paste.ended());
+
+  auto decoded = Terminal::decode_win32_paste(paste.take());
+  CHECK(decoded == "a\nb");
+  CHECK(decoded.find('\x1b') == std::string::npos);
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 40, 10 });
+
+  auto field = make_component<TextField>();
+  auto area = make_component<TextArea>();
+  frame->get_content_pane()->add(field);
+  frame->get_content_pane()->add(area);
+  frame->set_visible(true);
+  drain();
+
+  auto field_paste = PasteEvent { field, decoded };
+  field->dispatch_event(field_paste);
+  CHECK(field->get_text() == "a b");
+  CHECK(field_paste.consumed);
+
+  auto area_paste = PasteEvent { area, decoded };
+  area->dispatch_event(area_paste);
+  CHECK(area->get_text() == "a\nb");
+  CHECK(area_paste.consumed);
+
+  frame->set_visible(false);
+  drain();
+}
+
 void test_widget_insertion() {
   auto frame = make_component<Frame>();
   frame->set_size({ 40, 10 });
@@ -118,5 +168,6 @@ void test_BracketedPaste() {
   std::fprintf(stderr, "test_BracketedPaste: payload decoding and text insertion\n");
   test_payload();
   test_widget_insertion();
+  test_win32_paste_reports();
   std::fprintf(stderr, "test_BracketedPaste: ok\n");
 }
