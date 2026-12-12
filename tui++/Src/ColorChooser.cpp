@@ -2,8 +2,10 @@
 
 #include <tui++/ComboBox.h>
 #include <tui++/Dialog.h>
+#include <tui++/FlowLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
+#include <tui++/Image.h>
 #include <tui++/Palette.h>
 #include <tui++/Panel.h>
 #include <tui++/Popup.h>
@@ -11,12 +13,12 @@
 #include <tui++/Scrollable.h>
 #include <tui++/Screen.h>
 #include <tui++/Slider.h>
+#include <tui++/Symbols.h>
 #include <tui++/TextField.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
 #include <tui++/Window.h>
 
-#include <tui++/BoxLayout.h>
 #include <tui++/BorderLayout.h>
 #include <tui++/ColumnLayout.h>
 #include <tui++/border/EmptyBorder.h>
@@ -33,6 +35,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
@@ -48,6 +51,10 @@ constexpr auto COLUMN_CELLS = 25;
 
 // The swatch grid fits this many 2-cell swatches in one COLUMN_CELLS row.
 constexpr auto SWATCHES_PER_ROW = 8;
+
+// A normal palette scales its swatches up to this factor when the pane is
+// wider and taller than the packed column; dense palettes keep their table.
+constexpr auto MAX_SWATCH_SCALE = 4;
 
 // A dense (256-entry) palette uses sixteen columns that share the viewport
 // width, and the palette pane holds this many rows at most, with a scroll
@@ -243,20 +250,201 @@ protected:
   friend auto make_component(Args&&...);
 };
 
-// The swatch grid lays its cells out itself: a normal palette shows fixed
-// 2-cell swatches with one-cell gaps, and a dense palette splits the viewport
-// width into sixteen columns, so the palette stretches with the pane instead
-// of leaving margins around fixed one-cell swatches. A grid shorter than the
-// viewport is centred in it (the palette pane keeps one height for every
-// palette, so a short palette would otherwise sit at the top of an empty
-// area); a taller grid scrolls.
+class ColorPlane;
+class ColorPlaneDragObserver;
+
+// The true-color palette: red across, green up, blue from the current color.
+// A press or drag picks the red and green of the point; a circle in the
+// inverse of the point's color marks the current color. The gradient is an
+// image drawn with draw_image, so the text backend paints it as block art and
+// the pixel backend as pixels.
+class ColorPlane: public ComponentExtension<Component, ChangeEvent> {
+  using base = ComponentExtension<Component, ChangeEvent>;
+
+  Color color { 255, 255, 255 };
+  std::shared_ptr<Image> image;
+  int image_blue = -1;
+  std::shared_ptr<EventListener<Event>> drag_observer;
+
+  void ensure_image(int width, int height) {
+    auto image_width = std::clamp(width, 2, 256);
+    auto image_height = std::clamp(height, 2, 256);
+    if (this->image and this->image->get_width() == image_width and this->image->get_height() == image_height and this->image_blue == this->color.blue()) {
+      return;
+    }
+    auto pixels = std::vector<std::uint8_t>(std::size_t(image_width) * image_height * 4);
+    for (auto y = 0; y < image_height; ++y) {
+      auto green = std::uint8_t(255 - y * 255 / (image_height - 1));
+      for (auto x = 0; x < image_width; ++x) {
+        auto red = std::uint8_t(x * 255 / (image_width - 1));
+        auto *pixel = pixels.data() + (std::size_t(y) * image_width + x) * 4;
+        pixel[0] = red;
+        pixel[1] = green;
+        pixel[2] = this->color.blue();
+        pixel[3] = 255;
+      }
+    }
+    this->image = Image::from_rgba(image_width, image_height, std::move(pixels));
+    this->image_blue = this->color.blue();
+  }
+
+  void register_drag_observer();
+  void unregister_drag_observer();
+
+  friend class ColorPlaneDragObserver;
+
+public:
+  Color get_color() const {
+    return this->color;
+  }
+
+  void set_color(Color const &value) {
+    if (this->color != value) {
+      this->color = value;
+      this->repaint();
+    }
+  }
+
+  // Picks the red/green at the local point, keeping the blue. Called by the
+  // press listener and by the screen drag observer while the pointer moves.
+  void drag_to(int x, int y) {
+    auto width = std::max(1, get_width());
+    auto height = std::max(1, get_height());
+    auto red = std::clamp(x, 0, width - 1) * 255 / std::max(1, width - 1);
+    auto green = 255 - std::clamp(y, 0, height - 1) * 255 / std::max(1, height - 1);
+    auto picked = Color { std::uint8_t(red), std::uint8_t(green), this->color.blue() };
+    if (picked != this->color) {
+      this->color = picked;
+      this->repaint();
+      this->fire_event<ChangeEvent>(shared_from_this());
+    }
+  }
+
+protected:
+  ColorPlane() = default;
+
+  void init() override {
+    base::init();
+    set_opaque(true);
+    set_focusable(false);
+    // The window dispatcher retargets MOUSE_DRAG to the press target only
+    // when the target enables it; the drags themselves arrive through the
+    // screen observer registered on press.
+    enable_events(EventType::MOUSE_DRAG);
+    add_listener([this](MousePressEvent &e) {
+      if (e.id == MousePressEvent::MOUSE_PRESSED) {
+        drag_to(e.x, e.y);
+        register_drag_observer();
+      } else {
+        unregister_drag_observer();
+      }
+      e.consume();
+    });
+  }
+
+  void paint(Graphics &g) override {
+    auto width = get_width();
+    auto height = get_height();
+    if (width <= 0 or height <= 0) {
+      return;
+    }
+    ensure_image(width, height);
+    if (this->image) {
+      g.draw_image(*this->image, 0, 0, width, height);
+    } else {
+      g.set_background_color(this->color);
+      g.fill_rect(0, 0, width, height);
+    }
+
+    auto x = int(this->color.red()) * (width - 1) / 255;
+    auto y = (255 - int(this->color.green())) * (height - 1) / 255;
+    auto point = Color {
+        std::uint8_t(x * 255 / std::max(1, width - 1)),
+        std::uint8_t(255 - y * 255 / std::max(1, height - 1)),
+        this->color.blue() };
+    auto inverse = Color { std::uint8_t(255 - point.red()), std::uint8_t(255 - point.green()), std::uint8_t(255 - point.blue()) };
+    // The exact inverse of mid-gray is mid-gray; a contrasting face keeps the
+    // marker visible there.
+    if (std::abs(relative_luminance(inverse) - relative_luminance(point)) < 0.1) {
+      inverse = contrasting_foreground(point);
+    }
+    g.set_background_color(point);
+    g.set_foreground_color(inverse);
+    g.draw_char(Symbols::CIRCLE_BLACK, x, y);
+  }
+
+private:
+  template<typename T, typename ... Args>
+  requires (is_component_v<T>)
+  friend auto make_component(Args&&...);
+};
+
+// The drags and the release that follow a press on the plane, delivered
+// through the screen because a Component does not receive MOUSE_DRAG itself
+// (see WindowMouseEventDispatcher).
+class ColorPlaneDragObserver final: public EventListener<Event>, public std::enable_shared_from_this<ColorPlaneDragObserver> {
+  std::weak_ptr<ColorPlane> plane;
+
+public:
+  explicit ColorPlaneDragObserver(std::weak_ptr<ColorPlane> const &plane) :
+      plane(plane) {
+  }
+
+  void event_dispatched(Event &e) override {
+    auto plane = this->plane.lock();
+    if (not plane) {
+      screen.remove_listener(shared_from_this());
+      return;
+    }
+    auto from_plane = std::dynamic_pointer_cast<Component>(e.source) == plane;
+    if (e.id == MouseDragEvent::MOUSE_DRAGGED and from_plane) {
+      auto &mouse = static_cast<MouseDragEvent&>(e);
+      plane->drag_to(mouse.x, mouse.y);
+    } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_plane) {
+      plane->unregister_drag_observer();
+    }
+  }
+};
+
+void ColorPlane::register_drag_observer() {
+  if (not this->drag_observer) {
+    this->drag_observer = std::make_shared<ColorPlaneDragObserver>(std::weak_ptr<ColorPlane> { std::static_pointer_cast<ColorPlane>(shared_from_this()) });
+    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
+  }
+}
+
+void ColorPlane::unregister_drag_observer() {
+  if (this->drag_observer) {
+    screen.remove_listener(this->drag_observer);
+    this->drag_observer.reset();
+  }
+}
+
+// The swatch grid lays its cells out itself: a normal palette shows 2-cell
+// swatches with one-cell gaps and scales them up, by whole factors, to use the
+// pane's width and height; a dense palette splits the viewport width into
+// sixteen columns, so the palette stretches with the pane instead of leaving
+// margins around fixed one-cell swatches. A grid shorter than the viewport is
+// centred in it (the palette pane keeps one height for every palette, so a
+// short palette would otherwise sit at the top of an empty area); a taller
+// grid scrolls.
 class SwatchGrid: public Panel, public Scrollable {
   bool dense = false;
+  int visible_rows = 0;
 
 public:
   void set_dense(bool dense) {
     if (this->dense != dense) {
       this->dense = dense;
+      invalidate();
+    }
+  }
+
+  // The rows the palette pane can show; the height a normal palette may scale
+  // its swatches into.
+  void set_visible_rows(int rows) {
+    if (this->visible_rows != rows) {
+      this->visible_rows = rows;
       invalidate();
     }
   }
@@ -278,7 +466,9 @@ public:
   }
 
   bool get_scrollable_tracks_viewport_width() const override {
-    return this->dense;
+    // Both layouts fill the pane: dense shares the width between its sixteen
+    // columns, and a normal palette scales its swatches into it.
+    return true;
   }
 
   bool get_scrollable_tracks_viewport_height() const override {
@@ -320,14 +510,25 @@ protected:
       return;
     }
 
-    // Two-cell swatches with a one-cell gap, eight per row, centred in the
-    // grid's width.
-    auto row_cells = SWATCHES_PER_ROW * 2 + (SWATCHES_PER_ROW - 1);
-    auto x0 = std::max(0, (get_width() - row_cells * cell) / 2);
+    // Two-cell swatches with a one-cell gap, eight per row, scaled by a whole
+    // factor that fits both the pane width and the palette pane's rows. The
+    // scale keeps the swatches square in pixels: two cells wide at scale 1 is
+    // one line high.
+    auto available = std::max(1, get_width() / cell);
+    auto cells_per_row = SWATCHES_PER_ROW * 2 + (SWATCHES_PER_ROW - 1);
+    auto width_scale = std::max(1, available / cells_per_row);
+    auto height_scale = std::max(1, this->visible_rows / std::max(1, rows));
+    auto scale = std::min({ width_scale, height_scale, MAX_SWATCH_SCALE });
+    auto swatch_width = 2 * scale * cell;
+    auto swatch_height = scale * line;
+    auto gap = scale * cell;
+    auto row_width = SWATCHES_PER_ROW * swatch_width + (SWATCHES_PER_ROW - 1) * gap;
+    auto x0 = std::max(0, (get_width() - row_width) / 2);
+    auto y0 = std::max(0, (get_height() - rows * swatch_height) / 2);
     for (std::size_t i = 0; i < colors; ++i) {
       auto column = int(i % SWATCHES_PER_ROW);
       auto row = int(i / SWATCHES_PER_ROW);
-      get_component(i)->set_bounds(x0 + column * 3 * cell, y + row * line, 2 * cell, line);
+      get_component(i)->set_bounds(x0 + column * (swatch_width + gap), y0 + row * swatch_height, swatch_width, swatch_height);
     }
   }
 
@@ -410,36 +611,42 @@ void ColorChooser::init() {
   content->add(preview);
 
   // The hex spelling sits under the preview and is editable in place: both
-  // #RRGGBB and the short #RGB form are accepted.
+  // #RRGGBB and the short #RGB form are accepted. A trailing row puts its
+  // right edge over the channel fields' right edge.
+  auto hex_row = make_component<Panel>();
+  hex_row->set_layout(std::make_shared<FlowLayout>(FlowLayout::RIGHT, 0, 0));
   hex_field = make_component<TextField>(7);
   lock_size(hex_field);
-  content->add(hex_field);
+  hex_row->add(hex_field);
+  content->add(hex_row);
 
-  // The three channels: a letter, a slider and a three-digit field. The
-  // slider and the field edit the same value; the guard keeps their events
-  // from bouncing. The fixed children and the slider's width add up to the
-  // column's, so the slider fills the space between the letter and the field.
+  // The three channels: a letter, a slider and a three-digit field. A
+  // BorderLayout keeps the letter and the field fixed and lets the slider fill
+  // the width between them, so the number fields and the hex row above them
+  // share the column's right edge. The slider and the field edit the same
+  // value; the guard keeps their events from bouncing.
   auto add_channel = [&](std::string const &label, std::shared_ptr<TextField> &field, std::shared_ptr<Slider> &slider) {
     auto row = make_component<Panel>();
-    row->set_layout(std::make_shared<BoxLayout>(row.get(), BoxLayout::X));
+    row->set_layout(std::make_shared<BorderLayout>());
     auto letter = make_component<ColorTextLine>(label);
     lock_size(letter);
     field = make_component<TextField>(3);
     lock_size(field);
     slider = make_component<Slider>(0, 255);
-    // The slider takes the column width the two fixed children leave.
+    // The packed width; a stretched row gives the slider the extra space.
     slider->set_preferred_size(Dimension { COLUMN_CELLS * cell - letter->get_preferred_size().width - field->get_preferred_size().width, line });
-    row->add(letter);
-    row->add(slider);
-    row->add(field);
+    row->add(letter, BorderLayout::WEST);
+    row->add(slider, BorderLayout::CENTER);
+    row->add(field, BorderLayout::EAST);
     content->add(row);
   };
   add_channel("R", red_field, red_slider);
   add_channel("G", green_field, green_slider);
   add_channel("B", blue_field, blue_slider);
 
-  // The palette combo, then the selected palette's grid. The grid wraps as
-  // many 2-cell swatches per row as the column holds.
+  // The palette combo, then the selected palette's grid or, for True Color,
+  // its red-by-green plane. The grid wraps as many 2-cell swatches per row as
+  // the column holds and scales them up in a wider pane.
   palette_combo = make_component<ComboBox>();
   for (auto &&palette : this->palettes) {
     palette_combo->add_item(palette.name);
@@ -460,6 +667,13 @@ void ColorChooser::init() {
   palette_scroll->set_vertical_scroll_bar_policy(ScrollPane::VERTICAL_SCROLLBAR_AS_NEEDED);
   palette_scroll->set_horizontal_scroll_bar_policy(ScrollPane::HORIZONTAL_SCROLLBAR_NEVER);
   content->add(palette_scroll);
+
+  this->plane = make_component<ColorPlane>();
+  this->plane->set_visible(false);
+  this->plane->add_listener([this](ChangeEvent &) {
+    set_color(this->plane->get_color());
+  });
+  content->add(this->plane);
 
   for (auto field : { red_field, green_field, blue_field }) {
     field->add_listener([this](ChangeEvent &) {
@@ -525,6 +739,9 @@ void ColorChooser::update_controls() {
 
 void ColorChooser::update_preview() {
   preview->set_color(color);
+  if (this->plane) {
+    this->plane->set_color(color);
+  }
 
   // The field owns the spelling while the user types; the chooser rewrites it
   // only when the color changed from elsewhere -- or on Enter and on leaving
@@ -627,37 +844,50 @@ void ColorChooser::rebuild_swatches() {
   auto line = metrics->get_line_height();
 
   auto type = palettes.empty() ? ColorPalette::Type::TRUE_COLOR : palettes[palette_index].type;
-  if (type == ColorPalette::Type::TRUE_COLOR) {
-    palette_scroll->set_visible(false);
-    palette_scroll->set_preferred_size(Dimension { 0, 0 });
-    palette_scroll->invalidate();
-    return;
-  }
-  palette_scroll->set_visible(true);
-
   auto dense = type == ColorPalette::Type::DENSE;
   auto swatch_columns = dense ? 1 : 2;
   auto per_row = dense ? DENSE_SWATCHES_PER_ROW : SWATCHES_PER_ROW;
-  auto colors = palettes[palette_index].colors.size();
+  auto colors = palettes.empty() ? std::size_t { 0 } : palettes[palette_index].colors.size();
   auto rows = (colors + per_row - 1) / per_row;
 
-  // A dense palette's sixteen columns share the viewport width (the grid
-  // tracks it); the normal grid centres its fixed 2-cell swatches.
-  swatch_grid->set_dense(dense);
-  swatch_grid->set_preferred_size(Dimension { COLUMN_CELLS * cell, int(rows) * line });
-  swatch_grid->invalidate();
-
-  // Every swatch palette keeps the same visible height. A host (a popup or a
-  // dialog) packs the pane once, so a pane that grew on a palette switch --
-  // from two rows of ANSI 16 to the sixteen-row xterm table -- would spill its
-  // bottom, the scroll bar's down arrow included, out of the window. The
-  // height is also capped so the pane plus a dialog's caption and buttons
-  // stays on the screen.
-  palette_scroll->set_preferred_size(Dimension { COLUMN_CELLS * cell, 0 });
+  // Every palette keeps the same visible height. A host (a popup or a dialog)
+  // packs the pane once, so a pane that grew on a palette switch -- from two
+  // rows of ANSI 16 to the sixteen-row xterm table -- would spill its bottom,
+  // the scroll bar's down arrow included, out of the window. The height is
+  // also capped so the pane plus a dialog's caption and buttons stays on the
+  // screen. Measure the fixed height with the dynamic child hidden and at zero
+  // height, then give that child the measured band.
+  palette_scroll->set_visible(false);
+  palette_scroll->set_preferred_size(Dimension { 0, 0 });
+  this->plane->set_visible(false);
+  this->plane->set_preferred_size(Dimension { 0, 0 });
   palette_scroll->invalidate();
+  this->plane->invalidate();
   auto fixed = get_preferred_size().height;
   auto fit_rows = int((screen.get_size().height - fixed - DIALOG_CHROME_ROWS * line) / std::max(1, line));
   auto visible_rows = std::clamp(fit_rows, 1, VISIBLE_PALETTE_ROWS);
+
+  if (type == ColorPalette::Type::TRUE_COLOR) {
+    this->plane->set_visible(true);
+    this->plane->set_preferred_size(Dimension { COLUMN_CELLS * cell, visible_rows * line });
+    this->plane->set_color(color);
+    this->plane->invalidate();
+    // The measurement above ran with the pane at zero height and filled the
+    // preferred cache; recompute it with the final palette height in place.
+    (void) get_preferred_size();
+    return;
+  }
+
+  palette_scroll->set_visible(true);
+
+  // A dense palette's sixteen columns share the viewport width (the grid
+  // tracks it); a normal palette scales its fixed 2-cell swatches into the
+  // pane. Both use the same grid, so its visible row count is set for both.
+  swatch_grid->set_dense(dense);
+  swatch_grid->set_visible_rows(visible_rows);
+  swatch_grid->set_preferred_size(Dimension { COLUMN_CELLS * cell, int(rows) * line });
+  swatch_grid->invalidate();
+
   palette_scroll->set_preferred_size(Dimension { COLUMN_CELLS * cell, visible_rows * line });
   palette_scroll->invalidate();
   // The measurement above ran with the pane at zero height and filled the

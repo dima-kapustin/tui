@@ -23,16 +23,17 @@ class ScrollPane;
 class Slider;
 class TextField;
 class ColorSwatch;
+class ColorPlane;
 class SwatchGrid;
 
 // One named set of swatch colors the chooser can show. A true-color palette
-// has no fixed list: the hex field and the channel sliders pick from the
-// whole 24-bit space.
+// has no fixed list: its red-by-green plane, the hex field and the channel
+// sliders pick from the whole 24-bit space.
 struct ColorPalette {
   enum class Type {
-    SWATCHES,   // a fixed list, painted as two-cell swatches
+    SWATCHES,   // a fixed list, painted as two-cell swatches that scale with the pane
     DENSE,      // a fixed list in sixteen columns that share the pane width
-    TRUE_COLOR, // no grid: the sliders and the hex field are the picker
+    TRUE_COLOR, // a red/green plane at the current blue, with the sliders and hex field
   };
 
   std::string name;
@@ -42,9 +43,9 @@ struct ColorPalette {
 
 // A terminal color picker pane: a full-width preview with an editable hex
 // field under it, one R/G/B row of a slider and a number field each, a palette
-// combo and the selected palette's swatch grid. The pane is a Panel, so a
-// program can embed it, or use show_dialog/show_popup for the two usual
-// hosts.
+// combo and the selected palette's swatch grid or, for True Color, its
+// red-by-green plane. The pane is a Panel, so a program can embed it, or use
+// show_dialog/show_popup for the two usual hosts.
 //
 // The hex field accepts #RRGGBB and the short #RGB spelling; it always shows
 // the canonical #RRGGBB form once the edit is committed (Enter or leaving the
@@ -148,6 +149,7 @@ private:
   std::shared_ptr<ComboBox> palette_combo;
   std::shared_ptr<ScrollPane> palette_scroll;
   std::shared_ptr<SwatchGrid> swatch_grid;
+  std::shared_ptr<ColorPlane> plane;
   std::vector<std::shared_ptr<ColorSwatch>> swatches;
   std::vector<ColorPalette> palettes;
   std::size_t palette_index = 0;

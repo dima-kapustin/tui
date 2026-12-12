@@ -10,6 +10,7 @@
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/Slider.h>
+#include <tui++/Symbols.h>
 #include <tui++/TextField.h>
 #include <tui++/Timer.h>
 #include <tui++/Viewport.h>
@@ -17,12 +18,16 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/util/PaintSnapshot.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <string>
+#include <string_view>
 
 using namespace tui;
 
@@ -60,15 +65,17 @@ void test_ColorChooser() {
   CHECK(accepts == 1);
   CHECK(changes == 1);
 
-  // The layout is one padded content panel with the preview, the hex field,
-  // R, G, B, the palette combo and the swatch grid.
+  // The layout is one padded content panel with the preview, the hex row,
+  // R, G, B, the palette combo, the swatch grid and the true-color plane.
   CHECK(chooser->get_component_count() == 1);
   auto content = chooser->get_component(0);
-  CHECK(content and content->get_component_count() == 7);
+  CHECK(content and content->get_component_count() == 8);
 
   // The hex field under the preview edits the color; the short #RGB form
-  // expands to #RRGGBB when the edit is committed.
-  auto hex_field = std::dynamic_pointer_cast<TextField>(content->get_component(1));
+  // expands to #RRGGBB when the edit is committed. It sits in a trailing row
+  // so its right edge follows the channel fields'.
+  auto hex_row = content->get_component(1);
+  auto hex_field = std::dynamic_pointer_cast<TextField>(hex_row->get_component(0));
   CHECK(hex_field);
   CHECK(hex_field->get_text() == "#0C2238");
   auto changes_before = changes;
@@ -110,6 +117,7 @@ void test_ColorChooser() {
   CHECK(chooser->get_palettes()[6].type == ColorPalette::Type::TRUE_COLOR);
   auto palette_scroll = std::dynamic_pointer_cast<ScrollPane>(content->get_component(6));
   CHECK(palette_scroll and palette_scroll->get_viewport());
+  auto plane = content->get_component(7);
   auto grid = palette_scroll->get_viewport()->get_view();
   CHECK(grid and grid->get_component_count() == 16);
 
@@ -127,7 +135,8 @@ void test_ColorChooser() {
 
   // Laid out, the dense grid takes the viewport's width and its sixteen
   // columns split it, so the palette fills the pane instead of leaving
-  // margins around fixed one-cell swatches.
+  // margins around fixed one-cell swatches. The hex row's right edge follows
+  // the channel fields' right edge.
   {
     auto stretch_frame = make_component<Frame>();
     stretch_frame->set_size({ 60, 20 });
@@ -135,6 +144,13 @@ void test_ColorChooser() {
     stretch_frame->set_visible(true);
     while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
     }
+    chooser->validate();
+
+    auto red_row = content->get_component(2);
+    CHECK(hex_row->get_width() == red_row->get_width());
+    CHECK(hex_field->get_x() + hex_field->get_width() == hex_row->get_width());
+    CHECK(red_field->get_x() + red_field->get_width() == red_row->get_width());
+
     CHECK(grid->get_width() == palette_scroll->get_viewport()->get_width());
     auto row_width = 0;
     for (std::size_t i = 0; i < 16; ++i) {
@@ -142,6 +158,49 @@ void test_ColorChooser() {
       row_width += grid->get_component(i)->get_width();
     }
     CHECK(row_width == grid->get_width());
+
+    // A normal palette tracks the width too: its swatches are laid out in the
+    // wide viewport, not in a fixed 25-cell strip.
+    chooser->set_palette_index(0);
+    chooser->validate();
+    CHECK(grid->get_width() == palette_scroll->get_viewport()->get_width());
+    auto normal_row_width = 0;
+    for (std::size_t i = 0; i < 16; ++i) {
+      normal_row_width += grid->get_component(i)->get_width();
+    }
+    CHECK(normal_row_width <= grid->get_width());
+
+    // True Color shows the plane; a press and a drag through the screen
+    // observer pick the red and green of the point, keeping the blue.
+    chooser->set_palette_index(6);
+    chooser->validate();
+    CHECK(plane->is_visible());
+    CHECK(plane->get_width() > 0 and plane->get_height() > 0);
+
+    // The marker is a circle in the inverse of the point's color, on the
+    // point's own face. A middle point keeps it clear of the frame edge.
+    chooser->set_color(Color { 255, 127, 0 });
+    chooser->validate();
+    auto snapshot = util::PaintSnapshot::capture(screen.get_size());
+    auto origin = convert_point_to_screen(0, 0, plane);
+    auto marker = snapshot.at(origin.x + std::max(0, plane->get_width() - 1), origin.y + (plane->get_height() - 1) / 2);
+    CHECK(marker.glyph == std::string(std::string_view(Symbols::CIRCLE_BLACK)));
+    CHECK((marker.foreground == Color { 0, 127, 255 }));
+    CHECK((marker.background == Color { 255, 128, 0 }));
+
+    auto blue = chooser->get_color().blue();
+    auto press = MousePressEvent { plane, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, plane->get_width() / 4, plane->get_height() / 2, false };
+    plane->dispatch_event(press);
+    auto drag = MouseDragEvent { plane, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, plane->get_width() * 3 / 4, 0 };
+    screen.notify_listeners(drag);
+    auto release = MousePressEvent { plane, MousePressEvent::MOUSE_RELEASED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, plane->get_width() * 3 / 4, 0, false };
+    plane->dispatch_event(release);
+    auto dragged = chooser->get_color();
+    CHECK(dragged.red() > 100);
+    CHECK(dragged.green() > 200);
+    CHECK(dragged.blue() == blue);
+
+    chooser->set_palette_index(0);
     stretch_frame->set_visible(false);
   }
 
@@ -150,14 +209,18 @@ void test_ColorChooser() {
   CHECK(grid->get_component_count() == 256);
   CHECK(chooser->get_preferred_size().height == ansi_height);
 
-  // True Color has no fixed swatches: the sliders and the hex field pick.
+  // True Color has no fixed swatches: its red-by-green plane replaces the
+  // grid and feeds the sliders and the hex field, at the same pane height.
   chooser->set_palette_index(6);
   CHECK(grid->get_component_count() == 0);
   CHECK(not palette_scroll->is_visible());
+  CHECK(plane->is_visible());
+  CHECK(chooser->get_preferred_size().height == ansi_height);
 
   chooser->set_palette_index(0);
   CHECK(grid->get_component_count() == 16);
   CHECK(palette_scroll->is_visible());
+  CHECK(not plane->is_visible());
 
   chooser->set_palettes({
     ColorPalette { "Trio", { RED_COLOR, GREEN_COLOR, BLUE_COLOR } },
