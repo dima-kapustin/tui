@@ -149,4 +149,10 @@ void test_Image() {
 
   // On the pixel screen the units are square.
   CHECK((fit_image(*photo, { 0, 0, 100, 50 }, ImageScale::FIT, 1.0) == Rectangle { 16, 0, 67, 50 }));
+
+  // SCALE_DOWN fits like FIT but stops at the image's own size (one pixel
+  // per unit), so a larger area centers the picture instead of enlarging it.
+  CHECK((fit_image(*photo, { 0, 0, 1600, 1200 }, ImageScale::SCALE_DOWN, 1.0) == Rectangle { 600, 450, 400, 300 }));
+  // A cell backend keeps the FIT result when the image is larger than it.
+  CHECK((fit_image(*photo, { 0, 0, 80, 24 }, ImageScale::SCALE_DOWN, 2.0) == Rectangle { 8, 0, 64, 24 }));
 }

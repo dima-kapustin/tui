@@ -39,7 +39,24 @@ ImageView::ImageView() {
 }
 
 void ImageView::set_image(std::shared_ptr<Image const> image) {
+  // Repaint only the area the old and the new image occupy: the margins
+  // around a scaled-down image keep their face, and a pixel backend then
+  // re-encodes just the picture instead of the whole view.
+  auto const old_bounds = get_image_bounds();
   this->image = std::move(image);
+  auto const new_bounds = get_image_bounds();
+  auto const damaged = old_bounds.empty() ? new_bounds
+                       : new_bounds.empty() ? old_bounds
+                                            : old_bounds | new_bounds;
+  if (damaged.empty()) {
+    repaint();
+  } else {
+    repaint(damaged.x, damaged.y, damaged.width, damaged.height);
+  }
+}
+
+void ImageView::set_image_scale(ImageScale scale) {
+  this->image_scale = scale;
   repaint();
 }
 
@@ -65,7 +82,7 @@ Rectangle ImageView::get_image_bounds() const {
   if (not this->image or area.empty()) {
     return { };
   }
-  auto const fitted = fit_image(*this->image, area, ImageScale::FIT, screen.get_unit_aspect_ratio());
+  auto const fitted = fit_image(*this->image, area, this->image_scale, screen.get_unit_aspect_ratio());
   auto const width = std::max(1, int(std::lround(fitted.width * this->zoom)));
   auto const height = std::max(1, int(std::lround(fitted.height * this->zoom)));
   return { (area.width - width) / 2 + this->pan_offset.x, (area.height - height) / 2 + this->pan_offset.y, width, height };

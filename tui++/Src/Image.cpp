@@ -103,10 +103,20 @@ Rectangle fit_image(Image const &image, Rectangle const &area, ImageScale scale,
   auto width = double(area.width);
   auto height = double(area.height);
   auto const wider = width / height > aspect;
-  if (scale == ImageScale::FIT ? wider : not wider) {
+  if (scale != ImageScale::FILL ? wider : not wider) {
     width = height * aspect;
   } else {
     height = width / aspect;
+  }
+
+  if (scale == ImageScale::SCALE_DOWN) {
+    // The image's own size in area units: one image pixel per unit across,
+    // with `aspect` carrying the unit aspect into the height.
+    auto const natural_width = double(image.get_width());
+    if (width > natural_width) {
+      width = natural_width;
+      height = natural_width / aspect;
+    }
   }
 
   auto scaled_width = std::max(1, int(std::lround(width)));

@@ -22,6 +22,13 @@ public:
 
   void set_image(std::shared_ptr<Image const> image);
 
+  // How the image is placed in the view: FIT enlarges a small image to the
+  // view, SCALE_DOWN keeps it at its own size and centers it.
+  void set_image_scale(ImageScale scale);
+  ImageScale get_image_scale() const {
+    return this->image_scale;
+  }
+
   std::shared_ptr<Image const> const &get_image() const {
     return this->image;
   }
@@ -50,6 +57,7 @@ protected:
   virtual void on_key_pressed(KeyEvent &e);
 
   std::shared_ptr<Image const> image;
+  ImageScale image_scale = ImageScale::FIT;
   double zoom = 1.0;
   Point pan_offset { };
 
