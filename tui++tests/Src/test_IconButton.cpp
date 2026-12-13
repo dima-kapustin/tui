@@ -193,7 +193,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 void click_frame(std::shared_ptr<Frame> const &frame, int x, int y) {
@@ -279,7 +279,7 @@ void test_IconButton() {
     auto bytes = capture.str();
     capture.str({ });
     auto model = VtModel { dim.height, dim.width };
-    assert(model.apply(bytes) && "the text screen's emission must decode");
+    assert(model.apply(bytes) and "the text screen's emission must decode");
     return model;
   };
 

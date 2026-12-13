@@ -43,7 +43,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  CHECK(!"event queue did not drain");
+  CHECK(not "event queue did not drain");
 }
 
 void click(std::shared_ptr<Frame> const &frame, std::shared_ptr<IconButton> const &button) {

@@ -413,8 +413,8 @@ void test_SixelEncoder() {
           }
         }
       }
-      assert(gray_off <= 8 * W * 3 && "the header band must stay gray");
-      assert(white_off == 0 && "the white face must not take the header color");
+      assert(gray_off <= 8 * W * 3 and "the header band must stay gray");
+      assert(white_off == 0 and "the white face must not take the header color");
       for (auto n : dec.writes) {
         assert(n == 1);
       }

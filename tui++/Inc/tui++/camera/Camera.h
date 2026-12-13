@@ -5,12 +5,14 @@
 #include <string>
 
 namespace tui {
-
 class Image;
+}
+
+namespace tui::camera {
 
 // One decoded camera frame: RGBA pixels and seconds since start().
 struct CameraFrame {
-  std::shared_ptr<Image const> image;
+  std::shared_ptr<tui::Image const> image;
   double timestamp = 0;
 };
 
@@ -36,6 +38,24 @@ public:
   // True when the build carries the libavdevice-backed capture
   // (TUI_ENABLE_CAMERA).
   static bool is_available();
+
+  // How much the capture and encoder libraries log to stderr. INFO is their
+  // default and carries the encoder banner and, when the encoder closes, the
+  // frame report that would print over a running screen.
+  enum class LogLevel {
+    QUIET,
+    PANIC,
+    FATAL,
+    ERROR,
+    WARNING,
+    INFO,
+    VERBOSE,
+    DEBUG,
+  };
+
+  // Sets the verbosity of those libraries. A build without them accepts the
+  // call and does nothing.
+  static void set_log_level(LogLevel level);
 
   bool open(std::string const &device = {});
   void close();

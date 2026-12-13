@@ -1,7 +1,5 @@
 #include "VideoApp.h"
 
-#include "CameraRecorder.h"
-
 #include <tui++/BorderLayout.h>
 #include <tui++/BoxLayout.h>
 #include <tui++/Button.h>
@@ -27,7 +25,8 @@
 #include <tui++/TextMetrics.h>
 #include <tui++/Timer.h>
 #include <tui++/ToggleButton.h>
-#include <tui++/video/Camera.h>
+#include <tui++/camera/Camera.h>
+#include <tui++/camera/CameraRecorder.h>
 #include <tui++/video/VideoView.h>
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/ChangeEvent.h>
@@ -39,6 +38,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -74,6 +74,18 @@ std::string format_seconds(double seconds) {
 std::string format_position(double position, double duration) {
   auto text = std::array<char, 48> { };
   std::snprintf(text.data(), text.size(), "%.1f / %.1f s", position, duration);
+  return text.data();
+}
+
+std::string format_size(std::uintmax_t bytes) {
+  auto text = std::array<char, 32> { };
+  if (bytes >= 1024 * 1024) {
+    std::snprintf(text.data(), text.size(), "%.1f MB", double(bytes) / (1024 * 1024));
+  } else if (bytes >= 1024) {
+    std::snprintf(text.data(), text.size(), "%.0f KB", double(bytes) / 1024);
+  } else {
+    std::snprintf(text.data(), text.size(), "%llu bytes", static_cast<unsigned long long>(bytes));
+  }
   return text.data();
 }
 
@@ -157,7 +169,7 @@ void VideoApp::build_ui() {
 
   this->record_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::CIRCLE_BLACK));
   this->record_button->set_tool_tip_text("Start or stop recording");
-  this->record_button->set_enabled(tui::Camera::is_available());
+  this->record_button->set_enabled(tui::camera::Camera::is_available());
   this->play_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::TRIANGLE_RIGHT_POINTING_BLACK));
   this->play_button->set_tool_tip_text("Play or pause the video");
   this->stop_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::SQUARE_SOLID));
@@ -199,8 +211,13 @@ void VideoApp::build_ui() {
   auto controls = tui::make_component<tui::Panel>();
   controls->set_layout(std::make_shared<tui::BoxLayout>(controls.get(), tui::BoxLayout::Y));
 
+  // One glyph cell between the buttons in the screen's own units: a cell on
+  // the text screen, 16 pixels on the sixel one, where a literal 2 left them
+  // touching.
+  auto const gap = screen.get_text_metrics()->get_char_width(' ');
+
   auto actions = tui::make_component<tui::Panel>();
-  actions->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, 2, 0));
+  actions->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
   actions->add(this->open_button);
   actions->add(this->record_button);
   actions->add(this->play_button);
@@ -208,7 +225,7 @@ void VideoApp::build_ui() {
   controls->add(actions);
 
   auto settings = tui::make_component<tui::Panel>();
-  settings->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, 2, 0));
+  settings->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
   settings->add(this->loop_box);
   controls->add(settings);
   content->add(controls, tui::BorderLayout::NORTH);
@@ -332,7 +349,7 @@ bool VideoApp::start_recording() {
   if (this->recording) {
     return true;
   }
-  if (not tui::Camera::is_available()) {
+  if (not tui::camera::Camera::is_available()) {
     this->show_error("camera support was not compiled in");
     return false;
   }
@@ -346,7 +363,7 @@ bool VideoApp::start_recording() {
   auto const output = std::filesystem::temp_directory_path() /
                       ("tui++video-" + std::to_string(stamp) + ".mkv");
 
-  this->recorder = std::make_unique<CameraRecorder>();
+  this->recorder = std::make_unique<tui::camera::CameraRecorder>();
   if (not this->recorder->start(this->camera_device, output)) {
     this->show_error(this->recorder->get_error());
     return false;
@@ -412,6 +429,11 @@ void VideoApp::stop_recording() {
   this->status->set_text(tui::StatusBar::Slot::CENTER, "");
 
   auto const output = this->current_file;
+  auto size_error = std::error_code { };
+  auto size = std::filesystem::file_size(output, size_error);
+  if (size_error) {
+    size = 0; // file_size reports uintmax_t(-1) on failure
+  }
   this->show_playback();
   this->view->close();
   if (output.empty() or not this->view->open(output.string())) {
@@ -437,7 +459,13 @@ void VideoApp::stop_recording() {
   } else if (not warning.empty()) {
     this->show_info(warning);
   } else {
-    this->show_info("Recorded " + format_seconds(this->view->get_duration()));
+    // The recording's stats, in the StatusBar instead of libx264's stderr
+    // report (see main.cpp).
+    auto info = "Recorded " + format_seconds(this->view->get_duration());
+    if (size > 0) {
+      info += ", " + format_size(size);
+    }
+    this->show_info(info);
   }
 }
 

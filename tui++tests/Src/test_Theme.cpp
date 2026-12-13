@@ -576,8 +576,13 @@ void test_example_sixel_theme_file() {
     } else {
       assert((*placeholder == Color { 0x6E, 0x6A, 0x86 }));
     }
-    // The pixel metrics replace the text theme's cell counts.
+    // The pixel metrics replace the text theme's cell counts: the menu margin
+    // and the button's box padding and icon gap are pixels, not cells.
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
+    assert((theme->get<Insets>("Button.Margin") == Insets { 2, 8, 2, 8 }));
+    assert((theme->get<Insets>("ToggleButton.Margin") == Insets { 2, 8, 2, 8 }));
+    assert(theme->get<unsigned>("Button.IconTextGap") == 8U);
+    assert(theme->get<unsigned>("ToggleButton.IconTextGap") == 8U);
     assert(theme->get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor"));
     assert(theme->get<int>("TextAntialiasing") == 16);
     assert(not theme->get<std::optional<Shadow>>("Button.Shadow"));

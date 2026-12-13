@@ -1,4 +1,4 @@
-#include <tui++/video/Camera.h>
+#include <tui++/camera/Camera.h>
 
 #include <tui++/Image.h>
 
@@ -12,19 +12,20 @@
 #include <utility>
 #include <vector>
 
-#if defined(TUI_ENABLE_CAMERA) && TUI_ENABLE_CAMERA
+#if defined(TUI_ENABLE_CAMERA) and TUI_ENABLE_CAMERA
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavdevice/avdevice.h>
 #include <libavformat/avformat.h>
 #include <libavutil/error.h>
+#include <libavutil/log.h>
 #include <libswscale/swscale.h>
 }
 #endif
 
-namespace tui {
+namespace tui::camera {
 
-#if defined(TUI_ENABLE_CAMERA) && TUI_ENABLE_CAMERA
+#if defined(TUI_ENABLE_CAMERA) and TUI_ENABLE_CAMERA
 
 namespace {
 
@@ -160,6 +161,20 @@ Camera::Camera() :
 Camera::~Camera() { close(); }
 
 bool Camera::is_available() { return true; }
+
+void Camera::set_log_level(LogLevel level) {
+  constexpr int levels[] = {
+      AV_LOG_QUIET,
+      AV_LOG_PANIC,
+      AV_LOG_FATAL,
+      AV_LOG_ERROR,
+      AV_LOG_WARNING,
+      AV_LOG_INFO,
+      AV_LOG_VERBOSE,
+      AV_LOG_DEBUG,
+  };
+  av_log_set_level(levels[int(level)]);
+}
 
 bool Camera::open(std::string const &device) {
   this->close();
@@ -410,6 +425,8 @@ Camera::Camera() :
 Camera::~Camera() = default;
 
 bool Camera::is_available() { return false; }
+
+void Camera::set_log_level(LogLevel) { }
 
 bool Camera::open(std::string const &) { return false; }
 

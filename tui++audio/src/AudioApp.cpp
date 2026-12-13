@@ -212,8 +212,13 @@ void AudioApp::build_ui() {
   auto controls = tui::make_component<tui::Panel>();
   controls->set_layout(std::make_shared<tui::BoxLayout>(controls.get(), tui::BoxLayout::Y));
 
+  // One glyph cell between the controls in the screen's own units: a cell on
+  // the text screen, 16 pixels on the sixel one, where a literal 2 left them
+  // touching.
+  auto const gap = screen.get_text_metrics()->get_char_width(' ');
+
   auto actions = tui::make_component<tui::Panel>();
-  actions->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, 2, 0));
+  actions->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
   actions->add(this->open_button);
   actions->add(this->record_button);
   actions->add(this->play_button);
@@ -221,7 +226,7 @@ void AudioApp::build_ui() {
   controls->add(actions);
 
   auto settings = tui::make_component<tui::Panel>();
-  settings->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, 2, 0));
+  settings->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
   settings->add(this->gain);
   settings->add(this->volume);
   settings->add(this->loop_box);

@@ -237,7 +237,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 std::shared_ptr<TextArea> make_area(std::string const &content) {
@@ -349,7 +349,7 @@ struct Harness {
 void test_occurrence_from_caret_word() {
   auto area = make_area("one two three\nalpha beta\n");
   assert(not area->is_occurrence_highlight());
-  assert(area->get_occurrence_text().empty() && "the feature is off by default");
+  assert(area->get_occurrence_text().empty() and "the feature is off by default");
 
   area->set_occurrence_highlight(true);
   assert(area->is_occurrence_highlight());
@@ -373,7 +373,7 @@ void test_occurrence_from_caret_word() {
   spaced->set_occurrence_highlight(true);
   assert(word_at(spaced, 0) == "a");
   assert(word_at(spaced, 1) == "a");
-  assert(word_at(spaced, 2).empty() && "a separator two bytes away is not the word");
+  assert(word_at(spaced, 2).empty() and "a separator two bytes away is not the word");
   assert(word_at(spaced, 4).empty());
   auto between = make_area(" \n \n");
   between->set_occurrence_highlight(true);
@@ -386,7 +386,7 @@ void test_occurrence_from_caret_word() {
   trailing->set_occurrence_highlight(true);
   assert(word_at(trailing, 3) == "word");
   assert(word_at(trailing, 4) == "word"); // the newline: the word ends there
-  assert(word_at(trailing, 5).empty() && "the empty last line holds no word");
+  assert(word_at(trailing, 5).empty() and "the empty last line holds no word");
 
   // Multi-byte characters are whole words, and a caret inside one (offsets are
   // bytes) still finds the word that contains it.
@@ -405,7 +405,7 @@ void test_occurrence_from_caret_word() {
   // the cap that ends there is still a word.
   auto long_word = make_area(std::string(TextArea::MAX_OCCURRENCE_TEXT + 1, 'a') + " tail\n");
   long_word->set_occurrence_highlight(true);
-  assert(word_at(long_word, 0).empty() && "a run longer than the cap is not a match");
+  assert(word_at(long_word, 0).empty() and "a run longer than the cap is not a match");
   auto exact = make_area(std::string(TextArea::MAX_OCCURRENCE_TEXT, 'a') + " tail\n");
   exact->set_occurrence_highlight(true);
   assert(word_at(exact, 10) == std::string(TextArea::MAX_OCCURRENCE_TEXT, 'a'));
@@ -503,7 +503,7 @@ void test_painted_highlight_view() {
   auto row2 = row_of(baseline, "beta alpha beta");
   auto row3 = row_of(baseline, "alpha gamma");
   assert(row1 >= 0 and row2 >= 0 and row3 >= 0);
-  assert(colored_cells(baseline, row1, "alpha", OCCURRENCE_BG) == 0 && "off: no cell is highlighted");
+  assert(colored_cells(baseline, row1, "alpha", OCCURRENCE_BG) == 0 and "off: no cell is highlighted");
 
   // On, with the caret on the space ending the first "alpha": every visible
   // occurrence is highlighted -- on the caret's row and on the rows the caret
@@ -511,10 +511,10 @@ void test_painted_highlight_view() {
   area->set_caret(5);
   area->set_occurrence_highlight(true);
   auto on = paint();
-  assert(colored_cells(on, row1, "alpha", OCCURRENCE_BG) == 10 && "both occurrences on the caret's row");
-  assert(colored_cells(on, row2, "alpha", OCCURRENCE_BG) == 5 && "an occurrence on another row");
-  assert(colored_cells(on, row3, "alpha", OCCURRENCE_BG) == 5 && "an occurrence on the last row");
-  assert(colored_cells(on, row1, "beta", OCCURRENCE_BG) == 0 && "only the match is highlighted");
+  assert(colored_cells(on, row1, "alpha", OCCURRENCE_BG) == 10 and "both occurrences on the caret's row");
+  assert(colored_cells(on, row2, "alpha", OCCURRENCE_BG) == 5 and "an occurrence on another row");
+  assert(colored_cells(on, row3, "alpha", OCCURRENCE_BG) == 5 and "an occurrence on the last row");
+  assert(colored_cells(on, row1, "beta", OCCURRENCE_BG) == 0 and "only the match is highlighted");
 
   // The caret moves into another word: the match follows it, and the rows the
   // caret never entered are repainted with the new highlight (and without the
@@ -524,7 +524,7 @@ void test_painted_highlight_view() {
   auto moved = paint();
   assert(colored_cells(moved, row1, "beta", OCCURRENCE_BG) == 4);
   assert(colored_cells(moved, row2, "beta", OCCURRENCE_BG) == 8);
-  assert(colored_cells(moved, row1, "alpha", OCCURRENCE_BG) == 0 && "the old match's cells are cleared");
+  assert(colored_cells(moved, row1, "alpha", OCCURRENCE_BG) == 0 and "the old match's cells are cleared");
   assert(colored_cells(moved, row2, "alpha", OCCURRENCE_BG) == 0);
   assert(colored_cells(moved, row3, "alpha", OCCURRENCE_BG) == 0);
 
@@ -535,8 +535,8 @@ void test_painted_highlight_view() {
   harness.extend_right(5); // "alpha"
   assert(area->get_occurrence_text() == "alpha");
   auto selected = paint();
-  assert(colored_cells(selected, row1, "alpha", SELECTION_BG) == 5 && "the selected occurrence");
-  assert(colored_cells(selected, row1, "alpha", OCCURRENCE_BG) == 5 && "the other occurrence on the row");
+  assert(colored_cells(selected, row1, "alpha", SELECTION_BG) == 5 and "the selected occurrence");
+  assert(colored_cells(selected, row1, "alpha", OCCURRENCE_BG) == 5 and "the other occurrence on the row");
   assert(colored_cells(selected, row2, "alpha", OCCURRENCE_BG) == 5);
   assert(colored_cells(selected, row3, "alpha", OCCURRENCE_BG) == 5);
 
@@ -588,7 +588,7 @@ void test_painted_highlight_edit() {
   auto row3 = row_of(before, "cat");
   assert(row1 >= 0 and row3 >= 0 and row1 != row3);
   assert(colored_cells(before, row1, "ca", OCCURRENCE_BG) == 2);
-  assert(colored_cells(before, row3, "ca", OCCURRENCE_BG) == 2 && "the head of a longer word matches too");
+  assert(colored_cells(before, row3, "ca", OCCURRENCE_BG) == 2 and "the head of a longer word matches too");
 
   // Typing 't' turns the caret's word into "cat": the edited row is repainted
   // by the edit itself, but the third row only changes because the match
@@ -597,7 +597,7 @@ void test_painted_highlight_edit() {
   assert(area->get_occurrence_text() == "cat");
   auto after = paint();
   assert(colored_cells(after, row1, "cat", OCCURRENCE_BG) == 3);
-  assert(colored_cells(after, row3, "cat", OCCURRENCE_BG) == 3 && "the rows the edit did not damage follow the new match");
+  assert(colored_cells(after, row3, "cat", OCCURRENCE_BG) == 3 and "the rows the edit did not damage follow the new match");
 
   std::cout.rdbuf(old_cout);
 }

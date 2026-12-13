@@ -59,6 +59,16 @@ protected:
     put("PopupMenuSeparator.Margin", make_resource<Insets>(2, 2, 2, 2));
     put("ToolTip.Margin", make_resource<Insets>(2, 4, 2, 4));
 
+    // The button family's padding is one cell in the text theme; here that is
+    // one pixel and the label sits against the bezel. A pixel margin (half a
+    // cell sideways) and a half-cell icon gap give the button its box back.
+    auto const button_margin = make_resource<Insets>(2, this->cell_size.width / 2, 2, this->cell_size.width / 2);
+    put("Button.Margin", button_margin);
+    put("ToggleButton.Margin", button_margin);
+    // The component property is unsigned; a plain int would not be found.
+    put("Button.IconTextGap", unsigned(this->cell_size.width / 2));
+    put("ToggleButton.IconTextGap", unsigned(this->cell_size.width / 2));
+
     // Antialiasing shades per glyph: every shade is a blend color the sixel
     // encoder must put in a band's palette. 0 draws hard-edged text.
     put("TextAntialiasing", 16);

@@ -62,11 +62,11 @@ void test_MouseCellHit() {
   auto widget = make_widget(0, 250, 100, 20);
   root->add(widget);
 
-  assert(root->get_mouse_event_target(Rectangle { 5, 240, 10, 20 }) == widget && "the cell centred on the top edge targets the widget");
-  assert(root->get_mouse_event_target(Rectangle { 5, 260, 10, 20 }) == widget && "a cell whose centre is just past the box still overlaps it and targets the widget");
-  assert(root->get_mouse_event_target(Rectangle { 5, 200, 10, 20 }) == root && "a cell away from the widget targets the container");
-  assert(root->get_mouse_event_target(Rectangle { 50, 250, 1, 1 }) == widget && "a one-unit cell inside the box targets the widget");
-  assert(root->get_mouse_event_target(Rectangle { 50, 270, 1, 1 }) == root && "a one-unit cell past the box targets the container");
+  assert(root->get_mouse_event_target(Rectangle { 5, 240, 10, 20 }) == widget and "the cell centred on the top edge targets the widget");
+  assert(root->get_mouse_event_target(Rectangle { 5, 260, 10, 20 }) == widget and "a cell whose centre is just past the box still overlaps it and targets the widget");
+  assert(root->get_mouse_event_target(Rectangle { 5, 200, 10, 20 }) == root and "a cell away from the widget targets the container");
+  assert(root->get_mouse_event_target(Rectangle { 50, 250, 1, 1 }) == widget and "a one-unit cell inside the box targets the widget");
+  assert(root->get_mouse_event_target(Rectangle { 50, 270, 1, 1 }) == root and "a one-unit cell past the box targets the container");
 
   // Two widgets sharing the reported cell: the one under the cell's centre
   // wins, not the first or the larger sibling.
@@ -74,7 +74,7 @@ void test_MouseCellHit() {
   auto right = make_widget(6, 0, 14, 10);
   root->add(left);
   root->add(right);
-  assert(root->get_mouse_event_target(Rectangle { 0, 0, 20, 10 }) == right && "the widget containing the cell centre wins between siblings");
+  assert(root->get_mouse_event_target(Rectangle { 0, 0, 20, 10 }) == right and "the widget containing the cell centre wins between siblings");
 
   // A split pane's divider is one cell wide, but the pane's origin can be a
   // few pixels off the terminal cell grid (the frame border). A reported cell
@@ -90,7 +90,7 @@ void test_MouseCellHit() {
   split->invalidate();
   split->validate();
   auto divider_target = split->get_mouse_event_target(Rectangle { 42, 34, 16, 32 });
-  assert(divider_target.get() == split.get() && "a cell centred on the divider targets the split pane, not a child edge");
+  assert(divider_target.get() == split.get() and "a cell centred on the divider targets the split pane, not a child edge");
 
   std::fprintf(stderr, "test_MouseCellHit: ok\n");
 }

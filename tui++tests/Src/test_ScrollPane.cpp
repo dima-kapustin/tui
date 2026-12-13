@@ -366,7 +366,7 @@ void test_scrollbar_mouse_drag() {
   frame->dispatch_event(*screen.get_event_queue().pop());
   drain();
 
-  assert(viewport->get_view_position().y > initial && "dragging the thumb must scroll the viewport");
+  assert(viewport->get_view_position().y > initial and "dragging the thumb must scroll the viewport");
 
   frame->set_visible(false);
   drain();

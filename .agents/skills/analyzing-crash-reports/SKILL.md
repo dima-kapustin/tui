@@ -58,19 +58,24 @@ The dispatch block, when present, names what was being dispatched:
 
 ## 2. Symbolize the addresses
 
-The backtrace is raw return addresses because nothing in the logging path allocates. Use the **exe of
-that build** and its `addr2line` (the ucrt64 toolchain carries one):
+The backtrace is raw return addresses because nothing in the logging path allocates. On Windows each
+frame inside the executable also carries `+0x...`, its offset from the image base: ASLR moves the image,
+but the offset is the one stored in the link map, so `nm` and `objdump` accept `ImageBase + offset`
+(`ImageBase` is `0x140000000` for these builds):
 
 ```sh
-addr2line -e build/tui++tests/tui++tests.exe -f -C 0x00007ff6...
+nm -C build/tui++tests/tui++tests.exe | grep <symbol>
+objdump -d --start-address=0x1400213dd --stop-address=0x1400214dd build/tui++tests/tui++tests.exe
 ```
 
-- `-f` prints the function name, `-C` demangles it.
 - A frame may resolve to a line inside an inlined or cloned function (`.isra.*`, `.constprop.*`); that is
   the same written function, optimized.
-- PIE/ASLR does not change the addresses printed by the backtrace: they are the runtime addresses of this
-  process, and `addr2line` needs the same image. If the report came from another build, only the
-  module-relative offset would survive - rebuild that source revision before believing any name.
+- Frames without `+0x...` are outside the executable (the CRT, a system DLL); their raw address needs the
+  module that owns it.
+- `addr2line` only helps when the build carries DWARF (`BUILD_TYPE=Debug`); the Release build has a
+  symbol table but no line info, so use `nm` and `objdump`.
+- If the report came from another build, the offsets do not survive - rebuild that source revision before
+  believing any name.
 - `objdump -d` around the resolved function shows the instruction at the fault when a frame is ambiguous.
 
 The faulting frame is where the delete or write landed, not where the bug is: read on through the

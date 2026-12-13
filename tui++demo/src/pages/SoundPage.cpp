@@ -29,7 +29,7 @@ using namespace tui;
 
 namespace demo {
 
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 
 namespace {
 
@@ -48,7 +48,7 @@ public:
 
   std::optional<OpenRequest> get_open_request() const override {
     auto extensions = std::vector<std::string> { "wav", "mp3", "flac" };
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
     // The FFmpeg decoder in a video build also handles these containers.
     extensions.push_back("ogg");
     extensions.push_back("m4a");

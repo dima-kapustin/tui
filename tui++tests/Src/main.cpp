@@ -94,6 +94,7 @@ void test_Slider();
 void test_LevelBar();
 void test_Audio();
 void test_Camera();
+void test_VideoView();
 void test_Shadow();
 void test_ContextMenu();
 void test_Dialog();
@@ -203,6 +204,7 @@ int main(int argc, char *argv[]) {
   test_LevelBar();
   test_Audio();
   test_Camera();
+  test_VideoView();
   test_Shadow();
   test_ContextMenu();
   test_Dialog();

@@ -56,7 +56,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 struct Harness {
@@ -352,7 +352,7 @@ void test_double_click_word() {
   assert(Clipboard::get_text() == "-");
   harness.click(harness.point_of(14, 0), 2);
   area->copy();
-  assert(Clipboard::get_text() == "  " && "both spaces of the run");
+  assert(Clipboard::get_text() == "  " and "both spaces of the run");
 
   // Past the end of a line's text: the line's last word. (The view is one
   // cell wider than its widest line -- the end-of-line caret's cell -- so

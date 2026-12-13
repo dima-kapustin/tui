@@ -251,7 +251,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 // Dispatches one key event through the window, the way the terminal does
@@ -329,7 +329,7 @@ void test_TextArea_caret() {
   dynamic_cast<TextScreen&>(screen).clear();
   screen.refresh();
   auto full_paint = take();
-  assert(full_paint.size() > 400 && "the full paint must emit the whole screen");
+  assert(full_paint.size() > 400 and "the full paint must emit the whole screen");
   auto model = VtModel { dim.height, dim.width };
   assert(model.apply(full_paint));
 
@@ -343,7 +343,7 @@ void test_TextArea_caret() {
       if (oracle.cell[std::size_t(row)] != model.cell[std::size_t(row)]) {
         std::fprintf(stderr, "phase %s: row %d differs:\n  incremental: %s\n  full repaint: %s\n",
             what, row, model.row_text(row).c_str(), oracle.row_text(row).c_str());
-        assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "incremental paints must reproduce the full-repaint image");
+        assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "incremental paints must reproduce the full-repaint image");
       }
     }
   };
@@ -353,8 +353,8 @@ void test_TextArea_caret() {
   area->set_caret(line8_start + 5);
   drain_events();
   auto caret_paint = take();
-  assert(caret_paint.size() > 0 && "moving the caret must emit its cell");
-  assert(caret_paint.size() * 4 < full_paint.size() && "a caret move must not repaint the screen");
+  assert(caret_paint.size() > 0 and "moving the caret must emit its cell");
+  assert(caret_paint.size() * 4 < full_paint.size() and "a caret move must not repaint the screen");
   assert(model.apply(caret_paint));
 
   // Typing one character edits a single row: the emission must stay far
@@ -362,14 +362,14 @@ void test_TextArea_caret() {
   type_char(frame, Char { 'x' });
   auto type_paint = take();
   assert(model.apply(type_paint));
-  assert(type_paint.size() > 0 && "typing must emit the edited row");
-  assert(type_paint.size() * 4 < full_paint.size() && "typing one character must repaint one row, not the screen");
+  assert(type_paint.size() > 0 and "typing must emit the edited row");
+  assert(type_paint.size() * 4 < full_paint.size() and "typing one character must repaint one row, not the screen");
   verify_phase("typed character");
 
   // A second character into the same row keeps the cost of one row.
   type_char(frame, Char { 'y' });
   auto type2_paint = take();
-  assert(type2_paint.size() * 4 < full_paint.size() && "a second character still repaints one row");
+  assert(type2_paint.size() * 4 < full_paint.size() and "a second character still repaints one row");
   assert(model.apply(type2_paint));
 
   // Typing at the very start of a line shifts its whole tail: the edited row
@@ -387,7 +387,7 @@ void test_TextArea_caret() {
     if (moves > 1) {
       std::fprintf(stderr, "snake paint (%d H): %s\n", int(moves), start_type_paint.c_str());
     }
-    assert(moves <= 1 && "a line-start edit must emit one run, not a snake");
+    assert(moves <= 1 and "a line-start edit must emit one run, not a snake");
   }
   verify_phase("line-start");
 
@@ -395,7 +395,7 @@ void test_TextArea_caret() {
   // runs from the edited row to the bottom; the image must stay correct.
   type_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ENTER, InputEvent::NO_MODIFIERS);
   auto enter_paint = take();
-  assert(enter_paint.size() > 0 && "inserting a line must emit the shifted band");
+  assert(enter_paint.size() > 0 and "inserting a line must emit the shifted band");
   assert(model.apply(enter_paint));
   verify_phase("inserted line");
 
@@ -403,15 +403,15 @@ void test_TextArea_caret() {
   // between the old and the new caret row is repainted.
   type_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT, InputEvent::SHIFT_DOWN);
   auto select_paint = take();
-  assert(select_paint.size() > 0 && "extending the selection must emit its row");
-  assert(select_paint.size() * 4 < full_paint.size() && "a same-row selection move repaints one row");
+  assert(select_paint.size() > 0 and "extending the selection must emit its row");
+  assert(select_paint.size() * 4 < full_paint.size() and "a same-row selection move repaints one row");
   assert(model.apply(select_paint));
   verify_phase("selection");
 
   // A plain (non-extending) caret move collapses the selection again.
   type_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_RIGHT, InputEvent::NO_MODIFIERS);
   auto move_paint = take();
-  assert(move_paint.size() * 4 < full_paint.size() && "a same-row caret move repaints one row");
+  assert(move_paint.size() * 4 < full_paint.size() and "a same-row caret move repaints one row");
   assert(model.apply(move_paint));
   verify_phase("caret move");
 
@@ -426,16 +426,16 @@ void test_TextArea_caret() {
   screen.run_pending_timers(); // first tick: the caret leaves its "on" phase
   drain_events();
   auto blink_off = take();
-  assert(not blink_off.empty() && "the blink tick must repaint the caret cell");
-  assert(blink_off.size() * 4 < full_paint.size() && "a blink tick repaints the caret cell only");
+  assert(not blink_off.empty() and "the blink tick must repaint the caret cell");
+  assert(blink_off.size() * 4 < full_paint.size() and "a blink tick repaints the caret cell only");
   assert(model.apply(blink_off));
 
   std::this_thread::sleep_for(std::chrono::milliseconds(80));
   screen.run_pending_timers(); // second tick: the caret is shown again
   drain_events();
   auto blink_on = take();
-  assert(not blink_on.empty() && "the second blink tick must repaint the caret cell again");
-  assert(blink_on.size() * 4 < full_paint.size() && "a blink tick repaints the caret cell only");
+  assert(not blink_on.empty() and "the second blink tick must repaint the caret cell again");
+  assert(blink_on.size() * 4 < full_paint.size() and "a blink tick repaints the caret cell only");
   assert(model.apply(blink_on));
 
   // Hiding the caret erases only its cell; showing it again repaints only
@@ -445,14 +445,14 @@ void test_TextArea_caret() {
   area->set_caret_visible(false);
   drain_events();
   auto hide_paint = take();
-  assert(not hide_paint.empty() && "hiding the caret must repaint its cell");
-  assert(hide_paint.size() * 4 < full_paint.size() && "hiding the caret repaints the cell only");
+  assert(not hide_paint.empty() and "hiding the caret must repaint its cell");
+  assert(hide_paint.size() * 4 < full_paint.size() and "hiding the caret repaints the cell only");
   assert(model.apply(hide_paint));
   area->set_caret_visible(true);
   drain_events();
   auto show_paint = take();
-  assert(not show_paint.empty() && "showing the caret must repaint its cell");
-  assert(show_paint.size() * 4 < full_paint.size() && "showing the caret repaints the cell only");
+  assert(not show_paint.empty() and "showing the caret must repaint its cell");
+  assert(show_paint.size() * 4 < full_paint.size() and "showing the caret repaints the cell only");
   assert(model.apply(show_paint));
 
   // The caret's form and blink period are theme defaults; a new area takes
@@ -476,7 +476,7 @@ void test_TextArea_caret() {
   auto oracle = VtModel { dim.height, dim.width };
   assert(oracle.apply(full_reemit));
   for (auto row = 0; row < dim.height; ++row) {
-    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "the incremental paints must reproduce the full-repaint image");
+    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "the incremental paints must reproduce the full-repaint image");
   }
 
   // Typing at the end of a line must keep the caret at that line's end: the
@@ -509,9 +509,9 @@ void test_TextArea_caret() {
     // "bbbbbbbbz" (screen column 10), not the row's first content cell.
     auto caret_row = 2;
     auto caret_col = 10;
-    assert(eol_model.cell[std::size_t(caret_row)][std::size_t(caret_col)] == " " && "the end-of-line caret is a blank cell");
-    assert(eol_model.inverse[std::size_t(caret_row)][std::size_t(caret_col)] && "the caret must sit at the end of the typed line");
-    assert(not eol_model.inverse[std::size_t(caret_row)][1] && "the caret must not be drawn at the start of its row");
+    assert(eol_model.cell[std::size_t(caret_row)][std::size_t(caret_col)] == " " and "the end-of-line caret is a blank cell");
+    assert(eol_model.inverse[std::size_t(caret_row)][std::size_t(caret_col)] and "the caret must sit at the end of the typed line");
+    assert(not eol_model.inverse[std::size_t(caret_row)][1] and "the caret must not be drawn at the start of its row");
     // The typed character belongs at the end of the line: cells 1..8 are the
     // original b's and cell 9 holds the inserted z. (Compared cell by cell:
     // row_text joins UTF-8 glyphs, so a byte offset would land inside the
@@ -520,7 +520,7 @@ void test_TextArea_caret() {
     for (auto x = 1; x <= 9; ++x) {
       eol_content += eol_model.cell[std::size_t(caret_row)][std::size_t(x)];
     }
-    assert(eol_content == "bbbbbbbbz" && "the typed character belongs at the end of the line");
+    assert(eol_content == "bbbbbbbbz" and "the typed character belongs at the end of the line");
   }
 
   std::cout.rdbuf(old_cout);
@@ -576,12 +576,12 @@ void test_TextArea_tab_glyph() {
   };
 
   auto plain = paint();
-  assert(shows(plain, "a b") && "a tab paints as one cell of space");
+  assert(shows(plain, "a b") and "a tab paints as one cell of space");
 
   area->set_show_whitespace(true);
   auto marked = paint();
   auto marker = std::string { std::string_view(Char { char32_t(0xBB) }) };
-  assert(shows(marked, "a" + marker + "b") && "whitespace visible paints the tab marker");
+  assert(shows(marked, "a" + marker + "b") and "whitespace visible paints the tab marker");
 
   std::cout.rdbuf(old_cout);
   std::fprintf(stderr, "test_TextArea_tab_glyph: ok\n");

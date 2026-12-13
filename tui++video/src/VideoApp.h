@@ -17,9 +17,11 @@ class ToggleButton;
 class VideoView;
 }
 
-namespace app {
-
+namespace tui::camera {
 class CameraRecorder;
+}
+
+namespace app {
 
 // The tui++video window: record the camera and microphone into a short
 // Matroska file, then play the recording back through VideoView. File > Open
@@ -65,7 +67,7 @@ private:
   std::shared_ptr<tui::Panel> center;
   std::shared_ptr<tui::ImageView> preview;
   std::shared_ptr<tui::VideoView> view;
-  std::unique_ptr<CameraRecorder> recorder;
+  std::unique_ptr<tui::camera::CameraRecorder> recorder;
 
   std::shared_ptr<tui::ToggleButton> record_button;
   std::shared_ptr<tui::Button> open_button;

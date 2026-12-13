@@ -299,7 +299,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 // The top-left cell of the first row that spells `label` in consecutive
@@ -375,7 +375,7 @@ void test_ButtonFocus() {
     auto bytes = capture.str();
     capture.str({ });
     auto model = VtModel { dim.height, dim.width };
-    assert(model.apply(bytes) && "the text screen's emission must decode");
+    assert(model.apply(bytes) and "the text screen's emission must decode");
     return model;
   };
 
@@ -384,7 +384,7 @@ void test_ButtonFocus() {
   auto label_underlines = [&](VtModel const &model) {
     auto const label = std::string { "Focus" };
     auto cells = find_label(model, label);
-    assert(cells.has_value() && "the button's label must be on the screen");
+    assert(cells.has_value() and "the button's label must be on the screen");
     auto count = 0;
     for (auto i = std::size_t { 0 }; i < label.size(); ++i) {
       if (model.underlined[std::size_t(cells->row)][std::size_t(cells->column) + i]) {
@@ -400,22 +400,22 @@ void test_ButtonFocus() {
   sink->request_focus(FocusEvent::Cause::TRAVERSAL_FORWARD);
   drain_events();
   subject->request_focus(FocusEvent::Cause::MOUSE_EVENT);
-  assert(subject->is_focus_owner() && "the button must take the requested focus");
+  assert(subject->is_focus_owner() and "the button must take the requested focus");
   auto mouse_focused = reemit();
-  assert(label_underlines(mouse_focused) == 0 && "a mouse-focused button must not underline its label");
+  assert(label_underlines(mouse_focused) == 0 and "a mouse-focused button must not underline its label");
 
   // Keyboard traversal keeps painting the indicator.
   sink->request_focus(FocusEvent::Cause::TRAVERSAL_FORWARD);
   drain_events();
   subject->request_focus(FocusEvent::Cause::TRAVERSAL_FORWARD);
-  assert(subject->is_focus_owner() && "the button must take the traversed focus");
+  assert(subject->is_focus_owner() and "the button must take the traversed focus");
   auto traversal_focused = reemit();
-  assert(label_underlines(traversal_focused) == label_length && "a keyboard-focused button must underline its label");
+  assert(label_underlines(traversal_focused) == label_length and "a keyboard-focused button must underline its label");
 
   // The FocusPainted switch still suppresses it.
   subject->set_focus_painted(false);
   auto unpainted = reemit();
-  assert(label_underlines(unpainted) == 0 && "set_focus_painted(false) must suppress the underline");
+  assert(label_underlines(unpainted) == 0 and "set_focus_painted(false) must suppress the underline");
   subject->set_focus_painted(true);
 
   // A real mouse press focuses through the button's own delegate, whose
@@ -427,9 +427,9 @@ void test_ButtonFocus() {
   screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, local.x, local.y, false);
   frame->dispatch_event(*screen.get_event_queue().pop());
   drain_events();
-  assert(subject->is_focus_owner() && "the press must put the keyboard focus on the button");
+  assert(subject->is_focus_owner() and "the press must put the keyboard focus on the button");
   auto clicked = reemit();
-  assert(label_underlines(clicked) == 0 && "a clicked button must not underline its label");
+  assert(label_underlines(clicked) == 0 and "a clicked button must not underline its label");
 
   frame->set_visible(false);
   drain_events();
@@ -470,7 +470,7 @@ void test_ToggleFace() {
     capture.str({ });
     screen.refresh();
     auto model = VtModel { dim.height, dim.width };
-    assert(model.apply(capture.str()) && "the text screen's emission must decode");
+    assert(model.apply(capture.str()) and "the text screen's emission must decode");
     return model;
   };
 
@@ -494,7 +494,7 @@ void test_ToggleFace() {
   };
 
   auto const &content = toggle->get_background_color();
-  assert(content.has_value() && "the theme installs the toggle's background");
+  assert(content.has_value() and "the theme installs the toggle's background");
   auto const pressed = Color { content->red() * 5 / 6, content->green() * 5 / 6, content->blue() * 5 / 6 };
 
   // A real click selects the toggle and takes the focus, so the selected
@@ -503,28 +503,28 @@ void test_ToggleFace() {
   auto local = convert_point_from_screen(Point { at.x + toggle->get_width() / 2, at.y + toggle->get_height() / 2 }, frame);
   screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, local.x, local.y, false);
   frame->dispatch_event(*screen.get_event_queue().pop());
-  assert(toggle->get_model()->is_pressed() && "the press must reach the toggle");
+  assert(toggle->get_model()->is_pressed() and "the press must reach the toggle");
   drain_events();
 
   // Held down, the whole button is pressed: the bracket cells take the fill
   // too, not just the face between them.
   auto held = reemit();
-  assert(face_is(held, pressed) && "a held button presses its face");
-  assert(brackets_are(held, pressed) && "a held button presses the bracket cells");
+  assert(face_is(held, pressed) and "a held button presses its face");
+  assert(brackets_are(held, pressed) and "a held button presses the bracket cells");
 
   screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, local.x, local.y, false);
   auto release = screen.get_event_queue().pop();
-  assert(release->id == MousePressEvent::MOUSE_RELEASED && "the release must be the next queued event");
+  assert(release->id == MousePressEvent::MOUSE_RELEASED and "the release must be the next queued event");
   frame->dispatch_event(*release);
   drain_events();
-  assert(toggle->is_selected() && "the click must select the toggle");
-  assert(toggle->is_focus_owner() && "the click must focus the toggle");
+  assert(toggle->is_selected() and "the click must select the toggle");
+  assert(toggle->is_focus_owner() and "the click must focus the toggle");
 
   auto focus_background = laf::LookAndFeel::get<std::optional<Color>>(toggle.get(), "ToggleButton.FocusBackgroundColor");
-  assert(focus_background.has_value() && "the text theme gives the toggle a focus face");
+  assert(focus_background.has_value() and "the text theme gives the toggle a focus face");
   auto focused = reemit();
-  assert(face_is(focused, *focus_background) && "the clicked toggle shows the focus face across its face");
-  assert(brackets_are(focused, *focus_background) && "the focused outline sits on the focus face");
+  assert(face_is(focused, *focus_background) and "the clicked toggle shows the focus face across its face");
+  assert(brackets_are(focused, *focus_background) and "the focused outline sits on the focus face");
 
   // The focus leaves: the active toggle fills the whole button with the
   // pressed (light gray) color, not the focus colors.
@@ -532,15 +532,15 @@ void test_ToggleFace() {
   drain_events();
   assert(not toggle->is_focus_owner());
   auto active = reemit();
-  assert(face_is(active, pressed) && "the active toggle shows the pressed face without the focus");
-  assert(brackets_are(active, pressed) && "the active outline sits on the pressed face");
+  assert(face_is(active, pressed) and "the active toggle shows the pressed face without the focus");
+  assert(brackets_are(active, pressed) and "the active outline sits on the pressed face");
 
   // Deselected, the toggle returns to the ordinary face.
   toggle->set_selected(false);
   drain_events();
   auto off = reemit();
-  assert(face_is(off, *content) && "a deselected toggle returns to the ordinary face");
-  assert(brackets_are(off, *content) && "the ordinary outline keeps the face's background");
+  assert(face_is(off, *content) and "a deselected toggle returns to the ordinary face");
+  assert(brackets_are(off, *content) and "the ordinary outline keeps the face's background");
 
   frame->set_visible(false);
   drain_events();
@@ -572,21 +572,21 @@ void test_CheckBoxIndicator() {
   dynamic_cast<TextScreen&>(screen).clear();
   screen.refresh();
   auto model = VtModel { dim.height, dim.width };
-  assert(model.apply(capture.str()) && "the text screen's emission must decode");
+  assert(model.apply(capture.str()) and "the text screen's emission must decode");
 
   auto cells = find_glyph(model, std::string { std::string_view { Symbols::CHECK_BOX_CHECKED } });
-  assert(cells.has_value() && "the selected check box must paint its checked indicator");
+  assert(cells.has_value() and "the selected check box must paint its checked indicator");
 
   auto const &content = box->get_background_color();
-  assert(content.has_value() && "the theme installs the check box's background");
+  assert(content.has_value() and "the theme installs the check box's background");
   auto color_text = [](Color const &color) {
     return std::to_string(color.red()) + "," + std::to_string(color.green()) + "," + std::to_string(color.blue());
   };
   auto background_of = [](VtModel const &model, int row, int column) -> std::string const & {
     return model.background[std::size_t(row)][std::size_t(column)];
   };
-  assert(background_of(model, cells->row, cells->column) == color_text(*content) && "the glyph paints on the content's background");
-  assert(background_of(model, cells->row, cells->column + 1) == color_text(*content) && "the gap to the label keeps the content's background");
+  assert(background_of(model, cells->row, cells->column) == color_text(*content) and "the glyph paints on the content's background");
+  assert(background_of(model, cells->row, cells->column + 1) == color_text(*content) and "the gap to the label keeps the content's background");
 
   // Held down, the pressed face fills the whole indicator column: the glyph's
   // cell and the gap to the label, which the character grid gives the glyph.
@@ -599,12 +599,12 @@ void test_CheckBoxIndicator() {
   dynamic_cast<TextScreen&>(screen).clear();
   screen.refresh();
   auto pressed = VtModel { dim.height, dim.width };
-  assert(pressed.apply(capture.str()) && "the text screen's emission must decode");
+  assert(pressed.apply(capture.str()) and "the text screen's emission must decode");
   auto pressed_cells = find_glyph(pressed, std::string { std::string_view { Symbols::CHECK_BOX_CHECKED } });
-  assert(pressed_cells.has_value() && "the pressed check box must paint its checked indicator");
+  assert(pressed_cells.has_value() and "the pressed check box must paint its checked indicator");
   auto pressed_color = color_text(Color { content->red() * 5 / 6, content->green() * 5 / 6, content->blue() * 5 / 6 });
-  assert(background_of(pressed, pressed_cells->row, pressed_cells->column) == pressed_color && "the pressed face covers the glyph's cell");
-  assert(background_of(pressed, pressed_cells->row, pressed_cells->column + 1) == pressed_color && "the pressed face covers the gap to the label");
+  assert(background_of(pressed, pressed_cells->row, pressed_cells->column) == pressed_color and "the pressed face covers the glyph's cell");
+  assert(background_of(pressed, pressed_cells->row, pressed_cells->column + 1) == pressed_color and "the pressed face covers the gap to the label");
   button_model->set_pressed(false);
   button_model->set_armed(false);
 

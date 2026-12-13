@@ -53,7 +53,7 @@ public:
 
 }
 
-#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+#if defined(__cpp_lib_atomic_shared_ptr) and __cpp_lib_atomic_shared_ptr >= 201711L
 template<typename Pointer>
 using atomic_ptr = std::atomic<Pointer>;
 #else

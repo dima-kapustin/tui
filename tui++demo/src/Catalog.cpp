@@ -112,15 +112,15 @@ Catalog make_catalog() {
   add_page(rendering, "symbols", "Symbols", make_symbols_page);
   add_page(rendering, "sixel-font", "Sixel font", make_sixel_font_page);
 
-#if (defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO) || (defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO)
+#if (defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO) or (defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO)
   auto media = add_category("Media");
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   add_page(media, "video", "Video", make_video_page);
 #endif
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   add_page(media, "microphone", "Microphone", make_microphone_page);
 #endif
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   add_page(media, "sound", "Sound", make_sound_page);
 #endif
 #endif

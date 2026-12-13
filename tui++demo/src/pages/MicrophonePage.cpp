@@ -30,7 +30,7 @@ using namespace tui;
 
 namespace demo {
 
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 
 namespace {
 

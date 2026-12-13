@@ -69,7 +69,7 @@ void pump() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 void mouse_over(std::shared_ptr<Component> const &c, MouseOverEvent::Type type, Point const &screen_point) {

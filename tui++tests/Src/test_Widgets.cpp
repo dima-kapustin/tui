@@ -26,6 +26,7 @@
 #include <tui++/Screen.h>
 #include <tui++/Shadow.h>
 #include <tui++/Switch.h>
+#include <tui++/SymbolIcon.h>
 #include <tui++/Symbols.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TextField.h>
@@ -134,6 +135,22 @@ static void test_toggle_buttons() {
   // The text outline is the two bracket columns beside the label and takes no
   // row of its own: the label's cell is the button's whole height.
   CHECK(toggle->get_preferred_size().height == 1);
+
+  // An icon paints one glyph and reserves exactly that glyph's cell run,
+  // measured through the screen's metrics. A fixed one-unit width overlapped
+  // the label on the pixel screen, where a cell is 16 pixels wide (see
+  // SymbolIcon::get_icon_width).
+  auto const metrics = screen.get_text_metrics();
+  auto const wide = Char { U'中' };
+  auto const icon = SymbolIcon { wide };
+  CHECK(icon.get_icon_width() == metrics->get_char_width(wide.get_code()));
+  CHECK(icon.get_icon_width() == 2);
+  CHECK(icon.get_icon_height() == metrics->get_line_height());
+
+  auto run = make_component<Button>("Run");
+  auto const bare_width = run->get_preferred_size().width;
+  run->set_icon(std::make_shared<SymbolIcon>(wide));
+  CHECK(run->get_preferred_size().width == bare_width + icon.get_icon_width() + int(run->get_icon_text_gap()));
 
   // Radio buttons are mutually exclusive inside a ButtonGroup: picking a new
   // member clears the previous selection, and re-picking the selected member

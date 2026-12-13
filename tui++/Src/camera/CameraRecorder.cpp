@@ -1,4 +1,4 @@
-#include "CameraRecorder.h"
+#include <tui++/camera/CameraRecorder.h>
 
 #include <tui++/Image.h>
 #include <tui++/audio/AudioFormat.h>
@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+#if defined(TUI_ENABLE_CAMERA) and TUI_ENABLE_CAMERA
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -26,7 +28,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
-namespace app {
+namespace tui::camera {
 
 namespace {
 
@@ -47,8 +49,8 @@ struct CameraRecorder::Impl {
   std::string warning;
   std::filesystem::path output;
 
-  std::unique_ptr<tui::Camera> camera;
-  std::unique_ptr<tui::Microphone> microphone;
+  std::unique_ptr<Camera> camera;
+  std::unique_ptr<Microphone> microphone;
   std::jthread worker;
   std::atomic<bool> running { false };
   std::atomic<bool> recording { false };
@@ -181,10 +183,10 @@ struct CameraRecorder::Impl {
       this->set_error("cannot allocate the audio encoder");
       return false;
     }
-    this->audio_codec->sample_rate = tui::AUDIO_SAMPLE_RATE;
+    this->audio_codec->sample_rate = AUDIO_SAMPLE_RATE;
     av_channel_layout_default(&this->audio_codec->ch_layout, 2);
     this->audio_codec->sample_fmt = AV_SAMPLE_FMT_FLT;
-    this->audio_codec->time_base = AVRational { 1, tui::AUDIO_SAMPLE_RATE };
+    this->audio_codec->time_base = AVRational { 1, AUDIO_SAMPLE_RATE };
     this->audio_codec->frame_size = AUDIO_FRAME_SAMPLES;
     if (this->format->oformat->flags & AVFMT_GLOBALHEADER) {
       this->audio_codec->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -239,7 +241,7 @@ struct CameraRecorder::Impl {
     }
   }
 
-  bool encode_video(tui::CameraFrame const &frame) {
+  bool encode_video(CameraFrame const &frame) {
     if (not frame.image or not this->video_codec) {
       return true;
     }
@@ -292,7 +294,7 @@ struct CameraRecorder::Impl {
     }
     av_frame_unref(this->audio_frame);
     this->audio_frame->format = AV_SAMPLE_FMT_FLT;
-    this->audio_frame->sample_rate = tui::AUDIO_SAMPLE_RATE;
+    this->audio_frame->sample_rate = AUDIO_SAMPLE_RATE;
     av_channel_layout_default(&this->audio_frame->ch_layout, 2);
     this->audio_frame->nb_samples = int(samples);
     this->audio_frame->pts = this->audio_pts;
@@ -473,7 +475,7 @@ bool CameraRecorder::start(std::string const &camera_device,
     this->impl->last_elapsed = 0;
   }
 
-  this->impl->camera = std::make_unique<tui::Camera>();
+  this->impl->camera = std::make_unique<Camera>();
   if (not this->impl->camera->open(camera_device)) {
     this->impl->set_error(this->impl->camera->get_error());
     this->impl->cleanup(true);
@@ -488,8 +490,8 @@ bool CameraRecorder::start(std::string const &camera_device,
     return false;
   }
 
-  this->impl->microphone = std::make_unique<tui::Microphone>();
-  if (tui::Microphone::is_available() and this->impl->microphone->open()) {
+  this->impl->microphone = std::make_unique<Microphone>();
+  if (Microphone::is_available() and this->impl->microphone->open()) {
     this->impl->has_audio = true;
   } else {
     this->impl->set_warning("audio is unavailable: " +
@@ -630,7 +632,7 @@ std::filesystem::path const &CameraRecorder::get_output() const {
   return this->impl->output;
 }
 
-std::optional<tui::CameraFrame> CameraRecorder::latest_preview() {
+std::optional<CameraFrame> CameraRecorder::latest_preview() {
   if (not this->impl->camera) {
     return std::nullopt;
   }
@@ -638,3 +640,55 @@ std::optional<tui::CameraFrame> CameraRecorder::latest_preview() {
 }
 
 }
+
+#else
+
+namespace tui::camera {
+
+// The recorder is still declared when the capture build is off: the audio-only
+// build compiles every source, and start() has to fail with a reason instead
+// of leaving the type undefined.
+struct CameraRecorder::Impl {
+  std::filesystem::path output;
+};
+
+CameraRecorder::CameraRecorder() :
+    impl(std::make_unique<Impl>()) {
+}
+
+CameraRecorder::~CameraRecorder() = default;
+
+bool CameraRecorder::start(std::string const &, std::filesystem::path const &) {
+  return false;
+}
+
+void CameraRecorder::stop() {
+}
+
+bool CameraRecorder::is_recording() const {
+  return false;
+}
+
+double CameraRecorder::get_elapsed() const {
+  return 0;
+}
+
+std::string CameraRecorder::get_error() const {
+  return "camera recording support was not compiled in";
+}
+
+std::string CameraRecorder::get_warning() const {
+  return { };
+}
+
+std::filesystem::path const &CameraRecorder::get_output() const {
+  return this->impl->output;
+}
+
+std::optional<CameraFrame> CameraRecorder::latest_preview() {
+  return std::nullopt;
+}
+
+}
+
+#endif

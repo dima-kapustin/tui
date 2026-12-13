@@ -1,12 +1,13 @@
-// Exercises the camera resource without opening a device: the default states
+// Exercises the camera resources without opening a device: the default states
 // and the blocking read's stopped result. Real capture is only opened by the
 // video app and the probes.
-#include <tui++/video/Camera.h>
+#include <tui++/camera/Camera.h>
+#include <tui++/camera/CameraRecorder.h>
 
 #include <cstdio>
 #include <cstdlib>
 
-using namespace tui;
+using namespace tui::camera;
 
 #define CHECK(cond)                                                \
   do {                                                             \
@@ -33,6 +34,13 @@ void test_Camera() {
   camera.close();
   CHECK(not camera.is_open());
   CHECK(not camera.is_active());
+
+  // The recorder's defaults hold without a device, exactly like the camera's.
+  CameraRecorder recorder;
+  CHECK(not recorder.is_recording());
+  CHECK(recorder.get_elapsed() == 0);
+  CHECK(recorder.get_output().empty());
+  CHECK(not recorder.latest_preview());
 
   std::fprintf(stderr, "test_Camera: ok\n");
 }

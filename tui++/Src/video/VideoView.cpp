@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -36,7 +36,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 
 std::string error_text(int code) {
   auto buffer = std::array<char, AV_ERROR_MAX_STRING_SIZE> { };
@@ -49,7 +49,7 @@ std::string error_text(int code) {
 }
 
 struct VideoView::Impl {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   mutable std::mutex mutex;
   std::condition_variable cv;
   std::jthread worker;
@@ -84,7 +84,7 @@ struct VideoView::Impl {
   SwrContext *audio_swr = nullptr;
   std::atomic<bool> audio_active { false };
   std::atomic<bool> audio_origin_pending { false };
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   AudioPlayer player;
 #endif
 
@@ -96,10 +96,10 @@ struct VideoView::Impl {
 #endif
 };
 
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 
 void VideoView::Impl::release() {
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   this->player.close();
 #endif
   this->audio_active.store(false);
@@ -285,7 +285,7 @@ void VideoView::Impl::run(std::uint64_t generation) {
   // that frame's timestamp, so the sound runs from the same media timeline as
   // the picture. Without a device the track is decoded and dropped.
   auto feed_audio = [&]() -> bool {
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
     if (not this->audio_codec) {
       return true;
     }
@@ -364,7 +364,7 @@ void VideoView::Impl::run(std::uint64_t generation) {
           swr_init(this->audio_swr);
           this->audio_origin_pending.store(true);
         }
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
         this->audio_active.store(false);
         this->player.flush_stream();
 #endif
@@ -477,12 +477,14 @@ VideoView::VideoView() :
 }
 
 VideoView::~VideoView() {
-  close();
+  // The last owner is releasing this object here, so close() must not run:
+  // its set_image(nullptr) repaints, and repaint() hands out shared_from_this().
+  release_decoding();
 }
 
 bool VideoView::open(std::string const &path) {
   close();
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   AVFormatContext *format = nullptr;
   auto result = avformat_open_input(&format, path.c_str(), nullptr, nullptr);
   if (result < 0) {
@@ -541,7 +543,7 @@ bool VideoView::open(std::string const &path) {
     return false;
   }
 
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   // The audio track is optional: everything here may fail and leave the video
   // playing silently.
   auto const audio_stream_index = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
@@ -612,7 +614,14 @@ bool VideoView::open(std::string const &path) {
 }
 
 void VideoView::close() {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
+  release_decoding();
+  set_image(nullptr);
+#endif
+}
+
+void VideoView::release_decoding() {
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   {
     std::lock_guard lock(impl->mutex);
     impl->stopping = true;
@@ -623,7 +632,7 @@ void VideoView::close() {
     impl->worker.join();
   }
   impl->worker = std::jthread { };
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   impl->player.close();
 #endif
   {
@@ -637,12 +646,11 @@ void VideoView::close() {
     impl->audio_origin_pending.store(false);
     impl->view.reset();
   }
-  set_image(nullptr);
 #endif
 }
 
 void VideoView::consume_frame(std::uint64_t generation) {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   auto frame = std::shared_ptr<const Image> { };
   {
     std::lock_guard lock(impl->mutex);
@@ -661,21 +669,21 @@ void VideoView::consume_frame(std::uint64_t generation) {
 }
 
 VideoView::State VideoView::get_state() const {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
 #endif
   return impl->state;
 }
 
 std::string VideoView::get_error() const {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
 #endif
   return impl->error;
 }
 
 double VideoView::get_duration() const {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
   return impl->duration;
 #else
@@ -684,7 +692,7 @@ double VideoView::get_duration() const {
 }
 
 double VideoView::get_position() const {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
   return impl->position;
 #else
@@ -693,7 +701,7 @@ double VideoView::get_position() const {
 }
 
 void VideoView::play() {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   auto resume_audio = false;
   {
     std::lock_guard lock(impl->mutex);
@@ -704,14 +712,14 @@ void VideoView::play() {
     if (impl->state == State::PAUSED or impl->state == State::ENDED) {
       impl->state = State::PLAYING;
     }
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
     // A pending seek re-arms the stream from its first new frame, so only a
     // plain pause asks the device to continue here.
     resume_audio = impl->audio_active.load(std::memory_order_relaxed) and impl->seek_target < 0;
 #endif
   }
   impl->cv.notify_all();
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   if (resume_audio) {
     impl->player.resume();
   }
@@ -720,7 +728,7 @@ void VideoView::play() {
 }
 
 void VideoView::pause() {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   {
     std::lock_guard lock(impl->mutex);
     if (impl->state == State::PLAYING) {
@@ -729,7 +737,7 @@ void VideoView::pause() {
     }
   }
   impl->cv.notify_all();
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   impl->player.pause();
 #endif
 #endif
@@ -744,7 +752,7 @@ void VideoView::toggle_pause() {
 }
 
 void VideoView::seek(double seconds) {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   {
     std::lock_guard lock(impl->mutex);
     auto target = std::max(0.0, seconds);
@@ -757,7 +765,7 @@ void VideoView::seek(double seconds) {
     }
   }
   impl->cv.notify_all();
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   // Drop the old stream now; the worker re-arms the clock from the first
   // audio frame after the seek. Until then the picture runs on its own.
   impl->audio_active.store(false);
@@ -770,7 +778,7 @@ void VideoView::seek(double seconds) {
 }
 
 void VideoView::set_looping(bool looping) {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
   impl->looping = looping;
 #else
@@ -779,7 +787,7 @@ void VideoView::set_looping(bool looping) {
 }
 
 bool VideoView::is_looping() const {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
   return impl->looping;
 #else

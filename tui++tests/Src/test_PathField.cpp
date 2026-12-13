@@ -72,7 +72,7 @@ void drain() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  CHECK(!"event queue did not drain");
+  CHECK(not "event queue did not drain");
 }
 
 void press(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code) {

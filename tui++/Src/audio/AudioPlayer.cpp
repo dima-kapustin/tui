@@ -11,13 +11,13 @@
 #include <mutex>
 #include <utility>
 
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 #include <miniaudio/miniaudio.h>
 #endif
 
 namespace tui {
 
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 
 namespace {
 

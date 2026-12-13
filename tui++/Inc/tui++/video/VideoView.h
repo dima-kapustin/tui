@@ -36,7 +36,9 @@ public:
   // build is unusable; get_error() says why.
   bool open(std::string const &path);
 
-  // Stops the decoder and releases the file. open() and the destructor call it.
+  // Stops the decoder, releases the file and clears the picture. open() calls
+  // it before loading a new file; the destructor releases the decoder only
+  // (see release_decoding).
   void close();
 
   State get_state() const;
@@ -56,6 +58,11 @@ protected:
   void on_key_pressed(KeyEvent &e) override;
 
 private:
+  // Stops and joins the decoder, closes the player and frees the FFmpeg
+  // objects. Unlike close(), it does not repaint: the destructor runs it after
+  // the last owner is gone, where shared_from_this() would throw.
+  void release_decoding();
+
   void consume_frame(std::uint64_t generation);
 
   struct Impl;

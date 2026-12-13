@@ -98,8 +98,9 @@ These land in `tui++`, not in this extension:
 3. **`Camera`** (video builds) - FFmpeg `libavdevice` or platform capture,
    producing `Image` frames with a timestamp. `ImageView::set_image` already
    displays local and remote frames; `VideoView` remains the file player.
-   Status: implemented in `tui++/video/Camera.h` under `TUI_ENABLE_CAMERA`;
-   `tui++video` records with it.
+   Status: implemented in `tui++/camera/Camera.h` under `TUI_ENABLE_CAMERA`,
+   with the encoder in `tui++/camera/CameraRecorder.h`; `tui++video` drives
+   both.
 
 ## Phase 2 - extension skeleton and Opus
 

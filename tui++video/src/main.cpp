@@ -1,12 +1,13 @@
 // tui++video - record the camera and microphone into a short Matroska clip,
-// then play it back through VideoView. It needs the FFmpeg-backed Camera and
-// the miniaudio microphone; use the sixel backend for actual video.
+// then play it back through VideoView. It needs the camera and audio builds
+// (TUI_ENABLE_CAMERA, TUI_ENABLE_AUDIO); use sixel for actual video.
 //
 //   tui++video [text|sixel] [--theme FILE] [--log-events] [--camera SPEC] [FILE]
 
 #include "VideoApp.h"
 
 #include <tui++/Screen.h>
+#include <tui++/camera/Camera.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/log.h>
@@ -29,7 +30,7 @@ int usage(char const *program) {
                "  sixel         pixel-based sixel terminal (the video backend)\n"
                "  --theme FILE  a .tui theme file (default: built-in)\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
-               "  --camera SPEC the FFmpeg device spec; the first camera is used by default\n"
+               "  --camera SPEC the capture device spec; the first camera is used by default\n"
                "  FILE          open a video file on startup\n"
                "\n"
                "The record toggle captures the camera and the microphone for up to\n"
@@ -71,6 +72,12 @@ int main(int argc, char *argv[]) {
       return usage(argv[0]);
     }
   }
+
+  // The camera and encoder libraries log their banners and, when the encoder
+  // closes, their frame report on stderr -- over the sixel screen. Recording
+  // failures reach the StatusBar through CameraRecorder, so keep them to
+  // errors.
+  tui::camera::Camera::set_log_level(tui::camera::Camera::LogLevel::ERROR);
 
   if (trace) {
     util::event_log = &std::cerr;

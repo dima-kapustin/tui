@@ -452,7 +452,7 @@ static void test_modal_event_pump() {
 
   CHECK(not dialog->is_showing());
   CHECK(elapsed >= std::chrono::milliseconds { 1 });
-  CHECK(keys.size() == 1 and keys.front() == KeyEvent::VK_SPACE && "the nested pump dispatches the queued key");
+  CHECK(keys.size() == 1 and keys.front() == KeyEvent::VK_SPACE and "the nested pump dispatches the queued key");
 
   // The queued key was consumed by the dialog, not by the frame's field.
   pump();

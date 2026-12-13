@@ -33,6 +33,26 @@ namespace {
 
 constexpr int MAX_FRAMES = 32;
 
+#if defined(_WIN32)
+
+// The loader relocates the executable (ASLR), so a raw return address cannot
+// be read against the link map. The frames inside the image are reported as
+// an offset from its base, which addr2line and nm resolve on the same build.
+std::uintptr_t image_base() {
+  return reinterpret_cast<std::uintptr_t>(::GetModuleHandleW(nullptr));
+}
+
+std::uintptr_t image_size(std::uintptr_t base) {
+  if (base == 0) {
+    return 0;
+  }
+  auto const *dos = reinterpret_cast<IMAGE_DOS_HEADER const *>(base);
+  auto const *nt = reinterpret_cast<IMAGE_NT_HEADERS const *>(reinterpret_cast<char const *>(dos) + dos->e_lfanew);
+  return nt->OptionalHeader.SizeOfImage;
+}
+
+#endif
+
 // The signals that mean the process crashed (as opposed to a deliberate
 // termination like Ctrl+C). SIGBUS exists on POSIX only.
 bool is_crash_signal(int sig) {
@@ -42,7 +62,7 @@ bool is_crash_signal(int sig) {
   case SIGFPE:
   case SIGILL:
     return true;
-#if !defined(_WIN32)
+#if not defined(_WIN32)
   case SIGBUS:
     return true;
 #endif
@@ -57,7 +77,7 @@ const char *signal_name(int sig) {
   case SIGSEGV: return "SIGSEGV";
   case SIGFPE: return "SIGFPE";
   case SIGILL: return "SIGILL";
-#if !defined(_WIN32)
+#if not defined(_WIN32)
   case SIGBUS: return "SIGBUS";
 #endif
   default: return "?";
@@ -165,6 +185,19 @@ public:
     }
   }
 
+  void append_hex(std::uintptr_t value) {
+    char digits[2 * sizeof(value)];
+    auto n = 0;
+    do {
+      auto nibble = unsigned(value & 0xF);
+      digits[n++] = char(nibble < 10 ? '0' + nibble : 'a' + nibble - 10);
+      value >>= 4;
+    } while (value != 0);
+    while (n > 0) {
+      this->append(digits[--n]);
+    }
+  }
+
   // "0x" + the address, zero-padded to the pointer width (fixed-width frames
   // line up in the log and copy-paste cleanly).
   void append_address(std::uintptr_t address) {
@@ -183,12 +216,23 @@ public:
   void append_backtrace(int skip = 1) {
     void *frames[MAX_FRAMES];
     auto count = capture_frames(frames, MAX_FRAMES);
+#if defined(_WIN32)
+    auto const base = image_base();
+    auto const size = image_size(base);
+#endif
     this->append("  backtrace:\n");
     for (auto i = skip; i < count; ++i) {
+      auto const address = std::uintptr_t(frames[i]);
       this->append("    #");
       this->append_dec(i - skip);
       this->append(" ");
-      this->append_address(std::uintptr_t(frames[i]));
+      this->append_address(address);
+#if defined(_WIN32)
+      if (address >= base and address - base < size) {
+        this->append("  +0x");
+        this->append_hex(address - base);
+      }
+#endif
       this->append("\n");
     }
   }

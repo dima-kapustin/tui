@@ -75,7 +75,7 @@ void FlowLayout::layout(const std::shared_ptr<Component> &target) {
       auto d = c->get_preferred_size();
       c->set_size(d.width, d.height);
 
-      if ((x == 0) || ((x + d.width) <= max_width)) {
+      if ((x == 0) or ((x + d.width) <= max_width)) {
         if (x > 0) {
           x += this->hgap;
         }

@@ -20,55 +20,16 @@ if(NOT TUI_ENABLE_VIDEO OR NOT TUI_ENABLE_CAMERA OR NOT TUI_ENABLE_AUDIO)
     return()
 endif()
 
-# The recorder encodes video and audio through FFmpeg; Camera hides
-# libavdevice in the library, so the app needs the other libraries only.
-find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
-    pkg_check_modules(TUI_VIDEO_FFMPEG QUIET IMPORTED_TARGET
-        libavformat libavcodec libavutil libswscale libswresample)
-endif()
-if(NOT TUI_VIDEO_FFMPEG_FOUND)
-    find_path(TUI_VIDEO_FFMPEG_INCLUDE_DIR libavformat/avformat.h)
-    find_library(TUI_VIDEO_AVFORMAT_LIBRARY avformat)
-    find_library(TUI_VIDEO_AVCODEC_LIBRARY avcodec)
-    find_library(TUI_VIDEO_AVUTIL_LIBRARY avutil)
-    find_library(TUI_VIDEO_SWSCALE_LIBRARY swscale)
-    find_library(TUI_VIDEO_SWRESAMPLE_LIBRARY swresample)
-    if(TUI_VIDEO_FFMPEG_INCLUDE_DIR AND TUI_VIDEO_AVFORMAT_LIBRARY AND TUI_VIDEO_AVCODEC_LIBRARY
-       AND TUI_VIDEO_AVUTIL_LIBRARY AND TUI_VIDEO_SWSCALE_LIBRARY AND TUI_VIDEO_SWRESAMPLE_LIBRARY)
-        set(TUI_VIDEO_FFMPEG_FOUND TRUE)
-        set(TUI_VIDEO_FFMPEG_INCLUDE_DIRS "${TUI_VIDEO_FFMPEG_INCLUDE_DIR}")
-        set(TUI_VIDEO_FFMPEG_LIBRARIES
-            "${TUI_VIDEO_AVFORMAT_LIBRARY}"
-            "${TUI_VIDEO_AVCODEC_LIBRARY}"
-            "${TUI_VIDEO_AVUTIL_LIBRARY}"
-            "${TUI_VIDEO_SWSCALE_LIBRARY}"
-            "${TUI_VIDEO_SWRESAMPLE_LIBRARY}")
-    endif()
-endif()
-if(NOT TUI_VIDEO_FFMPEG_FOUND)
-    message(FATAL_ERROR
-        "tui++video needs the FFmpeg encoder libraries.\n"
-        "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-ffmpeg\n"
-        "  macOS:  brew install ffmpeg pkg-config\n"
-        "  Debian: apt install libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev pkg-config")
-endif()
-
+# The camera and the recorder hide FFmpeg in the library; the app links tui++
+# alone and gets the FFmpeg binaries through it.
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/VideoApp.cpp
-    src/CameraRecorder.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     tui++
 )
-if(TARGET PkgConfig::TUI_VIDEO_FFMPEG)
-    target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::TUI_VIDEO_FFMPEG)
-else()
-    target_include_directories(${PROJECT_NAME} PRIVATE ${TUI_VIDEO_FFMPEG_INCLUDE_DIRS})
-    target_link_libraries(${PROJECT_NAME} PRIVATE ${TUI_VIDEO_FFMPEG_LIBRARIES})
-endif()
 
 # The FFmpeg DLLs need their own support DLLs, and Windows resolves the whole
 # tree before main() runs. Copy that closure beside the exe, the way the demo

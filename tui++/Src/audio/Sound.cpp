@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -15,7 +15,7 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libswresample/swresample.h>
 }
-#elif defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#elif defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 #include <miniaudio/miniaudio.h>
 #endif
 
@@ -27,7 +27,7 @@ namespace {
 // beyond what a terminal program should keep resident for one file.
 constexpr auto MAX_SOUND_SECONDS = 600.0;
 
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 
 struct FormatCloser {
   void operator()(AVFormatContext *format) const {
@@ -103,7 +103,7 @@ bool flush_resampler(SwrContext *swr, std::vector<float> &samples) {
   }
 }
 
-#elif defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#elif defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 
 // Decodes through miniaudio's built-in WAV/MP3/FLAC decoders. The decoder
 // config converts the file to the canonical rate, channel count and float
@@ -153,7 +153,7 @@ Sound::Sound(std::vector<float> samples) :
     samples(std::move(samples)) {}
 
 bool Sound::is_decoding_available() {
-#if (defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO) || (defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO)
+#if (defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO) or (defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO)
   return true;
 #else
   return false;
@@ -161,7 +161,7 @@ bool Sound::is_decoding_available() {
 }
 
 std::shared_ptr<Sound> Sound::load(std::string const &path) {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   AVFormatContext *raw_format = nullptr;
   if (avformat_open_input(&raw_format, path.c_str(), nullptr, nullptr) < 0) {
     return {};
@@ -264,7 +264,7 @@ std::shared_ptr<Sound> Sound::load(std::string const &path) {
     return {};
   }
   return std::shared_ptr<Sound>(new Sound(std::move(samples)));
-#elif defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#elif defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
   auto samples = decode_miniaudio(path);
   if (samples.empty()) {
     return {};

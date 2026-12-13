@@ -257,10 +257,10 @@ void test_search_options() {
   assert(buffer->find("needle", 0) == word1);
   assert(buffer->find("Needle", 0) == line0);
   assert(buffer->find("needle", 0, ci) == line0);
-  assert(buffer->find("needles", 0, ci) == head && "the lower-case plural");
-  assert(buffer->find("NEEDLES", 0, ci) == head && "the folded scan reaches the plural before the upper-case line");
+  assert(buffer->find("needles", 0, ci) == head and "the lower-case plural");
+  assert(buffer->find("NEEDLES", 0, ci) == head and "the folded scan reaches the plural before the upper-case line");
   assert(buffer->find("NEEDLES EVERYWHERE", 0, ci) == upper);
-  assert(buffer->find("NEEDLES", 0) == upper && "the plain scan still finds the upper-case word");
+  assert(buffer->find("NEEDLES", 0) == upper and "the plain scan still finds the upper-case word");
 
   // find_all honors the options: the plain pass finds every lower-case
   // occurrence, the whole-word one drops the glued "xneedle", the "needle2"
@@ -275,7 +275,7 @@ void test_search_options() {
   assert(all_ci.front() == line0 and all_ci.back() == tail);
 
   auto all_ww = buffer->find_all("needle", 0, 32, ww);
-  assert(all_ww.size() == 2 && "the glued ones and the head of \"needles\" are skipped");
+  assert(all_ww.size() == 2 and "the glued ones and the head of \"needles\" are skipped");
   assert(all_ww[0] == word1 and all_ww[1] == tail);
 
   auto all_ci_ww = buffer->find_all("needle", 0, 32, ci_ww);
@@ -294,7 +294,7 @@ void test_search_options() {
   auto re_ci = buffer->find_regex("n[ae]edle", 0, ci);
   assert(re_ci and re_ci->first == line0);
   auto re_ww = buffer->find_regex("needle[0-9]?", 0, ww);
-  assert(re_ww and re_ww->first == word1 && "not the glued xneedle");
+  assert(re_ww and re_ww->first == word1 and "not the glued xneedle");
   assert(buffer->read(re_ww->first, re_ww->second - re_ww->first) == "needle");
 
   auto re_all = buffer->find_all_regex("n[ae]edle[s]?", 0, 32, ci);
@@ -303,7 +303,7 @@ void test_search_options() {
     return a.first < b.first;
   }));
   assert(re_all.front().first == line0 and re_all.back().first == tail);
-  assert(re_all[2].first == head and re_all[2].second - re_all[2].first == 7 && "the greedy [s]? takes the plural");
+  assert(re_all[2].first == head and re_all[2].second - re_all[2].first == 7 and "the greedy [s]? takes the plural");
 
   // A pattern matching the empty string terminates (the scan advances a byte)
   // and yields the limited number of zero-length matches; an invalid pattern
@@ -313,7 +313,7 @@ void test_search_options() {
   for (auto const &[start, end] : empty) {
     assert(start == end);
   }
-  assert(buffer->find_all_regex("nope (", 0, 8).empty() && "an invalid pattern yields no matches");
+  assert(buffer->find_all_regex("nope (", 0, 8).empty() and "an invalid pattern yields no matches");
 
   // A match that starts exactly on the 1 MiB window core boundary is judged
   // with the byte before it, which lives in the previous window.
@@ -321,7 +321,7 @@ void test_search_options() {
   auto filler = std::string(std::size_t(1) << 20, 'a');
   boundary->replace(0, 0, filler + "needle needle\n");
   auto after_core = boundary->find_all("needle", 0, 8, ww);
-  assert(after_core.size() == 1 && "the first is glued to the filler, the second is a word");
+  assert(after_core.size() == 1 and "the first is glued to the filler, the second is a word");
   assert(after_core[0] == (std::size_t(1) << 20) + 7);
   assert(boundary->find("needle", 0, ci_ww) == after_core[0]);
   assert(boundary->find("needle", 0, ww) == after_core[0]);

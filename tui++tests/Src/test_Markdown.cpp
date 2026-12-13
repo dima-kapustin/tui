@@ -67,12 +67,12 @@ std::string span_dump(md::Span const &span) {
   if (span.code) {
     marks += 'C';
   }
-  if (!span.style_class.empty()) {
+  if (not span.style_class.empty()) {
     marks += '.';
     marks += span.style_class;
   }
   auto out = "'" + escape_text(span.text) + "'";
-  if (!marks.empty()) {
+  if (not marks.empty()) {
     out += "{" + marks + "}";
   }
   if (span.link) {
@@ -98,10 +98,10 @@ std::string alignment_dump(md::Alignment alignment) {
 
 std::string block_suffix(md::Block const &block) {
   auto out = std::string { };
-  if (!block.style_class.empty()) {
+  if (not block.style_class.empty()) {
     out += " class=" + block.style_class;
   }
-  if (!block.callout.empty()) {
+  if (not block.callout.empty()) {
     out += " callout=" + block.callout;
   }
   return out;
@@ -116,7 +116,7 @@ std::string block_dump(md::Block const &block, int indent) {
     break;
   case md::Block::Kind::HEADING:
     out += "H" + std::to_string(block.level) + block_suffix(block);
-    if (!block.spans.empty()) {
+    if (not block.spans.empty()) {
       out += " " + spans_dump(block.spans);
     }
     break;
@@ -152,7 +152,7 @@ std::string block_dump(md::Block const &block, int indent) {
     if (block.task) {
       out += block.checked ? " checked" : " unchecked";
     }
-    if (!block.spans.empty()) {
+    if (not block.spans.empty()) {
       out += " " + spans_dump(block.spans);
     }
     for (auto const &child : block.children) {
@@ -539,7 +539,7 @@ P 'indented code')");
   CHECK(quotes.blocks.size() == 1);
   auto quote_depth = 0;
   auto const *quote = &quotes.blocks.front();
-  while (quote->kind == md::Block::Kind::QUOTE && !quote->children.empty()) {
+  while (quote->kind == md::Block::Kind::QUOTE and not quote->children.empty()) {
     ++quote_depth;
     quote = &quote->children.front();
   }

@@ -58,7 +58,7 @@ void drain_events() {
       static_cast<InvocationEvent &>(*event).dispatch();
     }
   }
-  assert(false && "the event queue must drain");
+  assert(false and "the event queue must drain");
 }
 
 // The contents of the whole buffer, for row-text assertions.

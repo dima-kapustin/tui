@@ -331,7 +331,7 @@ void drain_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 // Pops and dispatches every queued event the way the event loop does, focus
@@ -354,7 +354,7 @@ void pump_events() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  assert(!"event queue did not drain");
+  assert(not "event queue did not drain");
 }
 
 } // namespace
@@ -420,7 +420,7 @@ void test_TextScreen_scroll() {
   dynamic_cast<TextScreen&>(screen).clear();
   screen.refresh();
   auto full_paint = take();
-  assert(full_paint.size() > 400 && "the full paint must emit the whole screen");
+  assert(full_paint.size() > 400 and "the full paint must emit the whole screen");
 
   // Replay the stream on a fresh model; every later phase builds on it, and
   // the final model must equal the model of the final full re-emission.
@@ -465,7 +465,7 @@ void test_TextScreen_scroll() {
   viewport->set_view_position(0, y + 25);
   drain_events();
   auto jump_paint = take();
-  assert(jump_paint.size() > 400 && "a content jump repaints the visible band");
+  assert(jump_paint.size() > 400 and "a content jump repaints the visible band");
   assert(model.apply(jump_paint));
   auto const full_ref = jump_paint.size();
   verify_phase("jump");
@@ -480,8 +480,8 @@ void test_TextScreen_scroll() {
     viewport->set_view_position(0, viewport->get_view_position().y + delta);
     drain_events();
     auto paint = take();
-    assert(paint.find("\x1b[" + expect) == std::string::npos && "a scroll must not scroll the terminal");
-    assert(paint.size() * 2 < full_ref * 3 && "an in-place scroll must stay within the band's cost");
+    assert(paint.find("\x1b[" + expect) == std::string::npos and "a scroll must not scroll the terminal");
+    assert(paint.size() * 2 < full_ref * 3 and "an in-place scroll must stay within the band's cost");
     assert(model.apply(paint));
     sink += paint.size();
   };
@@ -494,14 +494,14 @@ void test_TextScreen_scroll() {
   verify_phase("up1");
   scroll_by(-3, "3L", scrolled_up_bytes);
   verify_phase("up2");
-  assert(viewport->get_view_position().y == y + 25 && "the viewport is back where the jump put it");
+  assert(viewport->get_view_position().y == y + 25 and "the viewport is back where the jump put it");
 
   // A one-row scroll repaints the band in place the same way (the fixed
   // scroll bar column must not be scrolled with the content).
   viewport->set_view_position(0, viewport->get_view_position().y + 1);
   drain_events();
   auto one_row_paint = take();
-  assert(one_row_paint.find("\x1b[1M") == std::string::npos and one_row_paint.find("\x1b[1L") == std::string::npos &&
+  assert(one_row_paint.find("\x1b[1M") == std::string::npos and one_row_paint.find("\x1b[1L") == std::string::npos and
       "a one-row scroll must not scroll the terminal");
   assert(model.apply(one_row_paint));
   verify_phase("one-row");
@@ -511,7 +511,7 @@ void test_TextScreen_scroll() {
   pane->repaint();
   drain_events();
   auto noop_paint = take();
-  assert(noop_paint.empty() && "a no-op repaint must emit nothing");
+  assert(noop_paint.empty() and "a no-op repaint must emit nothing");
 
   // The oracle: re-emit the same frame from scratch and compare the models.
   // The incremental scrolls must have reproduced exactly the image a dumb
@@ -519,7 +519,7 @@ void test_TextScreen_scroll() {
   dynamic_cast<TextScreen&>(screen).clear();
   screen.refresh();
   auto full_reemit = take();
-  assert(full_reemit.size() > 400 && "the full re-emission must paint the whole screen");
+  assert(full_reemit.size() > 400 and "the full re-emission must paint the whole screen");
 
   auto oracle = VtModel { dim.height, dim.width };
   assert(oracle.apply(full_reemit));
@@ -527,7 +527,7 @@ void test_TextScreen_scroll() {
     if (oracle.cell[std::size_t(row)] != model.cell[std::size_t(row)]) {
       std::fprintf(stderr, "row %d differs after the incremental scrolls:\n  incremental: %s\n  full repaint: %s\n", row, model.row_text(row).c_str(), oracle.row_text(row).c_str());
     }
-    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "the in-place scrolls must reproduce the full-repaint image");
+    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "the in-place scrolls must reproduce the full-repaint image");
   }
 
   // Remove this test's window from the screen: the windows of the shown
@@ -597,7 +597,7 @@ void test_TextScreen_horizontal_scroll() {
 
   // The horizontal scroll must not repaint the whole pane: it stays well below
   // a full re-emission of the screen.
-  assert(scroll_paint.size() * 2 < full_paint.size() && "a horizontal scroll must not repaint the whole screen");
+  assert(scroll_paint.size() * 2 < full_paint.size() and "a horizontal scroll must not repaint the whole screen");
 
   // Oracle: the incremental scroll must reproduce the full-repaint image.
   dynamic_cast<TextScreen&>(screen).clear();
@@ -606,7 +606,7 @@ void test_TextScreen_horizontal_scroll() {
   auto oracle = VtModel { dim.height, dim.width };
   assert(oracle.apply(reemit));
   for (auto row = 0; row < dim.height; ++row) {
-    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "horizontal scroll must reproduce the full-repaint image");
+    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "horizontal scroll must reproduce the full-repaint image");
   }
 
   frame->set_visible(false);
@@ -691,7 +691,7 @@ void test_TextScreen_popup_over_scroll() {
   assert(viewport != nullptr);
   auto vp_rect = Rectangle { viewport->get_location_on_screen(), viewport->get_size() };
   auto pop_rect = Rectangle { popup_window->get_location(), popup_window->get_size() };
-  assert(not (vp_rect & pop_rect).empty() && "the popup must overlap the scroll viewport");
+  assert(not (vp_rect & pop_rect).empty() and "the popup must overlap the scroll viewport");
 
   // Re-baseline with the popup visible, so the scroll phase below starts from
   // a shadow (and model) that already contains the popup's cells.
@@ -706,8 +706,8 @@ void test_TextScreen_popup_over_scroll() {
   viewport->set_view_position(0, viewport->get_view_position().y + 3);
   drain_events();
   auto scroll_paint = take();
-  assert(scroll_paint.find("\x1b[3M") == std::string::npos && "a popup-overlapping scroll must not delete lines");
-  assert(scroll_paint.find("\x1b[3L") == std::string::npos && "a popup-overlapping scroll must not insert lines");
+  assert(scroll_paint.find("\x1b[3M") == std::string::npos and "a popup-overlapping scroll must not delete lines");
+  assert(scroll_paint.find("\x1b[3L") == std::string::npos and "a popup-overlapping scroll must not insert lines");
   assert(model.apply(scroll_paint));
 
   // The per-run repaint must still reproduce the full-repaint image.
@@ -723,7 +723,7 @@ void test_TextScreen_popup_over_scroll() {
     }
   }
   for (auto row = 0; row < dim.height; ++row) {
-    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "popup-overlapping scroll must reproduce the full-repaint image");
+    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "popup-overlapping scroll must reproduce the full-repaint image");
   }
 
   file_menu->set_popup_menu_visible(false);
@@ -807,7 +807,7 @@ void test_TextScreen_scroll_keeps_fixed_ui_out_of_band() {
   viewport->set_view_position(0, viewport->get_view_position().y + 3);
   drain_events();
   auto scroll_paint = take();
-  assert(scroll_paint.find("\x1b[3M") == std::string::npos and scroll_paint.find("\x1b[3L") == std::string::npos &&
+  assert(scroll_paint.find("\x1b[3M") == std::string::npos and scroll_paint.find("\x1b[3L") == std::string::npos and
       "a scroll must not use the terminal scroll");
 
   assert(model.apply(scroll_paint));
@@ -817,7 +817,7 @@ void test_TextScreen_scroll_keeps_fixed_ui_out_of_band() {
   auto oracle = VtModel { dim.height, dim.width };
   assert(oracle.apply(reemit));
   for (auto row = 0; row < dim.height; ++row) {
-    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "scroll with a status line must reproduce the full-repaint image");
+    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "scroll with a status line must reproduce the full-repaint image");
   }
 
   frame->set_visible(false);
@@ -890,7 +890,7 @@ void test_TextScreen_popup_close_erasure() {
       saw_item = true;
     }
   }
-  assert(saw_item && "the open dropdown must paint its rows on screen");
+  assert(saw_item and "the open dropdown must paint its rows on screen");
 
   // Close it: every row the dropdown covered must be back to the pre-open
   // image. Before the screen dropped the removed window's cells, the rows
@@ -900,7 +900,7 @@ void test_TextScreen_popup_close_erasure() {
   auto close_paint = take();
   assert(model.apply(close_paint));
   for (auto y = std::max(popup_bounds.y, 0); y < std::min(popup_bounds.bottom(), dim.height); ++y) {
-    assert(model.cell[std::size_t(y)] == pre_open.cell[std::size_t(y)] && "closing the dropdown must erase its rows");
+    assert(model.cell[std::size_t(y)] == pre_open.cell[std::size_t(y)] and "closing the dropdown must erase its rows");
   }
 
   // Oracle: the incremental stream must reproduce the full-repaint image.
@@ -910,7 +910,7 @@ void test_TextScreen_popup_close_erasure() {
   auto oracle = VtModel { dim.height, dim.width };
   assert(oracle.apply(reemit));
   for (auto row = 0; row < dim.height; ++row) {
-    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] && "closing the dropdown must reproduce the full-repaint image");
+    assert(oracle.cell[std::size_t(row)] == model.cell[std::size_t(row)] and "closing the dropdown must reproduce the full-repaint image");
   }
 
   frame->set_visible(false);
@@ -959,7 +959,7 @@ void test_TextScreen_clipped_border_repaint() {
   screen.refresh();
   auto reference = VtModel { dim.height, dim.width };
   assert(reference.apply(take()));
-  assert(reference.row_text(0).find_first_not_of(' ') != std::string::npos && "the frame must paint its top border");
+  assert(reference.row_text(0).find_first_not_of(' ') != std::string::npos and "the frame must paint its top border");
 
   // Bands that cut each edge of the border, and each corner, in the middle:
   // the repaint of a band must leave every cell it covers as the full repaint
@@ -988,13 +988,13 @@ void test_TextScreen_clipped_border_repaint() {
               what, x, y, incremental.cell[std::size_t(y)][std::size_t(x)].c_str(), reference.cell[std::size_t(y)][std::size_t(x)].c_str(),
               incremental.row_text(y).c_str(), reference.row_text(y).c_str());
         }
-        assert(incremental.cell[std::size_t(y)][std::size_t(x)] == reference.cell[std::size_t(y)][std::size_t(x)] && "a partial repaint must redraw the border cells it covers");
+        assert(incremental.cell[std::size_t(y)][std::size_t(x)] == reference.cell[std::size_t(y)][std::size_t(x)] and "a partial repaint must redraw the border cells it covers");
       }
     }
 
     // Nothing outside the band may change.
     for (auto y = 0; y < dim.height; ++y) {
-      assert(incremental.cell[std::size_t(y)] == reference.cell[std::size_t(y)] && "a partial repaint must not touch anything outside its region");
+      assert(incremental.cell[std::size_t(y)] == reference.cell[std::size_t(y)] and "a partial repaint must not touch anything outside its region");
     }
   }
 
@@ -1062,7 +1062,7 @@ void test_TextScreen_combo_arrow_repaint() {
   auto model = VtModel { dim.height, dim.width };
   assert(model.apply(take()));
   auto pre_open = model;
-  assert(model.row_text(0).find_first_not_of(' ') != std::string::npos && "the frame must paint its top border");
+  assert(model.row_text(0).find_first_not_of(' ') != std::string::npos and "the frame must paint its top border");
 
   // One arrow click: the pointer moves onto the arrow strip (the box's
   // rightmost cell) and presses and releases there, dispatched through the
@@ -1096,18 +1096,18 @@ void test_TextScreen_combo_arrow_repaint() {
               what, x, y, now.c_str(), now_style.c_str(), was.c_str(), was_style.c_str(),
               model.row_text(y).c_str(), pre_open.row_text(y).c_str());
         }
-        assert(now == was && "closing the dropdown must restore the whole screen");
-        assert(now_style == was_style && "closing the dropdown must restore every cell's appearance");
+        assert(now == was and "closing the dropdown must restore the whole screen");
+        assert(now_style == was_style and "closing the dropdown must restore every cell's appearance");
       }
     }
   };
 
   // Open the city dropdown with the arrow, close it again.
   click_arrow(city);
-  assert(city->is_popup_visible() && "the arrow click must open the dropdown");
+  assert(city->is_popup_visible() and "the arrow click must open the dropdown");
   assert(model.apply(take()));
   click_arrow(city);
-  assert(not city->is_popup_visible() && "the second arrow click must close the dropdown");
+  assert(not city->is_popup_visible() and "the second arrow click must close the dropdown");
   assert(model.apply(take()));
   same_as_pre_open("open/close");
 
@@ -1116,10 +1116,10 @@ void test_TextScreen_combo_arrow_repaint() {
   click_arrow(city);
   assert(model.apply(take()));
   click_arrow(size);
-  assert(not city->is_popup_visible() and size->is_popup_visible() && "the second box's arrow moves the dropdown to it");
+  assert(not city->is_popup_visible() and size->is_popup_visible() and "the second box's arrow moves the dropdown to it");
   assert(model.apply(take()));
   click_arrow(size);
-  assert(not size->is_popup_visible() && "the second box's second arrow click closes the dropdown");
+  assert(not size->is_popup_visible() and "the second box's second arrow click closes the dropdown");
   assert(model.apply(take()));
   same_as_pre_open("two boxes");
 
@@ -1130,8 +1130,8 @@ void test_TextScreen_combo_arrow_repaint() {
   auto oracle = VtModel { dim.height, dim.width };
   assert(oracle.apply(take()));
   for (auto y = 0; y < dim.height; ++y) {
-    assert(oracle.cell[std::size_t(y)] == model.cell[std::size_t(y)] && "the incremental paints must reproduce the full-repaint image");
-    assert(oracle.style[std::size_t(y)] == model.style[std::size_t(y)] && "the incremental paints must reproduce the full-repaint appearance");
+    assert(oracle.cell[std::size_t(y)] == model.cell[std::size_t(y)] and "the incremental paints must reproduce the full-repaint image");
+    assert(oracle.style[std::size_t(y)] == model.style[std::size_t(y)] and "the incremental paints must reproduce the full-repaint appearance");
   }
 
   frame->set_visible(false);
@@ -1204,7 +1204,7 @@ void test_TextScreen_repaint_over_unknown_content() {
     }
   }
   for (auto row = 0; row < dim.height; ++row) {
-    assert(clean.cell[std::size_t(row)] == terminal.cell[std::size_t(row)] && "a repaint must clear the cells the tree no longer paints");
+    assert(clean.cell[std::size_t(row)] == terminal.cell[std::size_t(row)] and "a repaint must clear the cells the tree no longer paints");
   }
 
   // A widget that moves must not leave its old cells behind either: the
@@ -1232,7 +1232,7 @@ void test_TextScreen_repaint_over_unknown_content() {
       }
     }
     for (auto row = 0; row < dim.height; ++row) {
-      assert(incremental.cell[std::size_t(row)] == oracle.cell[std::size_t(row)] && "a moved widget must not leave its old cells behind");
+      assert(incremental.cell[std::size_t(row)] == oracle.cell[std::size_t(row)] and "a moved widget must not leave its old cells behind");
     }
   }
 
@@ -1329,7 +1329,7 @@ void test_TextScreen_scrollbar_repaint() {
       if (background_of(style) != want) {
         std::fprintf(stderr, "  %s: bar row %d has bg %s, want %s\n", what, y, background_of(style).c_str(), want.c_str());
       }
-      assert(background_of(style) == want && "every bar cell must carry the track or thumb background");
+      assert(background_of(style) == want and "every bar cell must carry the track or thumb background");
     }
   };
   check("initial");
@@ -1433,7 +1433,7 @@ void test_TextScreen_wide_glyph_at_the_viewport_edge() {
       if (background_of(style) != want) {
         std::fprintf(stderr, "  %s: bar row %d has bg %s, want %s\n", what, y, background_of(style).c_str(), want.c_str());
       }
-      assert(background_of(style) == want && "the view's wide glyph must not paint the bar's cells");
+      assert(background_of(style) == want and "the view's wide glyph must not paint the bar's cells");
     }
   };
   check("initial");
@@ -1485,7 +1485,7 @@ void test_TextScreen_control_character_draw() {
     }
     std::fprintf(stderr, "  stream: %s\n", text.c_str());
   }
-  assert(stream.find('\t') == std::string::npos && "a control character must not reach the terminal");
+  assert(stream.find('\t') == std::string::npos and "a control character must not reach the terminal");
   auto dim = screen.get_size();
   auto model = VtModel { dim.height, dim.width };
   assert(model.apply(stream));

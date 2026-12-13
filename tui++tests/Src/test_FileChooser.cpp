@@ -85,7 +85,7 @@ void drain() {
       static_cast<InvocationEvent&>(*event).dispatch();
     }
   }
-  CHECK(!"event queue did not drain");
+  CHECK(not "event queue did not drain");
 }
 
 std::vector<std::string> names_of(std::vector<fs::path> const &paths) {

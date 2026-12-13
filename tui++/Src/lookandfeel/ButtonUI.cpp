@@ -208,6 +208,9 @@ void ButtonUI::install_ui(std::shared_ptr<Component> const &c) {
   // intentionally left undefined.
   LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>(prefix + ".Opaque", true));
   LookAndFeel::install(c.get(), "Margin", LookAndFeel::get<std::optional<Insets>>(prefix + ".Margin"));
+  // The gap between the icon and the label is in screen units: the text theme
+  // has no key for it, and the pixel theme widens it to half a cell.
+  LookAndFeel::install(c.get(), "IconTextGap", LookAndFeel::get<unsigned>(prefix + ".IconTextGap", this->button->get_icon_text_gap()));
   LookAndFeel::install_colors(c.get(), prefix + ".BackgroundColor", prefix + ".ForegroundColor");
   LookAndFeel::install_border(c.get(), prefix + ".Border");
 

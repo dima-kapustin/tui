@@ -565,7 +565,7 @@ constexpr std::wstring from_utf8(const std::string &s) {
         ws += cp;
       } else {
         // UTF16
-        if (cp < 0xD800 or (cp > 0xDFFF && cp < 0x10000)) {
+        if (cp < 0xD800 or (cp > 0xDFFF and cp < 0x10000)) {
           ws += wchar_t(cp);
         } else {
           cp -= 0x010000;

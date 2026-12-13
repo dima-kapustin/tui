@@ -21,7 +21,7 @@ using namespace tui;
 
 namespace demo {
 
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 
 namespace {
 
