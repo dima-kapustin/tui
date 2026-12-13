@@ -18,4 +18,11 @@ endif()
 if(TUI_ENABLE_VIDEO AND TUI_ENABLE_CAMERA AND TUI_ENABLE_AUDIO)
     add_subdirectory(tui++video)
 endif()
+
+# The voice/video call extension. It is skipped when its own dependencies
+# (libopus, the miniaudio core) are unavailable; the chat CMake prints why.
+option(TUI_ENABLE_CHAT "Build the tui++chat extension when its dependencies are available" ON)
+if(TUI_ENABLE_CHAT AND TUI_ENABLE_AUDIO)
+    add_subdirectory(tui++chat)
+endif()
 add_subdirectory(tui++themes)

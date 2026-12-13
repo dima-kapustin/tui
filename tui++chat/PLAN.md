@@ -1,7 +1,8 @@
 # tui++chat - plan
 
-`tui++chat` is a **standalone extension project**, not a subdirectory of the
-root super-build. It depends on `tui++`; the core library never includes a
+`tui++chat` is an **extension project** of the tui tree: a standalone CMake
+project that the root super-build also adds when libopus and the miniaudio
+core are available. It depends on `tui++`; the core library never includes a
 `tui++/chat/` header or links libopus, sockets, WebRTC or any other chat
 dependency.
 
@@ -12,12 +13,14 @@ call orchestration.
 
 ## Status
 
-The device-free half of the project is implemented: Phase 2 (the project
-skeleton, `OpusEncoder`/`OpusDecoder`) and the packet/jitter part of Phase 3
-(`VoicePacket`, `AudioJitterBuffer`), with the extension's own regression pack
-in `tui++chat/tests`. The remaining Phase 1 items (`AudioDuplex`, device
-enumeration) and the network half of Phase 3 (`UdpSocket`, `VoiceSession`) are
-next. The project is still not part of the root super-build.
+Milestone 1 is implemented and tested: Phase 2 (the project skeleton,
+`OpusEncoder`/`OpusDecoder`) and the packet/jitter part of Phase 3
+(`VoicePacket`, `AudioJitterBuffer`), with the extension's own regression pack.
+Milestone 2 adds the core `AudioDuplex`, `UdpSocket`/`VoiceTransport`,
+`VoiceSession` and the first call app, `tui++chat/apps/tui++voice`; the project
+is now part of the root super-build behind `TUI_ENABLE_CHAT`. Remaining:
+device enumeration, adaptive jitter depth, and a manual two-process LAN call on
+real audio hardware; the video work follows Phases 4 and 5.
 
 ## Boundary
 
@@ -54,30 +57,37 @@ tui++chat/
   CMakeLists.txt
   PLAN.md
   Inc/tui++/chat/
-    OpusEncoder.h
-    OpusDecoder.h
-    VoicePacket.h
     AudioJitterBuffer.h
-    UdpSocket.h          planned
-    VoiceSession.h       planned
+    OpusDecoder.h
+    OpusEncoder.h
+    UdpSocket.h
+    VoicePacket.h
+    VoiceSession.h
+    VoiceTransport.h
   Src/
-    OpusCommon.h         private predicates shared by the Opus wrappers
-    OpusEncoder.cpp
-    OpusDecoder.cpp
-    VoicePacket.cpp
     AudioJitterBuffer.cpp
-    UdpSocket.cpp        planned
-    VoiceSession.cpp     planned
+    OpusCommon.h        private predicates shared by the Opus wrappers
+    OpusDecoder.cpp
+    OpusEncoder.cpp
+    UdpSocket.cpp
+    VoicePacket.cpp
+    VoiceSession.cpp
   tests/
     CMakeLists.txt
     Src/
       main.cpp
-      test_Opus.cpp
-      test_VoicePacket.cpp
       test_AudioJitterBuffer.cpp
+      test_Opus.cpp
+      test_UdpSocket.cpp
+      test_VoicePacket.cpp
+      test_VoiceSession.cpp
   apps/
-    tui++voice/          planned
-    tui++videochat/      optional later
+    tui++voice/
+      CMakeLists.txt
+      src/main.cpp
+      src/VoiceApp.h
+      src/VoiceApp.cpp
+    tui++videochat/    optional later
 ```
 
 - Namespace `tui::chat`; public include path `tui++/chat/...`.
@@ -103,7 +113,8 @@ These land in `tui++`, not in this extension:
    This is the foundation for a call: one clock instead of separate
    `Microphone` and `AudioPlayer` devices, lower latency and no drift between
    what is captured and what is played.
-   Status: not implemented; it lands with the remaining Phase 3 transport work.
+   Status: implemented in `tui++/Inc/tui++/audio/AudioDuplex.h`; device
+   enumeration (item 2) is still open.
 2. **Device enumeration** - `AudioDevice { id, name, is_default }`, lists for
    input and output, and an `open(id)` form on the device types. Calls rarely
    use the system default.
@@ -204,15 +215,21 @@ struct VoicePacketHeader {
   `now`). Sequence and timestamp arithmetic is modulo 2^32, so a wrap is
   handled like any other gap. A live `set_target_frames` shifts the running
   playout by the difference; `reset` re-anchors the next insert.
+- `VoiceTransport` (implemented) is the datagram seam: one peer, non-blocking
+  `send`/`receive`. `UdpSocket` (implemented) is the LAN implementation with
+  plain OS APIs (Winsock on Windows; the extension links `ws2_32`) and an
+  automated loopback test.
+- `VoiceSession` (implemented) references an open `AudioDuplex` and a
+  `VoiceTransport`, encodes every complete captured frame at 24 kbps mono
+  (64 kbps stereo), drains up to 32 datagrams per tick, locks the remote
+  stream on the first accepted packet, and decodes every due jitter frame
+  (PLC for a loss). `tick(now)` is driven by the app's 10 ms `Timer`, with the
+  duplex's playback position as the clock.
 - Remaining Phase 3 work: adaptive target depth from the late/duplicate/lost
-  counters; `UdpSocket` (non-blocking; bind, `send_to(host, port)`,
-  `receive_from(host, port)`; `getaddrinfo`; Winsock initialized once on
-  Windows; an automated loopback test); and `VoiceSession` (composes
-  `AudioDuplex`, encoder, decoder, jitter buffer and a transport seam; a
-  `tick()` pumps capture -> encode -> send and receive -> decode -> write; a
-  10-20 ms timer drives it).
-- LAN demo: two instances with `--peer host:port`; no signaling server, no
-  encryption. Plain UDP is for a trusted LAN only.
+  counters, and a manual two-process LAN call on real audio hardware.
+- LAN app: `tui++chat/apps/tui++voice`, two instances with `--peer host:port`
+  and `--port N`; no signaling server, no encryption. Plain UDP is for a
+  trusted LAN only.
 
 ## Phase 4 - video chat
 
@@ -258,13 +275,16 @@ struct VoicePacketHeader {
 
   The suite runs as a POST_BUILD step when the executable relinks; the manual
   handle is `cmake --build build-chat --target tui++chat-tests_regression`.
+  The root `./build.sh` builds and runs the same pack, because the extension is
+  part of the super-build behind `TUI_ENABLE_CHAT`.
 - Covered now: packet round trip, network byte order, truncation and an empty
   DTX payload; Opus sine round trip (duration/RMS), PLC, FEC, clamps and
   rejected arguments; jitter ordering, duplicates, late and far-ahead drops,
-  gaps, DTX, sequence wrap and a live target-depth change.
-- Still to cover: `UdpSocket` loopback only, no external network;
-  `VoiceSession` against a fake transport; core tests for `AudioDuplex`
-  device-less behavior.
+  gaps, DTX, sequence wrap and a live target-depth change; the UDP loopback
+  exchange; `VoiceSession`'s receive, stream lock, malformed-packet and PLC
+  counters against a fake transport; `AudioDuplex`'s device-less defaults and
+  clamps.
+- Still to cover: adaptive target depth; device enumeration; the manual call.
 - Manual: two-process LAN voice call with headphones; microphone/speaker
   selection; camera preview; A/V drift over a several-minute call.
 
@@ -282,10 +302,9 @@ struct VoicePacketHeader {
 - The u32 packet timestamp wraps after 24.8 hours; the jitter buffer handles
   it with unsigned difference arithmetic, and the wire format must keep doing
   so if the field widens.
-- The extension is not in the root super-build yet, so a core header change
-  can break the chat build without breaking `./build.sh`.
-- On Windows the test executable links the libopus import library unless the
-  static archive is named explicitly, so `libopus-0.dll` must be on `PATH`.
+- A stray datagram can claim the remote stream: the session locks on the first
+  accepted packet's stream id, not on the sender address. A trusted LAN is the
+  stated scope; filter by peer address before exposing the port.
 - Video in a terminal is constrained by sixel bandwidth and repaint cost;
   measure before promising frame rates.
 - AEC without a reference signal is not real AEC; use a library and test on
@@ -293,9 +312,5 @@ struct VoicePacketHeader {
 
 ## Open questions
 
-- Should the first LAN demo live in `tui++chat/apps/` or stay out of the
-  repository as a scratch program?
 - Does video chat use libdatachannel directly, or a thin adapter owned by the
   extension?
-- Is a standalone `tui++voice` app the right home for the first call, with
-  `tui++audio` remaining the local recorder/player?

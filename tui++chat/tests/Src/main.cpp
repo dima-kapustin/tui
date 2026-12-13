@@ -8,11 +8,15 @@
 void test_VoicePacket();
 void test_Opus();
 void test_AudioJitterBuffer();
+void test_UdpSocket();
+void test_VoiceSession();
 
 int main() {
   test_VoicePacket();
   test_Opus();
   test_AudioJitterBuffer();
+  test_UdpSocket();
+  test_VoiceSession();
 
   std::fprintf(stderr, "tui++chat-tests: all suites passed\n");
   return 0;

@@ -19,10 +19,14 @@ if(NOT TARGET tui++)
 endif()
 
 if(NOT TUI_ENABLE_AUDIO)
-    message(FATAL_ERROR
-        "tui++chat needs the miniaudio-backed core (TUI_ENABLE_AUDIO=ON): "
-        "VoiceSession composes AudioDuplex.\n"
-        "Configure the sibling tui++ with -DTUI_ENABLE_AUDIO=ON.")
+    if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        message(FATAL_ERROR
+            "tui++chat needs the miniaudio-backed core (TUI_ENABLE_AUDIO=ON): "
+            "VoiceSession composes AudioDuplex.\n"
+            "Configure the sibling tui++ with -DTUI_ENABLE_AUDIO=ON.")
+    endif()
+    message(STATUS "tui++chat: skipped (TUI_ENABLE_AUDIO is OFF)")
+    return()
 endif()
 
 # libopus is required: every testable behaviour of this extension is
@@ -40,11 +44,15 @@ if(NOT OPUS_FOUND)
     endif()
 endif()
 if(NOT OPUS_FOUND)
-    message(FATAL_ERROR
-        "tui++chat needs libopus, and it was not found.\n"
-        "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-opus\n"
-        "  macOS:  brew install opus pkg-config\n"
-        "  Debian: apt install libopus-dev pkg-config")
+    if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        message(FATAL_ERROR
+            "tui++chat needs libopus, and it was not found.\n"
+            "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-opus\n"
+            "  macOS:  brew install opus pkg-config\n"
+            "  Debian: apt install libopus-dev pkg-config")
+    endif()
+    message(STATUS "tui++chat: skipped (libopus not found)")
+    return()
 endif()
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
@@ -64,4 +72,10 @@ else()
     target_link_libraries(${PROJECT_NAME} PRIVATE ${OPUS_LIBRARY})
 endif()
 
+# UdpSocket uses Winsock directly; the core stays free of sockets.
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ws2_32)
+endif()
+
 add_subdirectory(tests)
+add_subdirectory(apps/tui++voice)
