@@ -9,6 +9,7 @@
 
 namespace tui {
 class CheckBox;
+class ComboBox;
 class Frame;
 class LevelBar;
 class StatusBar;
@@ -55,6 +56,8 @@ private:
 
   std::shared_ptr<tui::Frame> frame;
   std::shared_ptr<tui::TextField> peer;
+  std::shared_ptr<tui::ComboBox> input_device;
+  std::shared_ptr<tui::ComboBox> output_device;
   std::shared_ptr<tui::ToggleButton> call_button;
   std::shared_ptr<tui::CheckBox> mute_box;
   std::shared_ptr<tui::LevelBar> level;

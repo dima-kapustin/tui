@@ -10,7 +10,7 @@
 #include <vector>
 
 #if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
-#include <miniaudio/miniaudio.h>
+#include "AudioContext.h"
 #endif
 
 namespace tui {
@@ -106,7 +106,7 @@ Microphone::~Microphone() { close(); }
 
 bool Microphone::is_available() { return true; }
 
-bool Microphone::open() {
+bool Microphone::open(std::string const &device) {
   std::lock_guard lock(this->impl->mutex);
   if (this->impl->device_initialized) {
     return true;
@@ -119,7 +119,17 @@ bool Microphone::open() {
   config.dataCallback = &Impl::data_callback;
   config.pUserData = this->impl.get();
 
-  auto const result = ma_device_init(nullptr, &config, &this->impl->device);
+  auto info = ma_device_info {};
+  if (not device.empty()) {
+    if (not detail::find_audio_device(true, device, info)) {
+      this->impl->error = "input device '" + device + "' was not found";
+      return false;
+    }
+    config.capture.pDeviceID = &info.id;
+  }
+
+  auto const result = ma_device_init(detail::shared_audio_context(), &config,
+                                     &this->impl->device);
   if (result != MA_SUCCESS) {
     this->impl->error = ma_result_description(result);
     return false;
@@ -248,7 +258,7 @@ Microphone::~Microphone() = default;
 
 bool Microphone::is_available() { return false; }
 
-bool Microphone::open() { return false; }
+bool Microphone::open(std::string const &) { return false; }
 
 void Microphone::close() {}
 

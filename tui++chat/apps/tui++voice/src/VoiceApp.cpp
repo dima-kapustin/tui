@@ -3,6 +3,7 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/Char.h>
 #include <tui++/CheckBox.h>
+#include <tui++/ComboBox.h>
 #include <tui++/Component.h>
 #include <tui++/FlowLayout.h>
 #include <tui++/Frame.h>
@@ -17,6 +18,7 @@
 #include <tui++/TextField.h>
 #include <tui++/Timer.h>
 #include <tui++/ToggleButton.h>
+#include <tui++/audio/AudioDevice.h>
 #include <tui++/audio/LevelBar.h>
 #include <tui++/chat/VoiceSession.h>
 #include <tui++/event/ActionEvent.h>
@@ -35,6 +37,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 using namespace tui;
 
@@ -93,7 +96,27 @@ void VoiceApp::build_ui() {
   this->mute_box = make_component<CheckBox>("Mute");
   this->mute_box->set_tool_tip_text("Mute the microphone");
 
+  // The lists are a snapshot: a device plugged in after the window opens needs
+  // a restart. An empty selection opens the system default.
+  auto input_names = std::vector<std::string> {};
+  for (auto const &device : get_input_devices()) {
+    input_names.push_back(device.name);
+  }
+  this->input_device = make_component<ComboBox>(input_names);
+  this->input_device->set_tool_tip_text(
+      "Input device; no selection opens the system default");
+
+  auto output_names = std::vector<std::string> {};
+  for (auto const &device : get_output_devices()) {
+    output_names.push_back(device.name);
+  }
+  this->output_device = make_component<ComboBox>(output_names);
+  this->output_device->set_tool_tip_text(
+      "Output device; no selection opens the system default");
+
   top->add(this->peer);
+  top->add(this->input_device);
+  top->add(this->output_device);
   top->add(this->call_button);
   top->add(this->mute_box);
   content->add(top, BorderLayout::NORTH);
@@ -181,7 +204,8 @@ void VoiceApp::start_call() {
     return;
   }
 
-  if (not this->duplex.open()) {
+  if (not this->duplex.open(this->input_device->get_selected_item(),
+                            this->output_device->get_selected_item())) {
     this->show_error("duplex: " + this->duplex.get_error());
     this->set_call_state(false);
     return;

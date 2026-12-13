@@ -35,9 +35,11 @@ public:
   // (TUI_ENABLE_AUDIO).
   static bool is_available();
 
-  // Opens the default capture and playback devices as one duplex device.
-  // False means the device is unusable; get_error() says why.
-  bool open();
+  // Opens the default capture and playback devices as one duplex device, or
+  // the two named devices from get_input_devices()/get_output_devices(). An
+  // empty name opens that side's backend default. False means a device is
+  // unusable or a name was not found; get_error() says why.
+  bool open(std::string const &input = {}, std::string const &output = {});
   void close();
   bool is_open() const;
   std::string get_error() const;

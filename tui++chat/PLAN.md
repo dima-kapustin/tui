@@ -18,9 +18,9 @@ Milestone 1 is implemented and tested: Phase 2 (the project skeleton,
 (`VoicePacket`, `AudioJitterBuffer`), with the extension's own regression pack.
 Milestone 2 adds the core `AudioDuplex`, `UdpSocket`/`VoiceTransport`,
 `VoiceSession` and the first call app, `tui++chat/apps/tui++voice`; the project
-is now part of the root super-build behind `TUI_ENABLE_CHAT`. Remaining:
-device enumeration, adaptive jitter depth, and a manual two-process LAN call on
-real audio hardware; the video work follows Phases 4 and 5.
+is now part of the root super-build behind `TUI_ENABLE_CHAT`. Adaptive jitter
+depth and device enumeration are in as well. Remaining: the manual two-process
+LAN call on real audio hardware; the video work follows Phases 4 and 5.
 
 ## Boundary
 
@@ -115,10 +115,14 @@ These land in `tui++`, not in this extension:
    what is captured and what is played.
    Status: implemented in `tui++/Inc/tui++/audio/AudioDuplex.h`; device
    enumeration (item 2) is still open.
-2. **Device enumeration** - `AudioDevice { id, name, is_default }`, lists for
-   input and output, and an `open(id)` form on the device types. Calls rarely
-   use the system default.
-   Status: not implemented; it follows `AudioDuplex`.
+2. **Device enumeration** - `AudioDevice { name, is_default }`, lists for
+   input and output, and a named `open()` form on `Microphone`, `AudioPlayer`
+   and `AudioDuplex`. The name is both the label to show and the value `open()`
+   accepts, so there is no separate opaque id. Calls rarely use the system
+   default.
+   Status: implemented in `tui++/Inc/tui++/audio/AudioDevice.h`; the voice app
+   fills two ComboBoxes from the lists and opens the selected devices. The
+   lists are a startup snapshot: a device plugged in later needs a restart.
 3. **`Camera`** (video builds) - FFmpeg `libavdevice` or platform capture,
    producing `Image` frames with a timestamp. `ImageView::set_image` already
    displays local and remote frames; `VideoView` remains the file player.
@@ -215,6 +219,12 @@ struct VoicePacketHeader {
   `now`). Sequence and timestamp arithmetic is modulo 2^32, so a wrap is
   handled like any other gap. A live `set_target_frames` shifts the running
   playout by the difference; `reset` re-anchors the next insert.
+- Adaptive depth (implemented, off for a direct user, on in `VoiceSession`):
+  after a one-second warm-up the buffer estimates arrival jitter from the
+  smoothed transit-time difference, raises the target to cover twice the
+  estimate, and lowers it one frame at a time once the estimate has stayed
+  lower for two seconds. The target never falls below the constructor's
+  target, and a burst during setup cannot delay the first frame.
 - `VoiceTransport` (implemented) is the datagram seam: one peer, non-blocking
   `send`/`receive`. `UdpSocket` (implemented) is the LAN implementation with
   plain OS APIs (Winsock on Windows; the extension links `ws2_32`) and an
@@ -225,8 +235,8 @@ struct VoicePacketHeader {
   stream on the first accepted packet, and decodes every due jitter frame
   (PLC for a loss). `tick(now)` is driven by the app's 10 ms `Timer`, with the
   duplex's playback position as the clock.
-- Remaining Phase 3 work: adaptive target depth from the late/duplicate/lost
-  counters, and a manual two-process LAN call on real audio hardware.
+- Remaining Phase 3 work: a manual two-process LAN call on real audio
+  hardware.
 - LAN app: `tui++chat/apps/tui++voice`, two instances with `--peer host:port`
   and `--port N`; no signaling server, no encryption. Plain UDP is for a
   trusted LAN only.
@@ -280,11 +290,12 @@ struct VoicePacketHeader {
 - Covered now: packet round trip, network byte order, truncation and an empty
   DTX payload; Opus sine round trip (duration/RMS), PLC, FEC, clamps and
   rejected arguments; jitter ordering, duplicates, late and far-ahead drops,
-  gaps, DTX, sequence wrap and a live target-depth change; the UDP loopback
-  exchange; `VoiceSession`'s receive, stream lock, malformed-packet and PLC
-  counters against a fake transport; `AudioDuplex`'s device-less defaults and
-  clamps.
-- Still to cover: adaptive target depth; device enumeration; the manual call.
+  gaps, DTX, sequence wrap, a live target-depth change and the adaptive
+  warm-up/raise/hold/lower behavior; the UDP loopback exchange;
+  `VoiceSession`'s receive, stream lock, malformed-packet and PLC counters
+  against a fake transport; `AudioDuplex`'s device-less defaults and clamps;
+  device enumeration and a missing device name on all three audio types.
+- Still to cover: the manual call.
 - Manual: two-process LAN voice call with headphones; microphone/speaker
   selection; camera preview; A/V drift over a several-minute call.
 

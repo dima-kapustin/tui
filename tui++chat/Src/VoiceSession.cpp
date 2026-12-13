@@ -82,6 +82,7 @@ VoiceSession::VoiceSession(tui::AudioDuplex& audio, VoiceTransport& transport,
 
   this->impl->jitter = std::make_unique<AudioJitterBuffer>(
       double(frame_samples) / AUDIO_SAMPLE_RATE, 3);
+  this->impl->jitter->set_adaptive(true);
   // The call targets the plan's 24 kbps mono voice (64 kbps for stereo),
   // leaving the frame size and application at Opus's 20 ms voice defaults.
   this->impl->encoder->set_bitrate(channels == 1 ? 24000 : 64000);

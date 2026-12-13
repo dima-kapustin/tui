@@ -221,5 +221,41 @@ void test_AudioJitterBuffer() {
     CHECK(frame.sequence == 7);
   }
 
+  // Adaptive depth: a steady stream leaves the target alone, alternating late
+  // arrivals raise it, and steady arrivals again lower it one frame at a time
+  // after the hold.
+  {
+    auto buffer = AudioJitterBuffer {0.02, 3};
+    buffer.set_adaptive(true);
+    CHECK(buffer.is_adaptive());
+
+    for (auto i = 0; i < 60; ++i) {
+      auto const packet =
+          make_packet(std::uint32_t(i), std::uint32_t(i) * 960);
+      buffer.insert(view(packet), double(i) * 0.02);
+    }
+    CHECK(buffer.get_target_frames() == 3);
+    CHECK(buffer.get_observed_jitter() < 0.001);
+
+    for (auto i = 60; i < 120; ++i) {
+      auto const packet =
+          make_packet(std::uint32_t(i), std::uint32_t(i) * 960);
+      auto const arrival = double(i) * 0.02 + (i % 2 ? 0.01 : 0.0);
+      buffer.insert(view(packet), arrival);
+    }
+    CHECK(buffer.get_observed_jitter() > 0.005);
+    CHECK(buffer.get_target_frames() > 3);
+    auto const raised = buffer.get_target_frames();
+
+    for (auto i = 120; i < 360; ++i) {
+      auto const packet =
+          make_packet(std::uint32_t(i), std::uint32_t(i) * 960);
+      buffer.insert(view(packet), double(i) * 0.02);
+    }
+    CHECK(buffer.get_observed_jitter() < 0.001);
+    CHECK(buffer.get_target_frames() < raised);
+    CHECK(buffer.get_target_frames() >= 3);
+  }
+
   std::fprintf(stderr, "test_AudioJitterBuffer: ok\n");
 }

@@ -35,9 +35,10 @@ public:
   // (TUI_ENABLE_AUDIO).
   static bool is_available();
 
-  // Opens the default output device. False means the device is unusable;
-  // get_error() says why.
-  bool open();
+  // Opens the default output device, or the device with this name from
+  // get_output_devices(). An empty name opens the backend default. False means
+  // the device is unusable or the name was not found; get_error() says why.
+  bool open(std::string const &device = {});
   void close();
   bool is_open() const;
   std::string get_error() const;

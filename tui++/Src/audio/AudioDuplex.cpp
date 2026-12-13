@@ -10,7 +10,7 @@
 #include <vector>
 
 #if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
-#include <miniaudio/miniaudio.h>
+#include "AudioContext.h"
 #endif
 
 namespace tui {
@@ -146,7 +146,7 @@ AudioDuplex::~AudioDuplex() { close(); }
 
 bool AudioDuplex::is_available() { return true; }
 
-bool AudioDuplex::open() {
+bool AudioDuplex::open(std::string const &input, std::string const &output) {
   std::lock_guard lock(this->impl->mutex);
   if (this->impl->device_initialized) {
     return true;
@@ -161,7 +161,25 @@ bool AudioDuplex::open() {
   config.dataCallback = &Impl::data_callback;
   config.pUserData = this->impl.get();
 
-  auto const result = ma_device_init(nullptr, &config, &this->impl->device);
+  auto input_info = ma_device_info {};
+  if (not input.empty()) {
+    if (not detail::find_audio_device(true, input, input_info)) {
+      this->impl->error = "input device '" + input + "' was not found";
+      return false;
+    }
+    config.capture.pDeviceID = &input_info.id;
+  }
+  auto output_info = ma_device_info {};
+  if (not output.empty()) {
+    if (not detail::find_audio_device(false, output, output_info)) {
+      this->impl->error = "output device '" + output + "' was not found";
+      return false;
+    }
+    config.playback.pDeviceID = &output_info.id;
+  }
+
+  auto const result = ma_device_init(detail::shared_audio_context(), &config,
+                                     &this->impl->device);
   if (result != MA_SUCCESS) {
     this->impl->error = ma_result_description(result);
     return false;
@@ -342,7 +360,9 @@ AudioDuplex::~AudioDuplex() = default;
 
 bool AudioDuplex::is_available() { return false; }
 
-bool AudioDuplex::open() { return false; }
+bool AudioDuplex::open(std::string const &, std::string const &) {
+  return false;
+}
 
 void AudioDuplex::close() {}
 

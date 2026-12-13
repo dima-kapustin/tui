@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace tui::chat {
@@ -24,6 +25,13 @@ namespace tui::chat {
 //     like any other gap.
 //   - set_target_frames() shifts a running playout by the difference; reset()
 //     clears the buffer and the counters, and the next insert re-anchors.
+//   - set_adaptive(true) estimates the arrival jitter (RFC 3550's smoothed
+//     transit difference) after a one-second warm-up and raises the target by
+//     the needed frames; it lowers the target one frame at a time after the
+//     estimate has stayed lower for two seconds. The target starts at and
+//     never falls below the constructor's target_frames. Adaptation is off by
+//     default: a direct user gets the deterministic fixed-depth buffer, while
+//     VoiceSession turns it on.
 class AudioJitterBuffer {
 public:
   struct Frame {
@@ -46,6 +54,10 @@ public:
   void set_target_frames(int frames);
   int get_target_frames() const;
 
+  void set_adaptive(bool adaptive);
+  bool is_adaptive() const;
+  double get_observed_jitter() const;
+
   int get_buffered() const;
   int get_late() const;
   int get_duplicates() const;
@@ -60,9 +72,16 @@ private:
 
   // The packet period in seconds, derived from the Opus sample count.
   double frame_duration() const;
+  void update_depth(std::uint32_t timestamp, double now_seconds);
 
   std::uint32_t frame_samples;
   int target_frames;
+  int base_frames = 0;
+  bool adaptive = false;
+  std::optional<double> last_transit;
+  double jitter_seconds = 0;
+  std::uint64_t observed_packets = 0;
+  double lower_deadline = 0;
   bool anchored = false;
   std::uint32_t cursor = 0;
   std::uint32_t next_timestamp = 0;
