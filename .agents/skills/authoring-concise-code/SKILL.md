@@ -15,6 +15,7 @@ description: Write and refactor C++ in the tui tree concisely - one type instead
 | a design decision about where painting, behaviour or state lives | rule 16 |
 | a new component type or a themed sub-part | rule 17 |
 | a check or a test | rule 9 and `building-and-testing` |
+| a condition, predicate or preprocessor test | rule 18 |
 | a comment written or deleted | rules 11-13 |
 | a text and sixel variation | rule 14 |
 | a `log_*_ln` call, an `operator<<`, or a line's wording | *Log lines* |
@@ -127,6 +128,11 @@ behind that says what enforces the invariant now.
     - extend `test_Theme` to load the example file and check the keys.
     A component with no face of its own says why in the answer instead of adding empty keys.
 
+18. **Spell logical operators as words.** `and`, `or` and `not` are C++ keywords and read as prose;
+    `&&` stays reserved for types (`T&&`, forwarding references), and `!=` is the only `!` spelling
+    in a comparison. Conditions, constraints, `static_assert`s and preprocessor tests alike say
+    `not defined(...)` and `a and b`; never `!`, `&&` or `||` for logic.
+
 ## Log lines
 
 The `log_*_ln` macros are diagnostic, not the program's output: an `event_log`, `focus_log` or
@@ -173,6 +179,11 @@ Shape:
   installs those values, and a `test_Theme` check (rule 17)?
 - Did each deletion leave a comment or `static_assert` where the code used to enforce it (rule 11)?
 - Did I state the cost where it matters - public header change, layout pass, extra repaint, terminal bytes?
+
+Style:
+
+- Are logical operators spelled `and`, `or`, `not`, with `&&` left to types and `!=` untouched
+  (rule 18)?
 
 Checks and tests:
 
