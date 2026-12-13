@@ -380,6 +380,7 @@ bool VideoApp::start_recording() {
 
   this->recording = true;
   this->current_file = output;
+  this->next_status_at = 0;
   this->set_recording_ui(true);
   // The preview repaints on its own timer, not from an input burst: paint as
   // soon as the loop is free instead of waiting out the frame clock.
@@ -413,20 +414,26 @@ void VideoApp::tick_recording() {
   }
 
   auto const elapsed = this->recorder->get_elapsed();
-  auto text = std::array<char, 64> { };
-  std::snprintf(text.data(), text.size(), "Recording %.1f / %.1f s", elapsed,
-                MAX_RECORD_SECONDS);
-  this->status->set_text(tui::StatusBar::Slot::CENTER, text.data());
 
   // How long ago the frame left the device: decode, sampling and display lag.
   // A growing value means the UI path, not the capture, is behind. The event
-  // log repeats it because a small sixel window can clip the status bar, and
-  // the line's cadence shows the tick rate the loop actually holds.
+  // log carries it on every tick because a small sixel window can clip the
+  // status bar, and the line's cadence shows the tick rate the loop holds.
   auto age = std::array<char, 48> { };
   std::snprintf(age.data(), age.size(), "preview %.0f ms",
                 this->recorder->get_preview_age() * 1000.0);
-  this->status->set_text(tui::StatusBar::Slot::END, age.data());
   log_event_ln("age: " << age.data());
+
+  // The status strip is a sixel tile of its own: repaint it a few times a
+  // second, not on every frame, so most passes encode the picture alone.
+  if (elapsed >= this->next_status_at) {
+    this->next_status_at = elapsed + 0.25;
+    auto text = std::array<char, 64> { };
+    std::snprintf(text.data(), text.size(), "Recording %.1f / %.1f s", elapsed,
+                  MAX_RECORD_SECONDS);
+    this->status->set_text(tui::StatusBar::Slot::CENTER, text.data());
+    this->status->set_text(tui::StatusBar::Slot::END, age.data());
+  }
   if (elapsed >= MAX_RECORD_SECONDS) {
     this->stop_recording();
   }

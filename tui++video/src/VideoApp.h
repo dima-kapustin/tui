@@ -101,6 +101,7 @@ private:
   bool showing_preview = true;
   bool syncing_progress = false;
   bool looping = false;
+  double next_status_at = 0;
 };
 
 }
