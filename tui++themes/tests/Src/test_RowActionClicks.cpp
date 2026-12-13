@@ -6,6 +6,7 @@
 #include "ThemeEditor.h"
 #include "ThemeTreeModel.h"
 
+#include <tui++/Attributes.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
@@ -13,6 +14,7 @@
 #include <tui++/event/MouseEvent.h>
 #include <tui++/table/TableCellEditor.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/util/PaintSnapshot.h>
 
 #include <algorithm>
 #include <cassert>
@@ -55,6 +57,25 @@ std::shared_ptr<editor::ThemeItemNode> find_item(std::shared_ptr<editor::ThemeIt
     }
   }
   return { };
+}
+
+bool has_struck_text(util::PaintSnapshot const &snapshot, std::string_view text) {
+  auto size = snapshot.get_size();
+  for (auto y = 0; y < size.height; ++y) {
+    for (auto x = 0; x + int(text.size()) <= size.width; ++x) {
+      auto match = true;
+      for (auto k = std::size_t { 0 }; k != text.size(); ++k) {
+        if (snapshot.at(x + int(k), y).glyph != std::string(1, text[k])) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        return snapshot.at(x, y).attributes & Attribute::CROSSED_OUT;
+      }
+    }
+  }
+  return false;
 }
 
 size_t slot_of(std::vector<editor::RowActionButton> const &actions, editor::RowAction action) {
@@ -114,12 +135,26 @@ void run_clicks() {
   table->set_expanded(font, true);
   frame->validate();
 
-  // - on an own property reverts its line by removing it from the document.
-  // The edit rebuilds the model, so the new one is read back from the table.
+  // - on an own property reverts its line by removing it from the document,
+  // but the view keeps the row struck out so '+' can restore it. The edit
+  // rebuilds the model, so the new one is read back from the table.
   click_action(size, editor::RowAction::REVERT_PROPERTY);
   model = std::dynamic_pointer_cast<editor::ThemeTreeModel>(table->get_tree_table_model());
   assert(model);
-  assert(not find_item(model->get_root_item(), "Font.Size"));
+  auto reverted = find_item(model->get_root_item(), "Font.Size");
+  assert(reverted and reverted->is_removed());
+  assert(reverted->raw_value() == "16");
+  auto reverted_actions = editor::row_actions(reverted.get());
+  assert(reverted_actions.size() == 1 and reverted_actions.front().action == editor::RowAction::ADD_PROPERTY);
+  assert(has_struck_text(util::PaintSnapshot::capture(screen.get_size()), "16"));
+
+  // + puts the same property back without a prompt.
+  click_action(reverted, editor::RowAction::ADD_PROPERTY);
+  model = std::dynamic_pointer_cast<editor::ThemeTreeModel>(table->get_tree_table_model());
+  assert(model);
+  auto restored = find_item(model->get_root_item(), "Font.Size");
+  assert(restored and not restored->is_removed());
+  assert(restored->raw_value() == "16");
 }
 
 }

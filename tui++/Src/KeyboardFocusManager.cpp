@@ -18,6 +18,19 @@ KeyboardFocusManager::KeyboardFocusManager() :
       nullptr } {
 }
 
+void KeyboardFocusManager::set_focus_owner(const std::shared_ptr<Component> &component) {
+  auto old = this->focus_owner.load();
+  if (old == component) {
+    return;
+  }
+  this->focus_owner = component;
+  // Swing's KeyboardFocusManager reports the owner as a property change; the
+  // pane borders listen for "focusOwner" to restyle themselves.
+  PropertyValue old_value = old;
+  PropertyValue new_value = component;
+  this->fire_property_change_event("focusOwner", old_value, new_value);
+}
+
 void KeyboardFocusManager::clear_focus_owner() {
   if (auto active_window = get_active_window()) {
     auto focus_owner = active_window->get_focus_owner();

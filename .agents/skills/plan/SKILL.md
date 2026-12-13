@@ -39,7 +39,7 @@ radius computed from a guessed symbol is wrong.
 
 - **Boundaries.** Which project or projects the change touches: the `tui++` library (`tui++/Inc`,
   `tui++/Src`), the test executable (`tui++tests`), the component browser (`tui++demo`), the theme
-  editor (`tui++themes`), the probes (`tui++PerfProbe`), or the audio-only app
+  editor (`tui++themes`), the probes (`tui++perf`), or the audio-only app
   (`tui++audio`). Name whether it crosses a boundary: the public `tui++` API into the demo and test executables, the text backend against the sixel
   backend behind `Screen`/`Graphics`, the widget layer against the terminal I/O in
   `tui++/Src/terminal/`, or the toolkit's drawn text against `Messages` translation bundles.
@@ -52,7 +52,7 @@ radius computed from a guessed symbol is wrong.
   safe to apply.
 - **Verification.** What proves the result, by the rules in `building-and-testing`: the super-build
   (`./build.sh`) and the `tui++tests` regression pack, or a standalone project build when the change is
-  confined to one demo. A change in the emission path is measured with `tui++PerfProbe` (see
+  confined to one demo. A change in the emission path is measured with `tui++perf` (see
   `measuring-render-performance`). A visual change is checked by running the relevant demo on both the text
   and sixel backends (see `running-demos`): name the window and the interaction, and say which step needs a
   person at the terminal. If there is nothing to verify with, say so plainly.

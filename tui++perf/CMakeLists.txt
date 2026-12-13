@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-# PerfProbe - measures the text screen's emission path.
+# tui++perf - measures the text screen's emission path.
 #
 # Replaces stdout with a counting sink and replays menu-bar-style
 # scenarios (full refresh, region repaints, popup open/close, multi-region
@@ -9,7 +9,7 @@ cmake_minimum_required(VERSION 3.25)
 # rows, single flush per pass) with measured numbers.
 #
 # Self-contained like the demo browser: standalone or via the tui super-build.
-project(PerfProbe LANGUAGES CXX)
+project(tui++perf LANGUAGES CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 

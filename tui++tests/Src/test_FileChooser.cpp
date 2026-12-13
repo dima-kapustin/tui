@@ -11,6 +11,7 @@
 #include <tui++/Screen.h>
 #include <tui++/Table.h>
 #include <tui++/event/InvocationEvent.h>
+#include <tui++/util/PaintSnapshot.h>
 
 #include <algorithm>
 #include <chrono>
@@ -19,6 +20,8 @@
 #include <filesystem>
 #include <iterator>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace tui;
@@ -96,6 +99,58 @@ std::vector<std::string> names_of(std::vector<fs::path> const &paths) {
   return names;
 }
 
+std::pair<int, int> find_text(util::PaintSnapshot const &snapshot, std::string_view text) {
+  auto size = snapshot.get_size();
+  for (auto y = 0; y < size.height; ++y) {
+    for (auto x = 0; x + int(text.size()) <= size.width; ++x) {
+      auto match = true;
+      for (auto k = std::size_t { 0 }; k < text.size(); ++k) {
+        if (snapshot.at(x + int(k), y).glyph != std::string(1, text[k])) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        return { x, y };
+      }
+    }
+  }
+  return { -1, -1 };
+}
+
+bool has_glyph(util::PaintSnapshot const &snapshot, std::string_view glyph) {
+  auto size = snapshot.get_size();
+  for (auto y = 0; y < size.height; ++y) {
+    for (auto x = 0; x < size.width; ++x) {
+      if (snapshot.at(x, y).glyph == glyph) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether the title's free space is split evenly between the pane's corners,
+// up to the cell an odd gap leaves over.
+bool title_is_centered(util::PaintSnapshot const &snapshot, std::string_view title) {
+  auto [x, y] = find_text(snapshot, title);
+  if (x < 0) {
+    return false;
+  }
+  auto left = x;
+  while (left > 0 and snapshot.at(left, y).glyph != "┌") {
+    --left;
+  }
+  auto right = x;
+  auto width = snapshot.get_size().width;
+  while (right + 1 < width and snapshot.at(right, y).glyph != "┐") {
+    ++right;
+  }
+  auto left_gap = x - left;
+  auto right_gap = right - (x + int(title.size()));
+  return std::max(left_gap, right_gap) - std::min(left_gap, right_gap) <= 1;
+}
+
 }
 
 void test_FileChooser() {
@@ -113,7 +168,16 @@ void test_FileChooser() {
   options.recent = { temp.path / "alpha", temp.path / "beta" };
   auto chooser = make_component<FileChooser>(frame, "Open", options);
   chooser->set_directory(temp.path);
+  chooser->set_visible(true);
   drain();
+
+  // The Places and Files titles are centered in their panes' top lines.
+  auto snapshot = util::PaintSnapshot::capture(screen.get_size());
+  CHECK(title_is_centered(snapshot, "Places"));
+  CHECK(title_is_centered(snapshot, "Files"));
+  // The split hides its divider; the one-touch arrows sit on the pane borders.
+  CHECK(has_glyph(snapshot, "◂"));
+  CHECK(has_glyph(snapshot, "▸"));
 
   // Directories come first, each group by name; the filter keeps the files by
   // extension and every directory reachable.

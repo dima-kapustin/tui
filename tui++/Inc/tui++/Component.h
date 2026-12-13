@@ -241,8 +241,6 @@ private:
   void clear_current_focus_cycle_root_on_hide();
   void clear_most_recent_focus_owner_on_hide();
 
-  bool contains_focus() const;
-
   // The delegate swap behind update_ui(): a look-and-feel change or a live
   // switch reinstalls through update_ui, not by replacing a delegate directly.
   void set_ui(std::shared_ptr<laf::ComponentUI> const &ui);
@@ -935,6 +933,10 @@ public:
   bool is_focus_owner() const {
     return KeyboardFocusManager::single->get_focus_owner().get() == this;
   }
+
+  // Whether this component or one of its descendants holds the keyboard
+  // focus. A border chooses its focused face from this predicate.
+  bool contains_focus() const;
 
   /**
    * Returns whether this Container is the root of a focus traversal cycle. Once focus enters a traversal cycle, typically it cannot leave

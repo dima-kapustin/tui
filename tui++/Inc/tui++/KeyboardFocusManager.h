@@ -17,7 +17,7 @@ class Window;
 class Component;
 class FocusTraversalPolicy;
 
-class KeyboardFocusManager {
+class KeyboardFocusManager: public Object {
   std::mutex mutex;
   util::atomic_shared_ptr<Component> focus_owner;
   util::atomic_shared_ptr<Component> permanent_focus_owner;
@@ -47,12 +47,6 @@ public:
 
 public:
   KeyboardFocusManager();
-
-  void add_property_change_listener(const char *property_name, PropertyChangeListener const &listener);
-  void remove_property_change_listener(const char *property_name, PropertyChangeListener const &listener);
-
-  void add_property_change_listener(PropertyChangeListener const &listener);
-  void remove_property_change_listener(PropertyChangeListener const &listener);
 
   std::shared_ptr<FocusTraversalPolicy> get_default_focus_traversal_policy() {
     return this->default_focus_traversal_policy;
@@ -100,9 +94,7 @@ private:
   void set_most_recent_focus_owner(const std::shared_ptr<Window> &window, const std::shared_ptr<Component> &component);
   std::shared_ptr<Component> get_most_recent_focus_owner(const std::shared_ptr<const Window> &window);
 
-  void set_focus_owner(const std::shared_ptr<Component> &component) {
-    this->focus_owner = component;
-  }
+  void set_focus_owner(const std::shared_ptr<Component> &component);
 
   void set_focused_window(const std::shared_ptr<Window> &window) {
     this->focused_window = window;

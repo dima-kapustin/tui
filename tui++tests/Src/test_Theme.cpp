@@ -514,6 +514,14 @@ void test_example_theme_file() {
   assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x3F, 0x7F, 0x5F }));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
+  auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
+  assert(split_pane_border and split_pane_border->get_background_color() == split_pane_border->get_line_color());
+  assert((theme->get<std::string>("SplitPane.Pane.TitleAlignment") == "LEFT"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleForegroundColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleBackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
   assert(theme->get_border("ColorChooser.Border"));
@@ -593,6 +601,14 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("LevelBar.LevelColor"));
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
+    auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
+    assert(split_pane_border and split_pane_border->get_background_color() == split_pane_border->get_line_color());
+    assert((theme->get<std::string>("SplitPane.Pane.TitleAlignment") == "LEFT"));
+    assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedColor"));
+    assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor"));
+    assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleForegroundColor"));
+    assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleBackgroundColor"));
+    assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleBackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
     assert(theme->get_border("ColorChooser.Border"));
@@ -668,6 +684,11 @@ void test_theme_palette_matches_across_backends() {
       "MarkdownView.Class.owner.BarColor",
       "MarkdownView.Class.assistant.BarColor",
       "SplitPane.BackgroundColor",
+      "SplitPane.Pane.FocusedColor",
+      "SplitPane.Pane.TitleForegroundColor",
+      "SplitPane.Pane.FocusedTitleForegroundColor",
+      "SplitPane.Pane.TitleBackgroundColor",
+      "SplitPane.Pane.FocusedTitleBackgroundColor",
       "ColorChooser.BackgroundColor",
       "Dialog.BackgroundColor",
       "Switch.TrackSelectedColor",

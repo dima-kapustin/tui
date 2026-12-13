@@ -143,6 +143,11 @@ std::vector<RowActionButton> row_actions(ThemeItemNode const *item) {
   if (not item or item->is_root()) {
     return actions;
   }
+  if (item->is_removed()) {
+    // A reverted row is shown struck out only so '+' can restore it.
+    actions.push_back({ RowAction::ADD_PROPERTY, tui::Char { U'+' } });
+    return actions;
+  }
   if (item->is_renamable_global()) {
     actions.push_back({ RowAction::RENAME, tui::Char { U'R' } });
   }
@@ -265,6 +270,16 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
   inner->start_editing(table, row, column);
 }
 
+namespace {
+
+bool removed_row(tui::TableCellContext const &context) {
+  auto table = dynamic_cast<tui::TreeTable const *>(&context.table);
+  auto item = table ? std::dynamic_pointer_cast<ThemeItemNode>(table->get_node_at_row(context.row)) : nullptr;
+  return item and item->is_removed();
+}
+
+}
+
 void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
   dim_inherited(g, context);
 
@@ -288,6 +303,9 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
   }
 
   auto shifted = context;
+  if (removed_row(context)) {
+    shifted.attributes |= tui::Attribute::CROSSED_OUT;
+  }
   shifted.text_x += swatch + 1;
   shifted.text_width = std::max(1, context.text_width - swatch - 1);
   if (text and std::string_view(*text).starts_with(": ")) {
@@ -301,7 +319,11 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
 
 void ThemeNameCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
   dim_inherited(g, context);
-  TableCellRenderer::paint_cell(g, context);
+  auto struck = context;
+  if (removed_row(context)) {
+    struck.attributes |= tui::Attribute::CROSSED_OUT;
+  }
+  TableCellRenderer::paint_cell(g, struck);
   if (not this->hover or this->hover->row != int(context.row) or this->hover->buttons.empty()) {
     return;
   }

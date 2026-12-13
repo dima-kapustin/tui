@@ -25,7 +25,7 @@ Redirect stderr when the run is not interactive, so the report survives the proc
 
 ```sh
 build/tui++tests/tui++tests.exe 2> crash.log
-build/tui++PerfProbe/PerfProbe.exe 2> perf.log
+build/tui++perf/tui++perf.exe 2> perf.log
 ```
 
 The suite already runs with unbuffered stdout/stderr (`tui++tests/Src/main.cpp`), so the line that failed
@@ -87,7 +87,7 @@ higher.
 
 1. Build Debug (`BUILD_TYPE=Debug ./build.sh`) so the frames and locals are readable.
 2. Run the smallest target that reaches the fault: a single test by running the tests executable, the demo
-   with the same arguments and terminal size, or `tui++PerfProbe` for an emission-path fault.
+   with the same arguments and terminal size, or `tui++perf` for an emission-path fault.
 3. If the fault needs a terminal event, drive the same interaction by hand (see `running-demos`); if it
    needs a size, set the terminal to that size before starting.
 4. Under a debugger, when one is installed. MSYS2's `mingw-w64-ucrt-x86_64-gdb` package puts `gdb.exe`

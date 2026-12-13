@@ -15,6 +15,9 @@ namespace laf {
 class SplitPaneUI;
 }
 
+class Border;
+class Graphics;
+class Panel;
 class SplitPaneDragObserver;
 
 // Two components separated by a draggable divider. A horizontal split puts the
@@ -22,9 +25,14 @@ class SplitPaneDragObserver;
 // (a horizontal divider). Either side may be null, in which case the other
 // fills the pane and no divider is drawn.
 //
-//   - The divider is a line: the theme's "SplitPane.Divider" border supplies
-//     its stroke, color and thickness, and "SplitPane.BackgroundColor" fills
-//     the band.
+//   - The divider is a line by default: the theme's "SplitPane.Divider"
+//     border supplies its stroke, color and thickness, and
+//     "SplitPane.BackgroundColor" fills the band. Hiding it removes the band;
+//     the seam between the panes stays a one-cell drag target while a pane is
+//     framed (see can_drag()).
+//   - Each side is hosted in a pane wrapper that carries that pane's border.
+//     Left unset, the wrapper draws the theme's "SplitPane.Pane" single-line
+//     border, whose color follows the focus inside the pane.
 //   - The divider location is the leading component's extent in screen units.
 //     It is clamped only to the pane's extent, so either side can be dragged
 //     to zero (collapsed) and the components' minimum sizes do not limit the
@@ -33,13 +41,15 @@ class SplitPaneDragObserver;
 //     the trailing component, 1 to the leading one, 0.5 splits it.
 //   - One-touch expandable puts two arrows on the divider: one collapses the
 //     leading side, the other the trailing one; the arrow of a collapsed side
-//     restores the location it had before.
+//     restores the location it had before. When the divider is hidden and
+//     both panes are framed, the arrows move to the facing edges of the panes'
+//     borders and are painted after the panes.
 class SplitPane: public Component {
   using base = Component;
 
 public:
-  // The one-touch arrows on the divider and the collapse state they toggle.
-  // A collapsed side's arrow is the only one painted and restores that side.
+  // The one-touch arrow cells and the collapse state they toggle. A collapsed
+  // side's arrow is the only one painted and restores that side.
   struct OneTouch {
     Rectangle leading;
     Rectangle trailing;
@@ -63,6 +73,38 @@ public:
     return this->right;
   }
 
+  // Each pane may carry its own border. The split installs the left/right
+  // pair for a horizontal split and the top/bottom pair for a vertical one;
+  // changing the orientation re-maps the same slots. A null border clears
+  // that side's frame. Left unset, the side uses the theme's focus-aware
+  // single-line border.
+  void set_left_pane_border(std::shared_ptr<Border> const &border);
+  void set_right_pane_border(std::shared_ptr<Border> const &border);
+  void set_top_pane_border(std::shared_ptr<Border> const &border);
+  void set_bottom_pane_border(std::shared_ptr<Border> const &border);
+
+  // The wrapper that hosts the pane's content (the pane's own border/insets
+  // live here); the content is returned by get_left_component().
+  std::shared_ptr<Component> get_left_pane() const;
+  std::shared_ptr<Component> get_right_pane() const;
+
+  // A rendered divider is the default. Hiding it removes its band; the seam
+  // stays a one-cell drag target while a pane is framed, and when neither pane
+  // has a border either, can_drag() is false.
+  void set_divider_rendered(bool rendered);
+  bool is_divider_rendered() const {
+    return this->divider_rendered;
+  }
+  bool can_drag() const;
+
+  // The pane's look delegate, so a border change can reinstall the panes.
+  std::shared_ptr<laf::SplitPaneUI> get_ui() const;
+
+  // The look-and-feel paints the face and the divider; the one-touch arrows on
+  // a hidden divider sit on the pane borders, so they are painted over the
+  // children here.
+  void paint(Graphics &g) override;
+
   void set_divider_location(int location);
   int get_divider_location() const {
     return this->divider_location;
@@ -79,13 +121,15 @@ public:
   }
 
   // The divider band and its width along the split axis: one cell (the
-  // mouse's unit) or the theme line's thickness, whichever is larger. The
-  // bounds are empty when one side is missing.
+  // mouse's unit) or the theme line's thickness, whichever is larger, and zero
+  // when the divider is hidden. The bounds are empty when one side is missing
+  // or the divider is hidden.
   Rectangle get_divider_bounds() const;
   int get_divider_width() const;
 
-  // The one-touch arrow geometry, when the feature is on, both sides exist and
-  // the divider is long enough for two arrow cells.
+  // The one-touch arrow geometry, when the feature is on and both sides exist.
+  // A hidden divider requires both panes framed; a rendered one needs room for
+  // two arrow cells.
   std::optional<OneTouch> get_one_touch() const;
 
   // Collapses the side to zero, or restores the location it had before the
@@ -122,9 +166,17 @@ private:
   Orientation orientation = Orientation::HORIZONTAL;
   std::shared_ptr<Component> left;
   std::shared_ptr<Component> right;
+  std::shared_ptr<Panel> left_pane;
+  std::shared_ptr<Panel> right_pane;
+  // nullopt: the theme default; an engaged null: no border; a value: custom.
+  std::optional<std::shared_ptr<Border>> left_border;
+  std::optional<std::shared_ptr<Border>> right_border;
+  std::optional<std::shared_ptr<Border>> top_border;
+  std::optional<std::shared_ptr<Border>> bottom_border;
   int divider_location = 0;
   double resize_weight = 0;
   bool one_touch = false;
+  bool divider_rendered = true;
   // The extent and both restores the last layout left: the resize weight
   // compares against the extent, and a collapse remembers where to return.
   int last_extent = -1;
@@ -137,6 +189,7 @@ private:
 
   friend class SplitPaneDragObserver;
   friend class SplitPaneLayout;
+  friend class laf::SplitPaneUI;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )

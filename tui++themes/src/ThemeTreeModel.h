@@ -35,6 +35,10 @@ public:
   bool declaration = false;
   bool value_block = false;
   bool inherited = false;
+  // A property the editor reverted: its document node is gone (the source is
+  // null), but the view keeps the row so '+' can put it back.
+  bool removed = false;
+  std::string removed_value;
   std::string inherited_from;
   std::weak_ptr<ThemeItemNode> parent;
   std::vector<std::shared_ptr<ThemeItemNode>> children;
@@ -69,6 +73,10 @@ public:
 
   bool is_property() const {
     return this->kind == Kind::PROPERTY;
+  }
+
+  bool is_removed() const {
+    return this->removed;
   }
 
   bool is_component_block() const {
@@ -124,9 +132,19 @@ public:
   void refresh_values();
 };
 
+// A property the editor removed from the document but still shows, struck out,
+// so '+' can restore it. `position` is the child index it held in its block.
+struct RemovedProperty {
+  std::string parent_path;
+  std::string name;
+  std::string value;
+  size_t position = 0;
+};
+
 class ThemeTreeModel: public tui::TreeTableModel {
 public:
-  explicit ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited = false);
+  explicit ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited = false,
+                          std::map<std::string, RemovedProperty> removed = { });
 
   std::shared_ptr<tui::TreeNode> get_root() const override;
 
@@ -166,10 +184,12 @@ private:
   std::shared_ptr<tui::ThemeDocument> document;
   std::shared_ptr<ThemeItemNode> root;
   bool show_inherited = false;
+  std::map<std::string, RemovedProperty> removed_properties;
 
   std::shared_ptr<ThemeItemNode> build(tui::ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent);
   bool is_preceding(ThemeItemNode const &node, std::string_view candidate) const;
   void build_children(ThemeItemNode &node);
+  void add_removed_children(ThemeItemNode &node);
   void rebuild_children(ThemeItemNode &node);
   void build_inherited(ThemeItemNode &node);
   void collect_effective(std::string const &block_path, std::string const &prefix, std::map<std::string, tui::ThemeDocument::NodePtr> &out, std::unordered_set<std::string> &visiting) const;

@@ -1,11 +1,13 @@
 #pragma once
 
 #include "ThemeActions.h"
+#include "ThemeTreeModel.h"
 
 #include <tui++/Frame.h>
 #include <tui++/Rectangle.h>
 #include <tui++/theme/ThemeDocument.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,9 +24,7 @@ namespace editor {
 
 class PreviewRegistry;
 class StatusLine;
-class ThemeItemNode;
 class ThemeRowHover;
-class ThemeTreeModel;
 
 class ThemeEditor: public std::enable_shared_from_this<ThemeEditor> {
 public:
@@ -90,6 +90,7 @@ private:
   std::shared_ptr<tui::TreeTable> table;
   std::shared_ptr<tui::PopupMenu> context_menu;
   std::shared_ptr<ThemeTreeModel> model;
+  std::map<std::string, RemovedProperty> removed_properties;
   std::shared_ptr<ThemeRowHover> row_hover;
   std::shared_ptr<PreviewRegistry> previews;
   std::shared_ptr<tui::ThemeDocument> document;

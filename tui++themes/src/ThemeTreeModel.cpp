@@ -97,6 +97,9 @@ void rewrite_border_fields(tui::ThemeDocument &document, editor::ThemeItemNode c
 }
 
 std::string ThemeItemNode::raw_value() const {
+  if (this->removed) {
+    return this->removed_value;
+  }
   return this->source ? this->source->get_value() : std::string { };
 }
 
@@ -160,9 +163,11 @@ void ThemeItemNode::refresh_values() {
   }
 }
 
-ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited) :
+ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited,
+                               std::map<std::string, RemovedProperty> removed) :
     document(std::move(document)),
-    show_inherited(show_inherited) {
+    show_inherited(show_inherited),
+    removed_properties(std::move(removed)) {
   this->root = std::make_shared<ThemeItemNode>();
   this->root->kind = ThemeItemNode::Kind::ROOT;
   this->root->name = "Theme";
@@ -187,6 +192,7 @@ ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, boo
       }
     }
   }
+  add_removed_children(*global);
   refresh();
 }
 
@@ -220,8 +226,32 @@ void ThemeTreeModel::build_children(ThemeItemNode &node) {
       node.children.push_back(std::move(child));
     }
   }
+  add_removed_children(node);
   if (this->show_inherited) {
     build_inherited(node);
+  }
+}
+
+void ThemeTreeModel::add_removed_children(ThemeItemNode &node) {
+  auto removed = std::vector<std::pair<size_t, RemovedProperty const *>> { };
+  for (auto const &[path, property] : this->removed_properties) {
+    if (property.parent_path == node.path and not this->document->find(path)) {
+      removed.emplace_back(property.position, &property);
+    }
+  }
+  std::sort(removed.begin(), removed.end(), [](auto const &left, auto const &right) {
+    return left.first < right.first;
+  });
+  for (auto const &[position, property] : removed) {
+    auto row = std::make_shared<ThemeItemNode>();
+    row->kind = ThemeItemNode::Kind::PROPERTY;
+    row->name = property->name;
+    row->path = property->parent_path.empty() ? property->name : property->parent_path + "." + property->name;
+    row->removed = true;
+    row->removed_value = property->value;
+    row->parent = node.shared_from_this();
+    auto at = std::min(position, node.children.size());
+    node.children.insert(node.children.begin() + at, std::move(row));
   }
 }
 
@@ -292,7 +322,7 @@ void ThemeTreeModel::build_inherited(ThemeItemNode &node) {
 
   for (auto const &[relative, source] : inherited) {
     auto path = node.path + "." + relative;
-    if (this->document->find(path) or this->is_cleared(path)) {
+    if (this->document->find(path) or this->removed_properties.contains(path) or this->is_cleared(path)) {
       continue;
     }
     // A whole structured value set on the derived block shadows every field
@@ -354,7 +384,7 @@ bool ThemeTreeModel::is_cell_editable(std::shared_ptr<tui::TreeNode> const &node
   if (column == 0) {
     return item->is_renamable_global();
   }
-  return item->is_base_editable() or (item->is_property() and not item->inherited);
+  return item->is_base_editable() or (item->is_property() and not item->inherited and not item->removed);
 }
 
 tui::CellValue ThemeTreeModel::value_from_text(std::shared_ptr<tui::TreeNode> const &, size_t, std::string_view text) const {

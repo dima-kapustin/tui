@@ -22,8 +22,10 @@
 #include <tui++/terminal/Terminal.h>
 
 #include <chrono>
+#include <any>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 
 using namespace tui;
 
@@ -62,6 +64,63 @@ static void drain() {
   }
 }
 
+// Swing's KeyboardFocusManager reports the owner as a "focusOwner" property
+// change; the SplitPane's pane borders listen for it.
+static void test_focus_owner_property() {
+  terminal.set_type("text");
+  auto frame = make_component<Frame>();
+  frame->set_size({ 40, 10 });
+  auto content = frame->get_content_pane();
+  auto area = make_component<TextArea>();
+  area->set_name("area");
+  auto one = make_component<Traversable>();
+  one->set_name("one");
+  content->add(area);
+  content->add(one);
+  frame->set_visible(true);
+  drain();
+
+  // Focusing the window's first control also focuses the window; the property
+  // listener is added after that initial transfer.
+  area->request_input_focus();
+  drain();
+
+  auto events = 0;
+  auto old_name = std::string { };
+  auto new_name = std::string { };
+  PropertyChangeListener listener = [&](PropertyChangeEvent &e) {
+    if (e.property_name != "focusOwner") {
+      return;
+    }
+    ++events;
+    if (auto old_owner = std::any_cast<std::shared_ptr<Component>>(&e.old_value); old_owner and *old_owner) {
+      old_name = (*old_owner)->get_name();
+    }
+    if (auto new_owner = std::any_cast<std::shared_ptr<Component>>(&e.new_value); new_owner and *new_owner) {
+      new_name = (*new_owner)->get_name();
+    }
+  };
+  KeyboardFocusManager::single->add_property_change_listener("focusOwner", listener);
+
+  one->request_focus(FocusEvent::Cause::ACTIVATION);
+  CHECK(events >= 1);
+  CHECK(old_name == "area");
+  CHECK(new_name == "one");
+  auto after_one = events;
+  area->request_focus(FocusEvent::Cause::ACTIVATION);
+  CHECK(events > after_one);
+  CHECK(old_name == "one");
+  CHECK(new_name == "area");
+
+  auto after_area = events;
+  KeyboardFocusManager::single->remove_property_change_listener("focusOwner", listener);
+  one->request_focus(FocusEvent::Cause::ACTIVATION);
+  CHECK(events == after_area);
+
+  frame->set_visible(false);
+  drain();
+}
+
 static std::shared_ptr<Event> dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::Type type, KeyEvent::KeyCode code, InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
   drain();
   screen.post<KeyEvent>(frame, type, code, modifiers);
@@ -73,6 +132,7 @@ static std::shared_ptr<Event> dispatch_key(std::shared_ptr<Frame> const &frame, 
 
 void test_FocusTraversal() {
   terminal.set_type("text");
+  test_focus_owner_property();
 
   auto frame = make_component<Frame>();
   frame->set_size({ 100, 30 });

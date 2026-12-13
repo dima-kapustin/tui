@@ -72,6 +72,7 @@ private:
   void update_description();
   void apply_divider_size();
   void apply_tree_face();
+  void apply_pane_borders();
 
   std::shared_ptr<DemoPage> active_page() const {
     return this->active;

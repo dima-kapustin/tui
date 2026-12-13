@@ -258,7 +258,7 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
           return { };
         }
         auto rounded = get<bool>(field(key, "Rounded"), false);
-        return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")), std::nullopt, rounded);
+        return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")), get<std::optional<Color>>(field(key, "BackgroundColor")), rounded);
       }
       case tui::theme::BorderKind::BEVEL: {
         auto bevel_type = BevelBorder::RAISED;

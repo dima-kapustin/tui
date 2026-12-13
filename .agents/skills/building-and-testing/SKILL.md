@@ -76,7 +76,7 @@ JOBS=16 ./build.sh   # one of two builds running together
 | one page of `tui++demo` | `tui++demo`, standalone or through the super-build |
 | `cmake/TuiCommon.cmake`, `CMakeLists.txt`, `build.sh` | reconfigure the super-build (`./build.sh`) |
 | a translation bundle or lookup (`Messages`) | `tui++demo` (`--page text-style`) plus `tui++tests` |
-| the emission/repaint path | `tui++PerfProbe` and `tui++tests` (see `measuring-render-performance`) |
+| the emission/repaint path | `tui++perf` and `tui++tests` (see `measuring-render-performance`) |
 
 The tests executable is built and run by the super-build. Its regression pack runs as a POST_BUILD step
 of the `tui++tests` target, so it runs only when that executable actually relinks. A no-op build or a

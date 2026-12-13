@@ -169,7 +169,7 @@ To shrink a reproduction, temporarily edit `SIXEL_CELL_WIDTH/HEIGHT` in
 - Sampling mid-pass gives phantom artifacts; wait, or rely on the log ordering. A probe that sleeps 5 ms
   after each move samples before the 16 ms frame clock.
 - `debug_pixels()` is a probe accessor; do not add clocks or counters to production code for a measurement
-  - use `tui++PerfProbe`.
+  - use `tui++perf`.
 - Tests: do not create a `SixelScreen` in `tui++tests` (alternate buffer, terminal queries). Pure
   encoder/font tests stay; sixel paint behaviour is verified with a capture or a probe.
 - A repair that only fills the damaged rect can leave changed pixels outside it; keep every writer inside

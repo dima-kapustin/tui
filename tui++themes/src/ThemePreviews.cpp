@@ -18,6 +18,7 @@
 #include <tui++/RadioButton.h>
 #include <tui++/ScrollBar.h>
 #include <tui++/SplitPane.h>
+#include <tui++/border/TitledBorder.h>
 #include <tui++/Switch.h>
 #include <tui++/Table.h>
 #include <tui++/TextArea.h>
@@ -35,6 +36,7 @@
 
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/SplitPaneUI.h>
 
 #include <algorithm>
 #include <initializer_list>
@@ -277,6 +279,8 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
     auto right = make_component<Panel>();
     pane->set_left_component(left);
     pane->set_right_component(right);
+    pane->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Left"));
+    pane->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Right"));
     return pane;
   }
   return std::make_shared<GenericSample>(target);

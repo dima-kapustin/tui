@@ -190,7 +190,7 @@ struct VoicePacketHeader {
   camera/remote frames on the same steady clock; present a frame when its
   timestamp reaches the audio position; drop frames more than about 300 ms
   late (the rule `VideoView` already uses for files).
-- Measure sixel repaint cost with `tui++PerfProbe`; 15-20 fps preview is
+- Measure sixel repaint cost with `tui++perf`; 15-20 fps preview is
   realistic, 30 fps only with small frames and damage-limited repaints.
 
 ## Phase 5 - call processing and UI

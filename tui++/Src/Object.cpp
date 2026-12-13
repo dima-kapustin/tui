@@ -19,8 +19,8 @@ void Object::fire_property_change_event(const std::string_view &property_name, c
 
       if (listeners_pos != this->property_change_listeners.end() and listeners_pos->first == lookup) {
         auto event = PropertyChangeEvent { this, property_name, old_value, new_value };
-        for (auto &&listener : listeners_pos->second) {
-          listener(event);
+        for (auto &&entry : listeners_pos->second) {
+          entry.listener(event);
         }
       }
     }

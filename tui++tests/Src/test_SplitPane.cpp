@@ -1,15 +1,32 @@
 // Exercises the SplitPane geometry: both orientations, one missing side, the
-// divider band, resize weight and the one-touch collapse/restore state.
+// divider band, resize weight, the one-touch collapse/restore state, and each
+// pane's border with its focus-following colors.
+#include <tui++/BorderLayout.h>
+#include <tui++/Button.h>
+#include <tui++/Frame.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
 #include <tui++/SplitPane.h>
+#include <tui++/TextMetrics.h>
+#include <tui++/border/LineBorder.h>
+#include <tui++/border/TitledBorder.h>
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/InputEvent.h>
+#include <tui++/event/MouseEvent.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/util/PaintSnapshot.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/SplitPaneUI.h>
 
+#include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
 
 using namespace tui;
 
@@ -44,28 +61,35 @@ void test_horizontal() {
   pane->set_divider_location(20);
   layout(pane, 40, 10);
 
-  // 40 cells, a one-cell divider: 20 leading, 1 divider, 19 trailing.
-  assert(left->get_bounds().x == 0 and left->get_bounds().width == 20 and left->get_bounds().height == 10);
+  auto left_pane = pane->get_left_pane();
+  auto right_pane = pane->get_right_pane();
+  assert(left_pane and right_pane);
+
+  // 40 cells, a one-cell divider: 20 leading, 1 divider, 19 trailing. The
+  // content sits inside the pane's one-cell border.
+  assert(left_pane->get_bounds().x == 0 and left_pane->get_bounds().width == 20 and left_pane->get_bounds().height == 10);
+  assert(left->get_bounds().x == 1 and left->get_bounds().y == 1 and left->get_bounds().width == 18 and left->get_bounds().height == 8);
   auto divider = pane->get_divider_bounds();
   assert(divider.x == 20 and divider.y == 0 and divider.width == 1 and divider.height == 10);
-  assert(right->get_bounds().x == 21 and right->get_bounds().width == 19);
+  assert(right_pane->get_bounds().x == 21 and right_pane->get_bounds().width == 19);
+  assert(right->get_bounds().x == 1 and right->get_bounds().width == 17);
 
   // The components' minimum sizes do not bound the drag: an intermediate
   // location is kept as asked, so either side can be dragged narrow.
   pane->set_divider_location(1);
   relayout(pane);
-  assert(left->get_bounds().width == 1);
+  assert(left_pane->get_bounds().width == 1);
   pane->set_divider_location(38);
   relayout(pane);
-  assert(right->get_bounds().width == 1);
+  assert(right_pane->get_bounds().width == 1);
 
   // An explicit edge collapses that side (the one-touch arrows use this).
   pane->set_divider_location(0);
   relayout(pane);
-  assert(left->get_bounds().width == 0);
+  assert(left_pane->get_bounds().width == 0);
   pane->set_divider_location(1000);
   relayout(pane);
-  assert(right->get_bounds().width == 0);
+  assert(right_pane->get_bounds().width == 0);
 }
 
 void test_one_child_fills() {
@@ -73,15 +97,22 @@ void test_one_child_fills() {
   auto only = make_component<Panel>();
   pane->set_left_component(only);
   layout(pane, 30, 8);
-  assert(only->get_bounds().x == 0 and only->get_bounds().y == 0);
-  assert(only->get_bounds().width == 30 and only->get_bounds().height == 8);
+  auto pane_component = pane->get_left_pane();
+  assert(pane_component);
+  assert(pane_component->get_bounds().x == 0 and pane_component->get_bounds().y == 0);
+  assert(pane_component->get_bounds().width == 30 and pane_component->get_bounds().height == 8);
+  assert(only->get_bounds().x == 1 and only->get_bounds().y == 1);
+  assert(only->get_bounds().width == 28 and only->get_bounds().height == 6);
   assert(pane->get_divider_bounds().empty());
 
   // Moving the only child to the trailing side keeps the full area.
   pane->set_left_component({});
   pane->set_right_component(only);
   relayout(pane);
-  assert(only->get_bounds().width == 30 and only->get_bounds().height == 8);
+  auto trailing = pane->get_right_pane();
+  assert(trailing);
+  assert(trailing->get_bounds().width == 30 and trailing->get_bounds().height == 8);
+  assert(only->get_bounds().width == 28 and only->get_bounds().height == 6);
 }
 
 void test_vertical() {
@@ -92,10 +123,15 @@ void test_vertical() {
   pane->set_divider_location(10);
   layout(pane, 20, 40);
 
-  assert(left->get_bounds().x == 0 and left->get_bounds().width == 20 and left->get_bounds().height == 10);
+  auto top = pane->get_left_pane();
+  auto bottom = pane->get_right_pane();
+  assert(top and bottom);
+  assert(top->get_bounds().x == 0 and top->get_bounds().width == 20 and top->get_bounds().height == 10);
+  assert(left->get_bounds().y == 1 and left->get_bounds().height == 8);
   auto divider = pane->get_divider_bounds();
   assert(divider.y == 10 and divider.height == 1 and divider.width == 20);
-  assert(right->get_bounds().y == 11 and right->get_bounds().height == 29);
+  assert(bottom->get_bounds().y == 11 and bottom->get_bounds().height == 29);
+  assert(right->get_bounds().y == 1 and right->get_bounds().height == 27);
 }
 
 void test_resize_weight() {
@@ -104,31 +140,36 @@ void test_resize_weight() {
   auto pane = make_split(left, right);
   pane->set_divider_location(20);
   layout(pane, 40, 10);
+  auto leading = pane->get_left_pane();
+  assert(leading);
 
   // Half of the ten extra cells goes to the leading side.
   pane->set_resize_weight(0.5);
   layout(pane, 50, 10);
-  assert(left->get_bounds().width == 25);
+  assert(leading->get_bounds().width == 25);
 
   // Zero gives every extra cell to the trailing side, one to the leading.
   pane->set_resize_weight(0);
   layout(pane, 60, 10);
-  assert(left->get_bounds().width == 25);
+  assert(leading->get_bounds().width == 25);
   pane->set_resize_weight(1);
   layout(pane, 70, 10);
-  assert(left->get_bounds().width == 35);
+  assert(leading->get_bounds().width == 35);
 
   // A collapsed side stays collapsed while the pane grows.
   pane->set_divider_location(0);
   relayout(pane);
   layout(pane, 80, 10);
-  assert(left->get_bounds().width == 0);
+  assert(leading->get_bounds().width == 0);
 }
 
 void test_one_touch() {
   std::shared_ptr<Component> left;
   std::shared_ptr<Component> right;
   auto pane = make_split(left, right);
+  auto leading = pane->get_left_pane();
+  auto trailing = pane->get_right_pane();
+  assert(leading and trailing);
   pane->set_divider_location(20);
   layout(pane, 40, 10);
   assert(not pane->get_one_touch());
@@ -148,21 +189,235 @@ void test_one_touch() {
   pane->toggle_leading();
   assert(pane->get_one_touch()->leading_collapsed);
   relayout(pane);
-  assert(left->get_bounds().width == 0);
+  assert(leading->get_bounds().width == 0);
   assert(pane->get_one_touch()->leading_collapsed);
   pane->toggle_leading();
   relayout(pane);
-  assert(left->get_bounds().width == 20);
+  assert(leading->get_bounds().width == 20);
 
   // The trailing arrow does the same from the other edge.
   pane->toggle_trailing();
   assert(pane->get_one_touch()->trailing_collapsed);
   relayout(pane);
-  assert(right->get_bounds().width == 0);
+  assert(trailing->get_bounds().width == 0);
   assert(pane->get_one_touch()->trailing_collapsed);
   pane->toggle_trailing();
   relayout(pane);
-  assert(right->get_bounds().width == 19);
+  assert(trailing->get_bounds().width == 19);
+}
+
+void test_pane_borders() {
+  std::shared_ptr<Component> left;
+  std::shared_ptr<Component> right;
+  auto pane = make_split(left, right);
+  layout(pane, 40, 10);
+  auto leading = pane->get_left_pane();
+  auto trailing = pane->get_right_pane();
+  assert(leading and trailing);
+
+  // Each pane starts with the theme's single-line focus border.
+  assert(std::dynamic_pointer_cast<TitledBorder>(leading->get_border()));
+  assert(std::dynamic_pointer_cast<TitledBorder>(trailing->get_border()));
+
+  auto custom = std::make_shared<LineBorder>(Stroke::LIGHT, Color { 1, 2, 3 });
+  pane->set_left_pane_border(custom);
+  relayout(pane);
+  assert(leading->get_border() == custom);
+  assert(std::dynamic_pointer_cast<TitledBorder>(trailing->get_border()));
+
+  // A null border clears that side: the content reaches the pane edge.
+  pane->set_right_pane_border(nullptr);
+  relayout(pane);
+  assert(trailing->get_border() == nullptr);
+  assert(right->get_bounds().x == 0);
+  assert(right->get_bounds().width == trailing->get_bounds().width);
+
+  // The four slots follow the orientation: top/bottom apply to a vertical
+  // split, and the left/right overrides return when it is horizontal again.
+  auto top = std::make_shared<LineBorder>(Stroke::DOUBLE, Color { 4, 5, 6 });
+  auto bottom = std::make_shared<LineBorder>(Stroke::LIGHT, Color { 7, 8, 9 });
+  pane->set_top_pane_border(top);
+  pane->set_bottom_pane_border(bottom);
+  pane->set_orientation(Orientation::VERTICAL);
+  relayout(pane);
+  assert(leading->get_border() == top);
+  assert(trailing->get_border() == bottom);
+  pane->set_orientation(Orientation::HORIZONTAL);
+  relayout(pane);
+  assert(leading->get_border() == custom);
+  assert(trailing->get_border() == nullptr);
+
+  // A titled border keeps its title; the bottom/right line remains one cell.
+  auto titled = laf::SplitPaneUI::create_pane_border(*pane, "Title");
+  pane->set_left_pane_border(titled);
+  relayout(pane);
+  assert(leading->get_border() == titled);
+  auto insets = titled->get_border_insets(*leading);
+  assert(insets.top == screen.get_text_metrics()->get_line_height());
+
+  // Hiding the divider keeps the drag while a pane is framed; with no frame
+  // either there is nothing to grab, so the split refuses the drag.
+  pane->set_divider_rendered(false);
+  assert(pane->can_drag());
+  assert(not pane->get_one_touch());
+  pane->set_left_pane_border(nullptr);
+  relayout(pane);
+  assert(not pane->can_drag());
+}
+
+void drain() {
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+}
+
+std::pair<int, int> find(util::PaintSnapshot const &snapshot, std::string_view text) {
+  auto size = snapshot.get_size();
+  for (auto y = 0; y < size.height; ++y) {
+    for (auto x = 0; x + int(text.size()) <= size.width; ++x) {
+      auto match = true;
+      for (auto k = std::size_t { 0 }; k < text.size(); ++k) {
+        if (snapshot.at(x + int(k), y).glyph != std::string(1, text[k])) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        return { x, y };
+      }
+    }
+  }
+  return { -1, -1 };
+}
+
+void test_one_touch_on_borders() {
+  std::shared_ptr<Component> left;
+  std::shared_ptr<Component> right;
+  auto pane = make_split(left, right);
+  pane->set_divider_location(20);
+  pane->set_divider_rendered(false);
+  pane->set_one_touch_expandable(true);
+  layout(pane, 40, 10);
+  auto leading = pane->get_left_pane();
+  auto trailing = pane->get_right_pane();
+  assert(leading and trailing);
+
+  // The leading arrow is centered on the left pane's right border, the
+  // trailing one on the right pane's left border; the two are stacked.
+  auto touch = pane->get_one_touch();
+  assert(touch);
+  assert(touch->leading.x + touch->leading.width / 2 == leading->get_bounds().x + leading->get_bounds().width - 1);
+  assert(touch->trailing.x + touch->trailing.width / 2 == trailing->get_bounds().x);
+  assert(touch->leading.y != touch->trailing.y);
+
+  // A collapsed side keeps its restore arrow on the split's edge.
+  pane->toggle_leading();
+  relayout(pane);
+  auto collapsed = pane->get_one_touch();
+  assert(collapsed and collapsed->leading_collapsed);
+  assert(collapsed->leading.x == 0);
+  pane->toggle_leading();
+  relayout(pane);
+  assert(not pane->get_one_touch()->leading_collapsed);
+
+  pane->toggle_trailing();
+  relayout(pane);
+  auto trailing_collapsed = pane->get_one_touch();
+  assert(trailing_collapsed and trailing_collapsed->trailing_collapsed);
+  assert(trailing_collapsed->trailing.x + trailing_collapsed->trailing.width == pane->get_width());
+  pane->toggle_trailing();
+  relayout(pane);
+  assert(not pane->get_one_touch()->trailing_collapsed);
+}
+
+void test_pane_focus_color() {
+  auto dimension = screen.get_size();
+  auto frame = make_component<Frame>();
+  frame->set_name("split focus frame");
+  frame->set_size(dimension);
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+
+  auto left = make_component<Button>("left");
+  auto right = make_component<Button>("right");
+  auto pane = make_component<SplitPane>();
+  pane->set_name("split");
+  pane->set_divider_location(20);
+  pane->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Left", HorizontalAlignment::CENTER));
+  pane->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Right", HorizontalAlignment::RIGHT));
+  pane->set_left_component(left);
+  pane->set_right_component(right);
+  content->add(pane, BorderLayout::CENTER);
+  frame->set_visible(true);
+  drain();
+
+  auto focused_color = laf::LookAndFeel::get<std::optional<Color>>("SplitPane.Pane.FocusedColor");
+  auto normal_line = std::dynamic_pointer_cast<LineBorder>(laf::LookAndFeel::get_border(pane.get(), "SplitPane.Pane.Border"));
+  auto focused_title_color = laf::LookAndFeel::get<std::optional<Color>>("SplitPane.Pane.FocusedTitleForegroundColor");
+  auto title_color = laf::LookAndFeel::get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor");
+  assert(focused_color and normal_line and normal_line->get_line_color());
+  assert(focused_title_color and title_color);
+
+  // The corner before a title is on the pane's top line; the title glyphs
+  // carry the state's foreground.
+  auto check = [&](util::PaintSnapshot const &snapshot, std::string_view title, std::optional<Color> const &line, std::optional<Color> const &foreground) {
+    auto [x, y] = find(snapshot, title);
+    assert(x >= 2 and y >= 0);
+    assert((snapshot.at(x - 2, y).foreground == line));
+    // The border's face follows the line color when the theme keeps them
+    // equal, so the focused frame is one color.
+    assert((snapshot.at(x - 2, y).background == line));
+    assert((snapshot.at(x, y).foreground == foreground));
+  };
+
+  left->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  auto snapshot = util::PaintSnapshot::capture(dimension);
+  check(snapshot, "Left", focused_color, focused_title_color);
+  check(snapshot, "Right", normal_line->get_line_color(), title_color);
+
+  right->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  snapshot = util::PaintSnapshot::capture(dimension);
+  check(snapshot, "Left", normal_line->get_line_color(), title_color);
+  check(snapshot, "Right", focused_color, focused_title_color);
+
+  // A centered title leaves equal padding on both sides (within a cell); a
+  // right-aligned one ends in the padding cell before the right border.
+  auto left_pane = pane->get_left_pane();
+  auto right_pane = pane->get_right_pane();
+  assert(left_pane and right_pane);
+  auto left_position = left_pane->get_location_on_screen();
+  auto right_position = right_pane->get_location_on_screen();
+  auto left_title_x = find(snapshot, "Left").first;
+  auto left_gap = left_title_x - left_position.x;
+  auto right_gap = left_position.x + left_pane->get_width() - (left_title_x + 4);
+  assert(left_gap > 2);
+  assert(std::max(left_gap, right_gap) - std::min(left_gap, right_gap) <= 1);
+  auto right_title_x = find(snapshot, "Right").first;
+  assert(right_position.x + right_pane->get_width() - (right_title_x + 5) == 2);
+
+  // With the divider hidden, a press on an arrow drawn on a pane border
+  // reaches the split (not the pane) and toggles that side.
+  pane->set_divider_rendered(false);
+  pane->set_one_touch_expandable(true);
+  pane->validate();
+  drain();
+  auto click_arrow = [&](bool leading) {
+    auto touch = pane->get_one_touch();
+    assert(touch);
+    auto rect = leading ? touch->leading : touch->trailing;
+    screen.post<MousePressEvent>(pane, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, rect.x + rect.width / 2, rect.y + rect.height / 2, false);
+    pane->dispatch_event(*screen.get_event_queue().pop());
+    drain();
+  };
+  click_arrow(true);
+  assert(pane->get_one_touch()->leading_collapsed);
+  // The restore arrow sits on the split's edge.
+  click_arrow(true);
+  assert(not pane->get_one_touch()->leading_collapsed);
+
+  frame->set_visible(false);
+  drain();
 }
 
 void test_theme() {
@@ -170,6 +425,14 @@ void test_theme() {
   auto background = theme->get<std::optional<Color>>("SplitPane.BackgroundColor");
   assert(background.has_value());
   assert(theme->get_border("SplitPane.Divider"));
+  auto pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
+  assert(pane_border and pane_border->get_background_color() == pane_border->get_line_color());
+  assert((theme->get<std::string>("SplitPane.Pane.TitleAlignment") == "LEFT"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleForegroundColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleBackgroundColor"));
 }
 
 }
@@ -181,6 +444,9 @@ void test_SplitPane() {
   test_vertical();
   test_resize_weight();
   test_one_touch();
+  test_pane_borders();
+  test_one_touch_on_borders();
+  test_pane_focus_color();
   test_theme();
   std::fprintf(stderr, "test_SplitPane: ok\n");
 }

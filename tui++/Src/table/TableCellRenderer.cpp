@@ -45,7 +45,7 @@ int TableCellRenderer::get_preferred_height(TableCellMeasure const &measure) con
 void TableCellRenderer::paint_cell(Graphics &g, TableCellContext const &context) const {
   auto metrics = screen.get_text_metrics();
   if (not metrics) {
-    g.draw_string(context.text, context.text_x, 0);
+    g.draw_string(context.text, context.text_x, 0, context.attributes);
     return;
   }
   auto step = line_height();
@@ -69,13 +69,13 @@ void TableCellRenderer::paint_cell(Graphics &g, TableCellContext const &context)
   };
 
   if (not context.table.is_cell_wrapped(context.column)) {
-    g.draw_string(context.text, x(metrics->get_width(context.text)), top(step));
+    g.draw_string(context.text, x(metrics->get_width(context.text)), top(step), context.attributes);
     return;
   }
   auto lines = util::wrap_text(context.text, context.text_width, *metrics);
   auto y = top(int(lines.size()) * step);
   for (auto const &line : lines) {
-    g.draw_string(line.text, x(line.width), y);
+    g.draw_string(line.text, x(line.width), y, context.attributes);
     y += step;
   }
 }

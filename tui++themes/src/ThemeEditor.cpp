@@ -570,6 +570,7 @@ bool ThemeEditor::load_document(std::string name) {
   this->document = std::move(document);
   this->theme_name = std::move(name);
   this->path = std::move(path);
+  this->removed_properties.clear();
   return true;
 }
 
@@ -613,7 +614,7 @@ void ThemeEditor::install_model() {
     snapshot(this->model->get_root_item(), snapshot);
   }
 
-  this->model = std::make_shared<ThemeTreeModel>(this->document, this->show_inherited);
+  this->model = std::make_shared<ThemeTreeModel>(this->document, this->show_inherited, this->removed_properties);
   this->table->set_tree_table_model(this->model);
   this->model->add_listener([weak = weak_from_this()](ChangeEvent &) {
     if (auto app = weak.lock()) {
@@ -742,11 +743,24 @@ void ThemeEditor::revert_selected() {
     return;
   }
   auto path = item->path;
+  auto parent = item->parent.lock();
+  auto position = size_t { 0 };
+  if (parent) {
+    auto found = std::find(parent->children.begin(), parent->children.end(), item);
+    position = size_t(std::distance(parent->children.begin(), found));
+  }
+  auto removed = RemovedProperty {
+      parent and not parent->is_global() ? parent->path : std::string { },
+      item->name,
+      item->raw_value(),
+      position };
   if (not this->document->remove_property(item->source)) {
     this->message = "Could not revert " + path;
     refresh_status();
     return;
   }
+  // Keep the row, struck out, so '+' can restore the same line.
+  this->removed_properties[path] = std::move(removed);
   apply_structural_change("Reverted " + path);
 }
 
@@ -767,6 +781,27 @@ void ThemeEditor::clear_selected() {
 void ThemeEditor::add_selected_property() {
   auto selected = this->table ? this->table->get_selection_model()->get_selected_cell() : std::nullopt;
   auto item = selected ? std::dynamic_pointer_cast<ThemeItemNode>(this->table->get_node_at_row(selected->row)) : nullptr;
+
+  // '+' on a reverted row puts the same property back without a prompt.
+  if (item and item->is_removed()) {
+    auto parent = item->parent.lock();
+    auto block = parent ? (parent->is_global() ? this->document->get_root() : parent->source) : nullptr;
+    if (not block) {
+      this->message = "Select a block to add a property";
+      refresh_status();
+      return;
+    }
+    auto value = item->removed_value.empty() ? std::string("none") : item->removed_value;
+    auto added = this->document->add_property(block, item->name, value);
+    if (not added) {
+      this->message = "Could not restore " + item->path;
+      refresh_status();
+      return;
+    }
+    this->removed_properties.erase(item->path);
+    apply_structural_change("Restored " + item->path);
+    return;
+  }
 
   auto block = std::shared_ptr<ThemeDocument::Node> { };
   if (item) {
@@ -812,6 +847,7 @@ void ThemeEditor::add_selected_property() {
     refresh_status();
     return;
   }
+  this->removed_properties.erase(added->get_path());
   apply_structural_change("Added " + added->get_path());
 }
 

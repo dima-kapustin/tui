@@ -23,12 +23,14 @@
 #include <tui++/SplitPane.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Tree.h>
+#include <tui++/border/TitledBorder.h>
 #include <tui++/event/InputEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/TreeSelectionEvent.h>
 #include <tui++/event/WindowEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/SplitPaneUI.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/tree/DefaultTreeModel.h>
 
@@ -133,6 +135,12 @@ void DemoApp::build_ui() {
   this->frame->set_visible(true);
   apply_divider_size();
   this->tree->request_focus(FocusEvent::Cause::ACTIVATION);
+  // build_tree() selects the startup page before the viewport has its final
+  // size, and that early scroll leaves the tree offset; the selected page is
+  // the first leaf, so show the tree from its top.
+  if (auto viewport = this->tree_scroll->get_viewport()) {
+    viewport->set_view_position(0, 0);
+  }
 }
 
 void DemoApp::build_tree() {
@@ -362,10 +370,19 @@ void DemoApp::set_backend(std::string backend) {
 void DemoApp::apply_theme(std::string name) {
   this->theme_name = std::move(name);
   apply_tree_face();
+  apply_pane_borders();
   if (this->active) {
     this->active->update_theme();
   }
   rebuild_menu_bar();
+}
+
+void DemoApp::apply_pane_borders() {
+  if (not this->split) {
+    return;
+  }
+  this->split->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*this->split, "Components"));
+  this->split->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*this->split, this->active ? this->active->get_title() : std::string { }));
 }
 
 void DemoApp::refresh_tree_face() {
@@ -399,6 +416,7 @@ void DemoApp::apply_tree_face() {
 }
 
 void DemoApp::update_title() {
+  apply_pane_borders();
   if (this->active) {
     terminal.set_title("tui++ demo - " + this->active->get_title() + " (" + this->backend + ')');
   } else {

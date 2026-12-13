@@ -33,6 +33,7 @@ struct BorderType {
 inline constexpr BorderField line_border_fields[] = {
     { "Stroke", "LIGHT" },
     { "Color", "" },
+    { "BackgroundColor", "" },
     { "Rounded", "false" },
 };
 

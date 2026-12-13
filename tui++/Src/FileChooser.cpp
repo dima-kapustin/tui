@@ -24,12 +24,14 @@
 #include <tui++/Viewport.h>
 #include <tui++/Window.h>
 #include <tui++/border/LineBorder.h>
+#include <tui++/border/TitledBorder.h>
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/SplitPaneUI.h>
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/DefaultTableModel.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
@@ -332,27 +334,6 @@ private:
   std::function<void()> activation;
 };
 
-// A quiet title row above the panes' lists. It paints with the face its panel
-// inherited, so Places and Files read as headings of the framed panes.
-class PaneTitle final: public Panel {
-public:
-  explicit PaneTitle(std::string text) :
-      text(std::move(text)) {
-    if (auto metrics = screen.get_text_metrics()) {
-      set_preferred_size(Dimension { metrics->get_width(this->text), metrics->get_line_height() });
-    }
-  }
-
-protected:
-  void paint(Graphics &g) override {
-    Panel::paint(g);
-    g.draw_string(this->text, 0, 0);
-  }
-
-private:
-  std::string text;
-};
-
 // One row of the path popup: the component's name is the value the tree draws,
 // and the full path is what a pick navigates to.
 class PathNode final: public DefaultMutableTreeNode {
@@ -570,9 +551,6 @@ void FileChooser::init() {
 
   auto view_host = make_component<Panel>();
   view_host->set_layout(std::make_shared<BorderLayout>());
-  auto files_title = make_component<PaneTitle>(std::string(Messages::get("Files")));
-  files_title->set_focusable(false);
-  view_host->add(files_title, BorderLayout::NORTH);
   view_host->add(this->entries_scroll, BorderLayout::CENTER);
 
   this->places_model = std::make_shared<DefaultListModel>();
@@ -600,32 +578,28 @@ void FileChooser::init() {
   // A pane is a content surface with a header strip of its own, not the
   // dialog's face; the lists and the table paint the same surface.
   auto surface = laf::LookAndFeel::get<Color>(this, "List.BackgroundColor", Color { 0xFF, 0xFF, 0xFF });
-  auto header = laf::LookAndFeel::get<Color>(this, "control", face);
-  auto pane_border = std::make_shared<LineBorder>(Stroke::LIGHT, laf::LookAndFeel::get<Color>(this, "controlDkShadow", Color { 0x80, 0x80, 0x80 }));
 
   auto places_panel = make_component<Panel>();
   places_panel->set_layout(std::make_shared<BorderLayout>());
   places_panel->set_preferred_size(Dimension { PLACES_WIDTH * cell, 12 * line });
   places_panel->set_background_color(surface);
-  places_panel->set_border(pane_border);
-  auto places_title = make_component<PaneTitle>(std::string(Messages::get("Places")));
-  places_title->set_focusable(false);
-  places_title->set_background_color(header);
-  places_panel->add(places_title, BorderLayout::NORTH);
   places_panel->add(this->places_scroll, BorderLayout::CENTER);
 
   view_host->set_background_color(surface);
-  view_host->set_border(pane_border);
-  files_title->set_background_color(header);
 
   auto split = make_component<SplitPane>();
   split->set_name("file chooser split");
   split->set_orientation(Orientation::HORIZONTAL);
-  split->set_one_touch_expandable(true);
   split->set_background_color(face);
   // The places column keeps its width; extra space goes to the files.
   split->set_resize_weight(0.0);
   split->set_divider_location(PLACES_WIDTH * cell);
+  // The frames already separate the panes; the one-touch arrows sit on their
+  // facing borders instead of a divider line.
+  split->set_divider_rendered(false);
+  split->set_one_touch_expandable(true);
+  split->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*split, std::string(Messages::get("Places")), HorizontalAlignment::CENTER));
+  split->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*split, std::string(Messages::get("Files")), HorizontalAlignment::CENTER));
   split->set_left_component(places_panel);
   split->set_right_component(view_host);
 

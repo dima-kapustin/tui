@@ -338,7 +338,7 @@ void Terminal::prepare() {
   std::ios_base::sync_with_stdio(false);
 
   // Snapshot the stream before anything can replace std::cout.rdbuf(), so
-  // flush() can tell a capture (tests, PerfProbe) apart from the real
+  // flush() can tell a capture (tests, tui++perf) apart from the real
   // terminal and bypass stdio only for the latter.
   this->default_stdout_streambuf = std::cout.rdbuf();
 }

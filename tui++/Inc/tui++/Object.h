@@ -42,9 +42,17 @@ template<typename T, typename = void>
 class Property;
 
 class Object {
+  // A listener is matched by the address of the std::function it was copied
+  // from, as EventSource matches its callables: target_type alone cannot tell
+  // two lambdas apart, so removing one of several would erase the wrong one.
+  struct PropertyChangeListenerEntry {
+    void const *source;
+    PropertyChangeListener listener;
+  };
+
   std::vector<PropertyBase*> properties;
   std::vector<std::unique_ptr<PropertyBase>> runtime_properties;
-  mutable std::vector<std::pair<std::string_view, std::vector<PropertyChangeListener>>> property_change_listeners;
+  mutable std::vector<std::pair<std::string_view, std::vector<PropertyChangeListenerEntry>>> property_change_listeners;
 
   constexpr static auto ANY_PROPERTY_NAME = "*";
 
@@ -63,8 +71,6 @@ private:
     return static_cast<Property<T>*>(add_runtime_property(std::make_unique<Property<T>>(this, name)));
   }
 
-  void fire_property_change_event(const std::string_view &property_name, const PropertyValue &old_value, const PropertyValue &new_value);
-
   friend class PropertyBase;
 
 protected:
@@ -74,6 +80,11 @@ protected:
   virtual PropertyBase* add_runtime_property(std::unique_ptr<PropertyBase> &&property) {
     return add_property(this->runtime_properties.emplace_back(std::move(property)).get());
   }
+
+  // Fire a property change to the listeners of the property and to the
+  // wildcard listeners. A derived non-property source (the focus manager)
+  // uses the same event shape as a Property would.
+  void fire_property_change_event(const std::string_view &property_name, const PropertyValue &old_value, const PropertyValue &new_value);
 
 public:
   auto get_properties() {
@@ -121,29 +132,26 @@ public:
         });
 
     if (listeners_pos == this->property_change_listeners.end() or listeners_pos->first != property_name) {
-      listeners_pos = this->property_change_listeners.insert(listeners_pos, std::make_pair(property_name, std::vector<PropertyChangeListener> { }));
+      listeners_pos = this->property_change_listeners.insert(listeners_pos, std::make_pair(property_name, std::vector<PropertyChangeListenerEntry> { }));
     }
 
-    listeners_pos->second.emplace_back(listener);
+    listeners_pos->second.push_back(PropertyChangeListenerEntry { &listener, listener });
   }
 
   void remove_property_change_listener(const char *property_name, const PropertyChangeListener &listener) const {
-    if (not this->property_change_listeners.empty()) {
-      auto listeners_pos = std::lower_bound(this->property_change_listeners.begin(), this->property_change_listeners.end(), property_name, //
-          [](const auto &a, const char *property_name) {
-            return a.first < property_name;
-          });
-
-      if (listeners_pos != this->property_change_listeners.end() and listeners_pos->first == property_name) {
-        auto &&change_listeners = listeners_pos->second;
-        auto pos = std::find_if(change_listeners.begin(), change_listeners.end(), //
-            [&listener](const PropertyChangeListener &e) {
-              return e.target<PropertyChangeListenerSignature>() == listener.target<PropertyChangeListenerSignature>();
-            });
-        if (pos != change_listeners.end()) {
-          change_listeners.erase(pos);
-        }
-      }
+    auto listeners_pos = std::lower_bound(this->property_change_listeners.begin(), this->property_change_listeners.end(), property_name, //
+        [](const auto &a, const char *property_name) {
+          return a.first < property_name;
+        });
+    if (listeners_pos == this->property_change_listeners.end() or listeners_pos->first != property_name) {
+      return;
+    }
+    auto &entries = listeners_pos->second;
+    auto pos = std::find_if(entries.begin(), entries.end(), [&listener](PropertyChangeListenerEntry const &entry) {
+      return entry.source == &listener;
+    });
+    if (pos != entries.end()) {
+      entries.erase(pos);
     }
   }
 

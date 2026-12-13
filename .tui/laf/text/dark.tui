@@ -632,6 +632,19 @@ SplitPane {
         Stroke: LIGHT
         Color: Iris
     }
+    Pane {
+        Border {
+            Stroke: LIGHT
+            Color: Muted
+            BackgroundColor: Muted
+        }
+        TitleAlignment: LEFT
+        FocusedColor: Foam
+        TitleForegroundColor: Muted
+        FocusedTitleForegroundColor: Foam
+        TitleBackgroundColor: Canvas
+        FocusedTitleBackgroundColor: Canvas
+    }
 }
 
 ColorChooser {

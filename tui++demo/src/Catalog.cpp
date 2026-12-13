@@ -44,6 +44,23 @@ void sort_tree(std::shared_ptr<tui::DefaultMutableTreeNode> const &node) {
   }
 }
 
+// The first page in tree order: the browser opens on it, so the selection is
+// always a visible leaf rather than a page id that may sort elsewhere.
+bool find_first_page(std::shared_ptr<tui::DefaultMutableTreeNode> const &node, Catalog &catalog) {
+  if (auto found = catalog.node_page.find(node.get()); found != catalog.node_page.end()) {
+    catalog.default_page = catalog.pages[found->second].id;
+    return true;
+  }
+  for (auto i = size_t { 0 }; i != node->get_child_count(); ++i) {
+    if (auto child = std::dynamic_pointer_cast<tui::DefaultMutableTreeNode>(node->get_child(i))) {
+      if (find_first_page(child, catalog)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }
 
 Catalog make_catalog() {
@@ -125,8 +142,8 @@ Catalog make_catalog() {
 #endif
 #endif
 
-  catalog.default_page = "text-style";
   sort_tree(catalog.root);
+  find_first_page(catalog.root, catalog);
   return catalog;
 }
 

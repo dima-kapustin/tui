@@ -81,7 +81,7 @@ std::string group_title(WidgetGroup group) {
 std::vector<std::string> group_description(WidgetGroup group) {
   switch (group) {
   case WidgetGroup::TEXT_STYLE:
-    return { "Bold, italic and underline toggles over a live preview.", "View > Density spaces the heading, controls and preview." };
+    return { "Bold, italic, underline and strikethrough toggles over a live preview.", "View > Density spaces the heading, controls and preview." };
   case WidgetGroup::ALIGNMENT:
     return { "Radio buttons in one group align the sample text.", "View > Density spaces the heading, controls and preview." };
   case WidgetGroup::SNAPPING:
@@ -180,6 +180,7 @@ protected:
     auto bold = make_component<ToggleButton>("Bold");
     auto italic = make_component<CheckBox>("Italic");
     auto underline = make_component<CheckBox>("Underline");
+    auto strikethrough = make_component<CheckBox>("Strikethrough");
 
     auto alignment_group = std::make_shared<ButtonGroup>();
     auto align_left = make_component<RadioButton>("Align Left");
@@ -227,7 +228,7 @@ protected:
 
     auto status = make_component<TextLine>();
     this->status = status;
-    auto update_preview = [preview, bold, italic, underline, align_left, align_center, align_right] {
+    auto update_preview = [preview, bold, italic, underline, strikethrough, align_left, align_center, align_right] {
       auto attributes = Attributes { };
       if (bold->is_selected()) {
         attributes |= Attribute::BOLD;
@@ -238,15 +239,19 @@ protected:
       if (underline->is_selected()) {
         attributes |= Attribute::UNDERLINE;
       }
+      if (strikethrough->is_selected()) {
+        attributes |= Attribute::CROSSED_OUT;
+      }
       preview->set_attributes(attributes);
       auto alignment = align_center->is_selected() ? HorizontalAlignment::CENTER
           : align_right->is_selected()         ? HorizontalAlignment::RIGHT
                                                 : HorizontalAlignment::LEFT;
       preview->set_alignment(alignment);
     };
-    auto refresh = [this, update_preview, bold, italic, underline, align_left, align_center, align_right, snap, guides, city, size, comment, status] {
+    auto refresh = [this, update_preview, bold, italic, underline, strikethrough, align_left, align_center, align_right, snap, guides, city, size, comment, status] {
       update_preview();
       auto text = std::string { "bold=" + on_off(bold->is_selected()) + " italic=" + on_off(italic->is_selected()) + " underline=" + on_off(underline->is_selected()) };
+      text += " strike=" + on_off(strikethrough->is_selected());
       text += " | align=" + std::string(align_left->is_selected() ? "left" : align_center->is_selected() ? "center" : align_right->is_selected() ? "right" : "none");
       text += " | snap=" + on_off(snap->is_selected()) + " guides=" + on_off(guides->is_selected());
       text += " | city=" + city->get_field_text() + " size=" + size->get_selected_item();
@@ -265,6 +270,7 @@ protected:
     notify(bold);
     notify(italic);
     notify(underline);
+    notify(strikethrough);
     notify(align_left);
     notify(align_center);
     notify(align_right);
@@ -284,6 +290,7 @@ protected:
       bold->set_selected(false);
       italic->set_selected(false);
       underline->set_selected(false);
+      strikethrough->set_selected(false);
       snap->set_selected(false);
       guides->set_selected(false);
       switch_guides->set_selected(false);
@@ -326,6 +333,7 @@ protected:
     row1->add(bold);
     row1->add(italic);
     row1->add(underline);
+    row1->add(strikethrough);
 
     auto row2 = row();
     row2->add(align_left);
@@ -349,7 +357,7 @@ protected:
 
     switch (this->group) {
     case WidgetGroup::TEXT_STYLE:
-      block("Bold, italic and underline (toggle button, check boxes):", row1);
+      block("Bold, italic, underline and strikethrough (toggle button, check boxes):", row1);
       panel->add(gap());
       panel->add(preview);
       break;

@@ -3,6 +3,7 @@
 
 #include <tui++/Button.h>
 #include <tui++/Graphics.h>
+#include <tui++/HorizontalAlignment.h>
 #include <tui++/InputMap.h>
 #include <tui++/KeyStroke.h>
 #include <tui++/RootPane.h>
@@ -20,7 +21,6 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <string_view>
 
@@ -112,32 +112,6 @@ int spacing_key(RootPane const &root_pane, char const *key, int unit) {
   return spacing_units(value, std::max(1, unit), Spacing::NARROW);
 }
 
-enum class TitleAlignment {
-  LEFT,
-  CENTER,
-  RIGHT
-};
-
-TitleAlignment parse_alignment(std::string_view text) {
-  auto equals = [text](std::string_view word) {
-    if (text.size() != word.size()) {
-      return false;
-    }
-    for (auto i = size_t { 0 }; i != text.size(); ++i) {
-      if (std::toupper(static_cast<unsigned char>(text[i])) != word[i]) {
-        return false;
-      }
-    }
-    return true;
-  };
-  if (equals("LEFT")) {
-    return TitleAlignment::LEFT;
-  }
-  if (equals("RIGHT")) {
-    return TitleAlignment::RIGHT;
-  }
-  return TitleAlignment::CENTER;
-}
 
 std::string glyph_key(RootPane const &root_pane, char const *key, std::string fallback) {
   return LookAndFeel::get<std::string>(&root_pane, key, std::move(fallback));
@@ -389,13 +363,15 @@ void RootPaneUI::paint_chrome(Graphics &g, RootPane const &root_pane) const {
   if (not title_text.empty()) {
     auto title_width = metrics->get_width(title_text);
     auto title_x = c.title_area.x;
-    switch (parse_alignment(LookAndFeel::get<std::string>(&root_pane, "RootPane.Title.Alignment", "CENTER"))) {
-    case TitleAlignment::LEFT:
+    switch (parse_horizontal_alignment(LookAndFeel::get<std::string>(&root_pane, "RootPane.Title.Alignment", "CENTER"), HorizontalAlignment::CENTER)) {
+    case HorizontalAlignment::LEFT:
+    case HorizontalAlignment::LEADING:
       break;
-    case TitleAlignment::RIGHT:
+    case HorizontalAlignment::RIGHT:
+    case HorizontalAlignment::TRAILING:
       title_x = c.title_area.right() - title_width;
       break;
-    case TitleAlignment::CENTER:
+    case HorizontalAlignment::CENTER:
       title_x = c.title_area.x + (c.title_area.width - title_width) / 2;
       break;
     }

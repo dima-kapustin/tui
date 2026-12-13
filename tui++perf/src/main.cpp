@@ -25,13 +25,13 @@
 // S1/S6/S7 are single-shot (show/hide paint once); the rest are averaged
 // over N iterations.
 //
-// `PerfProbe --markdown` replaces the menu scenarios with the MarkdownView
+// `tui++perf --markdown` replaces the menu scenarios with the MarkdownView
 // ones: M1 one-line scroll, M2 stop and re-pin with autoscroll on, M3 append
 // while following, M4 one-line scroll inside a highlighted code fence. They
 // answer the event/pin and token-span cost of the view, not the menu damage
 // scenarios, so do not compare their bytes with S1-S11.
 //
-// `PerfProbe --syntax` measures the TextArea's per-glyph token paint: T1 one-
+// `tui++perf --syntax` measures the TextArea's per-glyph token paint: T1 one-
 // line scroll through a highlighted file, with the line-state cache warm.
 
 #include <tui++/BorderLayout.h>

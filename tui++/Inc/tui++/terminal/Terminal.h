@@ -336,7 +336,7 @@ private:
   std::ostream *record_output = nullptr;
 
   // std::cout's streambuf as found when the terminal is constructed, before anything can replace it
-  // (tests and PerfProbe install their own capture). flush() compares the
+  // (tests and tui++perf install their own capture). flush() compares the
   // stream's current streambuf against this: while it still matches, no
   // capture is in place and the frame burst is written straight to the OS
   // output handle, skipping the stdio flush whose synchronous round trip into

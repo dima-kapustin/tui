@@ -9,7 +9,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/TuiCommon.cmake)
 add_subdirectory(tui++)
 add_subdirectory(tui++tests)
 add_subdirectory(tui++demo)
-add_subdirectory(tui++PerfProbe)
+add_subdirectory(tui++perf)
 if(NOT TUI_ENABLE_VIDEO)
     # The audio app is the miniaudio-only consumer; a video build would make
     # Sound decode through FFmpeg and require its runtime DLLs.

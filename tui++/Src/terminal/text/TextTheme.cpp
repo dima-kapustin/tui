@@ -416,6 +416,21 @@ void TextTheme::init_component_defaults() {
   } };
   put("SplitPane.Divider", split_divider);
 
+  // A SplitPane pane defaults to one single-line border used in both states;
+  // only its color changes while the pane contains the focus. The border's
+  // face shares the line color, so the frame reads as one solid line; the
+  // title band shares the split's face and breaks that line.
+  auto pane_border = BorderFactory { [this, controlDkShadow] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow, controlDkShadow);
+  } };
+  put("SplitPane.Pane.Border", pane_border);
+  put("SplitPane.Pane.FocusedColor", textHighlight.value_or(BLUE_COLOR));
+  put("SplitPane.Pane.TitleAlignment", std::string("LEFT"));
+  put("SplitPane.Pane.TitleForegroundColor", textInactiveText.value_or(GRAY_COLOR));
+  put("SplitPane.Pane.FocusedTitleForegroundColor", textText.value_or(BLACK_COLOR));
+  put("SplitPane.Pane.TitleBackgroundColor", control);
+  put("SplitPane.Pane.FocusedTitleBackgroundColor", control);
+
   // The Markdown view's face follows the window colors; links take the text
   // highlight, code spans the control face and decorations the dim control
   // shadow. Image.MaxHeight caps one image in text rows (the pixel backend

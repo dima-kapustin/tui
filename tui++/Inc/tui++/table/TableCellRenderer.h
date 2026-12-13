@@ -1,5 +1,6 @@
 #pragma once
 
+#include <tui++/Attributes.h>
 #include <tui++/CellValue.h>
 #include <tui++/HorizontalAlignment.h>
 #include <tui++/Rectangle.h>
@@ -42,6 +43,9 @@ struct TableCellContext {
   // LEFT/TOP, which keeps a renderer's own positioning unchanged.
   HorizontalAlignment horizontal = HorizontalAlignment::LEFT;
   VerticalAlignment vertical = VerticalAlignment::TOP;
+  // Extra glyph attributes the content carries (a removed row's strike, for
+  // instance). The renderer passes them to every `draw_string`.
+  Attributes attributes = Attribute::NONE;
 };
 
 // One cell's content for a renderer's size measurement. `text_width` is the

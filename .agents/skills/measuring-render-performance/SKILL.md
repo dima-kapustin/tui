@@ -1,11 +1,11 @@
 ---
 name: measuring-render-performance
-description: Measure a tui++ emission or repaint change with tui++PerfProbe - bytes written, flush count and milliseconds per scenario on the text backend - instead of adding counters or clock reads to the library. Use whenever a repaint, damage merge, scroll or flush strategy is proposed or changed, when a demo feels slow, when comparing two emission strategies, and whenever a change would carry a start/end timestamp pair or an elapsed-millis field in production code to report timing.
+description: Measure a tui++ emission or repaint change with tui++perf - bytes written, flush count and milliseconds per scenario on the text backend - instead of adding counters or clock reads to the library. Use whenever a repaint, damage merge, scroll or flush strategy is proposed or changed, when a demo feels slow, when comparing two emission strategies, and whenever a change would carry a start/end timestamp pair or an elapsed-millis field in production code to report timing.
 ---
 
 # Measuring render performance
 
-The emission path is `TextScreen::print_rows_region` plus the terminal flush. `tui++PerfProbe` replaces
+The emission path is `TextScreen::print_rows_region` plus the terminal flush. `tui++perf` replaces
 stdout with a counting sink and replays menu-bar-style scenarios, reporting per scenario the bytes
 emitted, the number of flushes (`pubsync`) and the elapsed milliseconds:
 
@@ -22,10 +22,10 @@ little more in one flush.
 
 ## Rules
 
-1. **Measure with `tui++PerfProbe`, not with counters in the library.** The probe already owns the sink,
+1. **Measure with `tui++perf`, not with counters in the library.** The probe already owns the sink,
    the scenario driver and the timing. A `started_at` field, a millis counter or a second number carried
    through a repaint costs the code and reports less.
-2. **One scenario per question.** Add or extend a scenario in `tui++PerfProbe/src/main.cpp` when the
+2. **One scenario per question.** Add or extend a scenario in `tui++perf/src/main.cpp` when the
    question is new; do not add logging to `Screen` or `TextScreen` to answer it. The existing scenarios
    cover first paint, unchanged refresh, region damage, panel-wide and digits-only damage, popup open and
    close, menu rollover, two regions in one pass, both changed in one pass, and a final full refresh.
@@ -43,7 +43,7 @@ little more in one flush.
    results to stderr:
 
    ```sh
-   build/tui++PerfProbe/PerfProbe.exe 2> perf.log
+   build/tui++perf/tui++perf.exe 2> perf.log
    ```
 
    Redirect both when the console is noisy; read the `S<n>` lines from `perf.log`.
@@ -75,7 +75,7 @@ and leave the others alone.
 
 The sixel screen keeps a pixel buffer and emits tiles; it logs `tile(s) emitted, ... skipped (... B)` from
 `SixelScreen`. There is no sixel probe yet. Measure it by running the sixel demo with `--log-events` and
-reading the tile/byte line, or add a sixel scenario to `tui++PerfProbe` if the change is in the sixel
+reading the tile/byte line, or add a sixel scenario to `tui++perf` if the change is in the sixel
 emission path. Do not compare sixel tile counts with text byte counts; they answer different questions.
 
 ## Verify
