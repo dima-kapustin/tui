@@ -93,7 +93,7 @@ Collect these in order; each one rules out a layer:
    cursor row/column placement, palette.
 9. **Fix the layer that is wrong**, normally the sixel screen/graphics/look-and-feel, not the widget caller
    (`authoring-concise-code` rule 14). Add a probe or a test only if the check should stay true.
-10. **Re-run the same capture** and compare per frame; then `JOBS=16 ./build.sh` and the tests.
+10. **Re-run the same capture** and compare per frame; then `./build.sh` and the tests.
 
 ## Casebook (all observed in this tree)
 
@@ -182,5 +182,5 @@ To shrink a reproduction, temporarily edit `SIXEL_CELL_WIDTH/HEIGHT` in
 - The reported interaction was reproduced, fixed and re-captured; the framebuffer and the decoded stream
   agree.
 - Fast bursts and partial repaints are clean, not only slow hover.
-- `JOBS=16 ./build.sh` passes (the POST_BUILD runs `tui++tests`); demos compile against the public headers.
+- `./build.sh` passes (the POST_BUILD runs `tui++tests`); demos compile against the public headers.
 - The final answer names the layer (paint/clip/units/emit/timer) and the evidence, not just the symptom.

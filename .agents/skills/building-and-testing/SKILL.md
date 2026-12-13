@@ -23,7 +23,7 @@ From the repository root:
 
 ```sh
 ./build.sh                          # Release build into ./build
-BUILD_TYPE=Debug JOBS=16 ./build.sh  # build type and parallelism
+BUILD_TYPE=Debug ./build.sh        # build type
 BUILD_DIR=build-dbg ./build.sh      # another build directory
 ```
 
@@ -38,7 +38,7 @@ configured on its own:
 
 ```sh
 cmake -S tui++demo -B tui++demo/build
-cmake --build tui++demo/build --parallel 16
+cmake --build tui++demo/build --parallel 18
 ```
 
 Use the standalone form only when the change is confined to that project; the super-build is what proves
@@ -55,15 +55,15 @@ build, switch the IDE configuration to Debug (its Debug launch mode) and pass `B
 
 ## Parallelism
 
-- **Assume at most 16 build threads in total**, however many processors the host reports. `build.sh`
-  defaults to the host's processor count; pass `JOBS=16` or less when that count is higher. A manual
-  `cmake --build` gets the same cap: `cmake --build build --parallel 16`.
-- **Split the 16 threads among simultaneous builds.** Two builds started together get 8 jobs each, four
-  get 4 each - not 16 each. Oversubscribing the host makes every build slower and leaves the machine
-  unresponsive while they compile.
+- **Use three quarters of the available cores, rounded down and at least one**, as the total
+  build-thread budget. `build.sh` computes that default (24 cores -> 18 jobs); pass `JOBS=N` to
+  override. A manual `cmake --build` gets the same number: `cmake --build build --parallel 18`.
+- **Split that budget among simultaneous builds.** Two builds started together get half each, four a
+  quarter each - not the full budget each. Oversubscribing the host makes every build slower and
+  leaves the machine unresponsive while they compile.
 
 ```sh
-JOBS=16 ./build.sh   # one of two builds running together
+JOBS=9 ./build.sh   # one of two builds on a 24-core host
 ```
 
 ## What to build after a change
