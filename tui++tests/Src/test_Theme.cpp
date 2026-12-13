@@ -879,6 +879,12 @@ void test_sixel_theme_metrics() {
   assert(metrics);
   assert(metrics->get_line_height() == 48);
   assert(theme->get_glyph_font());
+
+  // The built-in defaults install through load_theme's empty path; they need
+  // the same raster font and metrics as a theme made from text.
+  assert(laf.load_theme({ }));
+  auto installed = std::dynamic_pointer_cast<SixelTheme>(laf.get_theme());
+  assert(installed and installed->get_text_metrics() and installed->get_glyph_font());
 }
 
 }

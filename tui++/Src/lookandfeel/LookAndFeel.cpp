@@ -8,8 +8,11 @@ bool LookAndFeel::load_theme(std::string_view path) {
   auto next = create_theme();
   next->init();
   // An empty path installs the built-in defaults: the demo's "Built-in"
-  // theme choice and a reset after a file theme.
-  if (not path.empty() and not next->load_file(path)) {
+  // theme choice and a reset after a file theme. A loaded file finalizes the
+  // values it read; the defaults need the same step.
+  if (path.empty()) {
+    next->finalize();
+  } else if (not next->load_file(path)) {
     return false;
   }
   this->theme = next;
