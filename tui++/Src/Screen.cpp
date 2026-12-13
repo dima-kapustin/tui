@@ -411,6 +411,16 @@ void Screen::remove_timer(Timer *timer) {
   });
 }
 
+std::optional<std::chrono::steady_clock::time_point> Screen::next_timer_due() const {
+  auto due = std::optional<std::chrono::steady_clock::time_point> { };
+  for (auto const &entry : this->timers) {
+    if (not due or entry.due < *due) {
+      due = entry.due;
+    }
+  }
+  return due;
+}
+
 void Screen::run_pending_timers() {
   if (this->timers.empty()) {
     return;
@@ -469,6 +479,10 @@ void Screen::repaint_damaged() {
     log_repaint_ln((region.source ? region.source->to_string() : std::string { "screen" }) << ": region (" << region.rect.x << ", " << region.rect.y << " " << region.rect.width << "x" << region.rect.height << ") took " << ms << " ms");
   }
   repaint_pass_end();
+}
+
+void Screen::set_repaint_interval(std::chrono::milliseconds interval) {
+  this->repaint_interval = interval;
 }
 
 void Screen::repaint_if_due() {

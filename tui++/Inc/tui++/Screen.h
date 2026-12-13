@@ -52,6 +52,11 @@ protected:
   void add_timer(Timer *timer);
   void remove_timer(Timer *timer);
 
+  // The earliest pending timer deadline, when one is scheduled. The event
+  // loops shorten their queue wait to it, so a due timer fires without
+  // waiting out the timeout.
+  std::optional<std::chrono::steady_clock::time_point> next_timer_due() const;
+
   std::list<SelectiveListener> selective_listeners;
 
   bool quit = false;
@@ -357,6 +362,14 @@ public:
   // Runs the pending repaint once its frame boundary is due. The event loops
   // call this after every input batch (see repaint_interval).
   void repaint_if_due();
+
+  // How long repaint requests ride the frame clock: zero paints on the next
+  // loop turn. The event loops set 16 ms; an app whose damage is timer-driven
+  // rather than an input burst may override it at run time.
+  void set_repaint_interval(std::chrono::milliseconds interval);
+  std::chrono::milliseconds get_repaint_interval() const {
+    return this->repaint_interval;
+  }
 
   // Notifies the screen that the terminal was resized. Screens that poll the
   // size themselves (e.g. the pixel-level screens) may leave this empty.

@@ -595,13 +595,18 @@ void SixelScreen::event_loop_iteration() {
   // single repaint (on the queue, or on the frame clock -- see
   // Screen::add_damage). The batch cap keeps a burst (or a self-reposting
   // timer) from starving the loop. The wait is shortened to the pending
-  // repaint's due time, so an idle screen still paints at its frame
-  // boundary.
+  // repaint's due time and the next timer's, so an idle screen still paints
+  // at its frame boundary and a due timer fires without waiting out the
+  // timeout.
   auto wait = WAIT_EVENT_TIMEOUT;
   auto now = std::chrono::steady_clock::now();
   if (this->repaint_event_pending and this->repaint_due <= now + wait) {
     wait = std::chrono::duration_cast<std::chrono::milliseconds>(this->repaint_due - now);
     wait = std::max(wait, std::chrono::milliseconds::zero());
+  }
+  if (auto due = this->next_timer_due(); due and *due <= now + wait) {
+    auto until = std::chrono::duration_cast<std::chrono::milliseconds>(*due - now);
+    wait = std::max(until, std::chrono::milliseconds::zero());
   }
   auto event = this->event_queue.pop(wait);
   for (auto n = 0; event and n < MAX_EVENTS_PER_TICK; ++n) {
