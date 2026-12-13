@@ -386,6 +386,7 @@ Tree {
 
 Table {
     BackgroundColor: Surface
+    AlternateRowBackgroundColor: Overlay
     ForegroundColor: Ink
     SelectionBackgroundColor: Foam
     SelectionForegroundColor: Canvas

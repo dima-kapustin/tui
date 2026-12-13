@@ -2,6 +2,7 @@
 // veto and selection remapping), node-identity editing across a model change,
 // the tree-column gestures and the shared header reorder/focus.
 #include <tui++/Frame.h>
+#include <tui++/Graphics.h>
 #include <tui++/Insets.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
@@ -63,6 +64,22 @@ static std::string text_at(TreeTableModel const &model, std::shared_ptr<TreeNode
 static std::string text_at(Table const &table, size_t row, size_t column) {
   return std::string(table.get_text_at(row, column, table.get_value_at(row, column)));
 }
+
+struct PaintedRowBackground {
+  size_t row = 0;
+  std::optional<Color> background;
+};
+
+// Records the graphics' background instead of drawing, so the row face the
+// shared TableUI chose is observable without parsing the terminal stream.
+class BackgroundRecorder: public TableCellRenderer {
+public:
+  mutable std::vector<PaintedRowBackground> rows;
+
+  void paint_cell(Graphics &g, TableCellContext const &context) const override {
+    this->rows.push_back(PaintedRowBackground { context.row, g.get_background_color() });
+  }
+};
 
 static void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
@@ -479,4 +496,35 @@ void test_TreeTable() {
   CHECK(stale_capture.str().find(cup) != std::string::npos);
   block_table->clear_subtree_spans();
   block_frame->set_visible(false);
+
+  // ---- the shared row face reaches the tree table's tree column too ----
+  auto stripe_root = make_tree_table_node("root");
+  stripe_root->add(make_tree_table_node("child"));
+  stripe_root->add(make_tree_table_node("other"));
+  auto stripe_model = std::make_shared<DefaultTreeTableModel>(stripe_root);
+  auto stripe_renderer = std::make_shared<BackgroundRecorder>();
+  auto stripe_table = make_component<TreeTable>();
+  auto stripe_background = Color { 10, 20, 30 };
+  auto stripe_alternate = Color { 40, 50, 60 };
+  stripe_table->set_tree_table_model(stripe_model);
+  stripe_table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> { { "A", 4, { } } }));
+  stripe_table->set_tree_column(0);
+  stripe_table->set_expanded(stripe_root, true);
+  stripe_table->set_cell_renderer(stripe_renderer);
+  stripe_table->set_background_color(stripe_background);
+  stripe_table->set_client_property("Table.AlternateRowBackgroundColor", std::optional<Color> { stripe_alternate });
+  auto stripe_frame = make_component<Frame>();
+  stripe_frame->set_size(Dimension { 20, 6 });
+  auto stripe_pane = make_component<ScrollPane>();
+  stripe_frame->add(stripe_pane);
+  stripe_pane->set_viewport_view(stripe_table);
+  stripe_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  CHECK(not stripe_renderer->rows.empty());
+  for (auto const &row : stripe_renderer->rows) {
+    auto expected = row.row % 2 == 1 ? stripe_alternate : stripe_background;
+    CHECK(row.background == std::optional<Color> { expected });
+  }
+  stripe_frame->set_visible(false);
 }

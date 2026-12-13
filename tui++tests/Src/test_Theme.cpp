@@ -513,6 +513,7 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
   assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x3F, 0x7F, 0x5F }));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
   assert(theme->get_border("ColorChooser.Border"));
@@ -586,6 +587,7 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.LevelColor"));
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
     assert(theme->get_border("ColorChooser.Border"));

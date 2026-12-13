@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace tui::laf {
@@ -20,6 +21,8 @@ namespace tui::laf {
 // primitive (draw_string, draw_vline, fill_rect, a clipped sub-graphics) is
 // backend-neutral, so there is no separate sixel table delegate. TreeTable
 // subclasses this delegate and overrides paint_cell for its tree column.
+// An optional Table.AlternateRowBackgroundColor stripes odd display rows; the
+// selection and focus faces still take precedence.
 class TableUI: public ComponentUI {
 public:
   void install_ui(std::shared_ptr<Component> const &c) override {
@@ -41,6 +44,13 @@ protected:
 
     auto table_background = table.get_background_color().value_or(Color { 0, 0, 0 });
     auto table_foreground = table.get_foreground_color().value_or(Color { WHITE_COLOR });
+    // An optional alternate row face; a row takes it on odd display indices.
+    // The theme supplies it (or a program through the same client property),
+    // so the parity belongs to the look, not to the table's data.
+    auto alternate_row_background = LookAndFeel::get<std::optional<Color>>(&table, "Table.AlternateRowBackgroundColor");
+    auto row_background = [&](size_t row) {
+      return alternate_row_background and row % 2 == 1 ? *alternate_row_background : table_background;
+    };
     auto selection_background = LookAndFeel::get<Color>(&table, "Table.SelectionBackgroundColor", Color { 0, 0, 128 });
     auto selection_foreground = LookAndFeel::get<Color>(&table, "Table.SelectionForegroundColor", Color { WHITE_COLOR });
     // The focused cell inside a selected row takes a brighter shade of the
@@ -77,7 +87,7 @@ protected:
       auto focus_cell = selection_band and cell_focus and selected->column == column and not cell_edited;
       auto cell_selected = row_selected and not row_selection and selected->column == column and not cell_edited;
       auto selected_cell = selection_band or cell_selected;
-      auto background = focus_cell ? focus_cell_background : (cell_selected or selection_band ? selection_background : table_background);
+      auto background = focus_cell ? focus_cell_background : (cell_selected or selection_band ? selection_background : row_background(row));
       auto foreground = focus_cell ? focus_cell_foreground : (cell_selected or selection_band ? selection_foreground : table_foreground);
       if (fill_background or cell_selected or focus_cell) {
         g.set_background_color(background);
@@ -100,11 +110,11 @@ protected:
       paint_cell(*cell_graphics, table, row, column, cell_bounds, selected_cell);
 
       if (cell_edited) {
-        // The editor leaves the cell's last character cell uncovered; paint it
-        // as table background so a delimiter (or the table's trailing edge)
+        // The editor leaves the edited cell's last character cell uncovered; paint it
+        // as the row's background so a delimiter (or the table's trailing edge)
         // never shows the selection face or the renderer's content.
         auto strip = table.get_cell_width();
-        g.set_background_color(table_background);
+        g.set_background_color(row_background(row));
         g.fill_rect(cell_bounds.x + cell_bounds.width - strip, cell_bounds.y, strip, cell_bounds.height);
       }
 
@@ -114,7 +124,7 @@ protected:
       // to the plain grid, as a 1x1 edited cell does.
       if (fill_background and show_vertical_lines and vertical_rule) {
         auto span = table.get_cell_span(row, column);
-        auto delimiter_background = cell_edited ? table_background : background;
+        auto delimiter_background = cell_edited ? row_background(row) : background;
         g.set_stroke(vertical_rule->get_stroke());
         g.set_foreground_color(vertical_rule->get_line_color());
         if (span.column + span.columns < columns) {
@@ -144,13 +154,16 @@ protected:
       auto row_bounds = table.get_row_bounds(size_t(row));
       auto row_selected = selected and selected->row == size_t(row);
       auto selection_band = row_selected and row_selection;
+      auto row_color = row_background(size_t(row));
 
       // Every row sets its background, not only a selected one: the text
       // backend stores the background with each glyph, so a row painted after
-      // the selection band would otherwise keep the band's color.
-      g.set_background_color(selection_band ? selection_background : table_background);
+      // the selection band would otherwise keep the band's color. When the
+      // alternate face is on, every row fills its own band too, so the stripe
+      // also covers the cells the renderer leaves empty.
+      g.set_background_color(selection_band ? selection_background : row_color);
       g.set_foreground_color(selection_band ? selection_foreground : table_foreground);
-      if (selection_band) {
+      if (selection_band or alternate_row_background) {
         g.fill_rect(row_bounds);
       }
 
@@ -179,6 +192,7 @@ protected:
       g.set_foreground_color(vertical_rule->get_line_color());
       for (auto row = first_row; row < last_row; ++row) {
         auto row_bounds = table.get_row_bounds(size_t(row));
+        auto row_color = row_background(size_t(row));
         auto focus_row = selected and row_selection and cell_focus and selected->row == size_t(row);
         for (auto column = size_t { 0 }; column + 1 < columns; ++column) {
           auto x = table.get_column_x(column) + table.get_column_width(column) - 1;
@@ -201,7 +215,7 @@ protected:
             // the line share the same background.
             g.fill_rect(x, row_bounds.y, 1, row_bounds.height);
           } else {
-            g.set_background_color(table_background);
+            g.set_background_color(row_color);
           }
           g.draw_vline(x, row_bounds.y, row_bounds.height);
         }

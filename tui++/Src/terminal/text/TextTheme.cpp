@@ -376,6 +376,22 @@ void TextTheme::init_component_defaults() {
   // direction use the same highlight pair as the selection.
   put("Table.BackgroundColor", window);
   put("Table.ForegroundColor", textText);
+  // The alternate rows take a quiet tint of the text color over the window
+  // face, so the stripe follows whatever palette the system colors describe.
+  // A theme can replace it with a role color or clear it to turn striping off.
+  auto alternate_row_background = [&] {
+    auto base = window.value_or(WHITE_COLOR);
+    auto ink = textText.value_or(contrasting_foreground(base));
+    auto mix = [](int first, int second) {
+      return (first * 11 + second) / 12;
+    };
+    auto color = Color { mix(base.red(), ink.red()), mix(base.green(), ink.green()), mix(base.blue(), ink.blue()) };
+    if (color == base) {
+      color = is_dark(base) ? base.brighter() : base.darker();
+    }
+    return color;
+  }();
+  put("Table.AlternateRowBackgroundColor", alternate_row_background);
   put("Table.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
   put("Table.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
   put("Table.HeaderBackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));

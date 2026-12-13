@@ -51,6 +51,7 @@ struct PaintedCell {
   int height = 0;
   HorizontalAlignment horizontal = HorizontalAlignment::LEFT;
   VerticalAlignment vertical = VerticalAlignment::TOP;
+  std::optional<Color> background;
 };
 
 // Records the contexts instead of drawing, so coverage and the merged size
@@ -59,8 +60,8 @@ class RecordingRenderer: public TableCellRenderer {
 public:
   mutable std::vector<PaintedCell> cells;
 
-  void paint_cell(Graphics &, TableCellContext const &context) const override {
-    this->cells.push_back(PaintedCell { context.row, context.column, context.cell_bounds.width, context.cell_bounds.height, context.horizontal, context.vertical });
+  void paint_cell(Graphics &g, TableCellContext const &context) const override {
+    this->cells.push_back(PaintedCell { context.row, context.column, context.cell_bounds.width, context.cell_bounds.height, context.horizontal, context.vertical, g.get_background_color() });
   }
 };
 
@@ -70,8 +71,10 @@ void test_TableUI() {
   auto theme = laf::LookAndFeel::get_current_theme();
   auto background = theme->get<std::optional<Color>>("Table.BackgroundColor");
   auto foreground = theme->get<std::optional<Color>>("Table.ForegroundColor");
+  auto alternate = theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor");
   CHECK(background.has_value());
   CHECK(foreground.has_value());
+  CHECK(alternate.has_value());
   CHECK(theme->get<bool>("Table.ShowVerticalLines", false));
   CHECK(not theme->get<bool>("Table.ShowHorizontalLines", true));
 
@@ -252,10 +255,11 @@ void test_TableUI() {
   paint_table->set_row_selection_enabled(false);
   screen.repaint_damaged();
 
-  // While a cell is edited, both of its separators are painted with the normal
-  // background: the editor leaves the delimiter cell uncovered and the table
+  // While a cell is edited, both of its separators are painted with the row's
+  // normal face: the editor leaves the delimiter cell uncovered and the table
   // neither highlights nor fills over it. The last two separators in the
   // row-major stream are the edited last row's left and right edges.
+  auto edited_background = laf::LookAndFeel::get<std::optional<Color>>(paint_table.get(), "Table.AlternateRowBackgroundColor").value_or(table_background);
   capture.str("");
   paint_table->start_editing(1, 1);
   CHECK(paint_table->is_editing());
@@ -263,10 +267,10 @@ void test_TableUI() {
   auto edited_stream = capture.str();
   auto right_separator = edited_stream.rfind(glyph(Symbols::VERTICAL_LIGHT));
   CHECK(right_separator != std::string::npos); // row 1, right
-  CHECK(background_before(edited_stream, right_separator) == table_background);
+  CHECK(background_before(edited_stream, right_separator) == edited_background);
   auto left_separator = right_separator > 0 ? edited_stream.rfind(glyph(Symbols::VERTICAL_LIGHT), right_separator - 1) : std::string::npos;
   CHECK(left_separator != std::string::npos); // row 1, left
-  CHECK(background_before(edited_stream, left_separator) == table_background);
+  CHECK(background_before(edited_stream, left_separator) == edited_background);
   paint_table->stop_editing(false);
   screen.repaint_damaged();
 
@@ -442,4 +446,35 @@ void test_TableUI() {
   CHECK(selection_separator);
   CHECK(cleared_stream.find(glyph(Symbols::TRIANGLE_UP_POINTING_BLACK)) == std::string::npos);
   CHECK(cleared_stream.find(glyph(Symbols::TRIANGLE_DOWN_POINTING_BLACK)) == std::string::npos);
+
+  // ---- alternating row faces: odd display rows take the configured color ----
+  auto stripe_model = std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "a" },
+      { "b" },
+      { "c" },
+  });
+  auto stripe_columns = std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> { { "A", 4, { } } });
+  auto stripe_renderer = std::make_shared<RecordingRenderer>();
+  auto stripe_table = make_component<Table>();
+  auto stripe_background = Color { 10, 20, 30 };
+  auto stripe_alternate = Color { 40, 50, 60 };
+  stripe_table->set_model(stripe_model);
+  stripe_table->set_column_model(stripe_columns);
+  stripe_table->set_cell_renderer(stripe_renderer);
+  stripe_table->set_background_color(stripe_background);
+  stripe_table->set_client_property("Table.AlternateRowBackgroundColor", std::optional<Color> { stripe_alternate });
+  auto stripe_frame = make_component<Frame>();
+  stripe_frame->set_size(Dimension { 20, 6 });
+  auto stripe_pane = make_component<ScrollPane>();
+  stripe_frame->add(stripe_pane);
+  stripe_pane->set_viewport_view(stripe_table);
+  stripe_frame->set_visible(true);
+  dynamic_cast<TextScreen &>(screen).clear();
+  screen.refresh();
+  CHECK(not stripe_renderer->cells.empty());
+  for (auto const &cell : stripe_renderer->cells) {
+    auto expected = cell.row % 2 == 1 ? stripe_alternate : stripe_background;
+    CHECK(cell.background == std::optional<Color> { expected });
+  }
+  stripe_frame->set_visible(false);
 }

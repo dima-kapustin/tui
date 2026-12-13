@@ -404,6 +404,7 @@ Tree {
 
 Table {
     BackgroundColor: Surface
+    AlternateRowBackgroundColor: Overlay
     ForegroundColor: Ink
     SelectionBackgroundColor: Pine
     SelectionForegroundColor: Surface
