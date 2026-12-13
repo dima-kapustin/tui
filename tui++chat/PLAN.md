@@ -183,6 +183,10 @@ struct VoicePacketHeader {
 - Core `Camera` -> `Image` for the local preview; `ImageView::set_image` for
   the remote frame; `SplitPane` for local/remote layout. Sixel is the usable
   backend; the text backend is block-art fallback.
+- The preview only needs a small frame: `Camera::set_preview_format(width,
+  color_bits)` downscales and channel-masks what `latest()` returns while
+  `read()` keeps the captured frame; `Camera::get_frame_age()` reports how
+  stale the previewed frame is.
 - Video codec and transport: use WebRTC/libdatachannel. Do not implement
   RTP/RTCP, fragmentation, keyframe requests or congestion control in
   `tui++`. A LAN-only VP8 demo would use libvpx in the extension/app.
