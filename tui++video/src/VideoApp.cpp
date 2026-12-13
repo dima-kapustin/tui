@@ -55,6 +55,12 @@ namespace {
 constexpr auto MAX_RECORD_SECONDS = 10.0;
 constexpr auto UI_TICK = std::chrono::milliseconds(33);
 
+// The preview trades resolution and color depth for latency: 640 pixels wide
+// at 6 bits per channel is all a sixel preview (or a chat peer) needs, while
+// the recording keeps the captured frames.
+constexpr auto PREVIEW_WIDTH = 640;
+constexpr auto PREVIEW_COLOR_BITS = 6;
+
 std::filesystem::path home_directory() {
   if (auto const *home = std::getenv("HOME"); home and *home) {
     return home;
@@ -364,6 +370,7 @@ bool VideoApp::start_recording() {
                       ("tui++video-" + std::to_string(stamp) + ".mkv");
 
   this->recorder = std::make_unique<tui::camera::CameraRecorder>();
+  this->recorder->set_preview_format(PREVIEW_WIDTH, PREVIEW_COLOR_BITS);
   if (not this->recorder->start(this->camera_device, output)) {
     this->show_error(this->recorder->get_error());
     return false;
@@ -405,6 +412,13 @@ void VideoApp::tick_recording() {
   std::snprintf(text.data(), text.size(), "Recording %.1f / %.1f s", elapsed,
                 MAX_RECORD_SECONDS);
   this->status->set_text(tui::StatusBar::Slot::CENTER, text.data());
+
+  // How long ago the frame left the device: decode, sampling and display lag.
+  // A growing value means the UI path, not the capture, is behind.
+  auto age = std::array<char, 48> { };
+  std::snprintf(age.data(), age.size(), "preview %.0f ms",
+                this->recorder->get_preview_age() * 1000.0);
+  this->status->set_text(tui::StatusBar::Slot::END, age.data());
   if (elapsed >= MAX_RECORD_SECONDS) {
     this->stop_recording();
   }
@@ -427,6 +441,7 @@ void VideoApp::stop_recording() {
     warning = this->recorder->get_warning();
   }
   this->status->set_text(tui::StatusBar::Slot::CENTER, "");
+  this->status->set_text(tui::StatusBar::Slot::END, "");
 
   auto const output = this->current_file;
   auto size_error = std::error_code { };
