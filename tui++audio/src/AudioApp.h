@@ -10,7 +10,7 @@ class AudioPlayer;
 class Button;
 class CheckBox;
 class Frame;
-class LevelBar;
+class SignalWave;
 class Microphone;
 class Slider;
 class Sound;
@@ -76,7 +76,7 @@ private:
   std::shared_ptr<tui::Slider> progress;
   std::shared_ptr<tui::Slider> gain;
   std::shared_ptr<tui::Slider> volume;
-  std::shared_ptr<tui::LevelBar> level;
+  std::shared_ptr<tui::SignalWave> signal;
   std::shared_ptr<tui::StatusBar> status;
 
   std::unique_ptr<tui::Timer> record_timer;

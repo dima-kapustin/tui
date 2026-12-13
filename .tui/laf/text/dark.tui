@@ -684,6 +684,17 @@ LevelBar {
     LevelColor: Leaf
 }
 
+SignalWave {
+    BackgroundColor: Canvas
+    ForegroundColor: Ink
+    ActiveColor: Leaf
+    MutedColor: Gold
+    IdleColor: Muted
+    Height: 3
+    WaveLength: 8
+    ScrollSpeed: 12
+}
+
 ScrollBar {
     BackgroundColor: Surface
     ForegroundColor: Subtle

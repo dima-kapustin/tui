@@ -17,6 +17,7 @@
 #include <tui++/Orientation.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
+#include <tui++/SignalWave.h>
 #include <tui++/Slider.h>
 #include <tui++/StatusBar.h>
 #include <tui++/SymbolIcon.h>
@@ -26,7 +27,6 @@
 #include <tui++/ToggleButton.h>
 #include <tui++/audio/AudioFormat.h>
 #include <tui++/audio/AudioPlayer.h>
-#include <tui++/audio/LevelBar.h>
 #include <tui++/audio/Microphone.h>
 #include <tui++/audio/Sound.h>
 #include <tui++/event/ActionEvent.h>
@@ -152,7 +152,7 @@ void AudioApp::build_ui() {
   this->progress = tui::make_component<tui::Slider>(0, 1);
   this->gain = tui::make_component<tui::Slider>(0, 400);
   this->volume = tui::make_component<tui::Slider>(0, 100);
-  this->level = tui::make_component<tui::LevelBar>(tui::Orientation::HORIZONTAL);
+  this->signal = tui::make_component<tui::SignalWave>();
   this->status = tui::make_component<tui::StatusBar>();
 
   this->record_button->set_text("Record");
@@ -235,7 +235,7 @@ void AudioApp::build_ui() {
 
   auto center = tui::make_component<tui::Panel>();
   center->set_layout(std::make_shared<tui::BorderLayout>());
-  center->add(this->level, tui::BorderLayout::CENTER);
+  center->add(this->signal, tui::BorderLayout::NORTH);
   center->add(this->progress, tui::BorderLayout::SOUTH);
   content->add(center, tui::BorderLayout::CENTER);
   content->add(this->status, tui::BorderLayout::SOUTH);
@@ -352,6 +352,7 @@ bool AudioApp::start_recording() {
   this->recorded.clear();
   this->recorded.reserve(std::size_t(MAX_RECORD_SECONDS) * tui::AUDIO_SAMPLE_RATE * tui::AUDIO_CHANNELS);
   this->recording = true;
+  this->signal->set_state(tui::SignalWave::State::LIVE);
   this->set_recording_ui(true);
   this->record_timer->start();
   this->status->set_text(tui::StatusBar::Slot::START, "Recording");
@@ -373,7 +374,8 @@ void AudioApp::stop_recording() {
   this->drain_microphone();
   this->recording = false;
   this->microphone->close();
-  this->level->set_level(0);
+  this->signal->set_state(tui::SignalWave::State::IDLE);
+  this->signal->set_level(0, 0);
   // Clear the selected state before the UI update: set_text also fires a
   // ChangeEvent, and the listener must not see a selected toggle after the
   // recording flag has been cleared.
@@ -404,10 +406,11 @@ void AudioApp::tick_recording() {
   }
 
   this->drain_microphone();
-  this->level->set_level(this->microphone->get_level());
 
   auto const frames = this->recorded.size() / tui::AUDIO_CHANNELS;
   auto const max_frames = std::size_t(MAX_RECORD_SECONDS) * tui::AUDIO_SAMPLE_RATE;
+  this->signal->set_level(this->microphone->get_level(),
+                          double(frames) / tui::AUDIO_SAMPLE_RATE);
   auto text = std::array<char, 64> { };
   std::snprintf(text.data(), text.size(), "Recording %.1f / %d.0 s", double(frames) / tui::AUDIO_SAMPLE_RATE,
                 MAX_RECORD_SECONDS);

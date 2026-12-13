@@ -19,8 +19,9 @@ Milestone 1 is implemented and tested: Phase 2 (the project skeleton,
 Milestone 2 adds the core `AudioDuplex`, `UdpSocket`/`VoiceTransport`,
 `VoiceSession` and the first call app, `tui++chat/apps/tui++voice`; the project
 is now part of the root super-build behind `TUI_ENABLE_CHAT`. Adaptive jitter
-depth and device enumeration are in as well. Remaining: the manual two-process
-LAN call on real audio hardware; the video work follows Phases 4 and 5.
+depth and device enumeration are in as well, and the call and recorder meters
+are the `SignalWave` sine strip. Remaining: the manual two-process LAN call on
+real audio hardware; the video work follows Phases 4 and 5.
 
 ## Boundary
 
@@ -270,6 +271,11 @@ struct VoicePacketHeader {
   transcript blocks; `List` for participants, `StatusBar` for call state,
   `Button`/`Menu` for controls. A new call-panel component must carry theme
   defaults, theme-file blocks and `test_Theme` coverage.
+- Voice activity: core `SignalWave` draws a dense sine whose amplitude is the
+  input level and whose crests scroll with time; the `LIVE`/`MUTED`/`IDLE`
+  colors are theme keys. It replaces the `LevelBar` meter in `tui++voice` and
+  `tui++audio`; the text delegate uses three rows of eighth-block glyphs and
+  the sixel delegate a pixel column.
 - Voice notes: core `Sound::save_wav` (miniaudio's WAV encoder) is a small
   follow-up to the recorder app.
 
@@ -294,10 +300,14 @@ struct VoicePacketHeader {
   warm-up/raise/hold/lower behavior; the UDP loopback exchange;
   `VoiceSession`'s receive, stream lock, malformed-packet and PLC counters
   against a fake transport; `AudioDuplex`'s device-less defaults and clamps;
-  device enumeration and a missing device name on all three audio types.
+  device enumeration and a missing device name on all three audio types;
+  `SignalWave`'s clamps, states, flat line at zero, full strip at one and the
+  state colors; the new theme keys and the text/sixel palette match.
 - Still to cover: the manual call.
 - Manual: two-process LAN voice call with headphones; microphone/speaker
-  selection; camera preview; A/V drift over a several-minute call.
+  selection; camera preview; A/V drift over a several-minute call. The wave
+  follows the voice and silence in both the call and the recorder, and turns
+  amber while muted.
 
 ## Risks
 
@@ -313,6 +323,11 @@ struct VoicePacketHeader {
 - The u32 packet timestamp wraps after 24.8 hours; the jitter buffer handles
   it with unsigned difference arithmetic, and the wire format must keep doing
   so if the field widens.
+- The text signal wave has only three rows of eighth-block glyphs; if a theme
+  or font makes it read as a bar chart rather than a wave, raise
+  `SignalWave.Height` or switch the delegate to braille. The sixel wave
+  repaints its strip every 50 ms in the apps; measure a large strip before
+  promising a higher rate.
 - A stray datagram can claim the remote stream: the session locks on the first
   accepted packet's stream id, not on the sender address. A trusted LAN is the
   stated scope; filter by peer address before exposing the port.

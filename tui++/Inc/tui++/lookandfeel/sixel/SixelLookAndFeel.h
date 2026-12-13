@@ -7,6 +7,7 @@
 
 #include <tui++/lookandfeel/sixel/SixelMenuItemUI.h>
 #include <tui++/lookandfeel/sixel/SixelMenuUI.h>
+#include <tui++/lookandfeel/sixel/SixelSignalWaveUI.h>
 #include <tui++/lookandfeel/sixel/SixelTreeTableUI.h>
 #include <tui++/lookandfeel/sixel/SixelTreeUI.h>
 
@@ -59,6 +60,10 @@ public:
 
   virtual std::shared_ptr<MenuUI> create_menu_ui(Menu *c) override {
     return std::make_shared<SixelMenuUI>();
+  }
+
+  virtual std::shared_ptr<SignalWaveUI> create_signal_wave_ui(SignalWave *c) override {
+    return std::make_shared<SixelSignalWaveUI>();
   }
 
   virtual std::shared_ptr<TreeUI> create_tree_ui(Tree *c) override {

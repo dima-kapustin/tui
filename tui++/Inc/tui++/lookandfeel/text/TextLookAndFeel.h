@@ -19,6 +19,7 @@
 #include <tui++/lookandfeel/ScrollBarUI.h>
 #include <tui++/lookandfeel/SliderUI.h>
 #include <tui++/lookandfeel/LevelBarUI.h>
+#include <tui++/lookandfeel/SignalWaveUI.h>
 #include <tui++/lookandfeel/SplitPaneUI.h>
 #include <tui++/lookandfeel/StatusBarUI.h>
 #include <tui++/lookandfeel/TextAreaUI.h>
@@ -157,6 +158,10 @@ public:
 
   virtual std::shared_ptr<LevelBarUI> create_level_bar_ui(LevelBar *c) override {
     return std::make_shared<LevelBarUI>();
+  }
+
+  virtual std::shared_ptr<SignalWaveUI> create_signal_wave_ui(SignalWave *c) override {
+    return std::make_shared<SignalWaveUI>();
   }
 
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) override {

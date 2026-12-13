@@ -11,7 +11,7 @@ namespace tui {
 class CheckBox;
 class ComboBox;
 class Frame;
-class LevelBar;
+class SignalWave;
 class StatusBar;
 class TextField;
 class Timer;
@@ -60,7 +60,7 @@ private:
   std::shared_ptr<tui::ComboBox> output_device;
   std::shared_ptr<tui::ToggleButton> call_button;
   std::shared_ptr<tui::CheckBox> mute_box;
-  std::shared_ptr<tui::LevelBar> level;
+  std::shared_ptr<tui::SignalWave> signal;
   std::shared_ptr<tui::StatusBar> status;
   std::unique_ptr<tui::Timer> timer;
 
@@ -69,6 +69,7 @@ private:
   std::unique_ptr<tui::chat::VoiceSession> session;
 
   std::uint16_t bind_port = 0;
+  double last_wave_time = -1;
   bool in_call = false;
   bool syncing_call_button = false;
 };

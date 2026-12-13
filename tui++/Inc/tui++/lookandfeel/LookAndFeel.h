@@ -30,6 +30,7 @@ class PopupMenuSeparator;
 class ScrollBar;
 class Slider;
 class LevelBar;
+class SignalWave;
 class Separator;
 class SplitPane;
 class StatusBar;
@@ -76,6 +77,7 @@ class ListUI;
 class ScrollBarUI;
 class SliderUI;
 class LevelBarUI;
+class SignalWaveUI;
 class SplitPaneUI;
 class StatusBarUI;
 class TextAreaUI;
@@ -153,6 +155,7 @@ public:
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
   virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) = 0;
   virtual std::shared_ptr<LevelBarUI> create_level_bar_ui(LevelBar *c) = 0;
+  virtual std::shared_ptr<SignalWaveUI> create_signal_wave_ui(SignalWave *c) = 0;
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) = 0;
   virtual std::shared_ptr<StatusBarUI> create_status_bar_ui(StatusBar *c) = 0;
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
@@ -345,6 +348,9 @@ public:
   }
   static std::shared_ptr<LevelBarUI> create_ui(LevelBar *c) {
     return get_current()->create_level_bar_ui(c);
+  }
+  static std::shared_ptr<SignalWaveUI> create_ui(SignalWave *c) {
+    return get_current()->create_signal_wave_ui(c);
   }
   static std::shared_ptr<SplitPaneUI> create_ui(SplitPane *c) {
     return get_current()->create_split_pane_ui(c);

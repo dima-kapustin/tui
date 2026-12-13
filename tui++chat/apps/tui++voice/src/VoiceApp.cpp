@@ -13,13 +13,13 @@
 #include <tui++/MenuItem.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
+#include <tui++/SignalWave.h>
 #include <tui++/StatusBar.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TextField.h>
 #include <tui++/Timer.h>
 #include <tui++/ToggleButton.h>
 #include <tui++/audio/AudioDevice.h>
-#include <tui++/audio/LevelBar.h>
 #include <tui++/chat/VoiceSession.h>
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/ChangeEvent.h>
@@ -121,11 +121,11 @@ void VoiceApp::build_ui() {
   top->add(this->mute_box);
   content->add(top, BorderLayout::NORTH);
 
-  this->level = make_component<LevelBar>(Orientation::HORIZONTAL);
+  this->signal = make_component<SignalWave>();
 
   auto center = make_component<Panel>();
   center->set_layout(std::make_shared<BorderLayout>());
-  center->add(this->level, BorderLayout::NORTH);
+  center->add(this->signal, BorderLayout::NORTH);
   content->add(center, BorderLayout::CENTER);
 
   this->status = make_component<StatusBar>();
@@ -141,6 +141,9 @@ void VoiceApp::build_ui() {
   this->mute_box->add_listener([this](ActionEvent &) {
     if (this->duplex.is_open()) {
       this->duplex.set_input_gain(this->mute_box->is_selected() ? 0.0 : 1.0);
+      this->signal->set_state(this->mute_box->is_selected()
+                                  ? SignalWave::State::MUTED
+                                  : SignalWave::State::LIVE);
     }
   });
   this->peer->add_listener([this](ActionEvent &) {
@@ -244,6 +247,11 @@ void VoiceApp::start_call() {
   }
 
   this->duplex.set_input_gain(this->mute_box->is_selected() ? 0.0 : 1.0);
+  this->signal->set_state(this->mute_box->is_selected()
+                              ? SignalWave::State::MUTED
+                              : SignalWave::State::LIVE);
+  this->signal->set_level(0, 0);
+  this->last_wave_time = -1;
   this->set_call_state(true);
   this->status->set_text(StatusBar::Slot::START, "In call");
   this->status->set_text(
@@ -261,9 +269,11 @@ void VoiceApp::end_call() {
   this->socket.close();
   this->duplex.stop();
   this->duplex.close();
-  if (this->level) {
-    this->level->set_level(0);
+  if (this->signal) {
+    this->signal->set_state(SignalWave::State::IDLE);
+    this->signal->set_level(0, 0);
   }
+  this->last_wave_time = -1;
   this->set_call_state(false);
   if (this->status) {
     this->status->set_text(StatusBar::Slot::END, "");
@@ -290,8 +300,12 @@ void VoiceApp::tick() {
   if (not this->in_call or not this->session) {
     return;
   }
-  this->session->tick(this->duplex.get_position());
-  this->level->set_level(this->duplex.get_input_level());
+  auto const now = this->duplex.get_position();
+  this->session->tick(now);
+  if (now - this->last_wave_time >= 0.05 or now < this->last_wave_time) {
+    this->signal->set_level(this->duplex.get_input_level(), now);
+    this->last_wave_time = now;
+  }
 
   auto text = std::array<char, 96> {};
   std::snprintf(

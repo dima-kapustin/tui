@@ -512,6 +512,13 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
   assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
   assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x3F, 0x7F, 0x5F }));
+  assert(theme->get<std::optional<Color>>("SignalWave.BackgroundColor"));
+  assert((theme->get<std::optional<Color>>("SignalWave.ActiveColor") == Color { 0x3F, 0x7F, 0x5F }));
+  assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
+  assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
+  assert(theme->get<int>("SignalWave.Height") == 3);
+  assert(theme->get<int>("SignalWave.WaveLength") == 8);
+  assert(theme->get<int>("SignalWave.ScrollSpeed") == 12);
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -599,6 +606,10 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.LevelColor"));
+    assert(theme->get<std::optional<Color>>("SignalWave.ActiveColor"));
+    assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
+    assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
+    assert(theme->get<std::optional<Color>>("SignalWave.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
     auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -694,6 +705,10 @@ void test_theme_palette_matches_across_backends() {
       "Switch.TrackSelectedColor",
       "Slider.ThumbColor",
       "LevelBar.LevelColor",
+      "SignalWave.ActiveColor",
+      "SignalWave.MutedColor",
+      "SignalWave.IdleColor",
+      "SignalWave.BackgroundColor",
       "ScrollBar.BackgroundColor",
       "Viewport.BackgroundColor",
   };
