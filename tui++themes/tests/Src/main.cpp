@@ -1,4 +1,4 @@
-// ThemeEditorTests: the editor's model and paint tests.
+// tui++themes-tests: the editor's model and paint tests.
 //
 // The suites check a document loaded from text, the view nodes the model
 // builds, the actions a hovered row offers, the in-place rename the name
@@ -24,6 +24,6 @@ int main() {
   test_RowActionClicks();
   test_PreviewTheme();
 
-  std::fprintf(stderr, "ThemeEditorTests: ok\n");
+  std::fprintf(stderr, "tui++themes-tests: ok\n");
   return 0;
 }

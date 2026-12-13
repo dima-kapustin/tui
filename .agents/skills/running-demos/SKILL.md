@@ -17,6 +17,7 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | --- | --- | --- |
 | tui++demo | `build/tui++demo/tui++demo.exe [--log-events] [--record FILE] [text\|sixel] [--theme NAME] [--page ID]` | the component browser: a tree on the left, the selected page on the right; the menu bar follows the page |
 | tui++themes | `build/tui++themes/tui++themes.exe [--log-events] [text\|sixel] [theme-name]` | the WYSIWYG theme editor |
+| tui++themes-tests | `build/tui++themes/tests/tui++themes-tests.exe` | the theme editor's model, paint and preview tests, then exit |
 | tui++audio | `build-audio/tui++audio/tui++audio.exe [text\|sixel] [--theme FILE] [--log-events] [FILE]` | the audio-only app: record a short mic clip, play it back, open WAV/MP3/FLAC; built only with `-DTUI_ENABLE_VIDEO=OFF` |
 | tui++video | `build/tui++video/tui++video.exe [text\|sixel] [--theme FILE] [--log-events] [--camera SPEC] [FILE]` | record the camera and microphone into a short Matroska clip, then play it back; needs `TUI_ENABLE_VIDEO`, `TUI_ENABLE_CAMERA` and `TUI_ENABLE_AUDIO`; use `sixel` for video |
 | tui++perf | `build/tui++perf/tui++perf.exe` | the text screen's emission numbers; results on stderr (see `measuring-render-performance`) |

@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
-# ThemeEditorTests - the editor's model and paint tests.
+# tui++themes-tests - the editor's model and paint tests.
 #
 # The tree model is checked without a screen: a document loaded from text, the
 # view nodes the model builds, and the actions a hovered row offers. The paint
 # and row-action tests build the editor's real components on a text screen.
-project(ThemeEditorTests LANGUAGES CXX)
+project(tui++themes-tests LANGUAGES CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/TuiCommon.cmake)
 
@@ -41,9 +41,9 @@ endif()
 
 # Run the pack when the executable is relinked, so a regression fails the build
 # where it was introduced. A no-op build skips the suite.
-option(TUI_RUN_EDITOR_TESTS_ON_BUILD "Run the editor model tests when their executable is rebuilt" ON)
+option(TUI_RUN_THEMES_TESTS_ON_BUILD "Run the editor model tests when their executable is rebuilt" ON)
 
-if(TUI_RUN_EDITOR_TESTS_ON_BUILD)
+if(TUI_RUN_THEMES_TESTS_ON_BUILD)
   add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
       COMMAND $<TARGET_FILE:${PROJECT_NAME}>
       COMMENT "Running the ${PROJECT_NAME} regression tests"

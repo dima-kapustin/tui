@@ -13,7 +13,7 @@ see `measuring-render-performance`.
 
 | You are... | Use | Runs tests |
 | --- | --- | --- |
-| checking a code change | the project that covers it (the super-build covers all) | `tui++tests` when the library or the tests relink |
+| checking a code change | the project that covers it (the super-build covers all) | `tui++tests` and `tui++themes-tests` when they relink |
 | producing a release build, or the user asked for a run | `./build.sh` (or `BUILD_TYPE=Release ./build.sh`) | yes, through the tests target |
 | proving something that will not be kept | a throwaway TU (`building-extra-tu`) | no |
 
@@ -28,10 +28,10 @@ BUILD_DIR=build-dbg ./build.sh      # another build directory
 ```
 
 `build.sh` configures the super-build from the root `CMakeLists.txt`, builds every project (the `tui++`
-library, `tui++tests`, and every demo/probe executable) with one compiler, one flag set and one
-dependency tree, and exports `build/compile_commands.json` for clangd (see the root `.clangd`). The shared
-environment lives in `cmake/TuiCommon.cmake`: C++26, `UNICODE` on Windows, and the static MinGW runtime.
-Do not repeat those flags in a project's `CMakeLists.txt`.
+library, `tui++tests`, `tui++themes-tests`, and every demo/probe executable) with one compiler, one flag
+set and one dependency tree, and exports `build/compile_commands.json` for clangd (see the root `.clangd`).
+The shared environment lives in `cmake/TuiCommon.cmake`: C++26, `UNICODE` on Windows, and the static
+MinGW runtime. Do not repeat those flags in a project's `CMakeLists.txt`.
 
 Every project is also a self-contained CMake project that pulls in the sibling `tui++` library when it is
 configured on its own:
@@ -74,22 +74,26 @@ JOBS=16 ./build.sh   # one of two builds running together
 | a public header | the super-build - every demo and the tests include it |
 | `tui++tests/Src` | the super-build, or `cmake --build build --target tui++tests` |
 | one page of `tui++demo` | `tui++demo`, standalone or through the super-build |
+| the theme editor (`tui++themes`) | `tui++themes`, `tui++themes-tests`, or the super-build |
 | `cmake/TuiCommon.cmake`, `CMakeLists.txt`, `build.sh` | reconfigure the super-build (`./build.sh`) |
 | a translation bundle or lookup (`Messages`) | `tui++demo` (`--page text-style`) plus `tui++tests` |
 | the emission/repaint path | `tui++perf` and `tui++tests` (see `measuring-render-performance`) |
 
-The tests executable is built and run by the super-build. Its regression pack runs as a POST_BUILD step
-of the `tui++tests` target, so it runs only when that executable actually relinks. A no-op build or a
-build that touched only a demo skips it. To run it by hand:
+The test executables are built and run by the super-build. Each regression pack runs as a POST_BUILD
+step of its target (`tui++tests`, `tui++themes-tests`), so it runs only when that executable actually
+relinks. A no-op build or a build that touched only a demo skips it. To run one by hand:
 
 ```sh
 cmake --build build --target tui++tests_regression
-build/tui++tests/tui++tests.exe        # .exe on Windows
+cmake --build build --target tui++themes-tests_regression
+build/tui++tests/tui++tests.exe                 # .exe on Windows
+build/tui++themes/tests/tui++themes-tests.exe
 ```
 
-The suite is assert-based and re-enables `NDEBUG` with `-UNDEBUG` in every configuration, so a Release
-build still checks. To keep the suite out of a build loop, configure with
-`-DTUI_RUN_REGRESSION_ON_BUILD=OFF` (`CMAKE_ARGS=-DTUI_RUN_REGRESSION_ON_BUILD=OFF ./build.sh`).
+The suites are assert-based and re-enable `NDEBUG` with `-UNDEBUG` in every configuration, so a Release
+build still checks. To keep a suite out of a build loop, configure with
+`-DTUI_RUN_REGRESSION_ON_BUILD=OFF` (the library's) or `-DTUI_RUN_THEMES_TESTS_ON_BUILD=OFF` (the theme
+editor's) - `CMAKE_ARGS=-DTUI_RUN_REGRESSION_ON_BUILD=OFF ./build.sh` passes either to the configure.
 
 The interactive tools are separate programs now; the component browser hosts the demos and the
 font visual tests as pages:
@@ -103,9 +107,11 @@ build/tui++themes/tui++themes.exe
 ## "Make tests" means
 
 Extend or add a test in `tui++tests/Src/test_*.cpp` - the file of the class or type under test - and wire
-it into `tui++tests/Src/main.cpp` with a declaration and a call. Do not leave a scratch program in the
-repository and do not add a test that only `#include`s a source. A throwaway TU is for a proof that will
-not be kept (`building-extra-tu`); move its assertions into a test once they should stay true.
+it into `tui++tests/Src/main.cpp` with a declaration and a call. The theme editor's tests follow the same
+rule in `tui++themes/tests/Src/` and are wired into `tui++themes/tests/Src/main.cpp`. Do not leave a
+scratch program in the repository and do not add a test that only `#include`s a source. A throwaway TU is
+for a proof that will not be kept (`building-extra-tu`); move its assertions into a test once they should
+stay true.
 
 ## Windows notes
 
