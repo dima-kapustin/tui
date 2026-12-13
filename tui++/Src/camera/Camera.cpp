@@ -77,32 +77,29 @@ struct Camera::Impl {
     this->error = std::move(message);
   }
 
-  // The preview twin of a captured image: scaled down to at most `width`
+  // The preview twin of a decoded frame: scaled down to at most `width`
   // pixels and with each RGB channel quantized to `bits` bits. It is the image
-  // latest() serves and a chat would send; read() keeps the captured one.
-  std::shared_ptr<Image const> make_preview(Image const &source, int width, int bits) {
-    auto const source_width = source.get_width();
-    auto const source_height = source.get_height();
+  // latest() serves and a chat would send; read() keeps the full-resolution
+  // one.
+  std::shared_ptr<Image const> make_preview(AVFrame *frame, int width, int bits) {
+    auto const source_width = frame->width;
+    auto const source_height = frame->height;
     auto const target_width = width > 0 ? std::min(width, source_width) : source_width;
     auto const target_height = std::max(1, int(std::int64_t(source_height) * target_width / source_width));
 
     this->preview_sws = sws_getCachedContext(
-        this->preview_sws, source_width, source_height, AV_PIX_FMT_RGBA,
-        target_width, target_height, AV_PIX_FMT_RGBA, SWS_FAST_BILINEAR,
-        nullptr, nullptr, nullptr);
+        this->preview_sws, source_width, source_height,
+        static_cast<AVPixelFormat>(frame->format), target_width, target_height,
+        AV_PIX_FMT_RGBA, SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
     if (not this->preview_sws) {
       return { };
     }
 
     auto pixels = std::vector<std::uint8_t>(
         std::size_t(target_width) * std::size_t(target_height) * 4);
-    std::uint8_t const *source_data[4] = {
-      source.get_pixels().data(), nullptr, nullptr, nullptr
-    };
-    int source_linesize[4] = { source_width * 4, 0, 0, 0 };
     std::uint8_t *destination[4] = { pixels.data(), nullptr, nullptr, nullptr };
     int destination_linesize[4] = { target_width * 4, 0, 0, 0 };
-    sws_scale(this->preview_sws, source_data, source_linesize, 0, source_height,
+    sws_scale(this->preview_sws, frame->data, frame->linesize, 0, source_height,
               destination, destination_linesize);
 
     if (bits < 8) {
@@ -121,6 +118,23 @@ struct Camera::Impl {
     auto const height = frame->height;
     if (width <= 0 or height <= 0) {
       return;
+    }
+
+    auto const preview_width = this->preview_width.load(std::memory_order_relaxed);
+    auto const color_bits = this->preview_color_bits.load(std::memory_order_relaxed);
+    auto const timestamp =
+        std::chrono::duration<double>(captured_at - this->started).count();
+
+    // Publish the preview first: it is what the UI shows, so it must not wait
+    // for the full-resolution conversion the recorder consumes.
+    auto preview = std::shared_ptr<Image const> { };
+    if (preview_width > 0 or color_bits < 8) {
+      preview = this->make_preview(frame, preview_width, color_bits);
+      if (preview) {
+        std::lock_guard lock(this->mutex);
+        this->preview_frame = CameraFrame { preview, timestamp };
+        this->latest_capture_at = captured_at;
+      }
     }
 
     this->sws = sws_getCachedContext(this->sws, width, height,
@@ -144,17 +158,10 @@ struct Camera::Impl {
       return;
     }
 
-    auto preview = std::shared_ptr<Image const> { image };
-    auto const preview_width = this->preview_width.load(std::memory_order_relaxed);
-    auto const color_bits = this->preview_color_bits.load(std::memory_order_relaxed);
-    if (preview_width > 0 or color_bits < 8) {
-      if (auto scaled = this->make_preview(*image, preview_width, color_bits)) {
-        preview = std::move(scaled);
-      }
+    if (not preview) {
+      preview = image;
     }
 
-    auto const timestamp =
-        std::chrono::duration<double>(captured_at - this->started).count();
     {
       std::lock_guard lock(this->mutex);
       this->latest_frame = CameraFrame { std::move(image), timestamp };
@@ -470,7 +477,7 @@ void Camera::set_preview_format(int width, int color_bits) {
 
 double Camera::get_frame_age() const {
   std::lock_guard lock(this->impl->mutex);
-  if (not this->impl->latest_frame) {
+  if (not this->impl->preview_frame) {
     return 0;
   }
   return std::chrono::duration<double>(
