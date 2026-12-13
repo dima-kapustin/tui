@@ -44,6 +44,7 @@ class MarkdownView;
 class ToolTip;
 
 class InputMap;
+class ActionMap;
 }
 
 namespace tui::laf {

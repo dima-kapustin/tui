@@ -1,6 +1,7 @@
 #include <tui++/Frame.h>
 #include <tui++/Dialog.h>
 #include <tui++/Window.h>
+#include <tui++/FocusTraversalPolicy.h>
 #include <tui++/Graphics.h>
 #include <tui++/BorderLayout.h>
 #include <tui++/KeyboardFocusManager.h>

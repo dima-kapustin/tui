@@ -4,6 +4,7 @@
 #include <tui++/Button.h>
 #include <tui++/Graphics.h>
 #include <tui++/HorizontalAlignment.h>
+#include <tui++/ActionMap.h>
 #include <tui++/InputMap.h>
 #include <tui++/KeyStroke.h>
 #include <tui++/RootPane.h>

@@ -10,6 +10,7 @@
 // its Symbols and Sixel font pages.
 
 #include <tui++/Clipboard.h>
+#include <tui++/KeyStroke.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <cstdio>

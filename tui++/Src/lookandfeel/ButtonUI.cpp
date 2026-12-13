@@ -5,6 +5,7 @@
 #include <tui++/lookandfeel/Translations.h>
 #include <tui++/lookandfeel/basic/ToggleIndicator.h>
 
+#include <tui++/ActionMap.h>
 #include <tui++/InputMap.h>
 #include <tui++/KeyStroke.h>
 #include <tui++/event/KeyEvent.h>

@@ -2,7 +2,13 @@
 #include <tui++/Window.h>
 #include <tui++/Graphics.h>
 #include <tui++/Component.h>
+#include <tui++/ActionMap.h>
+#include <tui++/ComponentInputMap.h>
+#include <tui++/FocusTraversalPolicy.h>
+#include <tui++/Image.h>
+#include <tui++/InputMap.h>
 #include <tui++/KeyStroke.h>
+#include <tui++/KeyboardFocusManager.h>
 #include <tui++/PopupMenu.h>
 #include <tui++/PopupWindow.h>
 #include <tui++/ToolTipManager.h>
@@ -298,6 +304,10 @@ bool Component::is_request_focus_accepted(bool temporary, bool focused_window_ch
 //
 //  return ret;
   return true;
+}
+
+bool Component::is_focus_owner() const {
+  return KeyboardFocusManager::single->get_focus_owner().get() == this;
 }
 
 bool Component::request_focus(bool temporary, bool focused_window_change_allowed, FocusEvent::Cause cause) {
@@ -800,7 +810,19 @@ bool Component::dispatch_mouse_wheel_to_ancestor(MouseWheelEvent &e) {
   return false;
 }
 
-std::shared_ptr<const std::unordered_set<KeyStroke>> Component::get_focus_traversal_keys(KeyboardFocusManager::FocusTraversalKeys id) const {
+std::shared_ptr<FocusTraversalPolicy> Component::get_focus_traversal_policy() const {
+  if (not is_focus_traversal_policy_provider() and not is_focus_cycle_root()) {
+    return {};
+  } else if (this->focus_traversal_policy) {
+    return this->focus_traversal_policy;
+  } else if (auto root_ancestor = get_focus_cycle_root_ancestor()) {
+    return root_ancestor->get_focus_traversal_policy();
+  } else {
+    return KeyboardFocusManager::single->get_default_focus_traversal_policy();
+  }
+}
+
+std::shared_ptr<const std::unordered_set<KeyStroke>> Component::get_focus_traversal_keys(FocusTraversalKeys id) const {
   // A component with no explicit traversal keys inherits the keys of its
   // ancestors and ultimately the KeyboardFocusManager's defaults.
   std::shared_ptr<const std::unordered_set<KeyStroke>> keyStrokes;
@@ -817,7 +839,7 @@ std::shared_ptr<const std::unordered_set<KeyStroke>> Component::get_focus_traver
   }
 }
 
-void Component::set_focus_traversal_keys(KeyboardFocusManager::FocusTraversalKeys id, const std::shared_ptr<const std::unordered_set<KeyStroke>> &keyStrokes) {
+void Component::set_focus_traversal_keys(FocusTraversalKeys id, const std::shared_ptr<const std::unordered_set<KeyStroke>> &keyStrokes) {
   this->focus_traversal_keys.resize(std::max(this->focus_traversal_keys.size(), size_t(id)));
   if (keyStrokes) {
     for (auto &&keyStroke : *keyStrokes) {

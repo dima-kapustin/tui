@@ -3,6 +3,7 @@
 #include <tui++/RootPane.h>
 #include <tui++/Shadow.h>
 #include <tui++/WindowMouseEventDispatcher.h>
+#include <tui++/KeyboardFocusManager.h>
 
 #include <tui++/event/WindowEvent.h>
 

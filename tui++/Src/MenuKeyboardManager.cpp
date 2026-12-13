@@ -2,6 +2,7 @@
 
 #include <tui++/CheckBoxMenuItem.h>
 #include <tui++/Component.h>
+#include <tui++/FocusTraversalPolicy.h>
 #include <tui++/Frame.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>

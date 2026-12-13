@@ -8,7 +8,7 @@
 #include <unordered_map>
 
 #include <tui++/Point.h>
-#include <tui++/Image.h>
+#include <tui++/ImageScale.h>
 #include <tui++/Color.h>
 #include <tui++/Border.h>
 #include <tui++/Cursor.h>
@@ -17,13 +17,9 @@
 #include <tui++/Object.h>
 #include <tui++/Dimension.h>
 #include <tui++/Rectangle.h>
-#include <tui++/ActionMap.h>
-#include <tui++/KeyStroke.h>
 #include <tui++/Constraints.h>
-#include <tui++/ComponentInputMap.h>
 #include <tui++/ComponentOrientation.h>
-#include <tui++/KeyboardFocusManager.h>
-#include <tui++/FocusTraversalPolicy.h>
+#include <tui++/FocusTraversalKeys.h>
 
 #include <tui++/util/type_traits.h>
 
@@ -42,6 +38,14 @@ class Component;
 class PopupMenu;
 class EventQueue;
 class KeyboardManager;
+class Image;
+class Action;
+class ActionMap;
+class InputMap;
+class ComponentInputMap;
+class FocusTraversalPolicy;
+class KeyStroke;
+class KeyboardFocusManager;
 
 template<typename T>
 constexpr bool is_component_v = std::is_base_of_v<Component, T>;
@@ -930,9 +934,7 @@ public:
     return false;
   }
 
-  bool is_focus_owner() const {
-    return KeyboardFocusManager::single->get_focus_owner().get() == this;
-  }
+  bool is_focus_owner() const;
 
   // Whether this component or one of its descendants holds the keyboard
   // focus. A border chooses its focused face from this predicate.
@@ -1008,17 +1010,7 @@ public:
     return this->focus_traversal_policy_provider;
   }
 
-  std::shared_ptr<FocusTraversalPolicy> get_focus_traversal_policy() const {
-    if (not is_focus_traversal_policy_provider() and not is_focus_cycle_root()) {
-      return {};
-    } else if (this->focus_traversal_policy) {
-      return this->focus_traversal_policy;
-    } else if (auto root_ancestor = get_focus_cycle_root_ancestor()) {
-      return root_ancestor->get_focus_traversal_policy();
-    } else {
-      return KeyboardFocusManager::single->get_default_focus_traversal_policy();
-    }
-  }
+  std::shared_ptr<FocusTraversalPolicy> get_focus_traversal_policy() const;
 
   void set_focus_traversal_policy(const std::shared_ptr<FocusTraversalPolicy> &policy) {
     // TODO synchronize?
@@ -1053,8 +1045,8 @@ public:
     return focus_traversal_keys_enabled;
   }
 
-  std::shared_ptr<const std::unordered_set<KeyStroke>> get_focus_traversal_keys(KeyboardFocusManager::FocusTraversalKeys id) const;
-  void set_focus_traversal_keys(KeyboardFocusManager::FocusTraversalKeys id, const std::shared_ptr<const std::unordered_set<KeyStroke>> &keyStrokes);
+  std::shared_ptr<const std::unordered_set<KeyStroke>> get_focus_traversal_keys(FocusTraversalKeys id) const;
+  void set_focus_traversal_keys(FocusTraversalKeys id, const std::shared_ptr<const std::unordered_set<KeyStroke>> &keyStrokes);
 
   /**
    * Returns whether the specified Container is the focus cycle root of this

@@ -2,6 +2,7 @@
 
 #include <tui++/MenuElement.h>
 #include <tui++/AbstractButton.h>
+#include <tui++/KeyStroke.h>
 
 #include <tui++/event/MenuKeyEvent.h>
 #include <tui++/event/MenuDragMouseEvent.h>

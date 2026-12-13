@@ -1,5 +1,8 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 
+#include <tui++/ActionMap.h>
+#include <tui++/InputMap.h>
+
 #include <utility>
 
 namespace tui::laf {

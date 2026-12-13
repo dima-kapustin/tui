@@ -1,4 +1,5 @@
 #include <tui++/KeyboardManager.h>
+#include <tui++/KeyStroke.h>
 
 #include <tui++/Window.h>
 #include <tui++/MenuBar.h>

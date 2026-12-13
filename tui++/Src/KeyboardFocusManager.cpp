@@ -3,6 +3,8 @@
 #include <tui++/Dialog.h>
 #include <tui++/Window.h>
 #include <tui++/KeyboardFocusManager.h>
+#include <tui++/FocusTraversalPolicy.h>
+#include <tui++/KeyStroke.h>
 #include <tui++/DefaultFocusTraversalPolicy.h>
 
 #include <tui++/util/log.h>

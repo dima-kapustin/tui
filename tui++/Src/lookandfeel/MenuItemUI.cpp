@@ -1,4 +1,7 @@
 #include <tui++/lookandfeel/MenuItemUI.h>
+#include <tui++/ActionMap.h>
+#include <tui++/ComponentInputMap.h>
+#include <tui++/InputMap.h>
 #include <tui++/lookandfeel/LazyActionMap.h>
 #include <tui++/lookandfeel/MenuLayout.h>
 #include <tui++/lookandfeel/Translations.h>

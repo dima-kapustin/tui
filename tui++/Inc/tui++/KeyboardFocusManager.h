@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include <tui++/FocusTraversalKeys.h>
 #include <tui++/KeyStroke.h>
 #include <tui++/Object.h>
 #include <tui++/util/atomic_ptr.h>
@@ -36,12 +37,10 @@ class KeyboardFocusManager: public Object {
   bool consume_next_key_typed = false;
 
 public:
-  enum FocusTraversalKeys {
-    FORWARD_TRAVERSAL_KEYS,
-    BACKWARD_TRAVERSAL_KEYS,
-    UP_CYCLE_TRAVERSAL_KEYS,
-    DOWN_CYCLE_TRAVERSAL_KEYS
-  };
+  // The enum lives in its own header so Component.h can name it without this
+  // class; the alias and using enum keep the old spellings valid.
+  using FocusTraversalKeys = tui::FocusTraversalKeys;
+  using enum tui::FocusTraversalKeys;
 
   static inline std::shared_ptr<KeyboardFocusManager> single = std::make_shared<KeyboardFocusManager>();
 

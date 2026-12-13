@@ -4,6 +4,7 @@
 #include <tui++/ButtonGroup.h>
 #include <tui++/Char.h>
 #include <tui++/CheckBoxMenuItem.h>
+#include <tui++/KeyStroke.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuItem.h>
 #include <tui++/RadioButtonMenuItem.h>
