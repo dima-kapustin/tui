@@ -515,7 +515,7 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
-  assert(split_pane_border and split_pane_border->get_background_color() == split_pane_border->get_line_color());
+  assert(split_pane_border and not split_pane_border->get_background_color());
   assert((theme->get<std::string>("SplitPane.Pane.TitleAlignment") == "LEFT"));
   assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedColor"));
   assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor"));
@@ -602,7 +602,7 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
     auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
-    assert(split_pane_border and split_pane_border->get_background_color() == split_pane_border->get_line_color());
+    assert(split_pane_border and not split_pane_border->get_background_color());
     assert((theme->get<std::string>("SplitPane.Pane.TitleAlignment") == "LEFT"));
     assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedColor"));
     assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor"));

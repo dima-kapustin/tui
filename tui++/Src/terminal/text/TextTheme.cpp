@@ -417,11 +417,11 @@ void TextTheme::init_component_defaults() {
   put("SplitPane.Divider", split_divider);
 
   // A SplitPane pane defaults to one single-line border used in both states;
-  // only its color changes while the pane contains the focus. The border's
-  // face shares the line color, so the frame reads as one solid line; the
-  // title band shares the split's face and breaks that line.
+  // only its color changes while the pane contains the focus. The line alone
+  // frames the pane, with the split's face in the band; the title band shares
+  // that face and breaks the line.
   auto pane_border = BorderFactory { [this, controlDkShadow] {
-    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow, controlDkShadow);
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow);
   } };
   put("SplitPane.Pane.Border", pane_border);
   put("SplitPane.Pane.FocusedColor", textHighlight.value_or(BLUE_COLOR));

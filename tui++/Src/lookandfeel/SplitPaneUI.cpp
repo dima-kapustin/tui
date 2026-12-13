@@ -31,7 +31,7 @@ std::shared_ptr<TitledBorder> SplitPaneUI::create_pane_border(Component const &s
   auto line = std::dynamic_pointer_cast<LineBorder>(LookAndFeel::get_border(&scope, "SplitPane.Pane.Border"));
   if (not line) {
     auto color = scope.get_foreground_color();
-    line = std::make_shared<LineBorder>(Stroke::LIGHT, color, color);
+    line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
   }
   if (not alignment) {
     alignment = parse_horizontal_alignment(LookAndFeel::get<std::string>(&scope, "SplitPane.Pane.TitleAlignment", "LEFT"));

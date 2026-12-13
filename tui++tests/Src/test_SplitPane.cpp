@@ -363,9 +363,9 @@ void test_pane_focus_color() {
     auto [x, y] = find(snapshot, title);
     assert(x >= 2 and y >= 0);
     assert((snapshot.at(x - 2, y).foreground == line));
-    // The border's face follows the line color when the theme keeps them
-    // equal, so the focused frame is one color.
-    assert((snapshot.at(x - 2, y).background == line));
+    // The line alone frames the pane: no face fills the band, so the split's
+    // own background stays behind the glyphs.
+    assert(snapshot.at(x - 2, y).background == pane->get_background_color());
     assert((snapshot.at(x, y).foreground == foreground));
   };
 
@@ -426,7 +426,7 @@ void test_theme() {
   assert(background.has_value());
   assert(theme->get_border("SplitPane.Divider"));
   auto pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
-  assert(pane_border and pane_border->get_background_color() == pane_border->get_line_color());
+  assert(pane_border and not pane_border->get_background_color());
   assert((theme->get<std::string>("SplitPane.Pane.TitleAlignment") == "LEFT"));
   assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedColor"));
   assert(theme->get<std::optional<Color>>("SplitPane.Pane.TitleForegroundColor"));
