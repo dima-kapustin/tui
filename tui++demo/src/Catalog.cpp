@@ -120,7 +120,7 @@ Catalog make_catalog() {
 #if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
   add_page(media, "microphone", "Microphone", make_microphone_page);
 #endif
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO && defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
   add_page(media, "sound", "Sound", make_sound_page);
 #endif
 #endif

@@ -15,17 +15,19 @@ extern "C" {
 #include <libavutil/error.h>
 #include <libswresample/swresample.h>
 }
+#elif defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+#include <miniaudio/miniaudio.h>
 #endif
 
 namespace tui {
-
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
 
 namespace {
 
 // A clip is held whole: ten minutes of the canonical format is about 230 MB,
 // beyond what a terminal program should keep resident for one file.
 constexpr auto MAX_SOUND_SECONDS = 600.0;
+
+#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
 
 struct FormatCloser {
   void operator()(AVFormatContext *format) const {
@@ -101,15 +103,57 @@ bool flush_resampler(SwrContext *swr, std::vector<float> &samples) {
   }
 }
 
+#elif defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+
+// Decodes through miniaudio's built-in WAV/MP3/FLAC decoders. The decoder
+// config converts the file to the canonical rate, channel count and float
+// format while it reads, so no separate resampler is needed.
+std::vector<float> decode_miniaudio(std::string const &path) {
+  auto const config = ma_decoder_config_init(
+      ma_format_f32, AUDIO_CHANNELS, AUDIO_SAMPLE_RATE);
+  auto decoder = ma_decoder { };
+  if (ma_decoder_init_file(path.c_str(), &config, &decoder) != MA_SUCCESS) {
+    return { };
+  }
+  struct DecoderCloser {
+    ma_decoder *decoder;
+
+    ~DecoderCloser() { ma_decoder_uninit(this->decoder); }
+  } closer { &decoder };
+
+  constexpr auto CHUNK_FRAMES = ma_uint64 { 16384 };
+  constexpr auto MAX_FRAMES = std::size_t(MAX_SOUND_SECONDS * AUDIO_SAMPLE_RATE);
+
+  auto samples = std::vector<float> { };
+  while (true) {
+    auto const offset = samples.size();
+    samples.resize(offset + std::size_t(CHUNK_FRAMES) * AUDIO_CHANNELS);
+    auto read = ma_uint64 { 0 };
+    auto const result = ma_decoder_read_pcm_frames(
+        &decoder, samples.data() + offset, CHUNK_FRAMES, &read);
+    samples.resize(offset + std::size_t(read) * AUDIO_CHANNELS);
+    if (result != MA_SUCCESS and result != MA_AT_END) {
+      return { };
+    }
+    if (read == 0) {
+      break;
+    }
+    if (samples.size() / AUDIO_CHANNELS > MAX_FRAMES) {
+      return { };
+    }
+  }
+  return samples;
 }
 
 #endif
+
+}
 
 Sound::Sound(std::vector<float> samples) :
     samples(std::move(samples)) {}
 
 bool Sound::is_decoding_available() {
-#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if (defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO) || (defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO)
   return true;
 #else
   return false;
@@ -220,10 +264,27 @@ std::shared_ptr<Sound> Sound::load(std::string const &path) {
     return {};
   }
   return std::shared_ptr<Sound>(new Sound(std::move(samples)));
+#elif defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
+  auto samples = decode_miniaudio(path);
+  if (samples.empty()) {
+    return {};
+  }
+  return std::shared_ptr<Sound>(new Sound(std::move(samples)));
 #else
   (void)path;
   return {};
 #endif
+}
+
+std::shared_ptr<Sound> Sound::from_samples(std::vector<float> samples) {
+  if (samples.empty() or samples.size() % AUDIO_CHANNELS != 0) {
+    return { };
+  }
+  if (double(samples.size() / AUDIO_CHANNELS) / AUDIO_SAMPLE_RATE >
+      MAX_SOUND_SECONDS) {
+    return { };
+  }
+  return std::shared_ptr<Sound>(new Sound(std::move(samples)));
 }
 
 double Sound::get_duration() const {

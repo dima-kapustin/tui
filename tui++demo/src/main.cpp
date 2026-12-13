@@ -9,8 +9,8 @@
 //             [--theme NAME] [--page ID]
 //
 // A page that reads a file offers File > Open, which lists the extensions it
-// accepts and hands the chosen path to the page. The media pages exist only
-// when the library was built with TUI_ENABLE_VIDEO / TUI_ENABLE_AUDIO.
+// accepts and hands the chosen path to the page. The video page needs
+// TUI_ENABLE_VIDEO; the microphone and sound pages need TUI_ENABLE_AUDIO.
 
 #include "DemoApp.h"
 #include "ThemeFiles.h"

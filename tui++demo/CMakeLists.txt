@@ -12,8 +12,9 @@ cmake_minimum_required(VERSION 3.25)
 #     tui++demo --theme dark          load a named theme file
 #     tui++demo --log-events          event/resize/graphics history on stderr
 #
-# The video, microphone and sound pages exist only when the library was built
-# with TUI_ENABLE_VIDEO / TUI_ENABLE_AUDIO (both ON by default).
+# The video page needs TUI_ENABLE_VIDEO; the microphone and sound pages need
+# TUI_ENABLE_AUDIO. Both options are ON by default. In an audio-only build
+# Sound decodes WAV/MP3/FLAC through miniaudio.
 project(tui++demo LANGUAGES CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)

@@ -3,6 +3,7 @@
 /.settings/
 build
 build-dbg
+build-audio
 *.user
 /build.log
 /.cache

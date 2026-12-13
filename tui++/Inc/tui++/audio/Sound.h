@@ -9,13 +9,17 @@
 
 namespace tui {
 
-// A decoded audio clip in the canonical format (see AudioFormat.h): the whole
-// file in memory, shared and immutable, so a player reads the same samples
-// without copying them.
+// An audio clip in the canonical format (see AudioFormat.h): the whole clip
+// in memory, shared and immutable, so a player reads the same samples without
+// copying them.
 //
-//   - load() decodes through FFmpeg. A file longer than ten minutes is
-//     rejected rather than held in memory.
-//   - is_decoding_available() says whether the build carries that decoder;
+//   - load() decodes a file through FFmpeg in a video build and through
+//     miniaudio's WAV/MP3/FLAC decoder in an audio-only build. A file longer
+//     than ten minutes is rejected rather than held in memory.
+//   - from_samples() wraps PCM that is already canonical, such as a recording;
+//     an empty or non-frame-aligned buffer, or one longer than ten minutes,
+//     returns null.
+//   - is_decoding_available() says whether the build carries a file decoder;
 //     load() returns null when it does not.
 class Sound {
   std::vector<float> samples;
@@ -24,6 +28,8 @@ class Sound {
 
 public:
   static std::shared_ptr<Sound> load(std::string const &path);
+
+  static std::shared_ptr<Sound> from_samples(std::vector<float> samples);
 
   static bool is_decoding_available();
 

@@ -1,6 +1,7 @@
-// Exercises the audio resources without opening a device: the FFmpeg decode
-// of a synthesized WAV into Sound, and the default states and clamps of
-// AudioPlayer and Microphone. Devices are only opened by the demo programs.
+// Exercises the audio resources without opening a device: the decode of a
+// synthesized WAV into Sound (FFmpeg in a video build, miniaudio otherwise),
+// the recorded-clip factory, and the default states and clamps of AudioPlayer
+// and Microphone. Devices are only opened by the demo programs.
 #include <tui++/audio/AudioPlayer.h>
 #include <tui++/audio/Microphone.h>
 #include <tui++/audio/Sound.h>
@@ -28,10 +29,11 @@ using namespace tui;
 
 namespace {
 
-// A one-second 440 Hz sine, 48 kHz stereo 16-bit PCM in a RIFF WAVE file.
+// A one-second 440 Hz sine, 44.1 kHz mono 16-bit PCM in a RIFF WAVE file.
+// Both decoders must convert it to the canonical 48 kHz stereo format.
 std::vector<char> make_tone_wav() {
-  constexpr std::uint32_t rate = 48000;
-  constexpr std::uint16_t channels = 2;
+  constexpr std::uint32_t rate = 44100;
+  constexpr std::uint16_t channels = 1;
   constexpr std::uint16_t bits = 16;
   constexpr std::uint32_t frames = rate;
 
@@ -67,7 +69,6 @@ std::vector<char> make_tone_wav() {
     auto const sample = std::int16_t(
         std::sin(2.0 * 3.141592653589793 * 440.0 * i / rate) * 0.5 * 32767);
     append16(std::uint16_t(sample));
-    append16(std::uint16_t(sample));
   }
   return wav;
 }
@@ -84,6 +85,16 @@ void test_Audio() {
     auto out = std::ofstream{path, std::ios::binary};
     out.write(bytes.data(), std::streamsize(bytes.size()));
   }
+
+  auto const canonical_second =
+      std::vector<float>(AUDIO_SAMPLE_RATE * AUDIO_CHANNELS, 0.0f);
+  auto const made = Sound::from_samples(canonical_second);
+  CHECK(made);
+  CHECK(std::abs(made->get_duration() - 1.0) < 0.001);
+  CHECK(made->get_frame_count() == AUDIO_SAMPLE_RATE);
+  CHECK(not Sound::from_samples(std::vector<float> { }));
+  CHECK(not Sound::from_samples(
+      std::vector<float>(AUDIO_CHANNELS + 1, 0.0f)));
 
   if (Sound::is_decoding_available()) {
     auto sound = Sound::load(path);

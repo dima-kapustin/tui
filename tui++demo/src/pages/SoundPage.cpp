@@ -22,13 +22,14 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace tui;
 
 namespace demo {
 
-#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO && defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+#if defined(TUI_ENABLE_AUDIO) && TUI_ENABLE_AUDIO
 
 namespace {
 
@@ -46,7 +47,13 @@ public:
   }
 
   std::optional<OpenRequest> get_open_request() const override {
-    return OpenRequest { "Open sound", "Sound files", { "wav", "mp3", "ogg", "flac", "m4a" } };
+    auto extensions = std::vector<std::string> { "wav", "mp3", "flac" };
+#if defined(TUI_ENABLE_VIDEO) && TUI_ENABLE_VIDEO
+    // The FFmpeg decoder in a video build also handles these containers.
+    extensions.push_back("ogg");
+    extensions.push_back("m4a");
+#endif
+    return OpenRequest { "Open sound", "Sound files", std::move(extensions) };
   }
 
   void open_file(std::filesystem::path const &path) override {

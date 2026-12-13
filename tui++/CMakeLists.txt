@@ -5,10 +5,11 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/TuiCommon.cmake)
 
 find_package(Threads REQUIRED)
 
-# VideoView and Sound decode through the FFmpeg libraries. The option is ON by
-# default: a build without them fails with an explicit message instead of
-# silently producing a VideoView or Sound that cannot decode anything.
-option(TUI_ENABLE_VIDEO "Build the FFmpeg-backed VideoView and Sound decoding" ON)
+# VideoView decodes through the FFmpeg libraries; Sound uses that decoder in
+# a video build and miniaudio's decoder in an audio-only build. The option is
+# ON by default: a build without FFmpeg fails with an explicit message instead
+# of silently producing a VideoView that cannot open anything.
+option(TUI_ENABLE_VIDEO "Build the FFmpeg-backed VideoView" ON)
 
 if(TUI_ENABLE_VIDEO)
     find_package(PkgConfig QUIET)
@@ -34,14 +35,15 @@ if(TUI_ENABLE_VIDEO)
             "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-ffmpeg\n"
             "  macOS:  brew install ffmpeg pkg-config\n"
             "  Debian: apt install libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev pkg-config\n"
-            "Configure with -DTUI_ENABLE_VIDEO=OFF to build without VideoView and Sound.")
+            "Configure with -DTUI_ENABLE_VIDEO=OFF to build without VideoView; Sound then decodes WAV/MP3/FLAC through miniaudio.")
     endif()
 endif()
 
-# AudioPlayer and Microphone do device I/O through miniaudio. The option is ON
+# AudioPlayer and Microphone do device I/O through miniaudio; in a build
+# without FFmpeg, Sound also decodes WAV/MP3/FLAC through it. The option is ON
 # by default: a build without the library fails with an explicit message
 # instead of silently producing audio types that cannot open a device.
-option(TUI_ENABLE_AUDIO "Build the miniaudio-backed playback and capture" ON)
+option(TUI_ENABLE_AUDIO "Build the miniaudio-backed playback, capture and WAV/MP3/FLAC decoding" ON)
 
 if(TUI_ENABLE_AUDIO)
     find_package(PkgConfig QUIET)
@@ -63,7 +65,7 @@ if(TUI_ENABLE_AUDIO)
             "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-miniaudio\n"
             "  macOS:  brew install miniaudio pkg-config\n"
             "  Debian: apt install libminiaudio-dev pkg-config\n"
-            "Configure with -DTUI_ENABLE_AUDIO=OFF to build without AudioPlayer and Microphone.")
+            "Configure with -DTUI_ENABLE_AUDIO=OFF to build without AudioPlayer, Microphone and the miniaudio decoder.")
     endif()
 endif()
 

@@ -16,6 +16,8 @@
 #   BUILD_DIR=build-dbg ./build.sh
 #   JOBS=8 ./build.sh             override the number of parallel jobs
 #   CMAKE_ARGS="-DCMAKE_CXX_COMPILER=clang++" ./build.sh   choose a compiler
+#   BUILD_DIR=build-audio CMAKE_ARGS="-DTUI_ENABLE_VIDEO=OFF" ./build.sh
+#                                 audio-only build (miniaudio; builds tui++audio)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

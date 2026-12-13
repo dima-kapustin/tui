@@ -39,8 +39,8 @@ radius computed from a guessed symbol is wrong.
 
 - **Boundaries.** Which project or projects the change touches: the `tui++` library (`tui++/Inc`,
   `tui++/Src`), the test executable (`tui++tests`), the component browser (`tui++demo`), the theme
-  editor (`tui++themes`), or the probes (`tui++PerfProbe`, `tui++AudioProbe`). Name whether it crosses
-  a boundary: the public `tui++` API into the demo and test executables, the text backend against the sixel
+  editor (`tui++themes`), the probes (`tui++PerfProbe`), or the audio-only app
+  (`tui++audio`). Name whether it crosses a boundary: the public `tui++` API into the demo and test executables, the text backend against the sixel
   backend behind `Screen`/`Graphics`, the widget layer against the terminal I/O in
   `tui++/Src/terminal/`, or the toolkit's drawn text against `Messages` translation bundles.
 - **Forks.** Where a decision has more than one real answer, name the alternatives, choose one and say why.

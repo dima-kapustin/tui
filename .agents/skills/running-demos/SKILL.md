@@ -17,6 +17,7 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | --- | --- | --- |
 | tui++demo | `build/tui++demo/tui++demo.exe [--log-events] [--record FILE] [text\|sixel] [--theme NAME] [--page ID]` | the component browser: a tree on the left, the selected page on the right; the menu bar follows the page |
 | tui++themes | `build/tui++themes/tui++themes.exe [--log-events] [text\|sixel] [theme-name]` | the WYSIWYG theme editor |
+| tui++audio | `build-audio/tui++audio/tui++audio.exe [text\|sixel] [--theme FILE] [--log-events] [FILE]` | the audio-only app: record a short mic clip, play it back, open WAV/MP3/FLAC; built only with `-DTUI_ENABLE_VIDEO=OFF` |
 | PerfProbe | `build/tui++PerfProbe/PerfProbe.exe` | the text screen's emission numbers; results on stderr (see `measuring-render-performance`) |
 | tests | `build/tui++tests/tui++tests.exe` | the regression pack, then exit |
 
@@ -24,9 +25,11 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 backend. Its pages are: `text-style`, `alignment`, `snapping`, `combo-boxes`, `text-field`,
 `switch`, `dialogs`, `color-chooser`, `button`, `list`, `tree`, `table`, `tree-table`, `cell-spans`,
 `text-area`, `markdown`, `scroll-pane`, `menu-bar`, `status-bar`, `file-chooser`, `background`,
-`image-view`, `symbols`, `sixel-font`, and - when the library was built with the media options,
-both ON by default - `video`, `microphone` and `sound`. The `Table` node in the tree is itself the
-file table and carries the `tree-table` and `cell-spans` pages as children. `--page ID` opens a page
+`image-view`, `symbols`, `sixel-font`, and - when the library was built with the media options -
+`video` (needs `TUI_ENABLE_VIDEO`), `microphone` and `sound` (need `TUI_ENABLE_AUDIO`). In an
+audio-only build the sound page decodes WAV/MP3/FLAC through miniaudio; a video build adds
+OGG/M4A through FFmpeg. The `Table` node in the tree is itself the file table and carries the
+`tree-table` and `cell-spans` pages as children. `--page ID` opens a page
 directly; without it the tree starts on `text-style`. The Look and Feel menu (Text / Sixel radio items) switches the backend live without
 restarting: the frame is reattached and the tree re-themed in place. File > Open appears only on a
 page that reads files and runs the FileChooser with that page's filter. `--log-events` (`-v`)
