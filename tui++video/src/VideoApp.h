@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -23,6 +24,12 @@ class CameraRecorder;
 
 namespace app {
 
+// The live preview trades resolution and color depth for latency: 640 px wide
+// at 6 bits per channel is all a sixel preview (or a chat peer) needs, while
+// the recording keeps the captured frames.
+inline constexpr auto DEFAULT_PREVIEW_WIDTH = 640;
+inline constexpr auto DEFAULT_PREVIEW_COLOR_BITS = 6;
+
 // The tui++video window: record the camera and microphone into a short
 // Matroska file, then play the recording back through VideoView. File > Open
 // plays any other video file.
@@ -30,7 +37,9 @@ class VideoApp {
 public:
   ~VideoApp();
 
-  static std::shared_ptr<VideoApp> build(std::string camera_device = { });
+  static std::shared_ptr<VideoApp> build(std::string camera_device,
+                                         int preview_width = DEFAULT_PREVIEW_WIDTH,
+                                         int preview_color_bits = DEFAULT_PREVIEW_COLOR_BITS);
 
   std::shared_ptr<tui::Frame> get_frame() const {
     return this->frame;
@@ -80,9 +89,13 @@ private:
   std::unique_ptr<tui::Timer> record_timer;
   std::unique_ptr<tui::Timer> play_timer;
 
+  std::chrono::milliseconds saved_repaint_interval { };
+
   std::filesystem::path last_directory;
   std::filesystem::path current_file;
   std::string camera_device;
+  int preview_width = DEFAULT_PREVIEW_WIDTH;
+  int preview_color_bits = DEFAULT_PREVIEW_COLOR_BITS;
 
   bool recording = false;
   bool showing_preview = true;

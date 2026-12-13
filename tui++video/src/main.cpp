@@ -3,7 +3,7 @@
 // (TUI_ENABLE_CAMERA, TUI_ENABLE_AUDIO); use sixel for actual video.
 //
 //   tui++video [text|sixel] [--theme FILE] [--log-events] [--log-ffmpeg]
-//              [--camera SPEC] [FILE]
+//              [--preview W[:B]] [--camera SPEC] [FILE]
 
 #include "VideoApp.h"
 
@@ -25,13 +25,16 @@ namespace {
 
 int usage(char const *program) {
   std::fprintf(stderr,
-               "usage: %s [text|sixel] [--theme FILE] [--log-events] [--log-ffmpeg] [--camera SPEC] [FILE]\n"
+               "usage: %s [text|sixel] [--theme FILE] [--log-events] [--log-ffmpeg]\n"
+               "       [--preview W[:B]] [--camera SPEC] [FILE]\n"
                "\n"
                "  text          cell-based escape-sequence terminal (default; block art)\n"
                "  sixel         pixel-based sixel terminal (the video backend)\n"
                "  --theme FILE  a .tui theme file (default: built-in)\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
                "  --log-ffmpeg  let the capture and encoder libraries log over the screen\n"
+               "  --preview W[:B]  downscale the preview to W px at B bits per channel\n"
+               "                    (default 640:6; B omitted keeps full color)\n"
                "  --camera SPEC the capture device spec; the first camera is used by default\n"
                "  FILE          open a video file on startup\n"
                "\n"
@@ -40,6 +43,22 @@ int usage(char const *program) {
                "playback. File > Open plays any other video.\n",
                program);
   return 1;
+}
+
+// Parses the --preview value: a width in pixels, optionally followed by the
+// color depth per channel. A width of 0 keeps the captured size.
+bool parse_preview(std::string_view value, int &width, int &color_bits) {
+  auto w = 0;
+  auto b = 8;
+  auto consumed = 0;
+  auto const text = std::string { value };
+  auto const fields = std::sscanf(text.c_str(), "%d:%d%n", &w, &b, &consumed);
+  if (fields < 1 or consumed != int(text.size()) or w < 0 or b < 1 or b > 8) {
+    return false;
+  }
+  width = w;
+  color_bits = b;
+  return true;
 }
 
 }
@@ -51,6 +70,8 @@ int main(int argc, char *argv[]) {
   auto theme = std::string { };
   auto camera = std::string { };
   auto file = std::string { };
+  auto preview_width = app::DEFAULT_PREVIEW_WIDTH;
+  auto preview_color_bits = app::DEFAULT_PREVIEW_COLOR_BITS;
 
   for (auto i = 1; i < argc; ++i) {
     auto const arg = std::string_view { argv[i] };
@@ -67,6 +88,14 @@ int main(int argc, char *argv[]) {
       theme = argv[++i];
     } else if (arg.starts_with("--theme=")) {
       theme = arg.substr(8);
+    } else if (arg == "--preview" and i + 1 < argc) {
+      if (not parse_preview(argv[++i], preview_width, preview_color_bits)) {
+        return usage(argv[0]);
+      }
+    } else if (arg.starts_with("--preview=")) {
+      if (not parse_preview(arg.substr(10), preview_width, preview_color_bits)) {
+        return usage(argv[0]);
+      }
     } else if (arg == "--camera" and i + 1 < argc) {
       camera = argv[++i];
     } else if (arg.starts_with("--camera=")) {
@@ -100,7 +129,7 @@ int main(int argc, char *argv[]) {
     std::fprintf(stderr, "tui++video: video renders as block art on the text backend; use sixel for video\n");
   }
 
-  auto app = app::VideoApp::build(std::move(camera));
+  auto app = app::VideoApp::build(std::move(camera), preview_width, preview_color_bits);
   if (not file.empty()) {
     app->open_file(file);
   }

@@ -56,12 +56,6 @@ namespace {
 constexpr auto MAX_RECORD_SECONDS = 10.0;
 constexpr auto UI_TICK = std::chrono::milliseconds(33);
 
-// The preview trades resolution and color depth for latency: 640 pixels wide
-// at 6 bits per channel is all a sixel preview (or a chat peer) needs, while
-// the recording keeps the captured frames.
-constexpr auto PREVIEW_WIDTH = 640;
-constexpr auto PREVIEW_COLOR_BITS = 6;
-
 std::filesystem::path home_directory() {
   if (auto const *home = std::getenv("HOME"); home and *home) {
     return home;
@@ -136,9 +130,13 @@ VideoApp::~VideoApp() {
   }
 }
 
-std::shared_ptr<VideoApp> VideoApp::build(std::string camera_device) {
+std::shared_ptr<VideoApp> VideoApp::build(std::string camera_device,
+                                          int preview_width,
+                                          int preview_color_bits) {
   auto app = std::shared_ptr<VideoApp>(new VideoApp());
   app->camera_device = std::move(camera_device);
+  app->preview_width = preview_width;
+  app->preview_color_bits = preview_color_bits;
   app->build_ui();
   return app;
 }
@@ -374,7 +372,7 @@ bool VideoApp::start_recording() {
                       ("tui++video-" + std::to_string(stamp) + ".mkv");
 
   this->recorder = std::make_unique<tui::camera::CameraRecorder>();
-  this->recorder->set_preview_format(PREVIEW_WIDTH, PREVIEW_COLOR_BITS);
+  this->recorder->set_preview_format(this->preview_width, this->preview_color_bits);
   if (not this->recorder->start(this->camera_device, output)) {
     this->show_error(this->recorder->get_error());
     return false;
@@ -383,6 +381,10 @@ bool VideoApp::start_recording() {
   this->recording = true;
   this->current_file = output;
   this->set_recording_ui(true);
+  // The preview repaints on its own timer, not from an input burst: paint as
+  // soon as the loop is free instead of waiting out the frame clock.
+  this->saved_repaint_interval = screen.get_repaint_interval();
+  screen.set_repaint_interval(std::chrono::milliseconds::zero());
   this->record_timer->start();
   this->status->set_text(tui::StatusBar::Slot::START, output.filename().string());
   this->status->set_text(tui::StatusBar::Slot::CENTER, "");
@@ -435,6 +437,7 @@ void VideoApp::stop_recording() {
     return;
   }
   this->record_timer->stop();
+  screen.set_repaint_interval(this->saved_repaint_interval);
   this->recording = false;
   this->record_button->set_selected(false);
   this->set_recording_ui(false);
