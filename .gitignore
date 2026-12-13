@@ -4,6 +4,7 @@
 build
 build-dbg
 build-audio
+build-chat
 *.user
 /build.log
 /.cache
