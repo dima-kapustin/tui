@@ -88,7 +88,6 @@ private:
   bool showing_preview = true;
   bool syncing_progress = false;
   bool looping = false;
-  unsigned preview_counter = 0;
 };
 
 }

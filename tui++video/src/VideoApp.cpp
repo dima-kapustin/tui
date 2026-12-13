@@ -34,6 +34,7 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/WindowEvent.h>
 #include <tui++/terminal/Terminal.h>
+#include <tui++/util/log.h>
 
 #include <algorithm>
 #include <array>
@@ -158,6 +159,9 @@ void VideoApp::build_ui() {
 
   this->preview = tui::make_component<tui::ImageView>();
   this->preview->set_name("camera preview");
+  // The sixel pass encodes every painted pixel: showing the 640-px preview at
+  // its own size is sharper than enlarging it and costs a smaller tile.
+  this->preview->set_image_scale(tui::ImageScale::SCALE_DOWN);
   this->view = tui::make_component<tui::VideoView>();
   this->view->set_name("video view");
 
@@ -398,13 +402,12 @@ void VideoApp::tick_recording() {
     return;
   }
 
-  // The recorder converts every camera frame at full resolution; the sixel
-  // preview only needs about 15 fps, and halving the repaint keeps the UI
-  // timer responsive while the recorder continues at the camera rate.
-  if (++this->preview_counter % 2 == 0) {
-    if (auto frame = this->recorder->latest_preview(); frame and frame->image) {
-      this->preview->set_image(frame->image);
-    }
+  // Pull whatever the camera published since the last tick. The same image
+  // pointer means nothing new arrived; repainting it would only re-encode
+  // identical sixel tiles.
+  if (auto frame = this->recorder->latest_preview();
+      frame and frame->image and frame->image != this->preview->get_image()) {
+    this->preview->set_image(frame->image);
   }
 
   auto const elapsed = this->recorder->get_elapsed();
@@ -414,11 +417,14 @@ void VideoApp::tick_recording() {
   this->status->set_text(tui::StatusBar::Slot::CENTER, text.data());
 
   // How long ago the frame left the device: decode, sampling and display lag.
-  // A growing value means the UI path, not the capture, is behind.
+  // A growing value means the UI path, not the capture, is behind. The event
+  // log repeats it because a small sixel window can clip the status bar, and
+  // the line's cadence shows the tick rate the loop actually holds.
   auto age = std::array<char, 48> { };
   std::snprintf(age.data(), age.size(), "preview %.0f ms",
                 this->recorder->get_preview_age() * 1000.0);
   this->status->set_text(tui::StatusBar::Slot::END, age.data());
+  log_event_ln("age: " << age.data());
   if (elapsed >= MAX_RECORD_SECONDS) {
     this->stop_recording();
   }
