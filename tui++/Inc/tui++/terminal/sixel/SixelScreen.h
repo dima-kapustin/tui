@@ -10,7 +10,6 @@
 #include <tui++/TextMetrics.h>
 #include <tui++/terminal/sixel/SixelCell.h>
 #include <tui++/terminal/sixel/SixelFont.h>
-#include <tui++/terminal/sixel/SixelTextMetrics.h>
 
 namespace tui {
 
@@ -59,10 +58,6 @@ private:
   std::vector<Rectangle> image_regions;
 
   std::shared_ptr<laf::LookAndFeel> look_and_feel;
-  std::shared_ptr<TextMetrics> text_metrics;
-  std::unique_ptr<SixelFont> glyph_font;
-  int glyph_levels = 16;
-  int glyph_stem_darkening = 0;
   bool default_background_from_terminal = false;
 
   // The terminal's real cell size in pixels (CSI 16 t); falls back to
@@ -106,7 +101,6 @@ private:
 
 private:
   void resize_buffer();
-  void rebuild_font();
   void mark_dirty(Rectangle const &rect);
 
   Color screen_background() const {
@@ -160,21 +154,14 @@ public:
     return this->look_and_feel;
   }
 
-  // Rebuilds the raster font and the metrics after a theme install: the theme
-  // carries the font size, the antialiasing shades and the stem darkening.
+  // Updates the terminal default background after a theme install; the
+  // installed theme carries its own raster font and metrics.
   virtual void theme_changed() override;
 
-  virtual std::shared_ptr<TextMetrics> get_text_metrics() const override {
-    return this->text_metrics;
-  }
+  virtual std::shared_ptr<TextMetrics> get_text_metrics() const override;
+  virtual std::shared_ptr<TextMetrics> get_text_metrics(Font const &font) const override;
 
-  virtual std::shared_ptr<TextMetrics> get_text_metrics(Font const &font) const override {
-    return std::make_shared<SixelTextMetrics>(font, this->glyph_font.get());
-  }
-
-  SixelFont& get_glyph_font() {
-    return *this->glyph_font;
-  }
+  SixelFont &get_glyph_font();
 
   virtual void refresh() override;
 

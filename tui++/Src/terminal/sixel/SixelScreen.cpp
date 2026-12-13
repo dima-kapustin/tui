@@ -1,5 +1,6 @@
 #include <tui++/terminal/sixel/SixelScreen.h>
 #include <tui++/terminal/sixel/SixelGraphics.h>
+#include <tui++/terminal/sixel/SixelTheme.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <tui++/Image.h>
@@ -55,10 +56,6 @@ SixelScreen::SixelScreen(bool display_taken_over) {
   // Attributes and gets the default.
   this->max_graphic_size = terminal.query_graphics_geometry();
 
-  // The raster font first: the metrics reports its glyph ink bounds, so the
-  // indicator alignment measures the same face that draws.
-  rebuild_font();
-
   this->default_background = terminal.query_default_colors().background;
   this->default_background_from_terminal = this->default_background.has_value();
   if (not this->default_background) {
@@ -77,25 +74,25 @@ SixelScreen::SixelScreen(bool display_taken_over) {
   resize_buffer();
 }
 
-void SixelScreen::rebuild_font() {
-  auto levels = laf::LookAndFeel::get<int>("TextAntialiasing", 16);
-  auto stem_darkening = laf::LookAndFeel::get<int>("TextStemDarkening", 0);
-  // The glyph cache is keyed by size and style inside the font, so a font size
-  // edit only needs new metrics. The rasterizer itself changes only with the
-  // antialiasing shades and the stem darkening.
-  if (not this->glyph_font or levels != this->glyph_levels or stem_darkening != this->glyph_stem_darkening) {
-    this->glyph_font = std::make_unique<SixelFont>(levels, stem_darkening);
-    this->glyph_levels = levels;
-    this->glyph_stem_darkening = stem_darkening;
-  }
-  this->text_metrics = std::make_shared<SixelTextMetrics>(laf::LookAndFeel::get<Font>("Font", Font { }), this->glyph_font.get());
-}
-
 void SixelScreen::theme_changed() {
-  rebuild_font();
   if (not this->default_background_from_terminal) {
     this->default_background = laf::LookAndFeel::get<std::optional<Color>>("Screen.BackgroundColor");
   }
+}
+
+std::shared_ptr<TextMetrics> SixelScreen::get_text_metrics() const {
+  auto theme = std::static_pointer_cast<SixelTheme>(laf::LookAndFeel::get_current_theme());
+  return theme->get_text_metrics();
+}
+
+std::shared_ptr<TextMetrics> SixelScreen::get_text_metrics(Font const &font) const {
+  auto theme = std::static_pointer_cast<SixelTheme>(laf::LookAndFeel::get_current_theme());
+  return std::make_shared<SixelTextMetrics>(font, theme->get_glyph_font());
+}
+
+SixelFont &SixelScreen::get_glyph_font() {
+  auto theme = std::static_pointer_cast<SixelTheme>(laf::LookAndFeel::get_current_theme());
+  return *theme->get_glyph_font();
 }
 
 void SixelScreen::resize_buffer() {

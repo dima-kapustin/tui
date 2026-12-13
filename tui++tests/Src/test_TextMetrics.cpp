@@ -8,6 +8,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <memory>
 
 void test_TextMetrics() {
   std::fprintf(stderr, "test_TextMetrics: the text cell and the pixel ink box\n");
@@ -16,9 +17,9 @@ void test_TextMetrics() {
   auto cell_box = cell.get_glyph_bounds(U'x');
   assert(cell_box.x == 0 and cell_box.y == 0 and cell_box.width == 1 and cell_box.height == 1);
 
-  auto font = tui::SixelFont { };
-  auto pixel = tui::SixelTextMetrics { tui::Font { "Monospaced", 16 }, &font };
-  auto const &mask = font.get(0x2610, 16, tui::Font::PLAIN);
+  auto font = std::make_shared<tui::SixelFont>();
+  auto pixel = tui::SixelTextMetrics { tui::Font { "Monospaced", 16 }, font };
+  auto const &mask = font->get(0x2610, 16, tui::Font::PLAIN);
   auto ink = pixel.get_glyph_bounds(0x2610);
   assert(ink.x == mask.left and ink.y == mask.top and ink.width == mask.width and ink.height == mask.height);
 

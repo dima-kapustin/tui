@@ -1,5 +1,6 @@
 #include <tui++/terminal/sixel/SixelGraphics.h>
 #include <tui++/terminal/sixel/SixelScreen.h>
+#include <tui++/terminal/sixel/SixelFont.h>
 
 #include <tui++/Image.h>
 

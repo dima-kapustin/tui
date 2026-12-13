@@ -869,6 +869,18 @@ void test_theme_scope() {
   assert(laf->get_theme() == installed);
 }
 
+// The sixel theme owns the raster font and the metrics a font edit produces;
+// the screen resolves them through the active theme.
+void test_sixel_theme_metrics() {
+  auto laf = laf::SixelLookAndFeel { Dimension { 16, 32 } };
+  auto theme = std::dynamic_pointer_cast<SixelTheme>(laf.make_theme_text("Font {\n    Size: 24\n}\n"));
+  assert(theme);
+  auto metrics = theme->get_text_metrics();
+  assert(metrics);
+  assert(metrics->get_line_height() == 48);
+  assert(theme->get_glyph_font());
+}
+
 }
 
 void test_Theme() {
@@ -890,5 +902,6 @@ void test_Theme() {
   test_theme_switch();
   test_theme_switch_on_a_frame();
   test_theme_scope();
+  test_sixel_theme_metrics();
   std::fprintf(stderr, "test_Theme: ok\n");
 }

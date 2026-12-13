@@ -10,6 +10,10 @@
 #include <tui++/lookandfeel/sixel/SixelTreeTableUI.h>
 #include <tui++/lookandfeel/sixel/SixelTreeUI.h>
 
+#include <map>
+#include <memory>
+#include <utility>
+
 namespace tui::laf {
 
 // Look-and-feel for the "sixel" (sixel) terminal. It reuses the text
@@ -19,16 +23,32 @@ namespace tui::laf {
 // derives the pixel metrics from it.
 class SixelLookAndFeel: public TextLookAndFeel {
   Dimension cell_size;
+  // The rasterizer is shared by every theme with the same antialiasing and
+  // stem darkening, so a preview theme does not cold-start the glyph cache.
+  mutable std::map<std::pair<int, int>, std::shared_ptr<SixelFont>> glyph_fonts;
 
 public:
   explicit SixelLookAndFeel(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }) :
       cell_size(cell_size) {
-    init_theme(std::make_shared<SixelTheme>(cell_size));
+    init_theme(this->create_theme());
   }
 
 protected:
   virtual std::shared_ptr<Theme> create_theme() const override {
-    return std::make_shared<SixelTheme>(this->cell_size);
+    return std::make_shared<SixelTheme>(this->cell_size, [this](int levels, int stem_darkening) {
+      return this->get_glyph_font(levels, stem_darkening);
+    });
+  }
+
+private:
+  std::shared_ptr<SixelFont> get_glyph_font(int levels, int stem_darkening) const {
+    auto key = std::pair { levels, stem_darkening };
+    if (auto found = this->glyph_fonts.find(key); found != this->glyph_fonts.end()) {
+      return found->second;
+    }
+    auto font = std::make_shared<SixelFont>(levels, stem_darkening);
+    this->glyph_fonts.emplace(key, font);
+    return font;
   }
 
 public:

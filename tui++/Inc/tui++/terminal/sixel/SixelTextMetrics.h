@@ -2,6 +2,9 @@
 
 #include <tui++/TextMetrics.h>
 
+#include <memory>
+#include <utility>
+
 namespace tui {
 
 class SixelFont;
@@ -12,10 +15,11 @@ class SixelFont;
 // one advance is S pixels.
 class SixelTextMetrics: public TextMetrics {
 public:
-  // `glyph_font` is the pixel screen's raster font; without one the metrics
-  // can only report the line box as the glyph's box.
-  SixelTextMetrics(const Font &font, SixelFont *glyph_font = nullptr) :
-      TextMetrics(font), glyph_font(glyph_font) {
+  // `glyph_font` is the pixel theme's raster font; without one the metrics
+  // can only report the line box as the glyph's box. The shared pointer keeps
+  // the font alive while a component still holds these metrics.
+  SixelTextMetrics(const Font &font, std::shared_ptr<SixelFont> glyph_font = { }) :
+      TextMetrics(font), glyph_font(std::move(glyph_font)) {
   }
 
   virtual int get_char_width(char32_t ch) const override {
@@ -55,7 +59,7 @@ public:
   }
 
 private:
-  SixelFont *glyph_font;
+  std::shared_ptr<SixelFont> glyph_font;
 };
 
 }

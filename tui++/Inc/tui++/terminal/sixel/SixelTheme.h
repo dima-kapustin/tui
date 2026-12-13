@@ -7,13 +7,18 @@
 #include <tui++/Dimension.h>
 #include <tui++/Font.h>
 #include <tui++/terminal/sixel/SixelCell.h>
+#include <tui++/terminal/sixel/SixelFont.h>
+#include <tui++/terminal/sixel/SixelTextMetrics.h>
 #include <tui++/lookandfeel/SystemColorKeys.h>
 #include <tui++/lookandfeel/basic/ButtonBorder.h>
 
 #include <tui++/Insets.h>
 #include <tui++/Shadow.h>
 
+#include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 
 namespace tui {
 
@@ -21,13 +26,33 @@ namespace tui {
 // text theme's color and border defaults; the pixel-level differences in
 // component sizing and layout live in SixelLookAndFeel and its UI delegates.
 // The cell size is part of the theme's input: the font, the menu insets and
-// the other cell-derived pixel metrics scale with it.
+// the other cell-derived pixel metrics scale with it. The theme also owns the
+// raster font and text metrics derived from those values, so a theme selected
+// for a preview carries its own font while the installed theme keeps its own.
 class SixelTheme: public TextTheme {
+public:
+  // A theme asks the look-and-feel for its raster font, so themes with the
+  // same antialiasing and stem darkening share one glyph cache.
+  using GlyphFontProvider = std::function<std::shared_ptr<SixelFont>(int levels, int stem_darkening)>;
+
+private:
   Dimension cell_size;
+  GlyphFontProvider glyph_font_provider;
+  std::shared_ptr<SixelFont> glyph_font;
+  std::shared_ptr<TextMetrics> text_metrics;
 
 public:
-  explicit SixelTheme(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }) :
-      cell_size(cell_size) {
+  explicit SixelTheme(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }, GlyphFontProvider glyph_font_provider = { }) :
+      cell_size(cell_size),
+      glyph_font_provider(std::move(glyph_font_provider)) {
+  }
+
+  std::shared_ptr<TextMetrics> get_text_metrics() const {
+    return this->text_metrics;
+  }
+
+  std::shared_ptr<SixelFont> get_glyph_font() const {
+    return this->glyph_font;
   }
 
 protected:
@@ -123,6 +148,15 @@ protected:
       return make_shared_resource<LineBorder>(Stroke::DOUBLE, ACCENT_LINE, ACCENT_FACE);
     } };
     put("Dialog.Border", dialog_border);
+  }
+
+  virtual void finalize() override {
+    auto levels = get<int>("TextAntialiasing", 16);
+    auto stem_darkening = get<int>("TextStemDarkening", 0);
+    this->glyph_font = this->glyph_font_provider
+        ? this->glyph_font_provider(levels, stem_darkening)
+        : std::make_shared<SixelFont>(levels, stem_darkening);
+    this->text_metrics = std::make_shared<SixelTextMetrics>(get<Font>("Font", Font { }), this->glyph_font);
   }
 };
 
