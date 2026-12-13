@@ -95,8 +95,9 @@ static std::shared_ptr<Frame> make_frame() {
 }
 
 // The dialog's surface: it packs itself to its content on the first show --
-// border included, so the content lands inside the box -- it can be centered
-// over its owner, and closing it takes it off the screen.
+// border included, so the content lands inside the box -- it opens centered
+// over its owner unless the program places it, and closing it takes it off
+// the screen.
 static void test_dialog_show_and_pack() {
   terminal.set_type("text");
   drain();
@@ -142,6 +143,11 @@ static void test_dialog_show_and_pack() {
   CHECK(border_insets.left == 1 and border_insets.right == 1);
   CHECK(dialog->get_width() == 24 + border_insets.left + border_insets.right);
   CHECK(dialog->get_height() == 5 + border_insets.top + border_insets.bottom);
+
+  // A dialog the program did not place opens in the middle of its owner.
+  CHECK(dialog->get_x() == (frame->get_width() - dialog->get_width()) / 2);
+  CHECK(dialog->get_y() == (frame->get_height() - dialog->get_height()) / 2);
+
   CHECK(screen.get_window_at(dialog->get_location_on_screen()) == dialog);
   CHECK(content->get_width() == 24 and content->get_height() == 5);
 
@@ -151,7 +157,8 @@ static void test_dialog_show_and_pack() {
   CHECK(dialog->get_focus_owner() != nullptr);
   CHECK(dialog->get_focus_owner()->get_containing_window() == dialog);
 
-  // Centering over the owner puts the dialog in the middle of it.
+  // set_location_relative_to still re-centers a placed dialog over a chosen
+  // component (here the owner itself).
   dialog->set_location_relative_to(frame);
   CHECK(dialog->get_x() == (frame->get_width() - dialog->get_width()) / 2);
   CHECK(dialog->get_y() == (frame->get_height() - dialog->get_height()) / 2);
@@ -484,6 +491,7 @@ static void test_dialog_paints_at_its_own_place() {
   content->set_preferred_size(Dimension { 20, 4 });
   dialog->add(content);
   dialog->pack();
+  // An explicit location wins over the default centering on show.
   dialog->set_location(24, 5);
   dialog->set_visible(true);
   pump();

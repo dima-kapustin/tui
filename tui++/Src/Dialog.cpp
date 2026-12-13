@@ -169,8 +169,15 @@ void Dialog::dispose() {
   // dispose takes the window down for good. There are no native resources to
   // release, so hiding the dialog is the whole of it. The dialog keeps the
   // size it was given (or packed to); a program that wants the next show to
-  // size it to its content again clears the size.
+  // size it to its content again clears the size. A reopened dialog centers
+  // over its owner again unless the program places it after the dispose.
   set_visible(false);
+  this->positioned = false;
+}
+
+void Dialog::set_location(int x, int y) {
+  this->positioned = true;
+  base::set_location(x, y);
 }
 
 void Dialog::set_location_relative_to(std::shared_ptr<Component> const &c) {
@@ -194,6 +201,10 @@ void Dialog::show() {
     // its content asks for. A dialog the program sized (or packed) keeps the
     // size it has.
     pack();
+  }
+  // A dialog the program never placed opens in the middle of its owner.
+  if (not this->positioned) {
+    set_location_relative_to(nullptr);
   }
 
   base::show();

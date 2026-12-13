@@ -979,8 +979,6 @@ std::optional<Color> ColorChooser::show_dialog(std::shared_ptr<Frame> const &own
     }
   });
 
-  dialog->pack();
-  dialog->set_location_relative_to(owner);
   dialog->set_visible(true);
   if (dialog->get_result() == Dialog::StandardButton::OK) {
     result = chooser->get_color();

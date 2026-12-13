@@ -153,8 +153,6 @@ std::optional<std::string> prompt_text(std::shared_ptr<Frame> const &owner, std:
     }
   });
 
-  dialog->pack();
-  dialog->set_location_relative_to(owner);
   dialog->set_visible(true);
   return *result;
 }
@@ -194,8 +192,6 @@ bool confirm(std::shared_ptr<Frame> const &owner, std::string const &title, std:
     }
   });
 
-  dialog->pack();
-  dialog->set_location_relative_to(owner);
   dialog->set_visible(true);
   return *result;
 }

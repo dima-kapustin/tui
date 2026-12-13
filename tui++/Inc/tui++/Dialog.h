@@ -132,6 +132,11 @@ public:
   // owner and an unsized dialog leave the location alone.
   void set_location_relative_to(std::shared_ptr<Component> const &c);
 
+  // Places the dialog and stops the default centering: a dialog the program
+  // positions, directly or through set_location_relative_to, keeps that
+  // place on later shows.
+  void set_location(int x, int y) override;
+
   std::shared_ptr<laf::DialogUI> get_ui() const;
 
 protected:
@@ -159,8 +164,9 @@ protected:
   virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
   // Shows the dialog: a dialog without a size of its own packs itself first,
-  // and a modal dialog keeps the caller in a nested event pump until it is
-  // hidden (see the class comment). A show starts with no result.
+  // an unplaced one opens centered over its owner, and a modal dialog keeps
+  // the caller in a nested event pump until it is hidden (see the class
+  // comment). A show starts with no result.
   virtual void show() override;
 
 private:
@@ -170,6 +176,7 @@ private:
 
   ButtonSet button_set = ButtonSet::NONE;
   StandardButton result = StandardButton::NONE;
+  bool positioned = false;
   std::shared_ptr<Component> button_row;
   std::vector<std::pair<StandardButton, std::shared_ptr<Button>>> buttons;
   std::string caption;
