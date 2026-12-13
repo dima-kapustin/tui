@@ -79,7 +79,7 @@ if(WIN32 AND TUI_ENABLE_VIDEO AND TUI_COPY_VIDEO_RUNTIME)
             -DEXECUTABLE=$<TARGET_FILE:${PROJECT_NAME}>
             -DDESTINATION=$<TARGET_FILE_DIR:${PROJECT_NAME}>
             "-DSEARCH_DIRS=${TUI_RUNTIME_SEARCH_DIRS}"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/CopyRuntimeDependencies.cmake"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/CopyRuntimeDependencies.cmake"
         COMMENT "Copying the FFmpeg runtime DLLs next to tui++demo"
         VERBATIM)
 endif()

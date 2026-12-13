@@ -161,7 +161,7 @@ void AudioApp::build_ui() {
   this->record_button->set_enabled(tui::Microphone::is_available());
   this->play_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::TRIANGLE_RIGHT_POINTING_BLACK));
   this->play_button->set_tool_tip_text("Play the current clip");
-  this->stop_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::SQUARE_SOLID_SMALL));
+  this->stop_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::SQUARE_SOLID));
   this->stop_button->set_tool_tip_text("Stop playback");
   this->open_button->set_tool_tip_text("Open an audio file");
 

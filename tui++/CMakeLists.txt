@@ -12,9 +12,19 @@ find_package(Threads REQUIRED)
 option(TUI_ENABLE_VIDEO "Build the FFmpeg-backed VideoView" ON)
 
 if(TUI_ENABLE_VIDEO)
+    # Camera captures through FFmpeg's libavdevice. It needs the video build
+    # and adds libavdevice to the FFmpeg find; the tui++video app is skipped
+    # when this is OFF.
+    option(TUI_ENABLE_CAMERA "Build the FFmpeg libavdevice-backed Camera" ON)
+
+    set(TUI_FFMPEG_MODULES libavformat libavcodec libavutil libswscale libswresample)
+    if(TUI_ENABLE_CAMERA)
+        list(APPEND TUI_FFMPEG_MODULES libavdevice)
+    endif()
+
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
-        pkg_check_modules(FFMPEG QUIET IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
+        pkg_check_modules(FFMPEG QUIET IMPORTED_TARGET ${TUI_FFMPEG_MODULES})
     endif()
     if(NOT FFMPEG_FOUND)
         find_path(FFMPEG_INCLUDE_DIR libavformat/avformat.h)
@@ -23,10 +33,17 @@ if(TUI_ENABLE_VIDEO)
         find_library(AVUTIL_LIBRARY avutil)
         find_library(SWSCALE_LIBRARY swscale)
         find_library(SWRESAMPLE_LIBRARY swresample)
-        if(FFMPEG_INCLUDE_DIR AND AVFORMAT_LIBRARY AND AVCODEC_LIBRARY AND AVUTIL_LIBRARY AND SWSCALE_LIBRARY AND SWRESAMPLE_LIBRARY)
+        if(TUI_ENABLE_CAMERA)
+            find_library(AVDEVICE_LIBRARY avdevice)
+        endif()
+        if(FFMPEG_INCLUDE_DIR AND AVFORMAT_LIBRARY AND AVCODEC_LIBRARY AND AVUTIL_LIBRARY AND SWSCALE_LIBRARY AND SWRESAMPLE_LIBRARY
+           AND (NOT TUI_ENABLE_CAMERA OR AVDEVICE_LIBRARY))
             set(FFMPEG_FOUND TRUE)
             set(FFMPEG_INCLUDE_DIRS "${FFMPEG_INCLUDE_DIR}")
             set(FFMPEG_LIBRARIES "${AVFORMAT_LIBRARY}" "${AVCODEC_LIBRARY}" "${AVUTIL_LIBRARY}" "${SWSCALE_LIBRARY}" "${SWRESAMPLE_LIBRARY}")
+            if(TUI_ENABLE_CAMERA)
+                list(APPEND FFMPEG_LIBRARIES "${AVDEVICE_LIBRARY}")
+            endif()
         endif()
     endif()
     if(NOT FFMPEG_FOUND)
@@ -34,8 +51,9 @@ if(TUI_ENABLE_VIDEO)
             "TUI_ENABLE_VIDEO is ON but the FFmpeg development libraries were not found.\n"
             "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-ffmpeg\n"
             "  macOS:  brew install ffmpeg pkg-config\n"
-            "  Debian: apt install libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev pkg-config\n"
-            "Configure with -DTUI_ENABLE_VIDEO=OFF to build without VideoView; Sound then decodes WAV/MP3/FLAC through miniaudio.")
+            "  Debian: apt install libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev pkg-config\n"
+            "Configure with -DTUI_ENABLE_VIDEO=OFF to build without VideoView; Sound then decodes WAV/MP3/FLAC through miniaudio.\n"
+            "Configure with -DTUI_ENABLE_CAMERA=OFF to build without Camera and the video app.")
     endif()
 endif()
 
@@ -97,6 +115,10 @@ if(TUI_ENABLE_VIDEO)
     # PUBLIC: a consumer's demo or test may need to know whether the build
     # carries the FFmpeg-backed types (see VideoView.h and Sound.h).
     target_compile_definitions(${PROJECT_NAME} PUBLIC TUI_ENABLE_VIDEO=1)
+    if(TUI_ENABLE_CAMERA)
+        # PUBLIC for the same reason: Camera::is_available() reflects it.
+        target_compile_definitions(${PROJECT_NAME} PUBLIC TUI_ENABLE_CAMERA=1)
+    endif()
     if(TARGET PkgConfig::FFMPEG)
         target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::FFMPEG)
     else()

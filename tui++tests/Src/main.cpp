@@ -93,6 +93,7 @@ void test_ColorDepth();
 void test_Slider();
 void test_LevelBar();
 void test_Audio();
+void test_Camera();
 void test_Shadow();
 void test_ContextMenu();
 void test_Dialog();
@@ -201,6 +202,7 @@ int main(int argc, char *argv[]) {
   test_Slider();
   test_LevelBar();
   test_Audio();
+  test_Camera();
   test_Shadow();
   test_ContextMenu();
   test_Dialog();

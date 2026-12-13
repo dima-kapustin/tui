@@ -15,4 +15,7 @@ if(NOT TUI_ENABLE_VIDEO)
     # Sound decode through FFmpeg and require its runtime DLLs.
     add_subdirectory(tui++audio)
 endif()
+if(TUI_ENABLE_VIDEO AND TUI_ENABLE_CAMERA AND TUI_ENABLE_AUDIO)
+    add_subdirectory(tui++video)
+endif()
 add_subdirectory(tui++themes)
