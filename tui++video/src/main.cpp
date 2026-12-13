@@ -2,7 +2,8 @@
 // then play it back through VideoView. It needs the camera and audio builds
 // (TUI_ENABLE_CAMERA, TUI_ENABLE_AUDIO); use sixel for actual video.
 //
-//   tui++video [text|sixel] [--theme FILE] [--log-events] [--camera SPEC] [FILE]
+//   tui++video [text|sixel] [--theme FILE] [--log-events] [--log-ffmpeg]
+//              [--camera SPEC] [FILE]
 
 #include "VideoApp.h"
 
@@ -24,12 +25,13 @@ namespace {
 
 int usage(char const *program) {
   std::fprintf(stderr,
-               "usage: %s [text|sixel] [--theme FILE] [--log-events] [--camera SPEC] [FILE]\n"
+               "usage: %s [text|sixel] [--theme FILE] [--log-events] [--log-ffmpeg] [--camera SPEC] [FILE]\n"
                "\n"
                "  text          cell-based escape-sequence terminal (default; block art)\n"
                "  sixel         pixel-based sixel terminal (the video backend)\n"
                "  --theme FILE  a .tui theme file (default: built-in)\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
+               "  --log-ffmpeg  let the capture and encoder libraries log over the screen\n"
                "  --camera SPEC the capture device spec; the first camera is used by default\n"
                "  FILE          open a video file on startup\n"
                "\n"
@@ -44,6 +46,7 @@ int usage(char const *program) {
 
 int main(int argc, char *argv[]) {
   auto trace = false;
+  auto log_ffmpeg = false;
   auto type = std::string { "text" };
   auto theme = std::string { };
   auto camera = std::string { };
@@ -55,6 +58,8 @@ int main(int argc, char *argv[]) {
       type = arg;
     } else if (arg == "--log-events" or arg == "-v") {
       trace = true;
+    } else if (arg == "--log-ffmpeg") {
+      log_ffmpeg = true;
     } else if (arg == "--help" or arg == "-h") {
       usage(argv[0]);
       return 0;
@@ -73,11 +78,11 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  // The camera and encoder libraries log their banners and, when the encoder
-  // closes, their frame report on stderr -- over the sixel screen. Recording
-  // failures reach the StatusBar through CameraRecorder, so keep them to
-  // errors.
-  tui::camera::Camera::set_log_level(tui::camera::Camera::LogLevel::ERROR);
+  // The camera and encoder libraries log over the screen: the encoder banner
+  // and frame report, and dshow's dropped-frame warning. Recording failures
+  // reach the StatusBar through CameraRecorder, so stay quiet unless asked.
+  tui::camera::Camera::set_log_level(log_ffmpeg ? tui::camera::Camera::LogLevel::INFO
+                                                : tui::camera::Camera::LogLevel::QUIET);
 
   if (trace) {
     util::event_log = &std::cerr;
