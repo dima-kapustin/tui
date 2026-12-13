@@ -229,6 +229,7 @@ void Theme::load_text(std::string_view text) {
     set_from_text(qualify(scopes, key), value, symbols);
   }
   apply_inheritance();
+  this->finalize();
 }
 
 std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {

@@ -3,9 +3,9 @@ cmake_minimum_required(VERSION 3.25)
 # tui++themes - a WYSIWYG editor for the text and sixel theme files.
 #
 # The theme file's block/property tree is the Object column, the middle column
-# edits values and the third column paints a live component sample. A commit
-# installs the edited document as the current theme; the editor and every
-# sample repaint immediately.
+# edits values and the third column paints a live component sample. An edit
+# refreshes the sample column from the edited document; Theme > Apply Edited
+# Theme installs that document as the editor's own theme.
 #
 #     tui++themes                   text screen, light theme
 #     tui++themes sixel             sixel screen, light theme

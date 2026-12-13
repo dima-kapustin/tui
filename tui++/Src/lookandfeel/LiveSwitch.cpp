@@ -13,8 +13,9 @@
 
 namespace tui::laf {
 
-LookAndFeelMenu create_look_and_feel_menu(std::string_view current, std::function<void(std::string)> request) {
-  auto menu = make_component<Menu>("Look and Feel", Char { 'L' });
+LookAndFeelMenu create_look_and_feel_menu(std::string_view current, std::function<void(std::string)> request,
+                                          std::string_view title, Char mnemonic) {
+  auto menu = make_component<Menu>(std::string(title), mnemonic);
   auto group = std::make_shared<ButtonGroup>();
 
   // Shared, not captured by value: the menu outlives the switch, so the next

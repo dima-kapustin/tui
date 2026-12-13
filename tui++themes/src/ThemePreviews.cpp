@@ -25,6 +25,7 @@
 #include <tui++/TextBuffer.h>
 #include <tui++/TextField.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/Theme.h>
 #include <tui++/ToggleButton.h>
 #include <tui++/ToolTip.h>
 #include <tui++/Tree.h>
@@ -42,6 +43,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace editor {
@@ -58,6 +60,14 @@ std::string last_segment(std::string const &path) {
 int line_height() {
   auto metrics = screen.get_text_metrics();
   return metrics ? std::max(1, metrics->get_line_height()) : 1;
+}
+
+// The split sample names its panes, so its borders are explicit rather than
+// the UI's untitled default. Recreate them whenever the preview theme changes:
+// install_panes() reuses an explicit border verbatim.
+void install_split_pane_borders(SplitPane &pane) {
+  pane.set_left_pane_border(laf::SplitPaneUI::create_pane_border(pane, "Left"));
+  pane.set_right_pane_border(laf::SplitPaneUI::create_pane_border(pane, "Right"));
 }
 
 Color face_color(std::string const &path, Color fallback) {
@@ -209,6 +219,11 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
     buffer->replace(0, 0, "line one\nline two\nline three");
     auto area = make_component<TextArea>();
     area->set_buffer(buffer);
+    // A document view reports one cell until it has a size; fix the sample's
+    // preferred size so its rows do not re-measure around every paint.
+    if (auto metrics = screen.get_text_metrics()) {
+      area->set_preferred_size(Dimension { 24 * metrics->get_char_width(U'M'), 3 * metrics->get_line_height() });
+    }
     return area;
   }
   if (name == "MarkdownView") {
@@ -279,8 +294,7 @@ std::shared_ptr<Component> PreviewRegistry::create(std::string const &target) {
     auto right = make_component<Panel>();
     pane->set_left_component(left);
     pane->set_right_component(right);
-    pane->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Left"));
-    pane->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Right"));
+    install_split_pane_borders(*pane);
     return pane;
   }
   return std::make_shared<GenericSample>(target);
@@ -290,12 +304,14 @@ std::shared_ptr<Component> PreviewRegistry::get(std::string const &target) {
   if (auto found = this->samples.find(target); found != this->samples.end()) {
     return found->second;
   }
+  laf::LookAndFeel::ThemeScope scope(this->theme);
   auto sample = create(target);
   this->samples.emplace(target, sample);
   return sample;
 }
 
 int PreviewRegistry::height(std::string const &target) {
+  laf::LookAndFeel::ThemeScope scope(this->theme);
   auto sample = get(target);
   return sample ? std::max(1, sample->get_preferred_size().height) : 1;
 }
@@ -307,6 +323,7 @@ bool PreviewRegistry::fills(std::string const &target) {
 }
 
 Rectangle PreviewRegistry::place(std::string const &target, Rectangle const &cell, HorizontalAlignment horizontal, VerticalAlignment vertical) {
+  laf::LookAndFeel::ThemeScope scope(this->theme);
   auto sample = get(target);
   auto preferred = sample ? sample->get_preferred_size() : Dimension { 1, 1 };
   // A document view re-wraps to the width it is given and reports no intrinsic
@@ -332,14 +349,21 @@ Rectangle PreviewRegistry::place(std::string const &target, Rectangle const &cel
   return { x, y, width, height };
 }
 
-void PreviewRegistry::refresh() {
+void PreviewRegistry::refresh(std::shared_ptr<Theme> theme) {
+  // Keep the theme the samples are leaving alive until their resources have
+  // been replaced: a Themable still points at the theme that made it.
+  auto previous = std::exchange(this->theme, std::move(theme));
+  (void) previous;
+  laf::LookAndFeel::ThemeScope scope(this->theme);
   for (auto &&[target, sample] : this->samples) {
     (void) target;
     if (not sample) {
       continue;
     }
     laf::update_ui_tree(*sample);
-    if (auto generic = dynamic_cast<GenericSample *>(sample.get())) {
+    if (auto split = dynamic_cast<SplitPane *>(sample.get())) {
+      install_split_pane_borders(*split);
+    } else if (auto generic = dynamic_cast<GenericSample *>(sample.get())) {
       generic->refresh_border();
       generic->refresh_preferred_size();
     } else if (auto global = dynamic_cast<GlobalSample *>(sample.get())) {
@@ -374,11 +398,23 @@ void ThemePreviewRenderer::paint_cell(Graphics &g, TableCellContext const &conte
     return;
   }
   auto area = this->registry->place(*target, context.cell_bounds, context.horizontal, context.vertical);
+  auto theme = this->registry->get_theme();
+  laf::LookAndFeel::ThemeScope scope(theme);
+  // The assigned preview size is not the sample's preferred size: a document
+  // view would otherwise report the one-row cell it was painted in and make
+  // the table re-measure the row around every paint.
+  auto preferred = sample->get_preferred_size();
   sample->set_size(area.width, area.height);
   sample->validate();
+  auto font = g.get_font();
+  if (theme) {
+    g.set_font(theme->get<Font>("Font", Font { }));
+  }
   g.translate(0, area.y);
   sample->paint(g);
   g.translate(0, -area.y);
+  g.set_font(font);
+  sample->set_preferred_size(preferred);
 }
 
 }

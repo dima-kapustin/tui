@@ -1,5 +1,7 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 
+#include <utility>
+
 namespace tui::laf {
 
 bool LookAndFeel::load_theme(std::string_view path) {
@@ -15,12 +17,28 @@ bool LookAndFeel::load_theme(std::string_view path) {
   return true;
 }
 
+std::shared_ptr<Theme> LookAndFeel::make_theme_text(std::string_view text) const {
+  auto theme = create_theme();
+  theme->init();
+  theme->load_text(text);
+  return theme;
+}
+
 void LookAndFeel::load_theme_text(std::string_view text) {
-  auto next = create_theme();
-  next->init();
-  next->load_text(text);
-  this->theme = next;
+  this->theme = make_theme_text(text);
   screen.theme_changed();
+}
+
+LookAndFeel::ThemeScope::ThemeScope(std::shared_ptr<Theme> theme) :
+    look_and_feel(LookAndFeel::get_current()),
+    previous(look_and_feel->theme_override) {
+  if (theme) {
+    look_and_feel->theme_override = std::move(theme);
+  }
+}
+
+LookAndFeel::ThemeScope::~ThemeScope() {
+  look_and_feel->theme_override = std::move(previous);
 }
 
 std::string LookAndFeel::find_scoped_key(Component const *c, std::string_view key) {

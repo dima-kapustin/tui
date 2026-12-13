@@ -349,6 +349,13 @@ private:
 
 protected:
   virtual void init() = 0;
+
+  // Called once the theme's values are final: the built-in defaults or a
+  // loaded file/text. A backend that derives drawing state from them (the
+  // sixel raster font and metrics) rebuilds it here.
+  virtual void finalize() {
+  }
+
   virtual void deinit() {
   }
 

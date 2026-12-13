@@ -92,8 +92,10 @@ public:
 
   virtual ~LookAndFeel() = default;
 
+  // The theme in effect: the scoped preview theme while a ThemeScope is
+  // active, otherwise the installed theme.
   std::shared_ptr<Theme> get_theme() const {
-    return this->theme;
+    return this->theme_override ? this->theme_override : this->theme;
   }
 
   // Replaces the theme with a fresh one of this look-and-feel's kind and
@@ -104,6 +106,25 @@ public:
   // applies the overrides in `text`, as Theme::load_text parses them. Used by
   // a program that holds a theme as text (a theme editor) instead of a file.
   void load_theme_text(std::string_view text);
+
+  // A fresh theme of this look-and-feel's kind with the overrides in `text`
+  // applied, without installing it. A caller that paints with the edited
+  // theme without replacing its own uses this.
+  std::shared_ptr<Theme> make_theme_text(std::string_view text) const;
+
+  // Makes `theme` the active theme for the duration: get_theme() and every
+  // LookAndFeel::get call see it, then the previous theme returns. A null
+  // theme leaves the current one active. Nested scopes restore the outer one.
+  class ThemeScope {
+    std::shared_ptr<LookAndFeel> look_and_feel;
+    std::shared_ptr<Theme> previous;
+
+  public:
+    explicit ThemeScope(std::shared_ptr<Theme> theme);
+    ~ThemeScope();
+    ThemeScope(ThemeScope const &) = delete;
+    ThemeScope &operator=(ThemeScope const &) = delete;
+  };
 
   virtual std::shared_ptr<FrameUI> create_frame_ui(Frame *c) = 0;
   virtual std::shared_ptr<PanelUI> create_panel_ui(Panel *c) = 0;
@@ -140,6 +161,7 @@ public:
 
 protected:
   std::shared_ptr<Theme> theme;
+  std::shared_ptr<Theme> theme_override;
 
   // A fresh, uninitialized theme of this look-and-feel's kind (the text or
   // sixel defaults), used by init_theme and load_theme.
@@ -148,6 +170,7 @@ protected:
   void init_theme(std::shared_ptr<Theme> const &theme) {
     this->theme = theme;
     theme->init();
+    theme->finalize();
   }
 
 public:

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <tui++/Char.h>
+
 #include <functional>
 #include <memory>
 #include <string>
@@ -16,8 +18,9 @@ class Menu;
 
 namespace tui::laf {
 
-// The standard Look and Feel menu: Text and Sixel radio items, the current one
-// selected. The group must stay alive for the menu items' models.
+// The standard backend-selection menu: Text and Sixel radio items, the current
+// one selected. The group must stay alive for the menu items' models. A caller
+// that adds another action to the menu passes its own title and mnemonic.
 struct LookAndFeelMenu {
   std::shared_ptr<Menu> menu;
   std::shared_ptr<ButtonGroup> group;
@@ -26,7 +29,8 @@ struct LookAndFeelMenu {
 // Builds the menu above. Choosing a backend different from `current` closes
 // the menu popup and calls `request` with "text" or "sixel"; the caller stops
 // the event loop and applies the switch after it returns.
-LookAndFeelMenu create_look_and_feel_menu(std::string_view current, std::function<void(std::string)> request);
+LookAndFeelMenu create_look_and_feel_menu(std::string_view current, std::function<void(std::string)> request,
+                                          std::string_view title = "Look and Feel", Char mnemonic = Char { 'L' });
 
 // Reinstalls the current look-and-feel on `root` and every descendant. Menus
 // update their popups and combo boxes their dropdowns as part of the walk.

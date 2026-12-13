@@ -17,6 +17,7 @@ class ButtonGroup;
 class Component;
 class MouseEvent;
 class PopupMenu;
+class ScrollPane;
 class TreeTable;
 }
 
@@ -40,6 +41,10 @@ public:
 
   void load_theme(std::string name);
 
+  // Installs the edited document as the editor's own theme. Edits before this
+  // only refresh the preview samples.
+  void apply_edited_theme();
+
 private:
   ThemeEditor(std::string backend, std::shared_ptr<std::string> requested_backend, std::string theme_name);
 
@@ -47,7 +52,7 @@ private:
   void build_menu();
   void install_model();
   void set_show_inherited(bool value);
-  void apply_theme();
+  void refresh_previews();
   void apply_metric_sizes();
   void refresh_status();
   void save();
@@ -87,6 +92,7 @@ private:
 
   std::shared_ptr<std::string> requested_backend;
   std::shared_ptr<tui::Frame> frame;
+  std::shared_ptr<tui::ScrollPane> scroll;
   std::shared_ptr<tui::TreeTable> table;
   std::shared_ptr<tui::PopupMenu> context_menu;
   std::shared_ptr<ThemeTreeModel> model;

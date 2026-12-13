@@ -849,6 +849,26 @@ void test_none_border_and_margin() {
   assert(laf->load_theme({ }));
 }
 
+// A theme made from text changes what LookAndFeel::get sees only while its
+// scope is alive; the installed theme survives.
+void test_theme_scope() {
+  auto laf = screen.get_look_and_feel();
+  assert(laf->load_theme({ }));
+  auto base = laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor");
+  auto installed = laf->get_theme();
+
+  auto preview = laf->make_theme_text("Frame {\n    BackgroundColor: #123456\n}\n");
+  assert(preview);
+  assert(laf->get_theme() == installed);
+  assert(laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor") == base);
+  {
+    laf::LookAndFeel::ThemeScope scope(preview);
+    assert((laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0x12, 0x34, 0x56 }));
+  }
+  assert(laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor") == base);
+  assert(laf->get_theme() == installed);
+}
+
 }
 
 void test_Theme() {
@@ -869,5 +889,6 @@ void test_Theme() {
   test_theme_text_install();
   test_theme_switch();
   test_theme_switch_on_a_frame();
+  test_theme_scope();
   std::fprintf(stderr, "test_Theme: ok\n");
 }

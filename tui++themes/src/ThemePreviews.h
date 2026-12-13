@@ -12,14 +12,16 @@
 
 namespace tui {
 class Component;
+class Theme;
 }
 
 namespace editor {
 
 // Creates and owns the live sample components painted in the third column.
 // A sample is a normal component, detached from the frame, sized by the
-// renderer at paint time. Samples are rebuilt by refresh() after a theme
-// apply, so their UI delegates read the new theme.
+// renderer at paint time. Samples are rebuilt by refresh() from the edited
+// preview theme, so their UI delegates read the edits while the editor keeps
+// the theme it applied.
 class PreviewRegistry {
 public:
   std::shared_ptr<tui::Component> get(std::string const &target);
@@ -36,10 +38,16 @@ public:
   // the whole cell for a filling sample, placed by the span's alignment.
   tui::Rectangle place(std::string const &target, tui::Rectangle const &cell, tui::HorizontalAlignment horizontal, tui::VerticalAlignment vertical);
 
-  void refresh();
+  // Rebuilds every sample from `theme`, the picture of the edited document.
+  void refresh(std::shared_ptr<tui::Theme> theme);
+
+  std::shared_ptr<tui::Theme> get_theme() const {
+    return this->theme;
+  }
 
 private:
   std::unordered_map<std::string, std::shared_ptr<tui::Component>> samples;
+  std::shared_ptr<tui::Theme> theme;
 
   std::shared_ptr<tui::Component> create(std::string const &target);
 };

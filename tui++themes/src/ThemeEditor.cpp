@@ -25,6 +25,7 @@
 #include <tui++/TextField.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TreeTable.h>
+#include <tui++/Viewport.h>
 #include <tui++/table/DefaultTableColumnModel.h>
 
 #include <tui++/event/ActionEvent.h>
@@ -309,6 +310,7 @@ void ThemeEditor::build_ui() {
   auto pane = make_component<ScrollPane>();
   pane->set_name("theme scroll pane");
   pane->set_viewport_view(this->table);
+  this->scroll = pane;
   this->frame->add(pane, BorderLayout::CENTER);
 
   this->status = std::make_shared<StatusLine>();
@@ -542,8 +544,16 @@ void ThemeEditor::build_menu() {
     }
     *requested = std::move(next);
     terminal.shutdown();
-  });
+  }, "Theme", Char { 'T' });
   this->laf_group = laf_choice.group;
+  laf_choice.menu->add_separator();
+  add_item(laf_choice.menu, "Apply Edited Theme", [weak = weak_from_this()] {
+    if (auto app = weak.lock()) {
+      app->apply_edited_theme();
+      app->message = "Applied edited theme";
+      app->refresh_status();
+    }
+  });
 
   auto menu_bar = make_component<MenuBar>();
   menu_bar->add(file_menu);
@@ -585,11 +595,9 @@ void ThemeEditor::load_theme(std::string name) {
   }
   this->dirty = false;
   this->message = "Opened " + this->path;
-  laf::LookAndFeel::get_current()->load_theme_text(this->document->text());
-  this->previews->refresh();
-  laf::update_ui_tree(*this->frame);
+  apply_edited_theme();
+  refresh_previews();
   install_model();
-  apply_metric_sizes();
   this->table->request_focus(FocusEvent::Cause::ACTIVATION);
   this->frame->repaint();
   refresh_status();
@@ -619,8 +627,8 @@ void ThemeEditor::install_model() {
   this->model->add_listener([weak = weak_from_this()](ChangeEvent &) {
     if (auto app = weak.lock()) {
       app->dirty = true;
-      app->message = "Applied";
-      app->apply_theme();
+      app->message = "Edited";
+      app->refresh_previews();
     }
   });
 
@@ -685,11 +693,12 @@ void ThemeEditor::apply_structural_change(std::string message) {
 
   this->dirty = true;
   this->message = std::move(message);
-  laf::LookAndFeel::get_current()->load_theme_text(this->document->text());
-  this->previews->refresh();
-  laf::update_ui_tree(*this->frame);
+  // Rebuilding the model resets the view; a property edit must leave the
+  // tree where the user was looking.
+  auto viewport = this->scroll ? this->scroll->get_viewport() : std::shared_ptr<Viewport> { };
+  auto view_position = viewport ? viewport->get_view_position() : Point { };
+  refresh_previews();
   install_model();
-  apply_metric_sizes();
 
   if (not selected_path.empty()) {
     auto find = [&](std::shared_ptr<ThemeItemNode> const &node, auto &self) -> std::shared_ptr<ThemeItemNode> {
@@ -710,6 +719,9 @@ void ThemeEditor::apply_structural_change(std::string message) {
         this->table->select_cell(size_t(row), selected_column);
       }
     }
+  }
+  if (viewport) {
+    viewport->set_view_position(view_position);
   }
 
   this->frame->repaint();
@@ -1245,6 +1257,7 @@ void ThemeEditor::perform_row_action(RowAction action) {
 }
 
 void ThemeEditor::forward_preview_mouse(MouseEvent &e) {
+  laf::LookAndFeel::ThemeScope scope(this->previews ? this->previews->get_theme() : nullptr);
   auto target = std::shared_ptr<Component> { };
   auto local = Point { };
   auto cell = Rectangle { };
@@ -1330,16 +1343,30 @@ bool ThemeEditor::confirm_discard() {
   return not this->dirty or confirm(this->frame, "Discard unsaved changes?", "Discard");
 }
 
-void ThemeEditor::apply_theme() {
+void ThemeEditor::apply_edited_theme() {
   if (not this->document) {
     return;
   }
   laf::LookAndFeel::get_current()->load_theme_text(this->document->text());
-  this->previews->refresh();
   laf::update_ui_tree(*this->frame);
   apply_metric_sizes();
   this->frame->repaint();
-  refresh_status();
+}
+
+void ThemeEditor::refresh_previews() {
+  if (not this->document or not this->previews) {
+    return;
+  }
+  this->previews->refresh(laf::LookAndFeel::get_current()->make_theme_text(this->document->text()));
+  if (this->table) {
+    // The samples' preferred heights are inputs to the table's row layout, so
+    // re-measure the table after the samples were refreshed, not before.
+    laf::update_ui_tree(*this->table);
+    this->table->revalidate();
+  }
+  if (this->frame) {
+    this->frame->repaint();
+  }
 }
 
 void ThemeEditor::apply_metric_sizes() {
@@ -1432,11 +1459,9 @@ void ThemeEditor::reload() {
   }
   this->dirty = false;
   this->message = "Reloaded";
-  laf::LookAndFeel::get_current()->load_theme_text(this->document->text());
-  this->previews->refresh();
-  laf::update_ui_tree(*this->frame);
+  apply_edited_theme();
+  refresh_previews();
   install_model();
-  apply_metric_sizes();
   this->frame->repaint();
   refresh_status();
 }
@@ -1469,10 +1494,9 @@ void ThemeEditor::set_backend(std::string backend) {
     }
   }
   this->dirty = false;
-  laf::LookAndFeel::get_current()->load_theme_text(this->document->text());
-  this->previews->refresh();
+  apply_edited_theme();
+  refresh_previews();
   install_model();
-  apply_metric_sizes();
   refresh_status();
 }
 

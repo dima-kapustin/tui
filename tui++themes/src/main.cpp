@@ -2,9 +2,9 @@
 //
 // The theme file's block/property tree is the left column; the value editors
 // are the middle column; the third column merges each component's rows into
-// one cell and paints a live sample of that component, centered in it. A
-// commit re-reads the document as the current theme and repaints the editor
-// and every sample.
+// one cell and paints a live sample of that component, centered in it. An
+// edit refreshes the sample column; Theme > Apply Edited Theme installs the
+// document as the editor's own theme.
 //
 //   tui++themes [--log-events] [text|sixel] [theme-name]
 //
@@ -14,7 +14,8 @@
 // commits, Escape cancels. A color cell opens the color chooser, or a list
 // of the file's declared colors when it has any; the first item opens the
 // chooser. File > Open lists the themes of both backends; Save writes only
-// the edited lines. Look and Feel switches the terminal backend live.
+// the edited lines. Theme switches the terminal backend live and applies the
+// edited document to the editor.
 //
 // Hovering a row draws its actions at the right of the Object column: '+' adds
 // a property, 'R' renames a declaration, '-' removes the declaration, reverts
@@ -62,8 +63,9 @@ int usage(char const *program) {
                "': Name' suffix, or ': LineBorder' for a border without one; a blank\n"
                "cell means no inheritance. Double-click/F2 edits a value, or the name\n"
                "of a declaration. A color cell opens the chooser, or the file's declared\n"
-               "colors it may name. File > Open, Save and Reload; Look and Feel switches\n"
-               "the backend; Ctrl+C or File > Exit quits.\n",
+               "colors it may name. File > Open, Save and Reload; Theme > Apply Edited\n"
+               "Theme installs the document, and Text/Sixel switch the backend; Ctrl+C or\n"
+               "File > Exit quits.\n",
                program);
   return 1;
 }
