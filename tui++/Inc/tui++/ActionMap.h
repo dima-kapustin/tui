@@ -1,10 +1,9 @@
 #pragma once
 
 #include <memory>
-#include <ranges>
-#include <algorithm>
 #include <functional>
 #include <unordered_map>
+#include <vector>
 
 #include <tui++/Event.h>
 #include <tui++/Themable.h>
@@ -34,7 +33,9 @@ public:
   virtual std::vector<ActionKey> get_keys() const {
     auto keys = std::vector<ActionKey> { };
     keys.reserve(this->map.size());
-    std::ranges::copy(this->map | std::views::keys, std::back_inserter(keys));
+    for (auto const &entry : this->map) {
+      keys.push_back(entry.first);
+    }
     return keys;
   }
 
@@ -91,7 +92,9 @@ private:
     if (this->parent) {
       this->parent->collect_all_keys(keys);
     }
-    std::ranges::copy(this->map | std::views::keys, std::back_inserter(keys));
+    for (auto const &entry : this->map) {
+      keys.push_back(entry.first);
+    }
   }
 };
 

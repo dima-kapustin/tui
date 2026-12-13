@@ -2,7 +2,7 @@
 
 #include <chrono>
 #include <cstdio>
-#include <iostream>
+#include <iosfwd>
 #include <string>
 
 namespace tui::util {

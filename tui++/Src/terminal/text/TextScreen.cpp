@@ -273,7 +273,7 @@ void TextScreen::move_cursor_by(int lines, int columns) {
 }
 
 void TextScreen::run_event_loop() {
-  event_dispatching_thread_id = std::this_thread::get_id();
+  set_event_dispatching_thread();
 
   // A shutdown stops this loop; a caller that stopped it to reload a theme
   // runs it again, so the new invocation starts with a clean stop flag.

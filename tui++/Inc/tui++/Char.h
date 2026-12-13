@@ -2,7 +2,7 @@
 
 #include <cstring>
 #include <cstdint>
-#include <iostream>
+#include <iosfwd>
 #include <string_view>
 
 #include <tui++/util/utf-8.h>
@@ -100,8 +100,6 @@ public:
 
 static_assert(sizeof(Char) == sizeof(uint64_t));
 
-constexpr std::ostream& operator<<(std::ostream &os, const Char &c) {
-  return os << std::string_view(c);
-}
+std::ostream& operator<<(std::ostream &os, const Char &c);
 
 }

@@ -37,6 +37,7 @@
 #include <cassert>
 #include <chrono>
 #include <cstdio>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <sstream>

@@ -511,7 +511,7 @@ void SixelScreen::add_pass_rect(Rectangle const &rect) {
 }
 
 void SixelScreen::run_event_loop() {
-  event_dispatching_thread_id = std::this_thread::get_id();
+  set_event_dispatching_thread();
 
   // A screen constructed after an earlier loop already took the display over
   // (a text-to-sixel switch) inherits a scrolled alternate buffer: cursor row

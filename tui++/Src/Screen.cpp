@@ -13,13 +13,39 @@
 #include <cstddef>
 #include <cstdio>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <typeinfo>
 #include <utility>
 #include <vector>
 
 namespace tui {
+
+struct Screen::DispatchThread {
+  std::thread::id id;
+};
+
+Screen::Screen() :
+    dispatch_thread(std::make_unique<DispatchThread>()) {
+}
+
+Screen::~Screen() = default;
+
+bool Screen::is_event_dispatching_thread() {
+  // Before any run_event_loop has started -- single-threaded startup, or a
+  // caller driving the dispatch manually -- the calling thread is the only
+  // thread there is, so it counts as the dispatching thread (revalidate()
+  // then schedules its validation pass instead of silently deferring it to a
+  // loop that never runs).
+  return this->dispatch_thread->id == std::thread::id { } //
+      or std::this_thread::get_id() == this->dispatch_thread->id;
+}
+
+void Screen::set_event_dispatching_thread() {
+  this->dispatch_thread->id = std::this_thread::get_id();
+}
 
 namespace {
 

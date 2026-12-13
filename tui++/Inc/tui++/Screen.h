@@ -5,8 +5,8 @@
 #include <tui++/EventQueue.h>
 
 #include <list>
+#include <memory>
 #include <mutex>
-#include <thread>
 #include <vector>
 
 namespace tui {
@@ -34,7 +34,8 @@ class Screen {
   };
 
 protected:
-  std::thread::id event_dispatching_thread_id;
+  struct DispatchThread;
+  std::unique_ptr<DispatchThread> dispatch_thread;
   EventQueue event_queue;
 
   // The pending Timer firings, in no particular order. Timers register and
@@ -124,15 +125,16 @@ private:
   virtual void run_event_loop() = 0;
 
 protected:
-  Screen() = default;
+  Screen();
   Screen(Screen const&) = delete;
   Screen(Screen&&) = delete;
 
-  virtual ~Screen() {
-  }
+  virtual ~Screen();
 
   Screen& operator=(Screen const&) = delete;
   Screen& operator=(Screen&&) = delete;
+
+  void set_event_dispatching_thread();
 
   void post_system(const std::shared_ptr<Event> &event) {
     event->system_generated = true;
@@ -193,15 +195,7 @@ public:
   /**
    * @return true iff the calling thread is the event dispatching thread
    */
-  bool is_event_dispatching_thread() {
-    // Before any run_event_loop has started -- single-threaded startup, or a
-    // caller driving the dispatch manually -- the calling thread is the only
-    // thread there is, so it counts as the dispatching thread (revalidate()
-    // then schedules its validation pass instead of silently deferring it to a
-    // loop that never runs).
-    return event_dispatching_thread_id == std::thread::id {} //
-        or std::this_thread::get_id() == event_dispatching_thread_id;
-  }
+  bool is_event_dispatching_thread();
 
   // Pumps events until `modal_window` is no longer showing: the nested loop a
   // modal dialog's show() runs while the dialog is up. The concrete screens

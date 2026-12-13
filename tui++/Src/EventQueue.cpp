@@ -1,35 +1,58 @@
 #include <tui++/EventQueue.h>
 
+#include <algorithm>
+#include <condition_variable>
+#include <list>
+#include <mutex>
+#include <utility>
+
 namespace tui {
+
+struct EventQueue::Impl {
+  mutable std::mutex mutex;
+  std::list<std::shared_ptr<Event>> queue;
+  std::condition_variable queue_cv;
+};
+
+EventQueue::EventQueue() :
+    impl(std::make_unique<Impl>()) {
+}
+
+EventQueue::~EventQueue() = default;
+
 void EventQueue::push(const std::shared_ptr<Event> &event) {
-  std::unique_lock lock(this->mutex);
-  this->queue.emplace_back(event);
+  std::unique_lock lock(this->impl->mutex);
+  this->impl->queue.emplace_back(event);
   lock.unlock();
-  this->queue_cv.notify_one();
+  this->impl->queue_cv.notify_one();
 }
 
 std::shared_ptr<Event> EventQueue::pop() {
-  std::unique_lock lock(this->mutex);
-  this->queue_cv.wait(lock, [this] {
-    return not this->queue.empty();
+  std::unique_lock lock(this->impl->mutex);
+  this->impl->queue_cv.wait(lock, [this] {
+    return not this->impl->queue.empty();
   });
-  auto event = std::move(this->queue.front());
-  this->queue.pop_front();
+  auto event = std::move(this->impl->queue.front());
+  this->impl->queue.pop_front();
   set_current_event(event);
   return event;
 }
 
 std::shared_ptr<Event> EventQueue::pop(const std::chrono::milliseconds &timeout) {
-  std::unique_lock lock(this->mutex);
-  if (this->queue.empty() and not this->queue_cv.wait_for(lock, timeout, [this] {
-    return not this->queue.empty();
+  std::unique_lock lock(this->impl->mutex);
+  if (this->impl->queue.empty() and not this->impl->queue_cv.wait_for(lock, timeout, [this] {
+    return not this->impl->queue.empty();
   })) {
     return {};
   }
-  auto event = std::move(this->queue.front());
-  this->queue.pop_front();
+  auto event = std::move(this->impl->queue.front());
+  this->impl->queue.pop_front();
   set_current_event(event);
   return event;
+}
+
+bool EventQueue::empty() const {
+  return this->impl->queue.empty();
 }
 
 void EventQueue::set_current_event(std::shared_ptr<Event> const &event) {

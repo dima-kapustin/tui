@@ -4,7 +4,7 @@
 #include <csignal>
 #include <optional>
 #include <variant>
-#include <iostream>
+#include <iosfwd>
 #include <functional>
 #include <memory>
 #include <string>

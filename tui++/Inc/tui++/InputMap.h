@@ -1,6 +1,5 @@
 #pragma once
 
-#include <ranges>
 #include <memory>
 #include <vector>
 #include <optional>
@@ -50,7 +49,9 @@ public:
   std::vector<KeyStroke> get_keys() const {
     auto keys = std::vector<KeyStroke> { };
     keys.reserve(this->map.size());
-    std::ranges::copy(this->map | std::views::keys, std::back_inserter(keys));
+    for (auto const &entry : this->map) {
+      keys.push_back(entry.first);
+    }
     return keys;
   }
 
@@ -74,7 +75,9 @@ private:
     if (this->parent) {
       this->parent->collect_all_keys(keys);
     }
-    std::ranges::copy(this->map | std::views::keys, std::back_inserter(keys));
+    for (auto const &entry : this->map) {
+      keys.push_back(entry.first);
+    }
   }
 };
 
