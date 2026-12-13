@@ -179,6 +179,10 @@ void TreeTable::set_expanded(std::shared_ptr<TreeNode> const &node, bool expande
   if (not node or node->is_leaf() or is_expanded(node) == expanded) {
     return;
   }
+  // The hidden root has no row to toggle and its children are the top level.
+  if (not this->root_visible and node == this->tree_table_model->get_root()) {
+    return;
+  }
 
   auto source = shared_from_this();
   auto event = TreeExpansionEvent { source, node, //
@@ -312,8 +316,26 @@ Rectangle TreeTable::get_handle_bounds(size_t row) const {
 }
 
 void TreeTable::rebuild_rows() {
-  auto flattening = flatten_tree_rows(this->tree_table_model->get_root(), this->expanded_nodes);
+  auto flattening = flatten_tree_rows(this->tree_table_model->get_root(), this->expanded_nodes, this->root_visible);
   this->rows = std::move(flattening.rows);
+}
+
+void TreeTable::set_root_visible(bool visible) {
+  if (this->root_visible == visible) {
+    return;
+  }
+  this->root_visible = visible;
+  if (is_editing()) {
+    stop_editing(false);
+  }
+  auto selected = get_selection_model()->get_selected_cell();
+  auto selected_node = selected ? get_node_at_row(selected->row) : nullptr;
+  auto selected_column = selected ? selected->column : get_tree_column();
+  rebuild_rows();
+  refresh_content_size();
+  // Rows shift by one, and a selected root has no row: follow the node.
+  sync_rows(selected_node, selected_column, std::nullopt, nullptr, -1);
+  repaint();
 }
 
 void TreeTable::sync_rows(std::shared_ptr<TreeNode> const &selected_node, size_t selected_column, std::optional<TableCell> edited, std::shared_ptr<TreeNode> const &edited_node, int fallback_row) {

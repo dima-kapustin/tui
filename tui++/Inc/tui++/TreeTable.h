@@ -53,6 +53,14 @@ public:
   std::shared_ptr<TreeNode> get_node_at_row(size_t row) const;
   int get_row_for_node(std::shared_ptr<TreeNode> const &node) const;
 
+  // Whether the model's root paints as a row. A hidden root's children are
+  // the top-level rows; the root itself stays expanded and a selection on it
+  // is cleared, because it has no row to show it on.
+  void set_root_visible(bool visible);
+  bool is_root_visible() const {
+    return this->root_visible;
+  }
+
   bool is_expanded(std::shared_ptr<TreeNode> const &node) const;
   void set_expanded(std::shared_ptr<TreeNode> const &node, bool expanded);
   void expand_row(size_t row);
@@ -107,6 +115,7 @@ private:
   std::unordered_set<TreeNode const *> expanded_nodes;
   std::vector<SubtreeSpan> subtree_spans;
   size_t tree_column = 0;
+  bool root_visible = true;
 
   size_t get_declared_span_count() const override;
   TableSpan get_declared_span_at(size_t index) const override;

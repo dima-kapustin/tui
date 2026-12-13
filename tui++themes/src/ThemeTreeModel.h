@@ -17,7 +17,8 @@
 namespace editor {
 
 // One row of the editor's tree. A real row points at the ThemeDocument node it
-// wraps; the root and the Global group are view-level nodes. The cached cell
+// wraps; the root and the Global group are view-level nodes, and the editor
+// hides the root so its children are the top-level rows. The cached cell
 // values are refreshed from the document whenever the model changes.
 class ThemeItemNode: public tui::TreeNode, public std::enable_shared_from_this<ThemeItemNode> {
 public:

@@ -623,6 +623,8 @@ void ThemeEditor::install_model() {
   }
 
   this->model = std::make_shared<ThemeTreeModel>(this->document, this->show_inherited, this->removed_properties);
+  // The root is a view holder: its children are the top-level rows.
+  this->table->set_root_visible(false);
   this->table->set_tree_table_model(this->model);
   this->model->add_listener([weak = weak_from_this()](ChangeEvent &) {
     if (auto app = weak.lock()) {
@@ -633,7 +635,6 @@ void ThemeEditor::install_model() {
   });
 
   auto root = this->model->get_root_item();
-  this->table->set_expanded(root, true);
   auto restore = [&](std::shared_ptr<ThemeItemNode> const &node, auto &self) -> void {
     if (not node->is_root()) {
       auto key = node->is_global() ? std::string("Global") : node->path;

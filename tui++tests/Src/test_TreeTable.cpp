@@ -188,6 +188,38 @@ void test_TreeTable() {
   CHECK(not tree_table->is_expanded(src));
   CHECK(tree_table->get_tree_column() == 0);
 
+  // ---- a hidden root's children are the top-level rows ----
+  auto hidden_root = make_tree_table_node("root");
+  auto hidden_first = make_tree_table_node("first");
+  hidden_first->add(make_tree_table_node("first child"));
+  hidden_root->add(hidden_first);
+  hidden_root->add(make_tree_table_node("second"));
+  auto hidden_table = make_component<TreeTable>();
+  hidden_table->set_column_model(columns);
+  hidden_table->set_tree_table_model(std::make_shared<DefaultTreeTableModel>(hidden_root));
+  CHECK(hidden_table->is_root_visible());
+  CHECK(hidden_table->get_row_count() == 3);
+  hidden_table->set_root_visible(false);
+  CHECK(not hidden_table->is_root_visible());
+  CHECK(hidden_table->get_row_count() == 2);
+  CHECK(hidden_table->get_node_at_row(0) == hidden_first);
+  CHECK(hidden_table->get_row_depth(0) == 0);
+  CHECK(hidden_table->get_row_for_node(hidden_root) == -1);
+
+  // The hidden root stays expanded; a collapse cannot leave the tree blank.
+  hidden_table->set_expanded(hidden_root, false);
+  CHECK(hidden_table->is_expanded(hidden_root));
+  CHECK(hidden_table->get_row_count() == 2);
+
+  // A root selection has no row to show on, so hiding the root clears it.
+  hidden_table->set_root_visible(true);
+  CHECK(hidden_table->get_row_count() == 3);
+  hidden_table->select_cell(0, 0);
+  CHECK((hidden_table->get_selection_model()->get_selected_cell() == TableCell { 0, 0 }));
+  hidden_table->set_root_visible(false);
+  CHECK(not hidden_table->get_selection_model()->get_selected_cell());
+  CHECK(hidden_table->get_row_count() == 2);
+
   // Cell values come from the node's columns, including the tree column.
   CHECK((tree_table->get_value_at(1, 0) == CellValue { "src" }));
   CHECK((tree_table->get_value_at(1, 1) == CellValue { "dir" }));

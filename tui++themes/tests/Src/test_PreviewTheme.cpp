@@ -85,6 +85,14 @@ void run_preview_theme() {
   auto model = std::dynamic_pointer_cast<editor::ThemeTreeModel>(table->get_tree_table_model());
   assert(model);
 
+  // The root is a view holder: its children open the view, Global first, and
+  // the root itself has no row.
+  assert(not table->is_root_visible());
+  assert(table->get_row_for_node(model->get_root_item()) < 0);
+  auto global = model->get_root_item()->children.front();
+  assert(global->is_global());
+  assert(table->get_node_at_row(0) == global);
+
   auto split = find_item(model->get_root_item(), "SplitPane");
   auto pane = find_item(model->get_root_item(), "SplitPane.Pane");
   auto border = find_item(model->get_root_item(), "SplitPane.Pane.Border");

@@ -279,21 +279,8 @@ void Tree::selection_changed(TreeSelectionEvent &e) {
 
 void Tree::rebuild_rows() {
   auto root = this->model->get_root();
-  // The hidden root must stay open: its children are the top-level rows, and
-  // collapsing it would leave the tree blank.
-  if (not this->root_visible and root) {
-    this->expanded_nodes.insert(root.get());
-  }
-  auto flattening = flatten_tree_rows(root, this->expanded_nodes);
+  auto flattening = flatten_tree_rows(root, this->expanded_nodes, this->root_visible);
   this->rows = std::move(flattening.rows);
-  if (not this->root_visible and not this->rows.empty() and this->rows.front().node == root) {
-    this->rows.erase(this->rows.begin());
-    for (auto &row : this->rows) {
-      if (row.depth > 0) {
-        --row.depth;
-      }
-    }
-  }
 
   // A selection may be hidden under a collapsed ancestor, or be the root
   // that has no row; it is cleared only when the node is gone from the view.

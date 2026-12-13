@@ -317,6 +317,41 @@ Button {
   assert(session.document->text().find("Primary: Color #112233") != std::string::npos);
 }
 
+// The tree lists the Global group first and sorts the component blocks by
+// name; the declarations inside Global sort the same way. The document keeps
+// the file order Save writes.
+void test_root_children_sorted() {
+  auto session = Session { R"(
+Zebra {
+}
+Font {
+    Size: 16
+}
+Thin: LineBorder {
+}
+Accent: Color #112233
+Apple {
+}
+)" };
+
+  auto root = session.model->get_root_item();
+  assert(root->children.size() == 3); // Global, Apple, Zebra
+  assert(root->children[0]->is_global());
+  assert(root->children[1]->name == "Apple");
+  assert(root->children[2]->name == "Zebra");
+
+  auto global = session.global();
+  assert(global->children.size() == 3);
+  assert(global->children[0]->name == "Accent");
+  assert(global->children[1]->name == "Font");
+  assert(global->children[2]->name == "Thin");
+
+  // Sorting is the view's, not the document's: Save keeps the written order.
+  auto text = session.document->text();
+  assert(text.find("Zebra {") < text.find("Font {"));
+  assert(text.find("Font {") < text.find("Thin: LineBorder"));
+}
+
 }
 
 void test_EditorModel() {
@@ -327,4 +362,5 @@ void test_EditorModel() {
   test_rename_default_keeps_its_role();
   test_block_value_shows_named_base_only();
   test_rename_declaration_updates_view();
+  test_root_children_sorted();
 }

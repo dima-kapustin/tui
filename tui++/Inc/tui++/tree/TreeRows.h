@@ -23,13 +23,19 @@ struct TreeFlattening {
 // Flattens `root`'s visible preorder rows and prunes `expanded` to the nodes
 // the model still reaches.
 //   - A node's children follow it only while the node is in `expanded`.
+//   - A hidden root stays expanded and its row is dropped, so its children are
+//     the top-level rows and every remaining depth drops by one.
 //   - The pruning pass walks the whole model, so an expansion hidden under a
 //     collapsed ancestor survives the rebuild.
 //   - A visited set keeps a custom model with a cyclic parent/child relation
 //     finite (the default node rejects such inserts).
 // Shared by Tree and TreeTable: both keep expansion in the view and need the
-// same hidden-node and cycle behavior.
-inline TreeFlattening flatten_tree_rows(std::shared_ptr<TreeNode> const &root, std::unordered_set<TreeNode const *> &expanded) {
+// same hidden-node, hidden-root and cycle behavior.
+inline TreeFlattening flatten_tree_rows(std::shared_ptr<TreeNode> const &root, std::unordered_set<TreeNode const *> &expanded, bool root_visible = true) {
+  // The hidden root must stay open: collapsing it would leave the view blank.
+  if (not root_visible and root) {
+    expanded.insert(root.get());
+  }
   auto result = TreeFlattening { };
 
   auto reachable = std::unordered_set<TreeNode const *> { };
@@ -77,6 +83,12 @@ inline TreeFlattening flatten_tree_rows(std::shared_ptr<TreeNode> const &root, s
     }
   }
   result.rows = std::move(rows);
+  if (not root_visible and not result.rows.empty() and result.rows.front().node == root) {
+    result.rows.erase(result.rows.begin());
+    for (auto &row : result.rows) {
+      --row.depth;
+    }
+  }
   return result;
 }
 

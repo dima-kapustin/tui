@@ -1,10 +1,11 @@
 // tui++themes - a WYSIWYG editor for the text and sixel theme files.
 //
-// The theme file's block/property tree is the left column; the value editors
-// are the middle column; the third column merges each component's rows into
-// one cell and paints a live sample of that component, centered in it. An
-// edit refreshes the sample column; Theme > Apply Edited Theme installs the
-// document as the editor's own theme.
+// The theme file's block/property tree is the left column: the Global group
+// lists the file's declarations, and the component blocks follow by name. The
+// value editors are the middle column; the third column merges each
+// component's rows into one cell and paints a live sample of that component,
+// centered in it. An edit refreshes the sample column; Theme > Apply Edited
+// Theme installs the document as the editor's own theme.
 //
 //   tui++themes [--log-events] [text|sixel] [theme-name]
 //
@@ -56,12 +57,13 @@ int usage(char const *program) {
                "  theme-name    a .tui file in .tui/laf/<backend> (default: light)\n"
                "  --log-events  write the event/resize/graphics history to stderr\n"
                "\n"
-               "The Object column is the theme file tree, Value edits it, and Preview\n"
-               "merges a component's rows and paints its live sample in them. Hover a row\n"
-               "for its actions: '+' adds a property, 'R' renames a declaration, '-'\n"
-               "removes it or reverts the property. A block's value cell shows its\n"
-               "': Name' suffix, or ': LineBorder' for a border without one; a blank\n"
-               "cell means no inheritance. Double-click/F2 edits a value, or the name\n"
+               "The Object column is the file's tree: the Global group lists its\n"
+               "declarations, and the component blocks follow by name. Value edits a\n"
+               "row, and Preview merges a component's rows and paints its live sample\n"
+               "in them. Hover a row for its actions: '+' adds a property, 'R' renames a\n"
+               "declaration, '-' removes it or reverts the property. A block's value cell\n"
+               "shows its ': Name' suffix, or ': LineBorder' for a border without one; a\n"
+               "blank cell means no inheritance. Double-click/F2 edits a value, or the name\n"
                "of a declaration. A color cell opens the chooser, or the file's declared\n"
                "colors it may name. File > Open, Save and Reload; Theme > Apply Edited\n"
                "Theme installs the document, and Text/Sixel switch the backend; Ctrl+C or\n"

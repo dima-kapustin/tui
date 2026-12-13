@@ -43,6 +43,12 @@ bool is_global_item(tui::ThemeDocument::NodePtr const &node) {
   return node->get_name() == "Font" or node->get_name() == "Shadow" or node->is_declaration();
 }
 
+// Display order inside a view-level group; the document keeps the order its
+// lines were written in.
+bool by_name(std::shared_ptr<ThemeItemNode> const &left, std::shared_ptr<ThemeItemNode> const &right) {
+  return left->name < right->name;
+}
+
 // Rewrites a border block's fields to the class the header now names. The
 // fields of the class left behind are meaningless for the new one; colors
 // that have no fixed default follow the owning component.
@@ -193,6 +199,11 @@ ThemeTreeModel::ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, boo
     }
   }
   add_removed_children(*global);
+  // Global stays first - it is a view-level group, not a theme block - and the
+  // rest of the root's children sort by name, as do the declarations inside
+  // Global. Save still writes the document's file order.
+  std::sort(this->root->children.begin() + 1, this->root->children.end(), by_name);
+  std::sort(global->children.begin(), global->children.end(), by_name);
   refresh();
 }
 
@@ -614,6 +625,11 @@ void ThemeTreeModel::value_changed(std::shared_ptr<tui::TreeNode> const &node, s
       }
     };
     update(*item, update);
+    // A renamed declaration moves to its place in the sorted Global group; the
+    // change event rebuilds the rows and follows the selected node.
+    if (auto parent = item->parent.lock(); parent and parent->is_global()) {
+      std::sort(parent->children.begin(), parent->children.end(), by_name);
+    }
     refresh();
     fire_event<tui::ChangeEvent>(shared_from_this());
     return;
