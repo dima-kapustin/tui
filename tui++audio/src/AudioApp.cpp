@@ -27,6 +27,7 @@
 #include <tui++/ToggleButton.h>
 #include <tui++/audio/AudioFormat.h>
 #include <tui++/audio/AudioPlayer.h>
+#include <tui++/audio/LevelBar.h>
 #include <tui++/audio/Microphone.h>
 #include <tui++/audio/Sound.h>
 #include <tui++/event/ActionEvent.h>
@@ -153,6 +154,7 @@ void AudioApp::build_ui() {
   this->gain = tui::make_component<tui::Slider>(0, 400);
   this->volume = tui::make_component<tui::Slider>(0, 100);
   this->signal = tui::make_component<tui::SignalWave>();
+  this->level = tui::make_component<tui::LevelBar>(tui::Orientation::HORIZONTAL);
   this->status = tui::make_component<tui::StatusBar>();
 
   this->record_button->set_text("Record");
@@ -236,7 +238,14 @@ void AudioApp::build_ui() {
   auto center = tui::make_component<tui::Panel>();
   center->set_layout(std::make_shared<tui::BorderLayout>());
   center->add(this->signal, tui::BorderLayout::NORTH);
-  center->add(this->progress, tui::BorderLayout::SOUTH);
+
+  // The wave is the glanceable state; the bar under it keeps the precise
+  // level. Both read the same post-gain meter.
+  auto meters = tui::make_component<tui::Panel>();
+  meters->set_layout(std::make_shared<tui::BorderLayout>());
+  meters->add(this->level, tui::BorderLayout::NORTH);
+  meters->add(this->progress, tui::BorderLayout::SOUTH);
+  center->add(meters, tui::BorderLayout::CENTER);
   content->add(center, tui::BorderLayout::CENTER);
   content->add(this->status, tui::BorderLayout::SOUTH);
 
@@ -376,6 +385,7 @@ void AudioApp::stop_recording() {
   this->microphone->close();
   this->signal->set_state(tui::SignalWave::State::IDLE);
   this->signal->set_level(0, 0);
+  this->level->set_level(0);
   // Clear the selected state before the UI update: set_text also fires a
   // ChangeEvent, and the listener must not see a selected toggle after the
   // recording flag has been cleared.
@@ -411,6 +421,7 @@ void AudioApp::tick_recording() {
   auto const max_frames = std::size_t(MAX_RECORD_SECONDS) * tui::AUDIO_SAMPLE_RATE;
   this->signal->set_level(this->microphone->get_level(),
                           double(frames) / tui::AUDIO_SAMPLE_RATE);
+  this->level->set_level(this->microphone->get_level());
   auto text = std::array<char, 64> { };
   std::snprintf(text.data(), text.size(), "Recording %.1f / %d.0 s", double(frames) / tui::AUDIO_SAMPLE_RATE,
                 MAX_RECORD_SECONDS);

@@ -19,9 +19,10 @@ Milestone 1 is implemented and tested: Phase 2 (the project skeleton,
 Milestone 2 adds the core `AudioDuplex`, `UdpSocket`/`VoiceTransport`,
 `VoiceSession` and the first call app, `tui++chat/apps/tui++voice`; the project
 is now part of the root super-build behind `TUI_ENABLE_CHAT`. Adaptive jitter
-depth and device enumeration are in as well, and the call and recorder meters
-are the `SignalWave` sine strip. Remaining: the manual two-process LAN call on
-real audio hardware; the video work follows Phases 4 and 5.
+depth and device enumeration are in as well, and the call meter and the
+recorder's wave above its level bar are the `SignalWave` sine strip. Remaining:
+the manual two-process LAN call on real audio hardware; the video work follows
+Phases 4 and 5.
 
 ## Boundary
 
@@ -273,9 +274,9 @@ struct VoicePacketHeader {
   defaults, theme-file blocks and `test_Theme` coverage.
 - Voice activity: core `SignalWave` draws a dense sine whose amplitude is the
   input level and whose crests scroll with time; the `LIVE`/`MUTED`/`IDLE`
-  colors are theme keys. It replaces the `LevelBar` meter in `tui++voice` and
-  `tui++audio`; the text delegate uses three rows of eighth-block glyphs and
-  the sixel delegate a pixel column.
+  colors are theme keys. It replaces the `LevelBar` in `tui++voice`; the
+  recorder keeps the precise bar under the wave. The text delegate uses three
+  rows of eighth-block glyphs and the sixel delegate a pixel column.
 - Voice notes: core `Sound::save_wav` (miniaudio's WAV encoder) is a small
   follow-up to the recorder app.
 
