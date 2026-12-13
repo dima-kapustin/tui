@@ -2,6 +2,7 @@
 
 #include <tui++/Image.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -52,6 +53,7 @@ struct Camera::Impl {
   AVPacket *packet = nullptr;
   AVFrame *decoded = nullptr;
   SwsContext *sws = nullptr;
+  SwsContext *preview_sws = nullptr;
   int stream_index = -1;
   int width = 0;
   int height = 0;
@@ -59,9 +61,13 @@ struct Camera::Impl {
 
   std::jthread worker;
   std::atomic<bool> running { false };
+  std::atomic<int> preview_width { 0 };
+  std::atomic<int> preview_color_bits { 8 };
   bool active = false;
 
   std::optional<CameraFrame> latest_frame;
+  std::optional<CameraFrame> preview_frame;
+  std::chrono::steady_clock::time_point latest_capture_at;
   std::uint64_t sequence = 0;
   std::uint64_t read_sequence = 0;
   std::chrono::steady_clock::time_point started;
@@ -71,7 +77,46 @@ struct Camera::Impl {
     this->error = std::move(message);
   }
 
-  void publish(AVFrame *frame) {
+  // The preview twin of a captured image: scaled down to at most `width`
+  // pixels and with each RGB channel quantized to `bits` bits. It is the image
+  // latest() serves and a chat would send; read() keeps the captured one.
+  std::shared_ptr<Image const> make_preview(Image const &source, int width, int bits) {
+    auto const source_width = source.get_width();
+    auto const source_height = source.get_height();
+    auto const target_width = width > 0 ? std::min(width, source_width) : source_width;
+    auto const target_height = std::max(1, int(std::int64_t(source_height) * target_width / source_width));
+
+    this->preview_sws = sws_getCachedContext(
+        this->preview_sws, source_width, source_height, AV_PIX_FMT_RGBA,
+        target_width, target_height, AV_PIX_FMT_RGBA, SWS_FAST_BILINEAR,
+        nullptr, nullptr, nullptr);
+    if (not this->preview_sws) {
+      return { };
+    }
+
+    auto pixels = std::vector<std::uint8_t>(
+        std::size_t(target_width) * std::size_t(target_height) * 4);
+    std::uint8_t const *source_data[4] = {
+      source.get_pixels().data(), nullptr, nullptr, nullptr
+    };
+    int source_linesize[4] = { source_width * 4, 0, 0, 0 };
+    std::uint8_t *destination[4] = { pixels.data(), nullptr, nullptr, nullptr };
+    int destination_linesize[4] = { target_width * 4, 0, 0, 0 };
+    sws_scale(this->preview_sws, source_data, source_linesize, 0, source_height,
+              destination, destination_linesize);
+
+    if (bits < 8) {
+      auto const mask = std::uint8_t(0xFF << (8 - bits));
+      for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        pixels[i] &= mask;
+        pixels[i + 1] &= mask;
+        pixels[i + 2] &= mask;
+      }
+    }
+    return Image::from_rgba(target_width, target_height, std::move(pixels));
+  }
+
+  void publish(AVFrame *frame, std::chrono::steady_clock::time_point captured_at) {
     auto const width = frame->width;
     auto const height = frame->height;
     if (width <= 0 or height <= 0) {
@@ -99,13 +144,22 @@ struct Camera::Impl {
       return;
     }
 
+    auto preview = std::shared_ptr<Image const> { image };
+    auto const preview_width = this->preview_width.load(std::memory_order_relaxed);
+    auto const color_bits = this->preview_color_bits.load(std::memory_order_relaxed);
+    if (preview_width > 0 or color_bits < 8) {
+      if (auto scaled = this->make_preview(*image, preview_width, color_bits)) {
+        preview = std::move(scaled);
+      }
+    }
+
     auto const timestamp =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                      this->started)
-            .count();
+        std::chrono::duration<double>(captured_at - this->started).count();
     {
       std::lock_guard lock(this->mutex);
       this->latest_frame = CameraFrame { std::move(image), timestamp };
+      this->preview_frame = CameraFrame { std::move(preview), timestamp };
+      this->latest_capture_at = captured_at;
       this->width = width;
       this->height = height;
       ++this->sequence;
@@ -122,12 +176,16 @@ struct Camera::Impl {
         }
         break;
       }
+      // The capture time is when the packet left the device: every frame
+      // decoded from it inherits it, so timestamps do not grow with the
+      // decode/convert cost that follows.
+      auto const captured_at = std::chrono::steady_clock::now();
 
       if (this->packet->stream_index == this->stream_index) {
         auto send = avcodec_send_packet(this->codec, this->packet);
         if (send == AVERROR(EAGAIN)) {
           while (avcodec_receive_frame(this->codec, this->decoded) == 0) {
-            this->publish(this->decoded);
+            this->publish(this->decoded, captured_at);
             av_frame_unref(this->decoded);
           }
           send = avcodec_send_packet(this->codec, this->packet);
@@ -139,7 +197,7 @@ struct Camera::Impl {
         }
 
         while (avcodec_receive_frame(this->codec, this->decoded) == 0) {
-          this->publish(this->decoded);
+          this->publish(this->decoded, captured_at);
           av_frame_unref(this->decoded);
         }
       }
@@ -225,12 +283,13 @@ bool Camera::open(std::string const &device) {
     return false;
   }
 
-  // DirectShow's default real-time buffer is too small for 1080p frames when
-  // the encoder briefly blocks; a larger buffer keeps the capture from
-  // dropping frames.
+  // About two 1080p frames. A much larger buffer would absorb a slow consumer
+  // as a growing backlog: the preview would then show old frames instead of
+  // dropping them. Dropped frames are safe -- the recorder derives every PTS
+  // from the wall-clock timestamp, so a gap stays in sync.
   AVDictionary *options = nullptr;
 #if defined(_WIN32)
-  av_dict_set(&options, "rtbufsize", "100000000", 0);
+  av_dict_set(&options, "rtbufsize", "16000000", 0);
 #endif
   auto result = avformat_open_input(&this->impl->format, input_name.c_str(),
                                     input_format, &options);
@@ -320,6 +379,10 @@ void Camera::close() {
     sws_freeContext(this->impl->sws);
     this->impl->sws = nullptr;
   }
+  if (this->impl->preview_sws) {
+    sws_freeContext(this->impl->preview_sws);
+    this->impl->preview_sws = nullptr;
+  }
   if (this->impl->codec) {
     avcodec_free_context(&this->impl->codec);
   }
@@ -332,6 +395,8 @@ void Camera::close() {
   this->impl->height = 0;
   this->impl->frame_rate = 0;
   this->impl->latest_frame.reset();
+  this->impl->preview_frame.reset();
+  this->impl->latest_capture_at = { };
   this->impl->sequence = 0;
   this->impl->read_sequence = 0;
   this->impl->active = false;
@@ -355,6 +420,8 @@ bool Camera::start() {
   }
   this->impl->error.clear();
   this->impl->latest_frame.reset();
+  this->impl->preview_frame.reset();
+  this->impl->latest_capture_at = { };
   this->impl->sequence = 0;
   this->impl->read_sequence = 0;
   this->impl->started = std::chrono::steady_clock::now();
@@ -396,6 +463,21 @@ double Camera::get_frame_rate() const {
   return this->impl->frame_rate;
 }
 
+void Camera::set_preview_format(int width, int color_bits) {
+  this->impl->preview_width.store(std::max(0, width), std::memory_order_relaxed);
+  this->impl->preview_color_bits.store(std::clamp(color_bits, 1, 8), std::memory_order_relaxed);
+}
+
+double Camera::get_frame_age() const {
+  std::lock_guard lock(this->impl->mutex);
+  if (not this->impl->latest_frame) {
+    return 0;
+  }
+  return std::chrono::duration<double>(
+             std::chrono::steady_clock::now() - this->impl->latest_capture_at)
+      .count();
+}
+
 std::optional<CameraFrame> Camera::read() {
   std::unique_lock lock(this->impl->mutex);
   this->impl->cv.wait(lock, [this] {
@@ -411,7 +493,7 @@ std::optional<CameraFrame> Camera::read() {
 
 std::optional<CameraFrame> Camera::latest() {
   std::lock_guard lock(this->impl->mutex);
-  return this->impl->latest_frame;
+  return this->impl->preview_frame;
 }
 
 #else
@@ -427,6 +509,10 @@ Camera::~Camera() = default;
 bool Camera::is_available() { return false; }
 
 void Camera::set_log_level(LogLevel) { }
+
+void Camera::set_preview_format(int, int) { }
+
+double Camera::get_frame_age() const { return 0; }
 
 bool Camera::open(std::string const &) { return false; }
 

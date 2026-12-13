@@ -10,7 +10,8 @@ class Image;
 
 namespace tui::camera {
 
-// One decoded camera frame: RGBA pixels and seconds since start().
+// One decoded camera frame: RGBA pixels and seconds from start() to when the
+// frame was read from the device.
 struct CameraFrame {
   std::shared_ptr<tui::Image const> image;
   double timestamp = 0;
@@ -70,13 +71,26 @@ public:
   int get_height() const;
   double get_frame_rate() const;
 
+  // Controls the image latest() returns; read() keeps the captured size and
+  // precision. `width` > 0 scales the preview down to at most that many pixels
+  // wide, and `color_bits` (1..8) quantizes each RGB channel -- the two knobs a
+  // preview or a video chat trades quality for latency with. 0 and 8 keep the
+  // capture exactly. Set before start().
+  void set_preview_format(int width, int color_bits = 8);
+
   // Blocks until a new frame is decoded, the camera stops, or no frame has
   // arrived yet. The returned image is shared; the timestamp is in seconds
   // since start().
   std::optional<CameraFrame> read();
 
-  // The latest decoded frame without consuming it, for a live preview.
+  // The latest frame in the preview format (see set_preview_format) without
+  // consuming it, for a live preview.
   std::optional<CameraFrame> latest();
+
+  // Seconds since the latest frame was read from the device. The preview can
+  // show nothing newer; a growing value means the decode or the display path
+  // is behind the capture.
+  double get_frame_age() const;
 
   struct Impl;
 

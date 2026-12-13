@@ -57,6 +57,8 @@ struct CameraRecorder::Impl {
   bool started = false;
   std::chrono::steady_clock::time_point started_at;
   double last_elapsed = 0;
+  int preview_width = 0;
+  int preview_color_bits = 8;
 
   AVFormatContext *format = nullptr;
   AVStream *video_stream = nullptr;
@@ -481,6 +483,8 @@ bool CameraRecorder::start(std::string const &camera_device,
     this->impl->cleanup(true);
     return false;
   }
+  this->impl->camera->set_preview_format(this->impl->preview_width,
+                                         this->impl->preview_color_bits);
   auto const width = this->impl->camera->get_width();
   auto const height = this->impl->camera->get_height();
   auto const frame_rate = this->impl->camera->get_frame_rate();
@@ -604,6 +608,15 @@ void CameraRecorder::stop() {
   this->impl->close_output();
 }
 
+void CameraRecorder::set_preview_format(int width, int color_bits) {
+  this->impl->preview_width = width;
+  this->impl->preview_color_bits = color_bits;
+}
+
+double CameraRecorder::get_preview_age() const {
+  return this->impl->camera ? this->impl->camera->get_frame_age() : 0;
+}
+
 bool CameraRecorder::is_recording() const {
   return this->impl->recording.load(std::memory_order_relaxed);
 }
@@ -663,6 +676,13 @@ bool CameraRecorder::start(std::string const &, std::filesystem::path const &) {
 }
 
 void CameraRecorder::stop() {
+}
+
+void CameraRecorder::set_preview_format(int, int) {
+}
+
+double CameraRecorder::get_preview_age() const {
+  return 0;
 }
 
 bool CameraRecorder::is_recording() const {

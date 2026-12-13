@@ -35,10 +35,15 @@ void test_Camera() {
   CHECK(not camera.is_open());
   CHECK(not camera.is_active());
 
+  // The preview format and age stay inert without a device.
+  camera.set_preview_format(640, 6);
+  CHECK(camera.get_frame_age() == 0);
+
   // The recorder's defaults hold without a device, exactly like the camera's.
   CameraRecorder recorder;
   CHECK(not recorder.is_recording());
   CHECK(recorder.get_elapsed() == 0);
+  CHECK(recorder.get_preview_age() == 0);
   CHECK(recorder.get_output().empty());
   CHECK(not recorder.latest_preview());
 
