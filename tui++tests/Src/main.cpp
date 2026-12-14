@@ -97,6 +97,7 @@ void test_SignalWave();
 void test_Audio();
 void test_AudioDuplex();
 void test_AudioDevice();
+void test_VoiceRecorder();
 void test_Camera();
 void test_VideoView();
 void test_Shadow();
@@ -210,6 +211,7 @@ int main(int argc, char *argv[]) {
   test_Audio();
   test_AudioDuplex();
   test_AudioDevice();
+  test_VoiceRecorder();
   test_Camera();
   test_VideoView();
   test_Shadow();

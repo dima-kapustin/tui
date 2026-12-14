@@ -61,29 +61,37 @@ endif()
 # without FFmpeg, Sound also decodes WAV/MP3/FLAC through it. The option is ON
 # by default: a build without the library fails with an explicit message
 # instead of silently producing audio types that cannot open a device.
+#
+# A consumer that pins its own miniaudio (pda builds the library with clang-cl)
+# may define a `miniaudio` target before adding tui++. That target is linked as
+# is and the pkg-config/find search is skipped, so a system package cannot
+# replace the pinned one.
 option(TUI_ENABLE_AUDIO "Build the miniaudio-backed playback, capture and WAV/MP3/FLAC decoding" ON)
 
 if(TUI_ENABLE_AUDIO)
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(MINIAUDIO QUIET IMPORTED_TARGET miniaudio)
-    endif()
-    if(NOT MINIAUDIO_FOUND)
-        find_path(MINIAUDIO_INCLUDE_DIR NAMES miniaudio/miniaudio.h)
-        find_library(MINIAUDIO_LIBRARY NAMES miniaudio)
-        if(MINIAUDIO_INCLUDE_DIR AND MINIAUDIO_LIBRARY)
-            set(MINIAUDIO_FOUND TRUE)
-            set(MINIAUDIO_INCLUDE_DIRS "${MINIAUDIO_INCLUDE_DIR}")
-            set(MINIAUDIO_LIBRARIES "${MINIAUDIO_LIBRARY}")
+    if(NOT TARGET miniaudio)
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(MINIAUDIO QUIET IMPORTED_TARGET miniaudio)
         endif()
-    endif()
-    if(NOT MINIAUDIO_FOUND)
-        message(FATAL_ERROR
-            "TUI_ENABLE_AUDIO is ON but miniaudio was not found.\n"
-            "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-miniaudio\n"
-            "  macOS:  brew install miniaudio pkg-config\n"
-            "  Debian: apt install libminiaudio-dev pkg-config\n"
-            "Configure with -DTUI_ENABLE_AUDIO=OFF to build without AudioPlayer, Microphone and the miniaudio decoder.")
+        if(NOT MINIAUDIO_FOUND)
+            find_path(MINIAUDIO_INCLUDE_DIR NAMES miniaudio/miniaudio.h)
+            find_library(MINIAUDIO_LIBRARY NAMES miniaudio)
+            if(MINIAUDIO_INCLUDE_DIR AND MINIAUDIO_LIBRARY)
+                set(MINIAUDIO_FOUND TRUE)
+                set(MINIAUDIO_INCLUDE_DIRS "${MINIAUDIO_INCLUDE_DIR}")
+                set(MINIAUDIO_LIBRARIES "${MINIAUDIO_LIBRARY}")
+            endif()
+        endif()
+        if(NOT MINIAUDIO_FOUND)
+            message(FATAL_ERROR
+                "TUI_ENABLE_AUDIO is ON but miniaudio was not found.\n"
+                "  MSYS2:  pacman -S mingw-w64-ucrt-x86_64-miniaudio\n"
+                "  macOS:  brew install miniaudio pkg-config\n"
+                "  Debian: apt install libminiaudio-dev pkg-config\n"
+                "Define a miniaudio target before adding tui++ to link a pinned build.\n"
+                "Configure with -DTUI_ENABLE_AUDIO=OFF to build without AudioPlayer, Microphone and the miniaudio decoder.")
+        endif()
     endif()
 endif()
 
@@ -130,7 +138,9 @@ endif()
 if(TUI_ENABLE_AUDIO)
     # PUBLIC for the same reason as TUI_ENABLE_VIDEO.
     target_compile_definitions(${PROJECT_NAME} PUBLIC TUI_ENABLE_AUDIO=1)
-    if(TARGET PkgConfig::MINIAUDIO)
+    if(TARGET miniaudio)
+        target_link_libraries(${PROJECT_NAME} PRIVATE miniaudio)
+    elseif(TARGET PkgConfig::MINIAUDIO)
         target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::MINIAUDIO)
     else()
         target_include_directories(${PROJECT_NAME} PRIVATE ${MINIAUDIO_INCLUDE_DIRS})
