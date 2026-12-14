@@ -516,7 +516,7 @@ void test_example_theme_file() {
   assert((theme->get<std::optional<Color>>("SignalWave.ActiveColor") == Color { 0x3F, 0x7F, 0x5F }));
   assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
   assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
-  assert(theme->get<int>("SignalWave.Height") == 3);
+  assert(theme->get<int>("SignalWave.Height") == 5);
   assert(theme->get<int>("SignalWave.WaveLength") == 8);
   assert(theme->get<int>("SignalWave.ScrollSpeed") == 12);
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));

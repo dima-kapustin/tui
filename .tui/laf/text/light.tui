@@ -696,7 +696,7 @@ SignalWave {
     ActiveColor: Leaf
     MutedColor: Gold
     IdleColor: Muted
-    Height: 3
+    Height: 5
     WaveLength: 8
     ScrollSpeed: 12
 }

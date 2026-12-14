@@ -275,8 +275,10 @@ struct VoicePacketHeader {
 - Voice activity: core `SignalWave` draws a dense sine whose amplitude is the
   input level and whose crests scroll with time; the `LIVE`/`MUTED`/`IDLE`
   colors are theme keys. It replaces the `LevelBar` in `tui++voice`; the
-  recorder keeps the precise bar under the wave. The text delegate uses three
-  rows of eighth-block glyphs and the sixel delegate a pixel column.
+  recorder keeps the precise bar under the wave. The text delegate fills the
+  cells between the centre line and the sample, so it needs no sub-cell glyph
+  from the terminal font; the sixel delegate draws a pixel column. The text
+  strip is five cells tall by default, the sixel strip three.
 - Voice notes: core `Sound::save_wav` (miniaudio's WAV encoder) is a small
   follow-up to the recorder app.
 
@@ -324,9 +326,9 @@ struct VoicePacketHeader {
 - The u32 packet timestamp wraps after 24.8 hours; the jitter buffer handles
   it with unsigned difference arithmetic, and the wire format must keep doing
   so if the field widens.
-- The text signal wave has only three rows of eighth-block glyphs; if a theme
-  or font makes it read as a bar chart rather than a wave, raise
-  `SignalWave.Height` or switch the delegate to braille. The sixel wave
+- The text signal wave is a filled cell band (five rows by default): many
+  terminal fonts lack the eighth-block glyphs. If it reads too coarse, raise
+  `SignalWave.Height`; the sixel delegate is a pixel line. The sixel wave
   repaints its strip every 50 ms in the apps; measure a large strip before
   promising a higher rate.
 - A stray datagram can claim the remote stream: the session locks on the first

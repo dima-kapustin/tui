@@ -1,6 +1,7 @@
 // Exercises the signal wave without audio: the level clamps and states, and a
-// headless text paint that pins the flat line at silence, the full-height wave
-// at level one, and the state color.
+// headless text paint that pins the one-row centre line at silence, the
+// full-height band at level one, and the state colors. The text delegate fills
+// cells, so the checks read the cell background rather than a glyph.
 #include <tui++/BorderLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
@@ -11,8 +12,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <string>
-#include <string_view>
 #include <utility>
 
 using namespace tui;
@@ -33,23 +32,16 @@ void drain() {
   }
 }
 
-bool is_block(std::string const &glyph) {
-  static auto const blocks = std::string_view {
-      "\xE2\x96\x81\xE2\x96\x82\xE2\x96\x83\xE2\x96\x84"
-      "\xE2\x96\x85\xE2\x96\x86\xE2\x96\x87\xE2\x96\x88"
-  };
-  return glyph.size() == 3 and blocks.find(glyph) != std::string_view::npos;
-}
-
-// The first and last row carrying a wave glyph; {-1, -1} when the strip is
-// empty.
-std::pair<int, int> block_rows(util::PaintSnapshot const &snapshot) {
+// The first and last row carrying a wave-colored cell; {-1, -1} when the
+// strip is empty.
+std::pair<int, int> wave_rows(util::PaintSnapshot const &snapshot,
+                              Color const &color) {
   auto size = snapshot.get_size();
   auto first = -1;
   auto last = -1;
   for (auto y = 0; y < size.height; ++y) {
     for (auto x = 0; x < size.width; ++x) {
-      if (is_block(snapshot.at(x, y).glyph)) {
+      if (snapshot.at(x, y).background == color) {
         if (first < 0) {
           first = y;
         }
@@ -62,11 +54,11 @@ std::pair<int, int> block_rows(util::PaintSnapshot const &snapshot) {
 }
 
 util::PaintSnapshot::Cell const *
-first_block(util::PaintSnapshot const &snapshot) {
+first_wave_cell(util::PaintSnapshot const &snapshot, Color const &color) {
   auto size = snapshot.get_size();
   for (auto y = 0; y < size.height; ++y) {
     for (auto x = 0; x < size.width; ++x) {
-      if (is_block(snapshot.at(x, y).glyph)) {
+      if (snapshot.at(x, y).background == color) {
         return &snapshot.at(x, y);
       }
     }
@@ -108,34 +100,32 @@ void test_SignalWave() {
   CHECK(active.has_value());
   CHECK(muted.has_value());
 
-  // Silence is one row of glyphs on the centre line, in the LIVE color.
+  // Silence is one row on the centre line, in the LIVE color.
   painted->set_state(SignalWave::State::LIVE);
   painted->set_level(0, 0);
   drain();
   auto snapshot = util::PaintSnapshot::capture(dimension);
-  auto rows = block_rows(snapshot);
+  auto rows = wave_rows(snapshot, *active);
   CHECK(rows.first >= 0);
   CHECK(rows.first == rows.second);
-  auto const *flat = first_block(snapshot);
+  auto const *flat = first_wave_cell(snapshot, *active);
   CHECK(flat != nullptr);
-  CHECK(flat->foreground == active);
 
-  // A full level spans the three-row strip.
+  // A full level fills a band that spans the whole strip.
   painted->set_level(1, 0);
   drain();
   snapshot = util::PaintSnapshot::capture(dimension);
-  rows = block_rows(snapshot);
+  rows = wave_rows(snapshot, *active);
   CHECK(rows.first >= 0);
-  CHECK(rows.second - rows.first >= 2);
+  CHECK(rows.second - rows.first >= 4);
 
   // The muted color follows the state even at silence.
   painted->set_state(SignalWave::State::MUTED);
   painted->set_level(0, 0);
   drain();
   snapshot = util::PaintSnapshot::capture(dimension);
-  auto const *quiet = first_block(snapshot);
+  auto const *quiet = first_wave_cell(snapshot, *muted);
   CHECK(quiet != nullptr);
-  CHECK(quiet->foreground == muted);
 
   std::fprintf(stderr, "test_SignalWave: ok\n");
 }

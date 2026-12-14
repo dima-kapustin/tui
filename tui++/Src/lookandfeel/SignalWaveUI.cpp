@@ -1,6 +1,5 @@
 #include <tui++/lookandfeel/SignalWaveUI.h>
 
-#include <tui++/Char.h>
 #include <tui++/Graphics.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
@@ -85,16 +84,19 @@ void SignalWaveUI::paint(Graphics &g,
   if (not color) {
     return;
   }
-  g.set_foreground_color(color);
 
-  // The strip is `height` rows of eight sub-rows each; the wave's center line
-  // is between the rows, and the amplitude leaves half a sub-row of margin at
-  // each edge. The glyph fills from its cell's bottom to the sample, so the
-  // tops of the glyphs trace the sine.
+  // The text cell has no dependable sub-cell glyph: the eighth blocks are
+  // missing from some terminal fonts (they paint as tofu). The wave is
+  // therefore the cells between the centre line and the sample, filled with
+  // the state color as their background; the top and bottom edges trace the
+  // sine and the centre row stays a line at silence. The pixel delegate draws
+  // the smooth line instead.
+  g.set_background_color(color);
   auto const rows = std::max(1, height);
-  auto const center = double(rows) * 4.0;
+  auto const center_row = rows / 2;
+  auto const center = double(rows) / 2.0;
   auto const amplitude =
-      std::max(0.0, double(rows) * 4.0 - 2.0) * wave.get_level();
+      (double(rows) / 2.0 - 0.5) * wave.get_level();
   auto const wavelength = double(this->get_wave_length(wave));
   auto const speed = double(this->get_scroll_speed(wave));
   auto const now = wave.get_phase_time();
@@ -102,13 +104,11 @@ void SignalWaveUI::paint(Graphics &g,
   for (auto x = 0; x < width; ++x) {
     auto const phase = 2.0 * std::numbers::pi *
                        ((double(x) - speed * now) / wavelength);
-    auto const value = center - amplitude * std::sin(phase);
-    auto const sub =
-        std::clamp(value, 0.0, double(rows * 8) - 0.001);
-    auto const row = std::clamp(int(sub / 8.0), 0, rows - 1);
-    auto const fraction = sub - double(row) * 8.0;
-    auto const fill = std::clamp(8 - int(std::floor(fraction)), 1, 8);
-    g.draw_char(Char(char32_t(0x2581 + fill - 1)), x, row);
+    auto const y = center - amplitude * std::sin(phase);
+    auto const row = std::clamp(int(std::floor(y)), 0, rows - 1);
+    auto const top = std::min(center_row, row);
+    auto const bottom = std::max(center_row, row);
+    g.fill_rect(x, top, 1, bottom - top + 1);
   }
 }
 
