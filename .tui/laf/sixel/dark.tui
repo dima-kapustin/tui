@@ -680,7 +680,7 @@ SignalWave {
     IdleColor: Muted
     Height: 3
     WaveLength: 4
-    ScrollSpeed: 12
+    ScrollSpeed: 4
 }
 
 ScrollBar {

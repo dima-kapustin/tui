@@ -10,11 +10,15 @@
 namespace tui::laf {
 
 // The text look of a SignalWave. Braille (the default) draws one text row:
-// each cell is a 2x4 dot grid and the vertical runs join the samples, so the
-// curve is a thin connected line at four dot heights. CELLS fills a five-row
-// band of cell backgrounds instead, for terminal fonts without braille. The
-// component keeps the level, the phase time and the state; this delegate reads
-// the state colors and the cell-based wave metrics from the theme
+// each cell is a 2x4 dot grid, so the level history becomes two samples per
+// cell with vertical runs joining them. The trace advances ScrollSpeed dots
+// per second (one text cell per two dots): it grows from the left while the
+// history is shorter than the strip, then scrolls. Four dot rows cannot
+// resolve a continuous amplitude, so each sample's level picks a dot-row span
+// and the crests climb a row per step. CELLS fills a five-row band of cell
+// backgrounds instead, for terminal fonts without braille. The component
+// keeps the history, the phase time and the state; this delegate reads the
+// state colors and the cell-based wave metrics from the theme
 // ("SignalWave.ActiveColor", "MutedColor", "IdleColor", "BackgroundColor",
 // "Style", "Height", "WaveLength", "ScrollSpeed").
 class SignalWaveUI: public ComponentUI {

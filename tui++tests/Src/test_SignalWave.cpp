@@ -1,7 +1,7 @@
-// Exercises the signal wave without audio: the level clamps and states, a
-// one-row braille paint whose dots span the middle row at silence and all
-// four rows at full level, and the filled-cell fallback for fonts without
-// braille.
+// Exercises the signal wave without audio: the level clamps, states and
+// history, a braille trace that grows from the left at four dots a second and
+// then scrolls, the level-driven dot-row spans and the filled-cell fallback
+// for fonts without braille.
 #include <tui++/BorderLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
@@ -85,6 +85,26 @@ std::pair<int, int> braille_rows(util::PaintSnapshot const &snapshot) {
   return { first, last };
 }
 
+// The first and last text column carrying a braille cell; {-1, -1} when the
+// trace is empty.
+std::pair<int, int> braille_columns(util::PaintSnapshot const &snapshot) {
+  auto size = snapshot.get_size();
+  auto first = -1;
+  auto last = -1;
+  for (auto x = 0; x < size.width; ++x) {
+    for (auto y = 0; y < size.height; ++y) {
+      if (braille_mask(snapshot.at(x, y).glyph) != 0) {
+        if (first < 0) {
+          first = x;
+        }
+        last = x;
+        break;
+      }
+    }
+  }
+  return { first, last };
+}
+
 util::PaintSnapshot::Cell const *
 first_braille_cell(util::PaintSnapshot const &snapshot) {
   auto size = snapshot.get_size();
@@ -120,7 +140,8 @@ std::pair<int, int> band_rows(util::PaintSnapshot const &snapshot,
 }
 
 void test_SignalWave() {
-  std::fprintf(stderr, "test_SignalWave: levels, states and the painted wave\n");
+  std::fprintf(stderr,
+               "test_SignalWave: levels, the growing trace and the wave\n");
   auto laf = screen.get_look_and_feel();
   laf->load_theme({});
 
@@ -134,6 +155,16 @@ void test_SignalWave() {
   wave->set_state(SignalWave::State::MUTED);
   CHECK(wave->get_state() == SignalWave::State::MUTED);
 
+  // Each level holds until the next sample, and a time that goes backwards
+  // starts a new trace.
+  wave->set_level(0.25, 0);
+  wave->set_level(0.75, 1);
+  CHECK(wave->get_level_at(0.5) == 0.25);
+  CHECK(wave->get_level_at(1) == 0.75);
+  CHECK(wave->get_level_at(2) == 0.75);
+  wave->set_level(0.1, 0);
+  CHECK(wave->get_level_at(0.5) == 0.1);
+
   auto dimension = screen.get_size();
   auto const active =
       laf::LookAndFeel::get<std::optional<Color>>("SignalWave.ActiveColor");
@@ -142,7 +173,8 @@ void test_SignalWave() {
   CHECK(active.has_value());
   CHECK(muted.has_value());
 
-  // Braille is the default style: one text row, connected dots.
+  // Braille is the default style: the trace grows two cells a second at the
+  // default four dots per second, then scrolls once it fills the strip.
   {
     auto frame = make_component<Frame>();
     frame->set_size(dimension);
@@ -157,15 +189,43 @@ void test_SignalWave() {
     painted->set_level(0, 0);
     drain();
     auto snapshot = util::PaintSnapshot::capture(dimension);
+    CHECK(first_braille_cell(snapshot) == nullptr);
+
+    painted->set_level(0.5, 1);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    auto columns = braille_columns(snapshot);
+    CHECK(columns.first >= 0);
+    CHECK(columns.second - columns.first == 1);
+
+    painted->set_level(0.5, 4);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    columns = braille_columns(snapshot);
+    CHECK(columns.second - columns.first == 7);
+
+    // Fill the strip; each sample's level picks its dot-row span.
+    painted->set_level(0.1, 0);
+    painted->set_level(0.1, 200);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
     auto rows = braille_rows(snapshot);
-    CHECK(rows.first >= 0);
-    CHECK(rows.first == 1 or rows.first == 2);
-    CHECK(rows.first == rows.second);
+    CHECK(rows.first == 1);
+    CHECK(rows.second == 2);
     auto const *flat = first_braille_cell(snapshot);
     CHECK(flat != nullptr);
     CHECK(flat->foreground == active);
 
-    painted->set_level(1, 0);
+    painted->set_level(0.4, 0);
+    painted->set_level(0.4, 200);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    rows = braille_rows(snapshot);
+    CHECK(rows.first == 0);
+    CHECK(rows.second == 2);
+
+    painted->set_level(0.8, 0);
+    painted->set_level(0.8, 200);
     drain();
     snapshot = util::PaintSnapshot::capture(dimension);
     rows = braille_rows(snapshot);
@@ -174,11 +234,15 @@ void test_SignalWave() {
 
     painted->set_state(SignalWave::State::MUTED);
     painted->set_level(0, 0);
+    painted->set_level(0, 200);
     drain();
     snapshot = util::PaintSnapshot::capture(dimension);
     auto const *quiet = first_braille_cell(snapshot);
     CHECK(quiet != nullptr);
     CHECK(quiet->foreground == muted);
+    rows = braille_rows(snapshot);
+    CHECK(rows.first == 2);
+    CHECK(rows.second == 2);
   }
 
   // The cell-band fallback for fonts without braille.
@@ -195,6 +259,7 @@ void test_SignalWave() {
 
     painted->set_state(SignalWave::State::LIVE);
     painted->set_level(0, 0);
+    painted->set_level(0, 200);
     drain();
     auto snapshot = util::PaintSnapshot::capture(dimension);
     auto rows = band_rows(snapshot, *active);
@@ -202,6 +267,7 @@ void test_SignalWave() {
     CHECK(rows.first == rows.second);
 
     painted->set_level(1, 0);
+    painted->set_level(1, 200);
     drain();
     snapshot = util::PaintSnapshot::capture(dimension);
     rows = band_rows(snapshot, *active);

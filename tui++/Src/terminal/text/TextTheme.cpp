@@ -593,7 +593,7 @@ void TextTheme::init_component_defaults() {
   put("SignalWave.Style", std::string("BRAILLE"));
   put("SignalWave.Height", 5);
   put("SignalWave.WaveLength", 8);
-  put("SignalWave.ScrollSpeed", 12);
+  put("SignalWave.ScrollSpeed", 4);
 
 //  put( { { "MenuItem.border", margin_border } });
 //
