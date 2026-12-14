@@ -235,6 +235,13 @@ private:
     char consume() {
       return consume(std::chrono::milliseconds::zero());
     }
+
+    // Returns a just-consumed byte to the front of the ring, so the parse
+    // loop reads it again as the start of the next sequence.
+    void unput(char c) {
+      this->read_pos = (this->read_pos + BUFFER_SIZE - 1) % BUFFER_SIZE;
+      this->buffer[this->read_pos] = c;
+    }
   };
 
   class InputParser {
@@ -262,6 +269,8 @@ private:
     void parse_paste();
     void parse_win32_input_key();
     void parse_osc();
+    // Consumes a DCS (bel_terminates false) or OSC (true) string, dropping it.
+    void parse_control_string(bool bel_terminates);
     void parse_utf8(char first_byte);
 
   private:
@@ -313,6 +322,13 @@ private:
     }
 
     void parse_event();
+
+    // Appends raw input bytes to the reader's buffer.
+    void feed(std::string_view bytes) {
+      for (auto c : bytes) {
+        this->reader.put(c);
+      }
+    }
 
     // True when unparsed input bytes are already buffered (the terminal read
     // that filled the buffer was given a timeout, so buffered bytes are real
@@ -517,6 +533,11 @@ public:
   //   - a key-up or another special key -> nothing.
   // Every other byte, ANSI styling included, passes through unchanged.
   static std::string decode_win32_paste(std::string_view text);
+
+  // Feeds raw terminal input bytes through the parser and posts the resulting
+  // events, the way the platform input reader does, so a caller can drive the
+  // byte-level parser without a console.
+  void process_input(std::string_view bytes);
 
   // Posts an input event on the screen queue, the way the parser does after
   // decoding one report/sequence. The keyboard entry points target the

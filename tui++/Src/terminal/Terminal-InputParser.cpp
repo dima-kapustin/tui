@@ -245,12 +245,33 @@ void Terminal::InputParser::parse_ss3() {
 }
 
 void Terminal::InputParser::parse_dcs() {
-  switch (consume(this->terminal.read_input_timeout)) {
-  case '\x1b': // new esc sequence ?
-    parse_esc();
-    break;
-  case STRING_TERMINATOR:
-    break;
+  // BEL is data inside DCS; only ST ends it.
+  parse_control_string(false);
+}
+
+void Terminal::InputParser::parse_control_string(bool bel_terminates) {
+  // Terminal reply strings are control data, not keys: consume through BEL
+  // (OSC only) or ST and drop the bytes. CAN and SUB abort the string; an ESC
+  // not followed by '\' cancels it and returns both bytes to the reader so a
+  // following escape sequence parses normally. A timeout ends the string
+  // without posting a key.
+  for (;;) {
+    auto c = consume(this->terminal.read_input_timeout);
+    if (c == 0 or c == '\x18' or c == '\x1a' or (bel_terminates and c == '\x07')) {
+      return;
+    }
+    if (c == '\x1b') {
+      auto next = consume(this->terminal.read_input_timeout);
+      if (next == 0) {
+        return;
+      }
+      if (next == STRING_TERMINATOR) {
+        return;
+      }
+      this->reader.unput(next);
+      this->reader.unput(c);
+      return;
+    }
   }
 }
 
@@ -800,12 +821,14 @@ void Terminal::InputParser::parse_win32_input_key() {
 }
 
 void Terminal::InputParser::parse_osc() {
-  switch (consume(this->terminal.read_input_timeout)) {
-  case '\x1b': // new esc sequence ?
-    parse_esc();
-    break;
-  case STRING_TERMINATOR:
-    break;
+  // OSC replies (for example the OSC 10/11 color answers) also end at BEL.
+  parse_control_string(true);
+}
+
+void Terminal::process_input(std::string_view bytes) {
+  this->input_parser.feed(bytes);
+  while (this->input_parser.has_buffered_input()) {
+    this->input_parser.parse_event();
   }
 }
 

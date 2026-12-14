@@ -6,10 +6,10 @@
 // by its own function below.
 //
 // The translations under test are the ones the InputParser (Terminal.cpp /
-// Terminal-InputParser.cpp) performs; the parser itself reads its bytes from
-// the platform input reader and is not reachable from unit tests, so the
-// decode steps and the new_*_event entry points it drives are public and are
-// exercised here with the report/sequence parameters the parser would pass.
+// Terminal-InputParser.cpp) performs. Terminal::process_input drives the
+// byte-level parser in-process, so the decode steps, the control strings it
+// consumes and the new_*_event entry points it drives are exercised here
+// without a console.
 //
 // The regression this suite was written for: motion reports (SGR codes
 // 32..35, mode 1003) carry the X11 button numbering of the button HELD, and
@@ -638,10 +638,60 @@ static void test_key_posting() {
   expect_no_pending_events();
 }
 
+static void test_control_strings() {
+  // Late OSC 10/11 color replies arrive after the startup query timed out.
+  // BEL and ST both end the string, and neither reply may leak as a key.
+  terminal.process_input(
+      "\x1b]10;rgb:cccc/cccc/cccc\x07"
+      "\x1b]11;rgb:0c0c/0c0c/0c0c\x07"
+      "a");
+  auto key = pop_as<KeyEvent>(KeyEvent::KEY_TYPED);
+  CHECK(key->get_key_char() == Char { 'a' });
+  expect_no_pending_events();
+
+  terminal.process_input("\x1b]11;rgb:0c0c/0c0c/0c0c\x1b\\b");
+  key = pop_as<KeyEvent>(KeyEvent::KEY_TYPED);
+  CHECK(key->get_key_char() == Char { 'b' });
+  expect_no_pending_events();
+
+  // BEL is data inside DCS; only ST ends it.
+  terminal.process_input("\x1bPfoo\x07" "bar\x1b\\c");
+  key = pop_as<KeyEvent>(KeyEvent::KEY_TYPED);
+  CHECK(key->get_key_char() == Char { 'c' });
+  expect_no_pending_events();
+
+  // CAN and SUB abort the string; the next byte is a key again.
+  terminal.process_input("\x1b]10;aborted\x18" "d");
+  key = pop_as<KeyEvent>(KeyEvent::KEY_TYPED);
+  CHECK(key->get_key_char() == Char { 'd' });
+  terminal.process_input("\x1bPaborted\x1a" "e");
+  key = pop_as<KeyEvent>(KeyEvent::KEY_TYPED);
+  CHECK(key->get_key_char() == Char { 'e' });
+  expect_no_pending_events();
+
+  // An ESC not followed by '\\' cancels the string and starts a new escape
+  // sequence: the CSI after it still parses as Ctrl+Up.
+  terminal.process_input("\x1b]10;cancelled\x1b[1;5A");
+  auto ctrl_up = pop_as<KeyEvent>(KeyEvent::KEY_PRESSED);
+  CHECK(ctrl_up->get_key_code() == KeyEvent::VK_UP);
+  expect_modifiers(ctrl_up->modifiers, InputEvent::CTRL_DOWN);
+  expect_no_pending_events();
+
+  // A truncated reply ends at the read timeout; the parser is in ground
+  // state again for the next key.
+  terminal.process_input("\x1b]10;rgb:cccc");
+  expect_no_pending_events();
+  terminal.process_input("f");
+  key = pop_as<KeyEvent>(KeyEvent::KEY_TYPED);
+  CHECK(key->get_key_char() == Char { 'f' });
+  expect_no_pending_events();
+}
+
 void test_InputTranslation() {
   test_mouse_report_decode();
   test_csi_key_decode();
   test_mouse_state_machine();
   test_key_posting();
+  test_control_strings();
   std::fprintf(stderr, "test_InputTranslation: ok\n");
 }
