@@ -501,7 +501,7 @@ std::optional<Terminal::CsiKey> Terminal::decode_csi_key_sequence(std::vector<un
 
 std::optional<Terminal::Win32InputKey> Terminal::decode_win32_input_key(std::vector<unsigned> const &params) {
   // CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _ -- see DECModeOption::WIN32_INPUT_MODE.
-  if (params.size() < 6 or params[3] == 0) {
+  if (params.size() < 6) {
     return std::nullopt;
   }
 
@@ -512,6 +512,7 @@ std::optional<Terminal::Win32InputKey> Terminal::decode_win32_input_key(std::vec
   // dwControlKeyState: 0x10 Shift, 0x0C the two Ctrl keys, 0x03 the two Alt
   // keys; the lock and enhanced-key bits are not modifiers.
   auto key = Win32InputKey { };
+  key.released = params[3] == 0;
   key.repeat = params[5] ? params[5] : 1;
   if (control_state & 0x10) {
     key.modifiers |= InputEvent::SHIFT_DOWN;
@@ -611,6 +612,9 @@ std::string Terminal::decode_win32_paste(std::string_view text) {
   auto pending_high_surrogate = char32_t { 0 };
 
   auto append = [&](Win32InputKey const &key) {
+    if (key.released) {
+      return;
+    }
     auto repeat = key.repeat ? key.repeat : 1;
     if (key.typed) {
       auto code = key.char_code.get_code();
@@ -756,6 +760,15 @@ void Terminal::InputParser::parse_paste() {
 void Terminal::InputParser::parse_win32_input_key() {
   auto key = Terminal::decode_win32_input_key(this->csi_params);
   if (not key) {
+    return;
+  }
+
+  if (key->released) {
+    if (key->typed) {
+      new_key_event(KeyEvent::KEY_RELEASED, key->char_code, key->modifiers);
+    } else {
+      new_key_event(KeyEvent::KEY_RELEASED, key->key_code, key->modifiers);
+    }
     return;
   }
 

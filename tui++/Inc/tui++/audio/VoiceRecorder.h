@@ -1,10 +1,14 @@
 #pragma once
 
+#include <tui++/audio/AudioDevice.h>
 #include <tui++/audio/AudioFormat.h>
 #include <tui++/audio/RecordedAudio.h>
 
+#include <functional>
 #include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace tui {
 
@@ -18,11 +22,22 @@ namespace tui {
 //     returns true.
 //   - poll() copies every frame currently in the microphone ring, capped at
 //     Options::max_seconds. Reaching the cap stops capture and sets
-//     is_truncated().
-//   - stop() stops capture and drains the remaining ring into the take.
+//     is_truncated(); trailing silence longer than Options::silence_seconds
+//     stops capture with StopReason::SILENCE. Either automatic stop sets
+//     is_too_short() when the voiced time is below Options::min_voiced_seconds
+//     and then invokes Options::on_auto_stop once.
+//   - stop() stops capture and drains the remaining ring into the take; it
+//     never invokes on_auto_stop. stop() and close() record
+//     StopReason::USER and still compute is_too_short().
 //   - take_clip() requires a stopped recorder. It converts the canonical
 //     48 kHz stereo take to Options::target, returns it and clears the samples.
-//     is_truncated() stays readable until the next start().
+//     A too-short take returns an empty clip. is_truncated(), is_too_short()
+//     and get_stop_reason() stay readable until the next start().
+//   - feed() appends canonical interleaved frames to a synthetic take without
+//     touching a capture device; a stopped recorder starts one on the first
+//     call. It drives the same cap, VAD, conversion and stop rules as poll(),
+//     so callers that already hold PCM and tests can use it. It is ignored
+//     while a device take is recording.
 //   - close() stops and closes the device; the take remains available. The
 //     destructor does the same.
 //
@@ -34,6 +49,25 @@ public:
 		std::string device; // empty: the backend default
 		int max_seconds = 120;
 		AudioFormat target{16000, 1}; // the format take_clip() returns
+
+		// Trailing silence longer than this stops the take; 0 disables it.
+		double silence_seconds = 0.0;
+		// A take with less voiced time than this reports take_clip() as empty;
+		// 0 disables the too-short report.
+		double min_voiced_seconds = 0.0;
+		// Block level at or below this is silence, in dBFS.
+		double silence_threshold_db = -45.0;
+		// Called on the dispatch thread after the recorder stops itself for
+		// silence or max_seconds, never after an explicit stop() or close().
+		// The take is stopped and is_too_short() is settled when it runs.
+		std::function<void()> on_auto_stop;
+	};
+
+	enum class StopReason {
+		NONE,
+		USER,
+		MAX_SECONDS,
+		SILENCE,
 	};
 
 	VoiceRecorder();
@@ -45,12 +79,24 @@ public:
 
 	static bool is_available();
 
+	// The capture devices the backend reports; each name is accepted by
+	// Options::device and is_default marks the backend default. Duplicate
+	// names open the first match. Empty in a build without TUI_ENABLE_AUDIO.
+	static std::vector<AudioDevice> devices();
+	// The opened device's name, or the configured name before start(); empty
+	// means the backend default.
+	std::string get_device() const;
+
 	bool start();
 	void poll();
 	void stop();
+	void feed(std::span<float const> interleaved);
 
 	bool is_recording() const;
+	// True when the take reached Options::max_seconds.
 	bool is_truncated() const;
+	bool is_too_short() const;
+	StopReason get_stop_reason() const;
 	double get_level() const;
 	double get_duration() const;
 

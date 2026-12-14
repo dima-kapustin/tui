@@ -61,6 +61,10 @@ class EventListener<KeyEvent> : public BasicEventListener<KeyEvent> {
 public:
   virtual void key_pressed(KeyEvent &e) = 0;
   virtual void key_typed(KeyEvent &e) = 0;
+  // A release is offered to listeners that track a held key; pressed/typed
+  // listeners keep their two-method contract.
+  virtual void key_released(KeyEvent &) {
+  }
 };
 
 template<>

@@ -53,9 +53,15 @@ void test_TerminalFocus() {
   CHECK(screen.is_terminal_focused());
   CHECK(frame->is_terminal_focused());
 
+  // A captured pointer is dropped when the terminal loses focus: the mouse-up
+  // may land outside the terminal and never arrive.
+  screen.set_mouse_capture(frame);
+  CHECK(screen.get_mouse_capture() == frame);
+
   // Losing the terminal focus flips the state and posts the window-level event.
   terminal.new_terminal_focus_event(false);
   CHECK(not screen.is_terminal_focused());
+  CHECK(screen.get_mouse_capture() == nullptr);
   CHECK(not frame->is_terminal_focused());
   auto event = screen.get_event_queue().pop(std::chrono::milliseconds::zero());
   CHECK(event != nullptr);

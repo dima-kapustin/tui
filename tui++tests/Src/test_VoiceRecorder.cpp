@@ -1,12 +1,13 @@
-// Exercises the clip codec and the device-less VoiceRecorder defaults: format
-// conversion (identity, channel mixing and 48 kHz to 16 kHz), the 16-bit PCM
-// WAV writer, a Sound::load() round trip, and the stopped recorder state. No
-// test opens a capture device.
+// Exercises the clip codec, the voice activity detector and the recorder:
+// format conversion (identity, channel mixing and 48 kHz to 16 kHz), the
+// 16-bit PCM WAV writer, a Sound::load() round trip, and the stopped and
+// synthetic-feed states of VoiceRecorder. No test opens a capture device.
 #include <tui++/audio/AudioClipCodec.h>
 #include <tui++/audio/AudioFormat.h>
 #include <tui++/audio/Microphone.h>
 #include <tui++/audio/RecordedAudio.h>
 #include <tui++/audio/Sound.h>
+#include <tui++/audio/VoiceActivity.h>
 #include <tui++/audio/VoiceRecorder.h>
 
 #include <algorithm>
@@ -16,7 +17,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
+#include <vector>
 
 using namespace tui;
 
@@ -69,6 +72,10 @@ auto make_stereo_tone(int sample_rate, double seconds, float right_sign)
 	return clip;
 }
 
+auto silence(std::size_t frames) -> std::vector<float> {
+	return std::vector<float>(frames * AUDIO_CHANNELS, 0.0f);
+}
+
 auto zero_crossings(RecordedAudio const &clip) -> int {
 	auto previous = 0.0f;
 	auto count = 0;
@@ -101,12 +108,212 @@ auto read_sample(std::string const &wav, std::size_t frame, int channel,
 	return std::bit_cast<std::int16_t>(read_u16(wav, offset));
 }
 
+void test_voice_activity() {
+	// The default timeout is 1.5 s of trailing silence.
+	{
+		auto detector = VoiceActivityDetector{};
+		CHECK(not detector.append(silence(AUDIO_SAMPLE_RATE / 2)));
+		CHECK(detector.append(silence(AUDIO_SAMPLE_RATE)));
+		CHECK(detector.get_voiced_seconds() == 0.0);
+	}
+
+	// Voice accrues voiced time and resets the trailing silence.
+	{
+		auto detector = VoiceActivityDetector{};
+		auto const tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.5);
+		CHECK(not detector.append(tone.samples));
+		CHECK(detector.get_voiced_seconds() >= 0.5 - 0.021);
+		CHECK(not detector.append(silence(AUDIO_SAMPLE_RATE)));
+		CHECK(detector.append(silence(AUDIO_SAMPLE_RATE / 2)));
+	}
+
+	// A level below the threshold is silence, not voice.
+	{
+		auto detector =
+			VoiceActivityDetector{VoiceActivityDetector::Options{-45.0, 0.5}};
+		auto const quiet = std::vector<float>(
+			std::size_t(AUDIO_SAMPLE_RATE / 4) * AUDIO_CHANNELS, 0.001f);
+		CHECK(not detector.append(quiet));
+		CHECK(detector.append(quiet));
+		CHECK(detector.get_voiced_seconds() == 0.0);
+	}
+
+	// A partial final block counts only when finish() is called, and reset()
+	// clears the meter.
+	{
+		auto detector =
+			VoiceActivityDetector{VoiceActivityDetector::Options{-45.0, 10.0}};
+		auto const partial = std::vector<float>(
+			std::size_t(AUDIO_SAMPLE_RATE / 100) * AUDIO_CHANNELS, 0.5f);
+		CHECK(not detector.append(partial));
+		CHECK(detector.get_voiced_seconds() == 0.0);
+		detector.finish();
+		CHECK(std::abs(detector.get_voiced_seconds() - 0.01) < 1e-6);
+		detector.reset();
+		CHECK(detector.get_voiced_seconds() == 0.0);
+	}
+}
+
+void test_recorder_synthetic() {
+	// A silent take auto-stops at the silence timeout and reports too short.
+	{
+		auto *recorder = static_cast<VoiceRecorder *>(nullptr);
+		auto auto_stops = 0;
+		auto callback_too_short = false;
+		auto callback_reason = VoiceRecorder::StopReason::NONE;
+		auto options = VoiceRecorder::Options{};
+		options.silence_seconds = 1.5;
+		options.min_voiced_seconds = 0.3;
+		options.on_auto_stop = [&] {
+			++auto_stops;
+			callback_too_short = recorder->is_too_short();
+			callback_reason = recorder->get_stop_reason();
+			CHECK(not recorder->is_recording());
+		};
+		auto owned = std::make_unique<VoiceRecorder>(options);
+		recorder = owned.get();
+		auto const chunk = silence(AUDIO_SAMPLE_RATE / 4);
+		for (auto i = 0; i < 8; ++i) {
+			recorder->feed(chunk);
+			if (not recorder->is_recording()) {
+				break;
+			}
+		}
+		CHECK(auto_stops == 1);
+		CHECK(callback_too_short);
+		CHECK(callback_reason == VoiceRecorder::StopReason::SILENCE);
+		CHECK(not recorder->is_recording());
+		CHECK(recorder->get_stop_reason() ==
+			  VoiceRecorder::StopReason::SILENCE);
+		CHECK(not recorder->is_truncated());
+		CHECK(recorder->is_too_short());
+		CHECK(std::abs(recorder->get_duration() - 1.5) < 0.001);
+		CHECK(recorder->take_clip().samples.empty());
+		CHECK(recorder->is_too_short()); // stays readable until the next start
+	}
+
+	// With no minimum duration the auto-stopped take converts; take_clip() is
+	// safe inside the auto-stop callback.
+	{
+		auto *recorder = static_cast<VoiceRecorder *>(nullptr);
+		auto auto_stops = 0;
+		auto taken = RecordedAudio{};
+		auto options = VoiceRecorder::Options{};
+		options.silence_seconds = 1.0;
+		options.on_auto_stop = [&] {
+			++auto_stops;
+			taken = recorder->take_clip();
+		};
+		auto owned = std::make_unique<VoiceRecorder>(options);
+		recorder = owned.get();
+		auto const chunk = silence(AUDIO_SAMPLE_RATE / 4);
+		for (auto i = 0; i < 8; ++i) {
+			recorder->feed(chunk);
+			if (not recorder->is_recording()) {
+				break;
+			}
+		}
+		CHECK(auto_stops == 1);
+		CHECK(not recorder->is_too_short());
+		CHECK(recorder->get_stop_reason() ==
+			  VoiceRecorder::StopReason::SILENCE);
+		CHECK(taken.format.sample_rate == 16000);
+		CHECK(taken.format.channels == 1);
+		CHECK(taken.frame_count() + 2 >= std::size_t(16000));
+		CHECK(taken.frame_count() <= std::size_t(16000) + 2);
+		CHECK(recorder->take_clip().samples.empty());
+	}
+
+	// An explicit stop whose final partial block crosses silence_seconds never
+	// fires on_auto_stop; it reports USER and computes is_too_short().
+	{
+		auto auto_stops = 0;
+		auto options = VoiceRecorder::Options{};
+		options.silence_seconds = 0.49;
+		options.min_voiced_seconds = 0.3;
+		options.on_auto_stop = [&] { ++auto_stops; };
+		auto recorder = VoiceRecorder{options};
+		recorder.feed(silence(std::size_t(0.499 * AUDIO_SAMPLE_RATE)));
+		CHECK(recorder.is_recording());
+		CHECK(auto_stops == 0);
+		recorder.stop();
+		CHECK(auto_stops == 0);
+		CHECK(recorder.get_stop_reason() == VoiceRecorder::StopReason::USER);
+		CHECK(recorder.is_too_short());
+		CHECK(not recorder.is_truncated());
+		CHECK(recorder.take_clip().samples.empty());
+	}
+
+	// An explicit stop with enough voiced time yields the converted clip and
+	// still does not fire on_auto_stop.
+	{
+		auto auto_stops = 0;
+		auto options = VoiceRecorder::Options{};
+		options.min_voiced_seconds = 0.3;
+		options.on_auto_stop = [&] { ++auto_stops; };
+		auto recorder = VoiceRecorder{options};
+		auto const tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.5);
+		recorder.feed(tone.samples);
+		recorder.stop();
+		CHECK(auto_stops == 0);
+		CHECK(recorder.get_stop_reason() == VoiceRecorder::StopReason::USER);
+		CHECK(not recorder.is_too_short());
+		auto const clip = recorder.take_clip();
+		CHECK(clip.format.sample_rate == 16000);
+		CHECK(clip.format.channels == 1);
+		CHECK(clip.frame_count() + 1 >= std::size_t(8000));
+		CHECK(clip.frame_count() <= std::size_t(8000) + 1);
+	}
+
+	// The max_seconds cap is its own automatic stop reason.
+	{
+		auto *recorder = static_cast<VoiceRecorder *>(nullptr);
+		auto auto_stops = 0;
+		auto callback_reason = VoiceRecorder::StopReason::NONE;
+		auto options = VoiceRecorder::Options{};
+		options.max_seconds = 1;
+		options.min_voiced_seconds = 0.3;
+		options.on_auto_stop = [&] {
+			++auto_stops;
+			callback_reason = recorder->get_stop_reason();
+		};
+		auto owned = std::make_unique<VoiceRecorder>(options);
+		recorder = owned.get();
+		auto const tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 1.25);
+		recorder->feed(tone.samples);
+		CHECK(auto_stops == 1);
+		CHECK(callback_reason == VoiceRecorder::StopReason::MAX_SECONDS);
+		CHECK(recorder->is_truncated());
+		CHECK(recorder->get_stop_reason() ==
+			  VoiceRecorder::StopReason::MAX_SECONDS);
+		CHECK(not recorder->is_too_short());
+		CHECK(std::abs(recorder->get_duration() - 1.0) < 0.001);
+		auto const clip = recorder->take_clip();
+		CHECK(clip.format.sample_rate == 16000);
+		CHECK(clip.frame_count() + 2 >= std::size_t(16000));
+	}
+
+	// take_clip() requires a stopped recorder.
+	{
+		auto recorder = VoiceRecorder{};
+		recorder.feed(silence(AUDIO_SAMPLE_RATE / 4));
+		CHECK(recorder.is_recording());
+		CHECK(recorder.take_clip().samples.empty());
+		CHECK(recorder.is_recording());
+		recorder.stop();
+		CHECK(not recorder.is_recording());
+		CHECK(recorder.get_stop_reason() == VoiceRecorder::StopReason::USER);
+	}
+}
+
 } // namespace
 
 void test_VoiceRecorder() {
-	std::fprintf(stderr,
-				 "test_VoiceRecorder: clip conversion, WAV encoding and "
-				 "device-less defaults\n");
+	std::fprintf(stderr, "test_VoiceRecorder: clip conversion, WAV encoding, "
+						 "VAD and device-less defaults\n");
 
 	auto const empty = RecordedAudio{};
 	CHECK(empty.format.sample_rate == AUDIO_SAMPLE_RATE);
@@ -166,7 +373,11 @@ void test_VoiceRecorder() {
 			cancelled_peak = std::max(cancelled_peak, std::abs(sample));
 		}
 		CHECK(cancelled_peak < 1e-3f);
+
+		test_recorder_synthetic();
 	}
+
+	test_voice_activity();
 
 	// The WAV header names the format and every size; the samples clamp to the
 	// 16-bit range with the asymmetric positive/negative scaling.
@@ -229,12 +440,22 @@ void test_VoiceRecorder() {
 	// A stream that cannot be opened reports failure rather than throwing.
 	CHECK(not save_wav("tui++ no such directory/voice_note.wav", note));
 
-	// The recorder is safe to drive while stopped and available matches the
-	// underlying capture device.
+	// The recorder enumerates the same devices the audio layer reports and
+	// reports its configured device before one is opened.
+	auto const enumerated = get_input_devices();
+	auto const devices = VoiceRecorder::devices();
+	CHECK(devices.size() == enumerated.size());
+	for (auto i = std::size_t{0}; i < devices.size(); ++i) {
+		CHECK(devices[i].name == enumerated[i].name);
+		CHECK(devices[i].is_default == enumerated[i].is_default);
+	}
 	auto recorder = VoiceRecorder{};
 	CHECK(VoiceRecorder::is_available() == Microphone::is_available());
+	CHECK(recorder.get_device().empty());
+	CHECK(recorder.get_stop_reason() == VoiceRecorder::StopReason::NONE);
 	CHECK(not recorder.is_recording());
 	CHECK(not recorder.is_truncated());
+	CHECK(not recorder.is_too_short());
 	CHECK(recorder.get_level() == 0.0);
 	CHECK(recorder.get_duration() == 0.0);
 	CHECK(recorder.take_clip().samples.empty());
@@ -242,12 +463,22 @@ void test_VoiceRecorder() {
 	recorder.stop();
 	recorder.close();
 
+	auto named_options = VoiceRecorder::Options{};
+	named_options.device = "tui++ configured device";
+	auto named = VoiceRecorder{named_options};
+	if (Microphone::is_available()) {
+		CHECK(named.get_device() == named_options.device);
+	} else {
+		CHECK(named.get_device().empty());
+	}
+
 	if (VoiceRecorder::is_available()) {
 		auto options = VoiceRecorder::Options{};
 		options.device = "tui++ device that does not exist";
 		auto missing = VoiceRecorder{options};
 		CHECK(not missing.start());
 		CHECK(not missing.get_error().empty());
+		CHECK(missing.get_device() == options.device);
 		CHECK(not missing.is_recording());
 		CHECK(missing.get_duration() == 0.0);
 		CHECK(missing.take_clip().samples.empty());
@@ -257,6 +488,11 @@ void test_VoiceRecorder() {
 		auto offline = VoiceRecorder{};
 		CHECK(not offline.start());
 		CHECK(offline.get_error() == "audio support was not compiled in");
+		CHECK(VoiceRecorder::devices().empty());
+		offline.feed(silence(AUDIO_SAMPLE_RATE / 4));
+		CHECK(not offline.is_recording());
+		CHECK(offline.get_stop_reason() == VoiceRecorder::StopReason::NONE);
+		CHECK(not offline.is_too_short());
 	}
 
 	std::fprintf(stderr, "test_VoiceRecorder: ok\n");

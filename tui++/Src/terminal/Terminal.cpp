@@ -443,6 +443,14 @@ void Terminal::new_key_event(KeyEvent::KeyCode key_code, InputEvent::Modifiers k
   screen.post_system<KeyEvent>(KeyboardFocusManager::single->get_focused_window(), KeyEvent::KEY_PRESSED, key_code, key_modifiers);
 }
 
+void Terminal::new_key_event(KeyEvent::Type type, const Char &c, InputEvent::Modifiers key_modifiers) {
+  screen.post_system<KeyEvent>(KeyboardFocusManager::single->get_focused_window(), type, c, key_modifiers);
+}
+
+void Terminal::new_key_event(KeyEvent::Type type, KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers) {
+  screen.post_system<KeyEvent>(KeyboardFocusManager::single->get_focused_window(), type, key_code, key_modifiers);
+}
+
 void Terminal::new_paste_event(std::string text) {
   // The focus owner receives the block; a window-level key owner has no text
   // component to insert into, so the event is ignored there.
@@ -458,6 +466,11 @@ void Terminal::new_terminal_focus_event(bool focused) {
     return;
   }
   screen.terminal_focused = focused;
+  if (not focused) {
+    // A mouse-up delivered outside the terminal is never reported; drop any
+    // capture so the next press is routed by the pointer again.
+    screen.set_mouse_capture({ });
+  }
   // A focus report is window-level: the focused window hears it and repaints
   // its caret. With no focused window the state is still updated for the
   // windows that are shown later.

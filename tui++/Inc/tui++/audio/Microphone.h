@@ -40,6 +40,9 @@ public:
   bool is_open() const;
   std::string get_error() const;
 
+  // The opened device's name, empty while the device is closed.
+  std::string get_device() const;
+
   bool start();
   void stop();
   bool is_active() const;

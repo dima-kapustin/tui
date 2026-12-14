@@ -78,6 +78,7 @@ void test_MouseCellHit();
 void test_InputTranslation();
 void test_BracketedPaste();
 void test_win32_input_decode();
+void test_PushToTalk();
 void test_text_field();
 void test_Widgets();
 void test_BusyIndicator();
@@ -192,6 +193,7 @@ int main(int argc, char *argv[]) {
   test_InputTranslation();
   test_BracketedPaste();
   test_win32_input_decode();
+  test_PushToTalk();
   test_text_field();
   test_Widgets();
   test_BusyIndicator();

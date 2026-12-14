@@ -465,8 +465,9 @@ void KeyboardFocusManager::process_key_event(const std::shared_ptr<Component> &f
     return;
   }
 
-// KEY_TYPED events cannot be focus traversal keys
-  if (e.id == KeyEvent::KEY_TYPED) {
+// KEY_TYPED events cannot be focus traversal keys; a release is not a key press
+// either.
+  if (e.id == KeyEvent::KEY_TYPED or e.id == KeyEvent::KEY_RELEASED) {
     return;
   }
 

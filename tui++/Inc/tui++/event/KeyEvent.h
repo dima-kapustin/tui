@@ -127,7 +127,8 @@ public:
 
   enum Type {
     KEY_TYPED = event_id_v<EventType::KEY, 0>,
-    KEY_PRESSED = event_id_v<EventType::KEY, 1> ,
+    KEY_PRESSED = event_id_v<EventType::KEY, 1>,
+    KEY_RELEASED = event_id_v<EventType::KEY, 2>,
   };
 
 private:
@@ -135,6 +136,9 @@ private:
     KeyCode key_code;
     Char char_code;
   };
+  // Which union member is live: a typed event (KEY_TYPED and a typed
+  // KEY_RELEASED) carries a character, a key event carries a key code.
+  bool typed = false;
 
 public:
   constexpr KeyEvent(const std::shared_ptr<Component> &source, Type type, KeyCode key_code, Modifiers modifiers, const EventClock::time_point &when = EventClock::now()) :
@@ -142,7 +146,11 @@ public:
   }
 
   constexpr KeyEvent(const std::shared_ptr<Component> &source, const Char &c, Modifiers modifiers, const EventClock::time_point &when = EventClock::now()) :
-      InputEvent(source, KEY_TYPED, modifiers, when), char_code(c) {
+      InputEvent(source, KEY_TYPED, modifiers, when), char_code(c), typed(true) {
+  }
+
+  constexpr KeyEvent(const std::shared_ptr<Component> &source, Type type, const Char &c, Modifiers modifiers, const EventClock::time_point &when = EventClock::now()) :
+      InputEvent(source, type, modifiers, when), char_code(c), typed(true) {
   }
 
 public:
@@ -150,12 +158,16 @@ public:
     return Type(std::underlying_type_t<Type>(this->id));
   }
 
+  constexpr bool is_typed() const {
+    return this->typed;
+  }
+
   constexpr KeyCode get_key_code() const {
-    return this->id != KEY_TYPED ? this->key_code : VK_UNDEFINED;
+    return this->typed ? VK_UNDEFINED : this->key_code;
   }
 
   constexpr Char get_key_char() const {
-    return this->id == KEY_TYPED ? this->char_code : CHAR_UNDEFINED;
+    return this->typed ? this->char_code : CHAR_UNDEFINED;
   }
 
   /**
@@ -164,6 +176,9 @@ public:
    * not a modifier key.
    */
   constexpr bool is_action_key() const {
+    if (this->typed) {
+      return false;
+    }
     switch (this->key_code) {
     case VK_HOME:
     case VK_END:

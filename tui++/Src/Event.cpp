@@ -135,6 +135,10 @@ std::ostream& operator<<(std::ostream &os, const KeyEvent &event) {
   case KeyEvent::KEY_TYPED:
     os << "Key TYPED: ";
     break;
+
+  case KeyEvent::KEY_RELEASED:
+    os << "Key RELEASED: ";
+    break;
   }
 
   if (event.modifiers & KeyEvent::ALT_DOWN) {
@@ -147,7 +151,7 @@ std::ostream& operator<<(std::ostream &os, const KeyEvent &event) {
     os << "Ctrl+";
   }
 
-  if (event.id == KeyEvent::KEY_TYPED) {
+  if (event.is_typed()) {
     os << event.get_key_char();
   } else {
     os << to_string(event.get_key_code());

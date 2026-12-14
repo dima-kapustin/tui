@@ -91,7 +91,10 @@ int main(int argc, char **argv) {
   auto probe_screen = ProbeScreen { };
   auto frame = make_component<Frame>();
   frame->set_name("crash probe frame");
-  frame->add_listener([](KeyEvent &) {
+  frame->add_listener([](KeyEvent &e) {
+    if (e.id != KeyEvent::KEY_PRESSED) {
+      return;
+    }
     throw std::runtime_error("probe boom");
   });
 

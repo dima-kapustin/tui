@@ -6,6 +6,8 @@
 // The chrome is painted after the root pane's children, so the assertions
 // about its glyphs and colors read single cells of the text screen the way
 // test_Dialog does.
+#include <tui++/BorderLayout.h>
+#include <tui++/Component.h>
 #include <tui++/Dialog.h>
 #include <tui++/Frame.h>
 #include <tui++/Panel.h>
@@ -438,12 +440,74 @@ static void test_screen_resize_policy() {
   drain();
 }
 
+// A component that opts into explicit pointer capture on press and releases
+// it on the release, so the test can drag off the window and still see it.
+class CaptureTarget final: public Component {
+public:
+  bool pressed = false;
+  bool released = false;
+
+  void init() override {
+    Component::init();
+    enable_events(MOUSE_EVENT_MASK);
+    add_listener([this](MousePressEvent &e) {
+      if (e.id == MousePressEvent::MOUSE_PRESSED) {
+        this->pressed = true;
+        this->request_mouse_capture();
+      } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+        this->released = true;
+        this->release_mouse_capture();
+      }
+    });
+  }
+};
+
+// Explicit capture: a press on the component captures its window, so a release
+// reported outside the window still reaches the pressed component and clears
+// the capture.
+static void test_component_mouse_capture() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_bounds(5, 4, 30, 8);
+  auto target = make_component<CaptureTarget>();
+  frame->get_content_pane()->add(target, BorderLayout::CENTER);
+  frame->set_visible(true);
+  pump();
+  CHECK(target->is_showing());
+  auto const origin = target->get_location_on_screen();
+  CHECK(target->get_width() > 0 and target->get_height() > 0);
+  CHECK(screen.get_mouse_capture() == nullptr);
+
+  terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED,
+                           MousePressEvent::LEFT_BUTTON,
+                           InputEvent::NO_MODIFIERS, origin.x + 1,
+                           origin.y + 1);
+  pump();
+  CHECK(target->pressed);
+  CHECK(screen.get_mouse_capture() == frame);
+
+  // Release in the far corner of the screen, outside the frame's bounds.
+  terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED,
+                           MousePressEvent::LEFT_BUTTON,
+                           InputEvent::NO_MODIFIERS,
+                           screen.get_width() - 1, screen.get_height() - 1);
+  pump();
+  CHECK(target->released);
+  CHECK(screen.get_mouse_capture() == nullptr);
+
+  frame->set_visible(false);
+  drain();
+}
+
 void test_Window() {
   std::fprintf(stderr, "test_Window: frame chrome, move, capture, resize, maximize and terminal resize\n");
   test_frame_chrome();
   test_frame_move();
   test_frame_move_queued_drags();
   test_frame_drag_capture();
+  test_component_mouse_capture();
   test_frame_resize();
   test_frame_maximize_restore();
   test_screen_resize_policy();

@@ -273,6 +273,14 @@ private:
       this->terminal.new_key_event(key_code, key_modifiers);
     }
 
+    void new_key_event(KeyEvent::Type type, const Char &c, InputEvent::Modifiers key_modifiers = InputEvent::NO_MODIFIERS) {
+      this->terminal.new_key_event(type, c, key_modifiers);
+    }
+
+    void new_key_event(KeyEvent::Type type, KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers = InputEvent::NO_MODIFIERS) {
+      this->terminal.new_key_event(type, key_code, key_modifiers);
+    }
+
     void new_mouse_event(bool pressed);
 
     char get() {
@@ -486,13 +494,15 @@ public:
   // the virtual-key code, scan code, UTF-16 code unit, key-down flag, the
   // dwControlKeyState bits and the repeat count. A key that produced text
   // carries `char_code` (`typed`); a key without one (Enter, Tab, an arrow, an
-  // F-key, ...) carries `key_code`. Returns nothing for a key-up record or a
+  // F-key, ...) carries `key_code`. `released` marks a key-up record; it keeps
+  // the key identity and the parser posts it once. Returns nothing for a
   // sequence that is not six parameters long.
   struct Win32InputKey {
     KeyEvent::KeyCode key_code = KeyEvent::VK_UNDEFINED;
     Char char_code;
     InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS;
     bool typed = false;
+    bool released = false;
     unsigned repeat = 1;
   };
   static std::optional<Win32InputKey> decode_win32_input_key(std::vector<unsigned> const &params);
@@ -515,6 +525,8 @@ public:
   // normally reaches these through the parser only.
   void new_key_event(const Char &c, InputEvent::Modifiers key_modifiers);
   void new_key_event(KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers);
+  void new_key_event(KeyEvent::Type type, const Char &c, InputEvent::Modifiers key_modifiers);
+  void new_key_event(KeyEvent::Type type, KeyEvent::KeyCode key_code, InputEvent::Modifiers key_modifiers);
   void new_paste_event(std::string text);
   void new_terminal_focus_event(bool focused);
   void new_mouse_event(MousePressEvent::Type type, MousePressEvent::Button button, InputEvent::Modifiers key_modifiers, int x, int y);

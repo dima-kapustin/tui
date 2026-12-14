@@ -97,6 +97,7 @@ void Component::show_component_popup_menu(int x, int y) {
 }
 
 Component::~Component() {
+  this->release_mouse_capture();
 }
 
 void Component::init() {
@@ -485,6 +486,10 @@ std::shared_ptr<Window> Component::get_containing_window() const {
 }
 
 bool Component::process_key_bindings(KeyEvent &e) {
+  // A release ends a held key; it never names an action a second time.
+  if (e.id == KeyEvent::KEY_RELEASED) {
+    return false;
+  }
   auto const ks = [&e]() -> KeyStroke {
     if (e.id == KeyEvent::KEY_TYPED) {
       return {e.get_key_char()};
@@ -762,7 +767,7 @@ void Component::dispatch_event(Event &e) {
   // window's listeners keeps a key that a component handles directly with that
   // component (the text family registers itself on its window while it is
   // displayable); the input maps only ever claim strokes nobody else has taken.
-  if (auto key_event = dynamic_cast<KeyEvent*>(&e); key_event and not key_event->consumed and is_window(shared_from_this())) {
+  if (auto key_event = dynamic_cast<KeyEvent*>(&e); key_event and not key_event->consumed and key_event->id != KeyEvent::KEY_RELEASED and is_window(shared_from_this())) {
     if (auto owner = KeyboardFocusManager::single->get_focus_owner(); owner and owner.get() != this and owner->get_containing_window() == get_containing_window()) {
       // The keyboard's popup trigger (Shift+F10) opens the context menu of the
       // component that has the focus, at its caret where it has one. It is
@@ -781,6 +786,26 @@ void Component::dispatch_event(Event &e) {
       key_event->consumed = process_key_bindings_for_all_components(*key_event, shared_from_this());
     }
   }
+}
+
+void Component::request_mouse_capture() {
+  auto window = get_containing_window();
+  if (not window) {
+    return;
+  }
+  screen.set_mouse_capture(window);
+  this->mouse_capture_window = window;
+}
+
+void Component::release_mouse_capture() {
+  // Only touch the screen for a window that is still alive: a component that
+  // outlives its window (a torn-down screen) has nothing left to release.
+  if (auto window = this->mouse_capture_window.lock()) {
+    if (screen.get_mouse_capture() == window) {
+      screen.set_mouse_capture({ });
+    }
+  }
+  this->mouse_capture_window.reset();
 }
 
 bool Component::dispatch_mouse_wheel_to_ancestor(MouseWheelEvent &e) {

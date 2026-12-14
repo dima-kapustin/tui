@@ -112,7 +112,7 @@ void DemoApp::build_ui() {
   this->split->set_left_component(left);
 
   this->frame->add_listener([this](KeyEvent &e) {
-    if (not this->active) {
+    if (not this->active or (e.id != KeyEvent::KEY_PRESSED and e.id != KeyEvent::KEY_TYPED)) {
       return;
     }
     auto focus = KeyboardFocusManager::single->get_focus_owner();

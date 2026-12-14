@@ -69,6 +69,7 @@ protected:
 
   std::vector<std::shared_ptr<Component>> components;
   std::weak_ptr<Component> parent;
+  std::weak_ptr<Window> mouse_capture_window;
 
   std::shared_ptr<Layout> layout;
 
@@ -368,7 +369,7 @@ protected:
 
   virtual void process_event(KeyEvent &e) override {
     base::process_event(e);
-    if (not e.consumed) {
+    if (not e.consumed and e.id != KeyEvent::KEY_RELEASED) {
       e.consumed = process_key_bindings(e);
     }
   }
@@ -400,6 +401,13 @@ protected:
   }
 
   bool dispatch_mouse_wheel_to_ancestor(MouseWheelEvent &e);
+
+  // Captures the pointer's drags and release to this component's window until
+  // the gesture ends, so a release outside the window still reaches the
+  // pressed component. release_mouse_capture(), hiding the window and
+  // destruction drop the capture; terminal focus loss drops it as well.
+  void request_mouse_capture();
+  void release_mouse_capture();
 
   void create_hierarchy_events(HierarchyEvent::Type type, const std::shared_ptr<Component> &changed, const std::shared_ptr<Component> &changed_parent);
   void create_hierarchy_bounds_events(HierarchyBoundsEvent::Type type, const std::shared_ptr<Component> &changed, const std::shared_ptr<Component> &changed_parent);

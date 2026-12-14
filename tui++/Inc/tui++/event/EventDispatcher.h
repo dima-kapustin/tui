@@ -28,6 +28,10 @@ public:
     case KeyEvent::KEY_TYPED:
       listener->key_typed(e);
       break;
+
+    case KeyEvent::KEY_RELEASED:
+      listener->key_released(e);
+      break;
     }
   }
 

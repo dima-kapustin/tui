@@ -349,8 +349,18 @@ void test_win32_input_decode() {
   CHECK(f1.has_value());
   CHECK(f1->key_code == KeyEvent::VK_F1);
 
-  // A key-up record and a truncated sequence are not events.
-  CHECK(not decode({ 13, 28, 13, 0, 0, 1 }).has_value());
+  // A key-up record carries the same key identity and marks the release; a
+  // truncated sequence is not an event.
+  auto release = decode({ 13, 28, 13, 0, 0, 1 });
+  CHECK(release.has_value());
+  CHECK(release->released);
+  CHECK(not release->typed);
+  CHECK(release->key_code == KeyEvent::VK_ENTER);
+  auto typed_release = decode({ 65, 30, 97, 0, 0, 1 });
+  CHECK(typed_release.has_value());
+  CHECK(typed_release->released);
+  CHECK(typed_release->typed);
+  CHECK(typed_release->char_code == U'a');
   CHECK(not decode({ 13, 28, 13, 1, 0 }).has_value());
 
   // The repeat count rides along for the parser to post.

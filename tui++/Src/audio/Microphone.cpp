@@ -3,6 +3,7 @@
 #include <tui++/audio/AudioFormat.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -175,6 +176,20 @@ std::string Microphone::get_error() const {
   return this->impl->error;
 }
 
+std::string Microphone::get_device() const {
+  std::lock_guard lock(this->impl->mutex);
+  if (not this->impl->device_initialized) {
+    return {};
+  }
+  auto name = std::array<char, MA_MAX_DEVICE_NAME_LENGTH + 1>{ };
+  auto length = std::size_t { };
+  if (ma_device_get_name(&this->impl->device, ma_device_type_capture,
+                         name.data(), name.size(), &length) != MA_SUCCESS) {
+    return {};
+  }
+  return std::string(name.data(), length);
+}
+
 bool Microphone::start() {
   std::lock_guard lock(this->impl->mutex);
   if (not this->impl->device_initialized) {
@@ -266,6 +281,10 @@ bool Microphone::is_open() const { return false; }
 
 std::string Microphone::get_error() const {
   return "audio support was not compiled in";
+}
+
+std::string Microphone::get_device() const {
+  return {};
 }
 
 bool Microphone::start() { return false; }
