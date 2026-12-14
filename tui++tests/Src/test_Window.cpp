@@ -10,6 +10,7 @@
 #include <tui++/Component.h>
 #include <tui++/Dialog.h>
 #include <tui++/Frame.h>
+#include <tui++/IconButton.h>
 #include <tui++/Panel.h>
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
@@ -442,36 +443,27 @@ static void test_screen_resize_policy() {
 
 // A component that opts into explicit pointer capture on press and releases
 // it on the release, so the test can drag off the window and still see it.
-class CaptureTarget final: public Component {
-public:
-  bool pressed = false;
-  bool released = false;
-
-  void init() override {
-    Component::init();
-    enable_events(MOUSE_EVENT_MASK);
-    add_listener([this](MousePressEvent &e) {
-      if (e.id == MousePressEvent::MOUSE_PRESSED) {
-        this->pressed = true;
-        this->request_mouse_capture();
-      } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
-        this->released = true;
-        this->release_mouse_capture();
-      }
-    });
-  }
-};
-
-// Explicit capture: a press on the component captures its window, so a release
-// reported outside the window still reaches the pressed component and clears
-// the capture.
+// Explicit capture through the public Component API: a listener on a stock
+// IconButton captures its window on press, so a release reported outside the
+// window still reaches the button and clears the capture.
 static void test_component_mouse_capture() {
   terminal.set_type("text");
   drain();
 
   auto frame = make_component<Frame>();
   frame->set_bounds(5, 4, 30, 8);
-  auto target = make_component<CaptureTarget>();
+  auto target = make_component<IconButton>("+");
+  bool pressed = false;
+  bool released = false;
+  target->add_listener([&](MousePressEvent &e) {
+    if (e.id == MousePressEvent::MOUSE_PRESSED) {
+      pressed = true;
+      target->request_mouse_capture();
+    } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+      released = true;
+      target->release_mouse_capture();
+    }
+  });
   frame->get_content_pane()->add(target, BorderLayout::CENTER);
   frame->set_visible(true);
   pump();
@@ -485,7 +477,7 @@ static void test_component_mouse_capture() {
                            InputEvent::NO_MODIFIERS, origin.x + 1,
                            origin.y + 1);
   pump();
-  CHECK(target->pressed);
+  CHECK(pressed);
   CHECK(screen.get_mouse_capture() == frame);
 
   // Release in the far corner of the screen, outside the frame's bounds.
@@ -494,7 +486,7 @@ static void test_component_mouse_capture() {
                            InputEvent::NO_MODIFIERS,
                            screen.get_width() - 1, screen.get_height() - 1);
   pump();
-  CHECK(target->released);
+  CHECK(released);
   CHECK(screen.get_mouse_capture() == nullptr);
 
   frame->set_visible(false);

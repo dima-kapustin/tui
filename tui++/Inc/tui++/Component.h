@@ -402,13 +402,6 @@ protected:
 
   bool dispatch_mouse_wheel_to_ancestor(MouseWheelEvent &e);
 
-  // Captures the pointer's drags and release to this component's window until
-  // the gesture ends, so a release outside the window still reaches the
-  // pressed component. release_mouse_capture(), hiding the window and
-  // destruction drop the capture; terminal focus loss drops it as well.
-  void request_mouse_capture();
-  void release_mouse_capture();
-
   void create_hierarchy_events(HierarchyEvent::Type type, const std::shared_ptr<Component> &changed, const std::shared_ptr<Component> &changed_parent);
   void create_hierarchy_bounds_events(HierarchyBoundsEvent::Type type, const std::shared_ptr<Component> &changed, const std::shared_ptr<Component> &changed_parent);
   void create_child_hierarchy_events(HierarchyEvent::Type type);
@@ -766,6 +759,14 @@ public:
   virtual bool request_focus_in_window(FocusEvent::Cause cause) {
     return request_focus(false, false, cause);
   }
+
+  // Captures the pointer for this component's window until
+  // release_mouse_capture() is called, so a release reported outside the
+  // window still reaches the pressed component. A gesture requests it on
+  // MOUSE_PRESSED and releases it on MOUSE_RELEASED; hiding the window,
+  // destroying the component and terminal focus loss drop it as well.
+  void request_mouse_capture();
+  void release_mouse_capture();
 
   virtual void set_visible(bool value);
 
