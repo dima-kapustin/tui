@@ -9,13 +9,14 @@
 
 namespace tui::laf {
 
-// The text look of a SignalWave: one column per text cell, the cells between
-// the centre line and the sample filled with the state color, so the wave
-// needs no sub-cell glyph from the terminal font. The component keeps the
-// level, the phase time and the state; this delegate reads the state colors
-// and the cell-based wave metrics from the theme ("SignalWave.ActiveColor",
-// "MutedColor", "IdleColor", "BackgroundColor", "Height", "WaveLength",
-// "ScrollSpeed").
+// The text look of a SignalWave. Braille (the default) draws one text row:
+// each cell is a 2x4 dot grid and the vertical runs join the samples, so the
+// curve is a thin connected line at four dot heights. CELLS fills a five-row
+// band of cell backgrounds instead, for terminal fonts without braille. The
+// component keeps the level, the phase time and the state; this delegate reads
+// the state colors and the cell-based wave metrics from the theme
+// ("SignalWave.ActiveColor", "MutedColor", "IdleColor", "BackgroundColor",
+// "Style", "Height", "WaveLength", "ScrollSpeed").
 class SignalWaveUI: public ComponentUI {
 public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override;

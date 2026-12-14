@@ -519,6 +519,7 @@ void test_example_theme_file() {
   assert(theme->get<int>("SignalWave.Height") == 5);
   assert(theme->get<int>("SignalWave.WaveLength") == 8);
   assert(theme->get<int>("SignalWave.ScrollSpeed") == 12);
+  assert((theme->get<std::string>("SignalWave.Style") == "BRAILLE"));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));

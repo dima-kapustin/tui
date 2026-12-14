@@ -1,7 +1,7 @@
-// Exercises the signal wave without audio: the level clamps and states, and a
-// headless text paint that pins the one-row centre line at silence, the
-// full-height band at level one, and the state colors. The text delegate fills
-// cells, so the checks read the cell background rather than a glyph.
+// Exercises the signal wave without audio: the level clamps and states, a
+// one-row braille paint whose dots span the middle row at silence and all
+// four rows at full level, and the filled-cell fallback for fonts without
+// braille.
 #include <tui++/BorderLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
@@ -10,8 +10,10 @@
 #include <tui++/util/PaintSnapshot.h>
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <utility>
 
 using namespace tui;
@@ -27,14 +29,76 @@ using namespace tui;
 
 namespace {
 
+// The braille dot bits by column and row: the left column is dots 1, 2, 3, 7
+// and the right column dots 4, 5, 6, 8.
+constexpr std::uint8_t dot_bits[2][4] = {
+    { 0x01, 0x02, 0x04, 0x40 },
+    { 0x08, 0x10, 0x20, 0x80 },
+};
+
 void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
   }
 }
 
-// The first and last row carrying a wave-colored cell; {-1, -1} when the
-// strip is empty.
-std::pair<int, int> wave_rows(util::PaintSnapshot const &snapshot,
+// U+2800..U+28FF is E2 A0..A3 80..BF in UTF-8; zero means "not a drawn
+// braille cell".
+std::uint8_t braille_mask(std::string const &glyph) {
+  if (glyph.size() != 3 or
+      static_cast<unsigned char>(glyph[0]) != 0xE2) {
+    return 0;
+  }
+  auto const second = static_cast<unsigned char>(glyph[1]);
+  auto const third = static_cast<unsigned char>(glyph[2]);
+  if (second < 0xA0 or second > 0xA3 or (third & 0xC0) != 0x80) {
+    return 0;
+  }
+  return std::uint8_t(((second - 0xA0) << 6) | (third & 0x3F));
+}
+
+// The first and last dot row used by the braille wave; {-1, -1} when no
+// braille cell is painted.
+std::pair<int, int> braille_rows(util::PaintSnapshot const &snapshot) {
+  auto size = snapshot.get_size();
+  auto first = -1;
+  auto last = -1;
+  for (auto y = 0; y < size.height; ++y) {
+    for (auto x = 0; x < size.width; ++x) {
+      auto const mask = braille_mask(snapshot.at(x, y).glyph);
+      if (mask == 0) {
+        continue;
+      }
+      for (auto column = 0; column < 2; ++column) {
+        for (auto row = 0; row < 4; ++row) {
+          if (mask & dot_bits[column][row]) {
+            if (first < 0 or row < first) {
+              first = row;
+            }
+            if (row > last) {
+              last = row;
+            }
+          }
+        }
+      }
+    }
+  }
+  return { first, last };
+}
+
+util::PaintSnapshot::Cell const *
+first_braille_cell(util::PaintSnapshot const &snapshot) {
+  auto size = snapshot.get_size();
+  for (auto y = 0; y < size.height; ++y) {
+    for (auto x = 0; x < size.width; ++x) {
+      if (braille_mask(snapshot.at(x, y).glyph) != 0) {
+        return &snapshot.at(x, y);
+      }
+    }
+  }
+  return nullptr;
+}
+
+std::pair<int, int> band_rows(util::PaintSnapshot const &snapshot,
                               Color const &color) {
   auto size = snapshot.get_size();
   auto first = -1;
@@ -51,19 +115,6 @@ std::pair<int, int> wave_rows(util::PaintSnapshot const &snapshot,
     }
   }
   return { first, last };
-}
-
-util::PaintSnapshot::Cell const *
-first_wave_cell(util::PaintSnapshot const &snapshot, Color const &color) {
-  auto size = snapshot.get_size();
-  for (auto y = 0; y < size.height; ++y) {
-    for (auto x = 0; x < size.width; ++x) {
-      if (snapshot.at(x, y).background == color) {
-        return &snapshot.at(x, y);
-      }
-    }
-  }
-  return nullptr;
 }
 
 }
@@ -84,15 +135,6 @@ void test_SignalWave() {
   CHECK(wave->get_state() == SignalWave::State::MUTED);
 
   auto dimension = screen.get_size();
-  auto frame = make_component<Frame>();
-  frame->set_size(dimension);
-  auto content = frame->get_content_pane();
-  content->set_layout(std::make_shared<BorderLayout>());
-  auto painted = make_component<SignalWave>();
-  content->add(painted, BorderLayout::NORTH);
-  frame->set_visible(true);
-  drain();
-
   auto const active =
       laf::LookAndFeel::get<std::optional<Color>>("SignalWave.ActiveColor");
   auto const muted =
@@ -100,32 +142,75 @@ void test_SignalWave() {
   CHECK(active.has_value());
   CHECK(muted.has_value());
 
-  // Silence is one row on the centre line, in the LIVE color.
-  painted->set_state(SignalWave::State::LIVE);
-  painted->set_level(0, 0);
-  drain();
-  auto snapshot = util::PaintSnapshot::capture(dimension);
-  auto rows = wave_rows(snapshot, *active);
-  CHECK(rows.first >= 0);
-  CHECK(rows.first == rows.second);
-  auto const *flat = first_wave_cell(snapshot, *active);
-  CHECK(flat != nullptr);
+  // Braille is the default style: one text row, connected dots.
+  {
+    auto frame = make_component<Frame>();
+    frame->set_size(dimension);
+    auto content = frame->get_content_pane();
+    content->set_layout(std::make_shared<BorderLayout>());
+    auto painted = make_component<SignalWave>();
+    content->add(painted, BorderLayout::NORTH);
+    frame->set_visible(true);
+    drain();
 
-  // A full level fills a band that spans the whole strip.
-  painted->set_level(1, 0);
-  drain();
-  snapshot = util::PaintSnapshot::capture(dimension);
-  rows = wave_rows(snapshot, *active);
-  CHECK(rows.first >= 0);
-  CHECK(rows.second - rows.first >= 4);
+    painted->set_state(SignalWave::State::LIVE);
+    painted->set_level(0, 0);
+    drain();
+    auto snapshot = util::PaintSnapshot::capture(dimension);
+    auto rows = braille_rows(snapshot);
+    CHECK(rows.first >= 0);
+    CHECK(rows.first == 1 or rows.first == 2);
+    CHECK(rows.first == rows.second);
+    auto const *flat = first_braille_cell(snapshot);
+    CHECK(flat != nullptr);
+    CHECK(flat->foreground == active);
 
-  // The muted color follows the state even at silence.
-  painted->set_state(SignalWave::State::MUTED);
-  painted->set_level(0, 0);
-  drain();
-  snapshot = util::PaintSnapshot::capture(dimension);
-  auto const *quiet = first_wave_cell(snapshot, *muted);
-  CHECK(quiet != nullptr);
+    painted->set_level(1, 0);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    rows = braille_rows(snapshot);
+    CHECK(rows.first == 0);
+    CHECK(rows.second == 3);
+
+    painted->set_state(SignalWave::State::MUTED);
+    painted->set_level(0, 0);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    auto const *quiet = first_braille_cell(snapshot);
+    CHECK(quiet != nullptr);
+    CHECK(quiet->foreground == muted);
+  }
+
+  // The cell-band fallback for fonts without braille.
+  laf::LookAndFeel::put("SignalWave.Style", std::string("CELLS"));
+  {
+    auto frame = make_component<Frame>();
+    frame->set_size(dimension);
+    auto content = frame->get_content_pane();
+    content->set_layout(std::make_shared<BorderLayout>());
+    auto painted = make_component<SignalWave>();
+    content->add(painted, BorderLayout::NORTH);
+    frame->set_visible(true);
+    drain();
+
+    painted->set_state(SignalWave::State::LIVE);
+    painted->set_level(0, 0);
+    drain();
+    auto snapshot = util::PaintSnapshot::capture(dimension);
+    auto rows = band_rows(snapshot, *active);
+    CHECK(rows.first >= 0);
+    CHECK(rows.first == rows.second);
+
+    painted->set_level(1, 0);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    rows = band_rows(snapshot, *active);
+    CHECK(rows.first >= 0);
+    CHECK(rows.second - rows.first >= 4);
+  }
+
+  // Restore the built-in theme for the tests that follow.
+  laf->load_theme({});
 
   std::fprintf(stderr, "test_SignalWave: ok\n");
 }

@@ -685,6 +685,7 @@ LevelBar {
 }
 
 SignalWave {
+    Style: BRAILLE
     BackgroundColor: Canvas
     ForegroundColor: Ink
     ActiveColor: Leaf

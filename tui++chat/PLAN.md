@@ -20,7 +20,8 @@ Milestone 2 adds the core `AudioDuplex`, `UdpSocket`/`VoiceTransport`,
 `VoiceSession` and the first call app, `tui++chat/apps/tui++voice`; the project
 is now part of the root super-build behind `TUI_ENABLE_CHAT`. Adaptive jitter
 depth and device enumeration are in as well, and the call meter and the
-recorder's wave above its level bar are the `SignalWave` sine strip. Remaining:
+recorder's wave above its level bar are the `SignalWave` braille sine strip.
+Remaining:
 the manual two-process LAN call on real audio hardware; the video work follows
 Phases 4 and 5.
 
@@ -275,10 +276,11 @@ struct VoicePacketHeader {
 - Voice activity: core `SignalWave` draws a dense sine whose amplitude is the
   input level and whose crests scroll with time; the `LIVE`/`MUTED`/`IDLE`
   colors are theme keys. It replaces the `LevelBar` in `tui++voice`; the
-  recorder keeps the precise bar under the wave. The text delegate fills the
-  cells between the centre line and the sample, so it needs no sub-cell glyph
-  from the terminal font; the sixel delegate draws a pixel column. The text
-  strip is five cells tall by default, the sixel strip three.
+  recorder keeps the precise bar under the wave. The text delegate draws one
+  row of braille dots, two samples per cell, with vertical runs joining them at
+  four dot heights; `SignalWave.Style: CELLS` fills a cell band instead, for
+  terminal fonts without braille. The sixel delegate draws a pixel line, three
+  rows by default.
 - Voice notes: core `Sound::save_wav` (miniaudio's WAV encoder) is a small
   follow-up to the recorder app.
 
@@ -304,8 +306,8 @@ struct VoicePacketHeader {
   `VoiceSession`'s receive, stream lock, malformed-packet and PLC counters
   against a fake transport; `AudioDuplex`'s device-less defaults and clamps;
   device enumeration and a missing device name on all three audio types;
-  `SignalWave`'s clamps, states, flat line at zero, full strip at one and the
-  state colors; the new theme keys and the text/sixel palette match.
+  `SignalWave`'s clamps, states, the flat dot row at zero, all four dot rows at
+  full level, the state colors and the `CELLS` fallback; the new theme keys and the text/sixel palette match.
 - Still to cover: the manual call.
 - Manual: two-process LAN voice call with headphones; microphone/speaker
   selection; camera preview; A/V drift over a several-minute call. The wave
@@ -326,11 +328,12 @@ struct VoicePacketHeader {
 - The u32 packet timestamp wraps after 24.8 hours; the jitter buffer handles
   it with unsigned difference arithmetic, and the wire format must keep doing
   so if the field widens.
-- The text signal wave is a filled cell band (five rows by default): many
-  terminal fonts lack the eighth-block glyphs. If it reads too coarse, raise
-  `SignalWave.Height`; the sixel delegate is a pixel line. The sixel wave
-  repaints its strip every 50 ms in the apps; measure a large strip before
-  promising a higher rate.
+- The text signal wave needs a terminal font with the braille patterns
+  (U+2800..U+28FF); the embedded DejaVu font has none, so
+  `SignalWave.Style: CELLS` fills a five-row cell band as the fallback
+  (`SignalWave.Height` sets its rows). The sixel delegate is a pixel line. The
+  sixel wave repaints its strip every 50 ms in the apps; measure a large strip
+  before promising a higher rate.
 - A stray datagram can claim the remote stream: the session locks on the first
   accepted packet's stream id, not on the sender address. A trusted LAN is the
   stated scope; filter by peer address before exposing the port.

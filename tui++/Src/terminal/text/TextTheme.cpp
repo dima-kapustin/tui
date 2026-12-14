@@ -590,6 +590,7 @@ void TextTheme::init_component_defaults() {
   put("SignalWave.ActiveColor", Color { 0, 160, 0 });
   put("SignalWave.MutedColor", Color { 0x9A, 0x67, 0x00 });
   put("SignalWave.IdleColor", Color { 128, 128, 128 });
+  put("SignalWave.Style", std::string("BRAILLE"));
   put("SignalWave.Height", 5);
   put("SignalWave.WaveLength", 8);
   put("SignalWave.ScrollSpeed", 12);
