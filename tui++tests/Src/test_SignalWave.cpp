@@ -1,6 +1,6 @@
 // Exercises the signal wave without audio: the level clamps, states and
-// history, a braille trace that grows from the left at four dots a second and
-// then scrolls, the level-driven dot-row spans and the filled-cell fallback
+// history, the bar waveform that grows from the left at eight dots a second
+// and then scrolls, the level-driven bar heights and the centered-bar fallback
 // for fonts without braille.
 #include <tui++/BorderLayout.h>
 #include <tui++/Frame.h>
@@ -141,7 +141,7 @@ std::pair<int, int> band_rows(util::PaintSnapshot const &snapshot,
 
 void test_SignalWave() {
   std::fprintf(stderr,
-               "test_SignalWave: levels, the growing trace and the wave\n");
+               "test_SignalWave: levels, the bar waveform and the fallback\n");
   auto laf = screen.get_look_and_feel();
   laf->load_theme({});
 
@@ -156,7 +156,7 @@ void test_SignalWave() {
   CHECK(wave->get_state() == SignalWave::State::MUTED);
 
   // Each level holds until the next sample, and a time that goes backwards
-  // starts a new trace.
+  // starts a new strip.
   wave->set_level(0.25, 0);
   wave->set_level(0.75, 1);
   CHECK(wave->get_level_at(0.5) == 0.25);
@@ -173,8 +173,8 @@ void test_SignalWave() {
   CHECK(active.has_value());
   CHECK(muted.has_value());
 
-  // Braille is the default style: the trace grows two cells a second at the
-  // default four dots per second, then scrolls once it fills the strip.
+  // Braille is the default style: the bars grow four cells a second at the
+  // default eight dots per second, then scroll once they fill the strip.
   {
     auto frame = make_component<Frame>();
     frame->set_size(dimension);
@@ -191,20 +191,20 @@ void test_SignalWave() {
     auto snapshot = util::PaintSnapshot::capture(dimension);
     CHECK(first_braille_cell(snapshot) == nullptr);
 
-    painted->set_level(0.5, 1);
+    painted->set_level(0.5, 0.5);
     drain();
     snapshot = util::PaintSnapshot::capture(dimension);
     auto columns = braille_columns(snapshot);
     CHECK(columns.first >= 0);
     CHECK(columns.second - columns.first == 1);
 
-    painted->set_level(0.5, 4);
+    painted->set_level(0.5, 2);
     drain();
     snapshot = util::PaintSnapshot::capture(dimension);
     columns = braille_columns(snapshot);
     CHECK(columns.second - columns.first == 7);
 
-    // Fill the strip; each sample's level picks its dot-row span.
+    // Fill the strip; each sample's level picks its bar height.
     painted->set_level(0.1, 0);
     painted->set_level(0.1, 200);
     drain();

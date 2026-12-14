@@ -582,9 +582,9 @@ void TextTheme::init_component_defaults() {
   put("LevelBar.TrackColor", Color { 200, 200, 200 });
   put("LevelBar.LevelColor", Color { 0, 160, 0 });
 
-  // The signal wave: a scrolling sine whose amplitude is the level. The state
-  // colors paint the stroke (LIVE, MUTED, IDLE); the metrics are in text cells
-  // and the sixel delegate scales them by its cell size.
+  // The signal wave: a scrolling bar waveform whose height is the level. The
+  // state colors paint the bars (LIVE, MUTED, IDLE); the metrics are in text
+  // cells and the sixel delegate scales them by its cell size.
   put("SignalWave.BackgroundColor", window.value_or(Color { 0, 0, 0 }));
   put("SignalWave.ForegroundColor", textText.value_or(BLACK_COLOR));
   put("SignalWave.ActiveColor", Color { 0, 160, 0 });
@@ -592,8 +592,7 @@ void TextTheme::init_component_defaults() {
   put("SignalWave.IdleColor", Color { 128, 128, 128 });
   put("SignalWave.Style", std::string("BRAILLE"));
   put("SignalWave.Height", 5);
-  put("SignalWave.WaveLength", 8);
-  put("SignalWave.ScrollSpeed", 4);
+  put("SignalWave.ScrollSpeed", 8);
 
 //  put( { { "MenuItem.border", margin_border } });
 //

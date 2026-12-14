@@ -11,20 +11,20 @@ namespace laf {
 class SignalWaveUI;
 }
 
-// A sine trace of the input level: every set_level sample extends the wave
-// from the left, and once it fills the strip the oldest dots scroll off. The
+// A bar waveform of the input level: every set_level sample extends the strip
+// from the left, and once it fills the strip the oldest bars scroll off. The
 // component keeps the level history and the state; the UI owns the geometry,
 // the timebase and the colors (see SignalWaveUI and SixelSignalWaveUI).
 //
 //   - set_level(level, now_seconds) clamps the level to 0..1 and records it at
 //     `now`; the UIs draw the history at SignalWave.ScrollSpeed dots per
-//     second, so the wave needs no timer of its own and a paint is a pure
+//     second, so the waveform needs no timer of its own and a paint is a pure
 //     function of the stored samples.
-//   - The trace starts empty: the more samples arrive, the longer the wave.
-//     Time going backwards (a new call or recording) starts a new trace.
+//   - The strip starts empty: the more samples arrive, the longer the bars.
+//     Time going backwards (a new call or recording) starts a new strip.
 //   - State only picks the color: LIVE for a running meter, MUTED for the
 //     muted trace, IDLE for the inactive trace. Silence is not a state; a zero
-//     level is the flat line in the LIVE color.
+//     level is the baseline dot in the LIVE color.
 //   - Place it in a slot that gives it width (a BorderLayout center or north);
 //     the preferred height is the UI's one braille text row (five in the cell
 //     fallback) or three sixel cells.

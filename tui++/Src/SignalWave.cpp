@@ -59,7 +59,7 @@ double SignalWave::get_level_at(double seconds) const {
       this->history.begin(), this->history.end(), seconds,
       [](double time, auto const &sample) { return time < sample.first; });
   if (it == this->history.begin()) {
-    return it->second;
+    return 0;
   }
   return std::prev(it)->second;
 }

@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace tui::laf {
 
@@ -51,7 +50,6 @@ void SixelSignalWaveUI::paint(
   auto metrics = screen.get_text_metrics();
   auto const cell_width = std::max(1, metrics->get_char_width('M'));
   auto const line_height = std::max(1, metrics->get_line_height());
-  auto const center = double(height) / 2.0;
   // One strip dot is half a text cell, as in the text delegate.
   auto const dot_width = double(cell_width) / 2.0;
   auto const speed = double(this->get_scroll_speed(wave));
@@ -59,23 +57,16 @@ void SixelSignalWaveUI::paint(
   auto const travelled = speed * wave.get_phase_time();
   auto const offset = std::max(0.0, travelled - dots);
   auto const visible = std::min(dots, travelled);
-  auto const wavelength = double(this->get_wave_length(wave)) * cell_width;
-  auto const thickness = std::max(1, line_height / 16);
+  auto const bar_width = std::max(1, int(std::lround(dot_width * 0.6)));
+  auto const gap = (dot_width - double(bar_width)) / 2.0;
 
-  for (auto x = 0; x < width; ++x) {
-    auto const dot = double(x) / dot_width;
-    if (dot >= visible) {
-      break;
-    }
-    auto const phase_dot = offset + dot;
-    auto const level = wave.get_level_at(phase_dot / speed);
-    auto const amplitude =
-        std::max(0.0, center - double(line_height) / 4.0) * level;
-    auto const phase =
-        2.0 * std::numbers::pi * phase_dot * dot_width / wavelength;
-    auto const y = int(std::lround(center - amplitude * std::sin(phase)));
-    auto const top = std::clamp(y, 0, std::max(0, height - thickness));
-    g.fill_rect(x, top, 1, thickness);
+  for (auto dot = 0; dot < int(visible); ++dot) {
+    auto const level = wave.get_level_at((offset + double(dot)) / speed);
+    auto const bar_height = std::clamp(
+        int(std::lround(level * double(height))), 1, height);
+    auto const top = (height - bar_height) / 2;
+    auto const left = int(std::lround(double(dot) * dot_width + gap));
+    g.fill_rect(left, top, bar_width, bar_height);
   }
 }
 
