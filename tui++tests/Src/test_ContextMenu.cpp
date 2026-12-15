@@ -379,8 +379,9 @@ static void test_inherited_popup_menu() {
   drain();
 }
 
-// The Markdown view's own context menu: Copy, Select Block (a role block
-// selects as one chat turn) and Select All, enabled from the view's state.
+// The Markdown view's own context menu: Copy, Copy Block and Select Block (a
+// role block is one chat turn), Collapse/Expand and Select All, enabled from
+// the view's state.
 static void test_markdown_popup_menu() {
   terminal.set_type("text");
   drain();
@@ -403,18 +404,24 @@ static void test_markdown_popup_menu() {
       rows.push_back("-");
     }
   }
-  CHECK((rows == std::vector<std::string> { "Copy", "-", "Select Block", "Collapse", "Select All" }));
+  CHECK((rows == std::vector<std::string> { "Copy", "Copy Block", "-", "Select Block", "Collapse", "Select All" }));
+  auto copy_shortcut = KeyStroke { KeyEvent::VK_C, InputEvent::CTRL_DOWN };
+  auto select_all_shortcut = KeyStroke { KeyEvent::VK_A, InputEvent::CTRL_DOWN };
+  CHECK(row(popup, "Copy") and row(popup, "Copy")->get_accelerator() == copy_shortcut);
+  CHECK(row(popup, "Select All") and row(popup, "Select All")->get_accelerator() == select_all_shortcut);
+  CHECK(row(popup, "Copy Block") and not row(popup, "Copy Block")->get_accelerator());
 
   // The popup trigger on the role block opens the menu; with nothing selected
-  // Copy and Collapse are out, Select Block and Select All are live. The
-  // built-in theme has no class blocks, so the paragraph is the block's first
-  // row.
+  // Copy and Collapse are out, Copy Block, Select Block and Select All are
+  // live. The built-in theme has no class blocks, so the paragraph is the
+  // block's first row.
   auto at = view->get_location_on_screen();
   auto frame_at = frame->get_location_on_screen();
   auto local = Point { at.x - frame_at.x + 2, at.y - frame_at.y };
   right_press(frame, local.x, local.y);
   CHECK(popup->is_popup_showing());
   CHECK(row(popup, "Copy") and not row(popup, "Copy")->is_enabled());
+  CHECK(row(popup, "Copy Block") and row(popup, "Copy Block")->is_enabled());
   CHECK(row(popup, "Select Block") and row(popup, "Select Block")->is_enabled());
   CHECK(row(popup, "Collapse") and not row(popup, "Collapse")->is_enabled());
   CHECK(row(popup, "Select All") and row(popup, "Select All")->is_enabled());
@@ -428,11 +435,18 @@ static void test_markdown_popup_menu() {
   right_press(frame, local.x, local.y);
   CHECK(not row(popup, "Copy")->is_enabled());
 
-  // The disabled Copy is out of the keyboard path: the first Down arms Select
-  // Block (the separator is skipped too), and Enter selects the whole turn.
+  // The disabled Copy is out of the keyboard path: the first Down arms
+  // Copy Block (the separator is skipped too), and Enter copies the whole
+  // turn without changing the selection.
+  Clipboard::set_text("");
   CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN)->consumed);
-  CHECK(armed(popup, "Select Block"));
+  CHECK(armed(popup, "Copy Block"));
   CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_ENTER)->consumed);
+  CHECK(Clipboard::get_text().find("hello") != std::string::npos);
+  CHECK(not view->has_selection());
+  popup->set_visible(false);
+  right_press(frame, local.x, local.y);
+  row(popup, "Select Block")->do_click(std::chrono::milliseconds::zero());
   CHECK(view->has_selection());
   popup->set_visible(false);
   Clipboard::set_text("");

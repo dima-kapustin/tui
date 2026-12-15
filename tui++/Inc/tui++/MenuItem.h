@@ -18,6 +18,9 @@ class MenuItem: public ComponentExtension<AbstractButton, MenuKeyEvent, MenuDrag
   bool is_mouse_dragged = false;
   Property<std::optional<KeyStroke>> accelerator { this, "accelerator" };
 
+  // Copies the action's accelerator, treating an unset stroke as none.
+  void sync_accelerator();
+
 public:
   std::shared_ptr<laf::MenuItemUI> get_ui() const;
 

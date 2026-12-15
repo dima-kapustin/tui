@@ -941,6 +941,18 @@ MarkdownView {
   auto copy_key = KeyEvent { frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_INSERT, InputEvent::CTRL_DOWN };
   frame->dispatch_event(copy_key);
   CHECK(Clipboard::get_text() == "alpha beta\n\nsecond line");
+  Clipboard::set_text("");
+  auto ctrl_c_key = KeyEvent { frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_C, InputEvent::CTRL_DOWN };
+  frame->dispatch_event(ctrl_c_key);
+  CHECK(Clipboard::get_text() == "alpha beta\n\nsecond line");
+  Clipboard::set_text("");
+  auto typed_ctrl_c = KeyEvent { frame, Char { char32_t(0x03) }, InputEvent::NO_MODIFIERS };
+  frame->dispatch_event(typed_ctrl_c);
+  CHECK(Clipboard::get_text() == "alpha beta\n\nsecond line");
+  view->clear_selection();
+  auto typed_ctrl_a = KeyEvent { frame, Char { char32_t(0x01) }, InputEvent::NO_MODIFIERS };
+  frame->dispatch_event(typed_ctrl_a);
+  CHECK(view->has_selection());
 
   laf::LookAndFeel::get_current()->load_theme({ });
 

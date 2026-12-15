@@ -10,8 +10,8 @@ namespace tui {
 // The key (and its modifiers) of a keyboard shortcut.
 class KeyStroke {
   Char key_char = '\0';
-  KeyEvent::KeyCode key_code;
-  InputEvent::Modifiers modifiers;
+  KeyEvent::KeyCode key_code = KeyEvent::VK_UNDEFINED;
+  InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS;
 
 private:
   static KeyStroke parse(const u8string &str);
@@ -63,6 +63,12 @@ public:
       return KeyEvent::KEY_TYPED;
     }
     return KeyEvent::KEY_PRESSED;
+  }
+
+  // The default-constructed stroke carries neither a key nor a character: an
+  // action's unset accelerator reads as this.
+  constexpr bool is_empty() const {
+    return this->key_char.get_code() == 0 and this->key_code == KeyEvent::VK_UNDEFINED;
   }
 
   constexpr bool operator==(const KeyStroke &other) const = default;

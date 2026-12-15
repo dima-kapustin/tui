@@ -58,6 +58,9 @@ protected:
   static Color get_selection_background(MenuItem const *item);
   static Color get_selection_foreground(MenuItem const *item);
 
+  // The accelerator text of a menu item ("Ctrl+Z"), empty when it has none.
+  static std::string accelerator_text(MenuItem const *item);
+
 protected:
   virtual void mouse_pressed(MousePressEvent &e);
   virtual void mouse_released(MousePressEvent &e);

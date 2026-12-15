@@ -64,15 +64,16 @@ struct MarkdownViewLayout;
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.
-//   - A drag or a Shift+arrow selects text; Ctrl+Insert (and Ctrl+C where the
-//     terminal delivers it) copies the selection and Ctrl+A selects the whole
-//     document. Copy renders the selected bands from the measured records, so
-//     it reaches beyond the materialized window; tables and images contribute
-//     no text.
+//   - A drag or a Shift+arrow selects text; Ctrl+Insert and Ctrl+C (as a key
+//     press or the typed 0x03 character where the terminal delivers it) copy
+//     the selection and Ctrl+A selects the whole document. Copy renders the
+//     selected bands from the measured records, so it reaches beyond the
+//     materialized window; tables and images contribute no text.
 //   - The popup trigger (the right press, or Shift+F10) opens the view's
-//     context menu: Copy, Select Block, Collapse/Expand and Select All. Select
-//     Block selects the whole top-level block under the trigger, so a chat
-//     turn's role block copies as one message.
+//     context menu: Copy, Copy Block, Select Block, Collapse/Expand and Select
+//     All. Copy Block copies the whole top-level block under the trigger
+//     without changing the selection, so a chat turn's role block copies as
+//     one message.
 //   - The view tracks the viewport width, so paragraphs, list items and table
 //     cells wrap to it; block heights are measured lazily: the visible band is
 //     measured first and the rest when it is scrolled into view, so a very
@@ -391,6 +392,7 @@ private:
   };
 
   void on_key_pressed(KeyEvent &e);
+  void on_key_typed(KeyEvent &e);
   // A Ctrl+press on a link activates it; in CLICK mode the press records the
   // link and the click that follows activates it if no drag occurred. A left
   // press also anchors a text selection and registers the observer that
@@ -414,14 +416,18 @@ private:
   SelectionPoint selection_point_at(int x, int y) const;
   void set_selection(SelectionPoint anchor, SelectionPoint caret);
 
-  // The context menu's Select Block row: the top-level block under the last
-  // popup point selects as one range (a role block selects the whole turn).
+  // The context menu's Select Block and Copy Block rows: the top-level block
+  // under the last popup point selects as one range or copies to the
+  // clipboard without changing the selection (a role block covers the whole
+  // turn).
   bool can_select_block() const;
   void select_block();
+  void copy_block();
   void scroll_selection_to_visible() const;
   // The selection's text, materialized from the measured records. Tables and
   // images contribute no text (their children paint themselves).
   std::string selected_text() const;
+  std::string text_in_range(SelectionPoint start, SelectionPoint end) const;
   // Rebuilds one record's visible lines into `out`; TABLE and IMAGE records
   // are left to the caller. `hits` receives the link rectangles when non-null.
   void materialize_record(BlockLayout const &record, int top, int bottom, std::vector<VisualLine> &out, std::vector<LinkHit> *hits) const;

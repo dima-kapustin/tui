@@ -5,8 +5,8 @@
 // table, collapsible `<details>` blocks, basic HTML (h2/b/a) and a local BMP
 // image. File > Open loads a document and resolves its relative images against
 // the file's directory. An activated link hands its target to the status line.
-// A right press (or Shift+F10) opens the view's context menu: Copy, Select
-// Block, Collapse/Expand and Select All.
+// A right press (or Shift+F10) opens the view's context menu: Copy, Copy Block,
+// Select Block, Collapse/Expand and Select All.
 //
 // View > Outline puts the document's full hierarchy in the split's leading
 // side: heading sections nest by level and quotes, lists and items keep their

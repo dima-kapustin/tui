@@ -3,18 +3,21 @@
 // MarkdownPopupMenu - the context menu of a MarkdownView:
 //
 //     Copy
+//     Copy Block
 //     ------
 //     Select Block
 //     Collapse / Expand
 //     Select All
 //
-// Copy is always shown and live only with a selection; Select Block selects
-// the top-level block under the popup trigger, so a chat turn's `::: owner`
-// block selects as one message; the Collapse/Expand row targets the `<details>`
-// block at or enclosing the trigger and swaps its label with the block's
-// state; Select All always runs. The rows re-ask the view whenever the menu is
-// about to show, and the view installs the menu on itself when it is created
-// (see MarkdownView::init).
+// Copy is always shown and live only with a selection; Copy Block copies the
+// top-level block under the popup trigger without changing the selection, so
+// a chat turn's `::: owner` block copies as one message; Select Block selects
+// that block; the Collapse/Expand row targets the `<details>` block at or
+// enclosing the trigger and swaps its label with the block's state; Select All
+// always runs. Copy shows Ctrl+C and Select All shows Ctrl+A in the row's
+// right-aligned accelerator column, like a menu-bar dropdown. The rows
+// re-ask the view whenever the menu is about to show, and the view installs
+// the menu on itself when it is created (see MarkdownView::init).
 
 #include <tui++/AbstractAction.h>
 #include <tui++/PopupMenu.h>

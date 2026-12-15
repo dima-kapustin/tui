@@ -53,6 +53,9 @@ public:
     if (menu_check_column(menu_item.get())) {
       width += indicator_column_width(*metrics);
     }
+    if (auto accelerator = accelerator_text(menu_item.get()); not accelerator.empty()) {
+      width += LookAndFeel::get<int>("MenuItem.IconTextGap", 4) + metrics->get_width(accelerator);
+    }
     return Dimension { width + margin.left + margin.right, metrics->get_line_height() };
   }
 
@@ -84,6 +87,22 @@ protected:
       }
     }
     g.draw_string(label, label_x, y);
+
+    auto accelerator = accelerator_text(menu_item.get());
+    if (not accelerator.empty() and menu_item->get_width() > 0) {
+      auto x = menu_item->get_width() - margin.right - metrics->get_width(accelerator);
+      auto title_width = label.empty() ? 0 : metrics->get_width(label);
+      if (x >= label_x + title_width) {
+        auto previous = g.get_foreground_color();
+        if (menu_item->is_enabled() and not menu_item->is_armed()) {
+          if (auto color = LookAndFeel::get<std::optional<Color>>(menu_item.get(), "MenuItem.AcceleratorForegroundColor")) {
+            g.set_foreground_color(*color);
+          }
+        }
+        g.draw_string(accelerator, x, y);
+        g.set_foreground_color(previous);
+      }
+    }
 
     // The mnemonic letter (the Alt+shortcut key, like "File" with mnemonic
     // 'F') is drawn bold with a single underline beneath the glyph, mirroring

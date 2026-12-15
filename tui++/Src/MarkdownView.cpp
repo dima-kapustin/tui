@@ -67,7 +67,12 @@ public:
     }
   }
 
-  void key_typed(KeyEvent &) override {
+  void key_typed(KeyEvent &e) override {
+    if (not e.consumed) {
+      if (auto view = this->view.lock(); view and KeyboardFocusManager::single->get_focus_owner() == view) {
+        view->on_key_typed(e);
+      }
+    }
   }
 };
 
@@ -1332,6 +1337,24 @@ void MarkdownView::select_block() {
   this->set_selection({ 0, range.start_y }, { std::numeric_limits<int>::max(), std::max(range.start_y, range.end_y - 1) });
 }
 
+void MarkdownView::copy_block() {
+  if (not this->context_point_set) {
+    return;
+  }
+  auto block = get_block_at(this->context_point.y);
+  if (not block) {
+    return;
+  }
+  auto const index = top_level_index(**block);
+  if (index >= this->block_ranges.size()) {
+    return;
+  }
+  auto const &range = this->block_ranges[index];
+  auto const start = SelectionPoint { 0, range.start_y };
+  auto const end = SelectionPoint { std::numeric_limits<int>::max(), std::max(range.start_y, range.end_y - 1) };
+  Clipboard::set_text(text_in_range(start, end));
+}
+
 Point MarkdownView::get_popup_menu_location() const {
   auto point = this->context_point_set ? this->context_point : this->selection_caret;
   return { point.x, point.y };
@@ -1797,6 +1820,10 @@ void MarkdownView::scroll_selection_to_visible() const {
 
 std::string MarkdownView::selected_text() const {
   auto [start, end] = get_selection();
+  return text_in_range(start, end);
+}
+
+std::string MarkdownView::text_in_range(SelectionPoint start, SelectionPoint end) const {
   auto metrics = this->layout_metrics;
   if (not metrics) {
     metrics = screen.get_text_metrics();
@@ -2597,6 +2624,21 @@ void MarkdownView::on_key_pressed(KeyEvent &e) {
       return;
   }
   e.consume();
+}
+
+void MarkdownView::on_key_typed(KeyEvent &e) {
+  switch (e.get_key_char().get_code()) {
+    case 0x01:
+      select_all();
+      e.consume();
+      break;
+    case 0x03:
+      copy();
+      e.consume();
+      break;
+    default:
+      break;
+  }
 }
 
 std::shared_ptr<Viewport> MarkdownView::get_viewport() const {

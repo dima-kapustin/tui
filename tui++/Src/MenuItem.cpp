@@ -133,14 +133,27 @@ void MenuItem::set_model(std::shared_ptr<ButtonModel> const &model) {
   model->make_menu_item();
 }
 
+void MenuItem::sync_accelerator() {
+  auto accelerator = this->action->get_accelerator();
+  if (accelerator.is_empty()) {
+    if (get_accelerator()) {
+      this->accelerator = std::nullopt;
+      repaint();
+      revalidate();
+    }
+  } else {
+    set_accelerator(accelerator);
+  }
+}
+
 void MenuItem::configure_properties_from_action() {
   base::configure_properties_from_action();
-  set_accelerator(this->action->get_accelerator());
+  sync_accelerator();
 }
 
 void MenuItem::action_property_changed(PropertyChangeEvent &e) {
   if (e.property_name == Action::ACCELERATOR) {
-    set_accelerator(this->action->get_accelerator());
+    sync_accelerator();
   } else {
     base::action_property_changed(e);
   }

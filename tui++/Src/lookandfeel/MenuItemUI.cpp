@@ -30,14 +30,6 @@ constexpr std::string CLICK = "do_click";
 
 namespace {
 
-// The accelerator text of a menu item ("Ctrl+Z"), empty when it has none.
-std::string accelerator_text(MenuItem const *item) {
-  if (auto const &accelerator = item->get_accelerator()) {
-    return to_string(accelerator.value());
-  }
-  return {};
-}
-
 // ASCII case folding for mnemonic matching: the mnemonic letter is the one
 // the keyboard selects the item with, and the label is searched for it
 // without regard to case ("Select All" with the mnemonic 'a' underlines the
@@ -149,6 +141,13 @@ std::string const& MenuItemUI::get_property_prefix() const {
   return PROPERTY_PREFIX;
 }
 
+std::string MenuItemUI::accelerator_text(MenuItem const *item) {
+  if (auto const &accelerator = item->get_accelerator()) {
+    return to_string(accelerator.value());
+  }
+  return { };
+}
+
 void MenuItemUI::install_ui(std::shared_ptr<Component> const &c) {
   this->menu_item = std::static_pointer_cast<MenuItem>(c).get();
 
@@ -227,7 +226,7 @@ void MenuItemUI::update_accelerator_binding() {
     window_input_map->clear();
   }
 
-  if (auto accelerator = this->menu_item->get_accelerator()) {
+  if (auto accelerator = this->menu_item->get_accelerator(); accelerator and not accelerator_text(this->menu_item).empty()) {
     if (not window_input_map) {
       window_input_map = LookAndFeel::make_theme_resource<ComponentInputMap>(this->menu_item);
     }
@@ -481,8 +480,8 @@ std::optional<Dimension> MenuItemUI::get_preferred_size(std::shared_ptr<const Co
   // the item's preferred size, so the popup (whose width is the widest
   // row's) leaves room for the right-aligned column.
   auto gap = LookAndFeel::get<int>("MenuItem.IconTextGap", 4);
-  if (auto const &accelerator = this->menu_item->get_accelerator()) {
-    width += gap + metrics->get_width(to_string(accelerator.value()));
+  if (auto accelerator = accelerator_text(this->menu_item); not accelerator.empty()) {
+    width += gap + metrics->get_width(accelerator);
   }
   // The indicator column of a popup that holds check/radio items is reserved
   // on every row (see paint), so the popup's width leaves room for it.
@@ -561,10 +560,9 @@ void MenuItemUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   // popup share its width, so the right edges line up into one column. The
   // shortcut column has its own theme colour in the normal state; a selected
   // row keeps the selection face and a disabled row the disabled colour.
-  auto const &accelerator = this->menu_item->get_accelerator();
-  if (accelerator and this->menu_item->get_width() > 0) {
+  auto text = accelerator_text(this->menu_item);
+  if (not text.empty() and this->menu_item->get_width() > 0) {
     auto metrics = screen.get_text_metrics();
-    auto text = to_string(accelerator.value());
     auto x = this->menu_item->get_width() - right - metrics->get_width(text);
     // Never draw the accelerator over the title (a row that narrow would
     // only happen with a manual size; the layout reserves the room).

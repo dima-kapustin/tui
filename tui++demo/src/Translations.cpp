@@ -61,6 +61,7 @@ void install_translations() {
     { "Delete", "Löschen", "Supprimer", "Удалить", "删除" },
     { "Select All", "Alles auswählen", "Tout sélectionner", "Выделить всё", "全选" },
     { "Select Block", "Block auswählen", "Sélectionner le bloc", "Выделить блок", "选择块" },
+    { "Copy Block", "Block kopieren", "Copier le bloc", "Копировать блок", "复制块" },
     { "Collapse", "Einklappen", "Réduire", "Свернуть", "折叠" },
     { "Expand", "Ausklappen", "Développer", "Развернуть", "展开" },
 
