@@ -81,9 +81,8 @@ void test_WindowedGraphView() {
 	CHECK(not view->get_view()->has_selection());
 	CHECK(view->get_view()->get_highlight().empty());
 
-	auto right_options = view->get_options();
-	right_options.flow = FlowDirection::RIGHT;
-	view->set_options(right_options);
+	view->set_flow(FlowDirection::RIGHT);
+	CHECK((view->get_flow() == FlowDirection::RIGHT));
 	view->validate();
 	CHECK(view->get_map_size().width > view->get_map_size().height);
 	CHECK(view->get_horizontal_scroll_bar()->is_visible());

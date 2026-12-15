@@ -71,6 +71,12 @@ void WindowedGraphView::set_options(LayoutOptions options) {
 	this->revalidate();
 }
 
+void WindowedGraphView::set_flow(FlowDirection flow) {
+	auto next = this->options;
+	next.flow = flow;
+	this->set_options(std::move(next));
+}
+
 void WindowedGraphView::set_origin(int x, int y) {
 	x = std::clamp(
 		x, 0, std::max(0, this->placement.size.width - this->viewport_width));

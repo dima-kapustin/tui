@@ -45,6 +45,8 @@ public:
 
 	LayoutOptions const &get_options() const { return this->options; }
 	void set_options(LayoutOptions options);
+	void set_flow(FlowDirection flow);
+	FlowDirection get_flow() const { return this->options.flow; }
 
 	std::shared_ptr<GraphView> const &get_view() const { return this->view; }
 
