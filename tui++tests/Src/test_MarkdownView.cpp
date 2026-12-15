@@ -908,6 +908,71 @@ MarkdownView {
   CHECK(not view->is_collapsed(*stream_details));
   CHECK(paint().find("stream body") != std::string::npos);
 
+  // Toggling a details block keeps the viewport's scroll position even when
+  // the collapsed content shrinks the document below the old viewport bottom.
+  frame->set_size(Dimension { 40, 8 });
+  settle(frame);
+  {
+    view->set_markdown(
+        "<details open>\n<summary>Fold</summary>\n\n"
+        "body one\n\nbody two\n\nbody three\n\nbody four\n\n"
+        "</details>\n\n"
+        "after one\n\nafter two\n\nafter three\n\nafter four\n\nafter five\n");
+    settle(frame);
+    auto details_outline = view->build_outline();
+    auto *details_block = details_outline.children[0].block;
+    auto *after_four = details_outline.children[details_outline.children.size() - 2].block;
+    CHECK(details_block and after_four);
+    view->scroll_to_block(after_four);
+    settle(frame);
+    auto viewport = pane->get_viewport();
+    auto const scroll_top = viewport->get_view_position().y;
+    CHECK(scroll_top > 0);
+    view->set_collapsed(*details_block, true);
+    settle(frame);
+    CHECK(view->is_collapsed(*details_block));
+    CHECK(viewport->get_view_position().y == scroll_top);
+    view->set_collapsed(*details_block, false);
+    settle(frame);
+    CHECK(not view->is_collapsed(*details_block));
+    CHECK(viewport->get_view_position().y == scroll_top);
+
+    // The auto-scroll follow keeps the same scroll position through a toggle.
+    auto long_markdown = std::string { };
+    for (int i = 0; i < 12; ++i) {
+      long_markdown += "before " + std::to_string(i) + "\n\n";
+    }
+    long_markdown += "<details open>\n<summary>Auto fold</summary>\n\nfolded body\n\n</details>\n\n";
+    for (int i = 0; i < 12; ++i) {
+      long_markdown += "after " + std::to_string(i) + "\n\n";
+    }
+    view->set_markdown(long_markdown);
+    settle(frame);
+    auto auto_outline = view->build_outline();
+    markdown::Block const *auto_details = nullptr;
+    for (auto const &child : auto_outline.children) {
+      if (child.kind == markdown::OutlineKind::DETAILS) {
+        auto_details = child.block;
+      }
+    }
+    CHECK(auto_details);
+    view->set_auto_scroll(true);
+    settle(frame);
+    auto const follow_top = viewport->get_view_position().y;
+    CHECK(follow_top > 0);
+    view->set_collapsed(*auto_details, true);
+    settle(frame);
+    CHECK(view->is_collapsed(*auto_details));
+    CHECK(viewport->get_view_position().y == follow_top);
+    view->set_collapsed(*auto_details, false);
+    settle(frame);
+    CHECK(not view->is_collapsed(*auto_details));
+    CHECK(viewport->get_view_position().y == follow_top);
+    view->set_auto_scroll(false);
+  }
+  frame->set_size(screen.get_size());
+  settle(frame);
+
   // A drag selects cells; Copy writes the selection and Select All covers the
   // document including the blank line between blocks.
   view->set_markdown("alpha beta\n\nsecond line");

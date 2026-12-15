@@ -1180,6 +1180,7 @@ void MarkdownView::scroll_to_block(markdown::Block const *block) {
   if (index >= this->stream.get_blocks().size()) {
     return;
   }
+  this->preserved_bottom = 0;
   if (expand_ancestors(*block)) {
     this->truncate_measure(index);
   }
@@ -1208,6 +1209,10 @@ void MarkdownView::set_collapsed(markdown::Block const &block, bool collapsed) {
     return;
   }
   this->collapsed_overrides[&block] = collapsed;
+  if (auto viewport = get_viewport()) {
+    auto const position = std::max(0, viewport->get_view_position().y);
+    this->preserved_bottom = position > 0 ? position + std::max(1, viewport->get_height()) : 0;
+  }
   if (index < this->block_ranges.size()) {
     this->truncate_measure(index);
   }
@@ -1444,6 +1449,7 @@ void MarkdownView::set_markdown(std::string markdown) {
   this->images.clear();
   this->stream.reset(std::move(markdown));
   this->document_height = 1;
+  this->preserved_bottom = 0;
   this->layout_valid = false;
   this->layout_width = -1;
   this->layout_metrics.reset();
@@ -2019,7 +2025,7 @@ void MarkdownView::pin_to_end() {
   // that follows it to settle.
   this->following = true;
   auto const position = viewport->get_view_position();
-  viewport->set_view_position(position.x, std::max(0, this->document_height));
+  viewport->set_view_position(position.x, std::max(0, viewport->get_view_size().height));
   this->following = false;
 }
 
@@ -2068,7 +2074,14 @@ int MarkdownView::measure_target() const {
 
 void MarkdownView::refresh_view_size() {
   auto const width = std::max(1, get_width());
-  auto const height = std::max(1, this->document_height);
+  auto height = std::max(1, this->document_height);
+  if (this->preserved_bottom > 0) {
+    if (height >= this->preserved_bottom) {
+      this->preserved_bottom = 0;
+    } else {
+      height = this->preserved_bottom;
+    }
+  }
   auto const preferred = Dimension { width, height };
   if (preferred == get_preferred_size()) {
     return;
@@ -2685,6 +2698,10 @@ void MarkdownView::viewport_changed() {
   // Measure the band the view is about to show (and its window margin) before
   // deciding whether the materialized window still covers it.
   this->ensure_measured_below(position, page);
+  if (this->preserved_bottom > 0 and position + page <= this->document_height) {
+    this->preserved_bottom = 0;
+    this->refresh_view_size();
+  }
   if (not window_covers(position, page)) {
     this->window_valid = false;
     revalidate();

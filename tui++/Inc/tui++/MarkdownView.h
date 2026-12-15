@@ -231,7 +231,8 @@ public:
   bool is_collapsed(markdown::Block const &block) const;
 
   // Expands or collapses a DETAILS block. The containing top-level block is
-  // re-measured so the document height and scroll range follow.
+  // re-measured so the document height and scroll range follow; the viewport's
+  // scroll position stays where it is.
   void set_collapsed(markdown::Block const &block, bool collapsed);
 
   // The directory relative image sources resolve against.
@@ -525,6 +526,11 @@ private:
   // cannot shrink.
   bool measure_restore = false;
   int document_height = 0;
+  // A content-height floor that keeps the viewport's top row in range while a
+  // details toggle shrinks the document:
+  //   - cleared once the real height reaches it;
+  //   - cleared once the viewport scrolls into the real content.
+  int preserved_bottom = 0;
 
   // The program opted in to autoscroll; set_markdown clears it and
   // begin_markdown/set_auto_scroll set it. The active flag is driven by the

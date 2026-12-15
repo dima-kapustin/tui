@@ -367,7 +367,7 @@ void MarkdownViewUI::state_changed(ChangeEvent &) {
   }
   auto const position = std::max(0, viewport->get_view_position().y);
   auto const page = std::max(1, viewport->get_height());
-  auto const maximum = std::max(0, view.document_height - page);
+  auto const maximum = std::max(0, viewport->get_view_size().height - page);
   // The end test comes first so a clamp after a shrink keeps following; an
   // upward move is the user (or the program) taking the view away.
   if (position >= maximum) {
