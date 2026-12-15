@@ -58,6 +58,7 @@ struct Microphone::Impl {
   std::vector<float> scratch;
   std::atomic<double> gain{1.0};
   std::atomic<double> level{0};
+  std::atomic<double> level_db{AUDIO_SILENCE_DB};
   std::atomic<bool> active{false};
   std::atomic<bool> armed{false};
   std::atomic<bool> capturing{false};
@@ -148,6 +149,7 @@ struct Microphone::Impl {
     }
     auto const rms = std::sqrt(sum / double(samples));
     auto const decibels = 20.0 * std::log10(std::max(rms, 1e-7));
+    self->level_db.store(decibels, std::memory_order_relaxed);
     auto const normalized = std::clamp((decibels + 60.0) / 60.0, 0.0, 1.0);
     auto const decay = std::exp(-(double(frames) / AUDIO_SAMPLE_RATE) /
                                 LEVEL_DECAY_SECONDS);
@@ -252,6 +254,7 @@ void Microphone::close() {
     wait_callbacks(*this->impl);
   }
   this->impl->level.store(0, std::memory_order_relaxed);
+  this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
   {
     std::lock_guard pre_lock(this->impl->pre_roll_mutex);
     this->impl->pre_roll_capacity = 0;
@@ -324,6 +327,7 @@ bool Microphone::arm(std::string const &device, double pre_roll_seconds) {
     ma_pcm_rb_reset(&this->impl->ring);
   }
   this->impl->level.store(0, std::memory_order_relaxed);
+  this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
   this->impl->armed.store(true, std::memory_order_release);
   auto const result = ma_device_start(&this->impl->device);
   if (result != MA_SUCCESS) {
@@ -350,6 +354,7 @@ void Microphone::disarm() {
     this->impl->active.store(false, std::memory_order_relaxed);
   }
   this->impl->level.store(0, std::memory_order_relaxed);
+  this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
   {
     std::lock_guard pre_lock(this->impl->pre_roll_mutex);
     this->impl->pre_roll_capacity = 0;
@@ -402,6 +407,7 @@ bool Microphone::start() {
       }
     }
     this->impl->level.store(0, std::memory_order_relaxed);
+    this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
     this->impl->capturing.store(true, std::memory_order_release);
     this->impl->error.clear();
     return true;
@@ -410,6 +416,7 @@ bool Microphone::start() {
     return true;
   }
   this->impl->level.store(0, std::memory_order_relaxed);
+  this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
   if (this->impl->ring_initialized) {
     ma_pcm_rb_reset(&this->impl->ring);
   }
@@ -444,6 +451,7 @@ void Microphone::stop() {
   wait_callbacks(*this->impl);
   this->impl->active.store(false, std::memory_order_relaxed);
   this->impl->level.store(0, std::memory_order_relaxed);
+  this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
 }
 
 bool Microphone::is_active() const {
@@ -473,6 +481,44 @@ std::size_t Microphone::read(std::span<float> interleaved) {
 
 double Microphone::get_level() const {
   return this->impl->level.load(std::memory_order_relaxed);
+}
+
+double Microphone::get_level_db() const {
+  return this->impl->level_db.load(std::memory_order_relaxed);
+}
+
+void Microphone::set_pre_roll(double seconds) {
+  auto const clamped = std::clamp(seconds, 0.0, MAX_PRE_ROLL_SECONDS);
+  auto const frames = std::min<std::size_t>(
+      CAPTURE_CAPACITY_FRAMES,
+      std::size_t(clamped * AUDIO_SAMPLE_RATE + 0.5));
+  auto old = std::vector<float>{};
+  {
+    std::lock_guard lock(this->impl->mutex);
+    std::lock_guard pre_lock(this->impl->pre_roll_mutex);
+    auto const capacity = this->impl->pre_roll_capacity;
+    if (frames == capacity) {
+      return;
+    }
+    auto buffer = std::vector<float>(frames * AUDIO_CHANNELS, 0.0f);
+    auto const existing = std::min(this->impl->pre_roll_frames, capacity);
+    auto const count = std::min(existing, frames);
+    if (count > 0 and capacity > 0) {
+      auto const start =
+          (this->impl->pre_roll_write + capacity - count) % capacity;
+      for (auto frame = std::size_t{0}; frame < count; ++frame) {
+        auto const slot = (start + frame) % capacity;
+        std::memcpy(buffer.data() + frame * AUDIO_CHANNELS,
+                    this->impl->pre_roll.data() + slot * AUDIO_CHANNELS,
+                    AUDIO_CHANNELS * sizeof(float));
+      }
+    }
+    buffer.swap(this->impl->pre_roll);
+    old.swap(buffer);
+    this->impl->pre_roll_capacity = frames;
+    this->impl->pre_roll_write = frames == 0 ? 0 : count % frames;
+    this->impl->pre_roll_frames = count;
+  }
 }
 
 void Microphone::set_gain(double gain) {
@@ -524,6 +570,10 @@ bool Microphone::is_armed() const { return false; }
 std::size_t Microphone::read(std::span<float>) { return 0; }
 
 double Microphone::get_level() const { return 0; }
+
+double Microphone::get_level_db() const { return AUDIO_SILENCE_DB; }
+
+void Microphone::set_pre_roll(double) {}
 
 void Microphone::set_gain(double) {}
 

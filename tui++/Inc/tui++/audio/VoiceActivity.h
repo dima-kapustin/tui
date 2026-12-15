@@ -31,18 +31,35 @@ public:
 	VoiceActivityDetector();
 	explicit VoiceActivityDetector(Options options);
 
+	// One 20 ms analysis block in canonical frames.
+	static constexpr std::size_t get_block_frames() {
+		return std::size_t(AUDIO_SAMPLE_RATE) / 50;
+	}
+
 	bool append(std::span<float const> interleaved);
 	void finish();
 	double get_voiced_seconds() const;
+	double get_silent_seconds() const;
+	void set_options(Options options);
 	void reset();
+	double get_last_block_db() const;
+	bool is_last_block_voiced() const;
+	double get_onset_db() const;
+	double get_noise_db() const;
 
 private:
 	void process_block(float const *block, std::size_t frames);
 
-	double threshold_db;
-	std::size_t silence_limit_frames;
+	double threshold_db = -45.0;
+	std::size_t silence_limit_frames = 0;
 	std::size_t voiced_frames = 0;
 	std::size_t silent_frames = 0;
+	double last_block_db = AUDIO_SILENCE_DB;
+	bool last_block_voiced = false;
+	bool onset_seen = false;
+	double onset_db = AUDIO_SILENCE_DB;
+	double noise_db = AUDIO_SILENCE_DB;
+	double last_unvoiced_db = AUDIO_SILENCE_DB;
 	std::vector<float> pending;
 };
 

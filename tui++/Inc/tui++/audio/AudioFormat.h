@@ -9,6 +9,9 @@ namespace tui {
 inline constexpr int AUDIO_SAMPLE_RATE = 48000;
 inline constexpr int AUDIO_CHANNELS = 2;
 
+// The dBFS floor an RMS measurement reports for digital silence.
+inline constexpr double AUDIO_SILENCE_DB = -140.0;
+
 // An explicit interleaved float32 format, such as a voice note's 16 kHz mono.
 struct AudioFormat {
 	int sample_rate = AUDIO_SAMPLE_RATE;

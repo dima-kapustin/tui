@@ -60,10 +60,20 @@ public:
   void disarm();
   bool is_armed() const;
 
+  // Updates the armed pre-roll length while the stream is armed, clamped to
+  // the two-second capture ring; 0 disables it. The newest frames that fit the
+  // new length are kept in order.
+  void set_pre_roll(double seconds);
+
   // Copies up to `interleaved.size() / AUDIO_CHANNELS` frames, interleaved.
   std::size_t read(std::span<float> interleaved);
 
   double get_level() const;
+
+  // The raw root-mean-square level of the last capture callback in dBFS
+  // (AUDIO_SILENCE_DB at the floor), without the meter's decay or 0..1
+  // normalization.
+  double get_level_db() const;
 
   void set_gain(double gain);
   double get_gain() const;

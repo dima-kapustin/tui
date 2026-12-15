@@ -40,11 +40,20 @@ namespace tui {
 //     48 kHz stereo take to Options::target, returns it and clears the samples.
 //     A too-short take returns an empty clip. is_truncated(), is_too_short()
 //     and get_stop_reason() stay readable until the next start().
+//   - start_listening() turns on always-listening VAD: poll() drains idle
+//     microphone audio through the block-level detector, keeps the last
+//     pre-roll_seconds and starts a take when two consecutive voiced 20 ms
+//     blocks confirm an onset. Trailing silence or max_seconds stops the take,
+//     invokes on_auto_stop and waits in a ready state until take_clip(); after
+//     the clip is taken it requires one unvoiced block before the next onset.
+//     stop_listening() ends listening; if start_listening() armed the stream it
+//     also disarms it, while a previously armed stream stays armed.
 //   - feed() appends canonical interleaved frames to a synthetic take without
 //     touching a capture device; a stopped recorder starts one on the first
 //     call. It drives the same cap, VAD, conversion and stop rules as poll(),
-//     so callers that already hold PCM and tests can use it. It is ignored
-//     while a device take is recording.
+//     so callers that already hold PCM and tests can use it. While listening,
+//     feed() drives the listening pipeline instead. It is ignored while a
+//     device take is recording.
 //   - close() stops and closes the device; the take remains available. The
 //     destructor does the same.
 //
@@ -73,6 +82,26 @@ public:
 		// microphone's two-second ring. 0 disables the pre-roll. Pre-roll frames
 		// count toward the take's VAD and is_too_short() like captured audio.
 		double pre_roll_seconds = 0.0;
+
+		// When true, start_listening() does not open a device and feed() provides
+		// every frame, for tests or offline replay. No microphone stream is live.
+		bool synthetic_input = false;
+	};
+
+	struct VadOptions {
+		double silence_threshold_db = -45.0;
+		double silence_seconds = 0.0;
+		double min_voiced_seconds = 0.0;
+		double pre_roll_seconds = 0.0;
+	};
+
+	struct TakeStats {
+		double peak_db = AUDIO_SILENCE_DB;
+		double mean_db = AUDIO_SILENCE_DB;
+		double voiced_seconds = 0.0;
+		double take_seconds = 0.0;
+		double noise_db = AUDIO_SILENCE_DB;
+		double onset_db = AUDIO_SILENCE_DB;
 	};
 
 	enum class StopReason {
@@ -103,10 +132,22 @@ public:
 	void disarm();
 	bool is_armed() const;
 
+	bool start_listening();
+	void stop_listening();
+	bool is_listening() const;
+
 	bool start();
 	void poll();
 	void stop();
 	void feed(std::span<float const> interleaved);
+
+	// Runtime VAD settings; an in-progress take keeps the settings it started
+	// with. Silence and voiced times are clamped at 0; pre-roll at 2 seconds.
+	// Changes apply immediately while listening idle and without re-arming.
+	void set_vad_options(VadOptions options);
+	void set_silence_threshold_db(double threshold_db);
+	void set_gain(double gain);
+	double get_gain() const;
 
 	bool is_recording() const;
 	// True when the take reached Options::max_seconds.
@@ -114,7 +155,10 @@ public:
 	bool is_too_short() const;
 	StopReason get_stop_reason() const;
 	double get_level() const;
+	// Raw input level in dBFS; the floor is AUDIO_SILENCE_DB.
+	double get_level_db() const;
 	double get_duration() const;
+	TakeStats get_take_stats() const;
 
 	RecordedAudio take_clip();
 	void close();
