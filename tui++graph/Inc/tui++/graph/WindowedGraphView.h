@@ -48,6 +48,10 @@ public:
 	void set_flow(FlowDirection flow);
 	FlowDirection get_flow() const { return this->options.flow; }
 
+	// The owned child view is exposed for listeners, focus and selection
+	// queries. The WindowedGraphView owns the scene and its index mappings;
+	// callers must not call set_scene, set_highlight or selection mutators on
+	// it directly.
 	std::shared_ptr<GraphView> const &get_view() const { return this->view; }
 
 	std::shared_ptr<ScrollBar> const &get_vertical_scroll_bar() const {
@@ -58,6 +62,7 @@ public:
 		return this->horizontal_bar;
 	}
 
+	// Map, origin and viewport coordinates are grid cells, not screen units.
 	Point get_origin() const { return this->origin; }
 
 	Dimension get_map_size() const { return this->placement.size; }
@@ -93,10 +98,16 @@ protected:
 	void add_notify() override;
 	void remove_notify() override;
 
+	// One graph grid cell in the screen's units (1x1 on text, the glyph cell
+	// in pixels on sixel). The viewport state stays in grid cells; this is the
+	// conversion point for child bounds.
+	virtual Dimension get_cell_size() const;
+
 private:
 	void layout_children();
 	void clamp_origin();
-	void rebuild_window();
+	void apply_placement(bool keep_center);
+	void rebuild_window(bool request_revalidate = true);
 	void sync_scrollbars();
 	void apply_highlight();
 	void on_scrollbar_changed();

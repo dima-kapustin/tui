@@ -72,6 +72,10 @@ tui++graph/
   vertical and horizontal scroll bars: wheel and arrow/Page panning, center
   operations, and graph-index highlights mapped to the current scene on every
   rebuild. The scroll bars appear only when the placement exceeds the viewport.
+  Origins, viewport sizes and scrollbar ranges/unit steps stay in grid cells;
+  child bounds convert to screen units through the cell metrics. Changing
+  options re-places the graph while keeping the nearest visible node anchored
+  at its viewport position.
 - `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
   DFS back-edge pass, assigns longest-path ranks, reduces crossings with
   barycenter sweeps, centres layers, allocates ports on node faces and routes

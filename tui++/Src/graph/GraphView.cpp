@@ -172,7 +172,7 @@ GraphView::GraphView() {
   set_name("graph view");
 }
 
-void GraphView::set_scene(std::shared_ptr<GraphScene const> new_scene) {
+void GraphView::set_scene(std::shared_ptr<GraphScene const> new_scene, bool request_revalidate) {
   this->scene = std::move(new_scene);
   this->highlight = { };
   this->hover = { };
@@ -181,7 +181,11 @@ void GraphView::set_scene(std::shared_ptr<GraphScene const> new_scene) {
   this->context_target = { };
   this->context_point_set = false;
   unregister_drag_observer();
-  revalidate();
+  if (request_revalidate) {
+    revalidate();
+  } else {
+    invalidate();
+  }
   repaint();
 }
 

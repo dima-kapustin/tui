@@ -8,6 +8,9 @@ void test_LayeredLayout();
 void test_Placement();
 void test_WindowedLayout();
 void test_WindowedGraphView();
+void test_WindowedGraphViewUnits();
+void test_WindowedGraphViewCenter();
+void test_WindowedGraphViewLayout();
 
 int main() {
 	test_Graph();
@@ -17,6 +20,9 @@ int main() {
 	test_Placement();
 	test_WindowedLayout();
 	test_WindowedGraphView();
+	test_WindowedGraphViewUnits();
+	test_WindowedGraphViewCenter();
+	test_WindowedGraphViewLayout();
 	std::fprintf(stderr, "tui++graph-tests: all suites passed\n");
 	return 0;
 }

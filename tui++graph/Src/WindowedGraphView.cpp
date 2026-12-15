@@ -12,6 +12,8 @@
 #include <tui++/graph/WindowedLayout.h>
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -55,16 +57,47 @@ WindowedGraphView::WindowedGraphView() = default;
 void WindowedGraphView::set_graph(Graph graph, LayoutOptions options) {
 	this->graph = std::move(graph);
 	this->options = std::move(options);
-	this->placement = LayeredLayout{}.place(this->graph, this->options);
-	this->clamp_origin();
-	this->rebuild_window();
-	this->sync_scrollbars();
-	this->revalidate();
+	this->apply_placement(false);
 }
 
 void WindowedGraphView::set_options(LayoutOptions options) {
 	this->options = std::move(options);
+	this->apply_placement(true);
+}
+
+void WindowedGraphView::apply_placement(bool keep_center) {
+	std::optional<std::size_t> anchor;
+	auto anchor_center = Point{ };
+	if (keep_center and this->viewport_width > 0 and this->viewport_height > 0) {
+		auto const viewport = Rectangle{ this->origin.x, this->origin.y,
+									   this->viewport_width, this->viewport_height };
+		auto const center = Point{ this->origin.x + this->viewport_width / 2,
+								  this->origin.y + this->viewport_height / 2 };
+		auto best_distance = std::numeric_limits<long long>::max();
+		for (auto i = std::size_t{ 0 }; i < this->placement.nodes.size(); ++i) {
+			auto const &box = this->placement.nodes[i];
+			if (not box.intersects(viewport)) {
+				continue;
+			}
+			auto const box_center =
+				Point{ box.x + box.width / 2, box.y + box.height / 2 };
+			auto const dx = static_cast<long long>(box_center.x) - center.x;
+			auto const dy = static_cast<long long>(box_center.y) - center.y;
+			auto const distance = dx * dx + dy * dy;
+			if (distance < best_distance) {
+				best_distance = distance;
+				anchor = i;
+				anchor_center = box_center;
+			}
+		}
+	}
 	this->placement = LayeredLayout{}.place(this->graph, this->options);
+	if (anchor and *anchor < this->placement.nodes.size()) {
+		auto const &box = this->placement.nodes[*anchor];
+		auto const box_center = Point{ box.x + box.width / 2, box.y + box.height / 2 };
+		this->origin.x += box_center.x - anchor_center.x;
+		this->origin.y += box_center.y - anchor_center.y;
+	}
 	this->clamp_origin();
 	this->rebuild_window();
 	this->sync_scrollbars();
@@ -184,6 +217,10 @@ void WindowedGraphView::init() {
 	this->horizontal_bar->set_visible(false);
 	this->vertical_bar->set_focusable(false);
 	this->horizontal_bar->set_focusable(false);
+	// The bar models carry grid cells, not screen units: one arrow step is one
+	// graph cell on both backends.
+	this->vertical_bar->set_unit_increment(1);
+	this->horizontal_bar->set_unit_increment(1);
 	this->add(this->view);
 	this->add(this->horizontal_bar);
 	this->add(this->vertical_bar);
@@ -255,6 +292,15 @@ void WindowedGraphView::on_key_pressed(KeyEvent &e) {
 	e.consume();
 }
 
+Dimension WindowedGraphView::get_cell_size() const {
+	auto const metrics = screen.get_text_metrics();
+	if (not metrics) {
+		return Dimension{ 1, 1 };
+	}
+	return Dimension{ std::max(1, metrics->get_char_width('M')),
+					  std::max(1, metrics->get_line_height()) };
+}
+
 void WindowedGraphView::do_layout() {
 	base::do_layout();
 	this->layout_children();
@@ -267,20 +313,24 @@ void WindowedGraphView::layout_children() {
 	if (width <= 0 or height <= 0) {
 		return;
 	}
-	auto const metrics = screen.get_text_metrics();
-	auto const bar_width =
-		metrics ? std::max(1, metrics->get_char_width('M')) : 1;
-	auto const bar_height =
-		metrics ? std::max(1, metrics->get_line_height()) : 1;
+	auto const cell = get_cell_size();
+	auto const columns = width / cell.width;
+	auto const rows = height / cell.height;
 
 	auto vertical = this->vertical_visible;
 	auto horizontal = this->horizontal_visible;
+	auto view_width_screen = 0;
+	auto view_height_screen = 0;
+	auto view_width = 1;
+	auto view_height = 1;
 	for (auto pass = 0; pass < 4; ++pass) {
-		auto const view_width = width - (vertical ? bar_width : 0);
-		auto const view_height = height - (horizontal ? bar_height : 0);
-		auto const want_vertical = width > bar_width and view_width > 0 and
+		view_width_screen = width - (vertical ? cell.width : 0);
+		view_height_screen = height - (horizontal ? cell.height : 0);
+		view_width = std::max(1, view_width_screen / cell.width);
+		view_height = std::max(1, view_height_screen / cell.height);
+		auto const want_vertical = columns > 1 and
 								   this->placement.size.height > view_height;
-		auto const want_horizontal = height > bar_height and view_height > 0 and
+		auto const want_horizontal = rows > 1 and
 									 this->placement.size.width > view_width;
 		if (want_vertical == vertical and want_horizontal == horizontal) {
 			break;
@@ -288,32 +338,32 @@ void WindowedGraphView::layout_children() {
 		vertical = want_vertical;
 		horizontal = want_horizontal;
 	}
-	auto const view_width = std::max(1, width - (vertical ? bar_width : 0));
-	auto const view_height =
-		std::max(1, height - (horizontal ? bar_height : 0));
+	view_width_screen = std::max(1, width - (vertical ? cell.width : 0));
+	view_height_screen = std::max(1, height - (horizontal ? cell.height : 0));
+	view_width = std::max(1, view_width_screen / cell.width);
+	view_height = std::max(1, view_height_screen / cell.height);
 	this->vertical_visible = vertical;
 	this->horizontal_visible = horizontal;
-	this->view->set_bounds(insets.left, insets.top, view_width, view_height);
+	this->view->set_bounds(insets.left, insets.top, view_width_screen,
+						   view_height_screen);
 	this->vertical_bar->set_visible(vertical);
 	this->horizontal_bar->set_visible(horizontal);
 	if (vertical) {
-		this->vertical_bar->set_bounds(insets.left + view_width, insets.top,
-									   bar_width, height);
+		this->vertical_bar->set_bounds(insets.left + view_width_screen, insets.top,
+									   cell.width, height);
 	}
 	if (horizontal) {
-		this->horizontal_bar->set_bounds(insets.left, insets.top + view_height,
-										 view_width, bar_height);
+		this->horizontal_bar->set_bounds(insets.left, insets.top + view_height_screen,
+										 view_width_screen, cell.height);
 	}
-	this->vertical_bar->set_block_increment(
-		std::max(1, view_height - this->vertical_bar->get_unit_increment()));
-	this->horizontal_bar->set_block_increment(
-		std::max(1, view_width - this->horizontal_bar->get_unit_increment()));
+	this->vertical_bar->set_block_increment(std::max(1, view_height - 1));
+	this->horizontal_bar->set_block_increment(std::max(1, view_width - 1));
 	if (view_width != this->viewport_width or
 		view_height != this->viewport_height) {
 		this->viewport_width = view_width;
 		this->viewport_height = view_height;
 		this->clamp_origin();
-		this->rebuild_window();
+		this->rebuild_window(false);
 	}
 	this->sync_scrollbars();
 }
@@ -327,18 +377,19 @@ void WindowedGraphView::clamp_origin() {
 		std::max(0, this->placement.size.height - this->viewport_height));
 }
 
-void WindowedGraphView::rebuild_window() {
+void WindowedGraphView::rebuild_window(bool request_revalidate) {
 	if (this->viewport_width <= 0 or this->viewport_height <= 0) {
 		return;
 	}
 	auto windowed = WindowedLayout{}.layout(
 		this->graph, this->placement, this->options,
 		Rectangle{this->origin.x, this->origin.y, this->viewport_width,
-				  this->viewport_height});
+					  this->viewport_height});
 	this->window_node_to_graph = std::move(windowed.node_indices);
 	this->window_edge_to_graph = std::move(windowed.edge_indices);
 	this->view->set_scene(
-		std::make_shared<GraphScene>(std::move(windowed.scene)));
+		std::make_shared<GraphScene>(std::move(windowed.scene)),
+		request_revalidate);
 	this->apply_highlight();
 }
 

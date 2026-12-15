@@ -48,7 +48,10 @@ public:
 
   GraphView();
 
-  void set_scene(std::shared_ptr<GraphScene const> scene);
+  // Replaces the scene and clears hover, selection and highlight. A container
+  // that sizes the view itself may pass false to repaint without scheduling
+  // another validation pass.
+  void set_scene(std::shared_ptr<GraphScene const> scene, bool revalidate = true);
 
   std::shared_ptr<GraphScene const> const& get_scene() const {
     return this->scene;
