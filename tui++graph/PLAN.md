@@ -19,17 +19,22 @@ tui++graph/
   Inc/tui++/graph/
     Graph.h          directed/undirected graph, nodes, edges, shape/colour attributes
     GraphLayout.h    LayoutOptions, FlowDirection, EdgeColorMode, default palette
-    LayeredLayout.h  Sugiyama-shaped layout producing a core GraphScene
+    GraphPlacement.h placement-only result: node boxes, canvas size, node ranks
+    LayeredLayout.h  Sugiyama-shaped layout producing GraphPlacement and GraphScene
+    WindowedLayout.h viewport-sized Scene and node/edge index mappings
     EdgeRouter.h     orthogonal A* grid router with node boxes blocked
     DotLoader.h      Graphviz DOT subset parser
   Src/
     Graph.cpp
     LayeredLayout.cpp
+    LayeredLayoutDetail.h, LayeredLayoutDetail.cpp
+    WindowedLayout.cpp
     EdgeRouter.cpp
     DotLoader.cpp
   tests/
     CMakeLists.txt
-    Src/main.cpp, test_Graph.cpp, test_DotLoader.cpp, test_EdgeRouter.cpp, test_LayeredLayout.cpp
+    Src/main.cpp, test_Graph.cpp, test_DotLoader.cpp, test_EdgeRouter.cpp,
+    test_LayeredLayout.cpp, test_Placement.cpp, test_WindowedLayout.cpp
   apps/tui++graph/
     CMakeLists.txt   target tui++graph-app (binary tui++graph)
     src/main.cpp, src/GraphApp.h, src/GraphApp.cpp
@@ -55,7 +60,9 @@ tui++graph/
   DFS back-edge pass, assigns longest-path ranks, reduces crossings with
   barycenter sweeps, centres layers, allocates ports on node faces and routes
   orthogonally with `EdgeRouter` (step/turn/reuse costs, back edges and
-  self-loops included).
+  self-loops included). `LayeredLayout::place` stops after node placement;
+  `WindowedLayout` slices that placement into a viewport-sized scene with a
+  padded local router for nearby edges and clipped elbow routes for long ones.
 
 ## App
 
