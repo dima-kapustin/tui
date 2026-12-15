@@ -22,6 +22,7 @@ tui++graph/
     GraphPlacement.h placement-only result: node boxes, canvas size, node ranks
     LayeredLayout.h  Sugiyama-shaped layout producing GraphPlacement and GraphScene
     WindowedLayout.h viewport-sized Scene and node/edge index mappings
+    WindowedGraphView.h scrollable viewport component with its scroll bars
     EdgeRouter.h     orthogonal A* grid router with node boxes blocked
     DotLoader.h      Graphviz DOT subset parser
   Src/
@@ -29,6 +30,7 @@ tui++graph/
     LayeredLayout.cpp
     LayeredLayoutDetail.h, LayeredLayoutDetail.cpp
     WindowedLayout.cpp
+    WindowedGraphView.cpp
     EdgeRouter.cpp
     DotLoader.cpp
   tests/
@@ -66,6 +68,10 @@ tui++graph/
   glyph grid, keeping light arc corners where Unicode has no heavy or double
   arcs; sixel draws pixel strokes and an inner ring for double rounded
   borders.
+- `WindowedGraphView` wraps `GraphView` in a viewport-sized window with its
+  vertical and horizontal scroll bars: wheel and arrow/Page panning, center
+  operations, and graph-index highlights mapped to the current scene on every
+  rebuild. The scroll bars appear only when the placement exceeds the viewport.
 - `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
   DFS back-edge pass, assigns longest-path ranks, reduces crossings with
   barycenter sweeps, centres layers, allocates ports on node faces and routes

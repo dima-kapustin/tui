@@ -147,6 +147,12 @@ void test_LayeredLayout() {
     CHECK(orthogonal(edge.points));
   }
 
+  // An explicit edge color overrides the source/target mode.
+  auto colored = graph;
+  colored.get_edges()[0].color = Color{ 10, 20, 30 };
+  auto colored_scene = layout.layout(colored, LayoutOptions{ });
+  CHECK((colored_scene.edges[0].color == Color{ 10, 20, 30 }));
+
   // Edge color mode none leaves the edge to the theme default.
   auto none_options = LayoutOptions { };
   none_options.edge_color = EdgeColorMode::NONE;

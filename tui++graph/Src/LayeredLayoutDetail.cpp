@@ -324,6 +324,9 @@ GraphSceneNode make_scene_node(Graph const &graph, LayoutOptions const &options,
 std::optional<Color> scene_edge_color(Graph const &graph,
 									  LayoutOptions const &options,
 									  Edge const &edge) {
+	if (edge.color) {
+		return edge.color;
+	}
 	if (options.edge_color == EdgeColorMode::SOURCE) {
 		return node_color(graph, options, edge.from);
 	}
