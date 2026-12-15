@@ -60,7 +60,8 @@ struct MarkdownViewLayout;
 //     header row with a disclosure triangle, its body is laid out only while
 //     expanded, and `<details open>` starts expanded. A click on the header
 //     row or the context menu toggles it. A `class=` on the block reuses the
-//     role bubble like a fenced div.
+//     role bubble like a fenced div, and its width follows the visible
+//     content: it tightens to the summary while collapsed.
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.

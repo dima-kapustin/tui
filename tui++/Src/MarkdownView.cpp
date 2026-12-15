@@ -343,8 +343,10 @@ int MarkdownViewLayout::preferred_width(markdown::Block const &block) const {
     }
     case markdown::Block::Kind::DETAILS: {
       auto width = this->metrics.get_width(disclosure_marker(false)) + max_line_width(block.spans, this->metrics);
-      for (auto const &child : block.children) {
-        width = std::max(width, preferred_width(child));
+      if (not this->view.is_collapsed(block)) {
+        for (auto const &child : block.children) {
+          width = std::max(width, preferred_width(child));
+        }
       }
       width = std::min(fill_width, width + class_padding(block.style_class).width() + class_border_insets(block.style_class).width());
       auto cap = class_width(block.style_class);
@@ -623,11 +625,12 @@ void MarkdownViewLayout::details(markdown::Block const &block, int left, int wid
   auto const padding = class_padding(class_name);
   auto const border = class_border_insets(class_name);
   auto const alignment = class_alignment(class_name);
-  auto preferred = 0;
-  for (auto const &child : block.children) {
-    preferred = std::max(preferred, preferred_width(child));
+  auto preferred = marker_width + max_line_width(block.spans, this->metrics);
+  if (not collapsed) {
+    for (auto const &child : block.children) {
+      preferred = std::max(preferred, preferred_width(child));
+    }
   }
-  preferred = std::max(preferred, marker_width + max_line_width(block.spans, this->metrics));
   auto const decoration = padding.width() + border.width();
   auto bubble_width = preferred >= width ? width : std::min(width, preferred + decoration);
   auto cap = class_width(class_name);

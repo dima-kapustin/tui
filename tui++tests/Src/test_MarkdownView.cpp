@@ -862,6 +862,26 @@ MarkdownView {
   CHECK(classed_stream.find("inside classed") != std::string::npos);
   CHECK(classed_stream.find("\x1b[38;2;119;136;153m") != std::string::npos);
   CHECK(classed_stream.find(glyph(Symbols::DOWN_AND_RIGHT_ARC)) != std::string::npos);
+  auto classed_at_top = view->get_block_at(0);
+  CHECK(classed_at_top and (*classed_at_top)->kind == markdown::Block::Kind::DETAILS);
+  auto *classed_details = *classed_at_top;
+  auto border_width = [&] {
+    auto stream = paint();
+    auto edge = glyph(Symbols::HORIZONTAL_LIGHT);
+    auto count = std::size_t { 0 };
+    for (auto at = stream.find(edge); at != std::string::npos; at = stream.find(edge, at + edge.size())) {
+      ++count;
+    }
+    return count;
+  };
+  auto const expanded_border = border_width();
+  view->set_collapsed(*classed_details, true);
+  settle(frame);
+  auto const collapsed_border = border_width();
+  CHECK(collapsed_border < expanded_border);
+  view->set_collapsed(*classed_details, false);
+  settle(frame);
+  CHECK(border_width() == expanded_border);
 
   // A collapsed child is not copied and scrolling to it expands its ancestor.
   view->set_markdown("<details><summary>Only header</summary>\n\nhidden text\n</details>");
