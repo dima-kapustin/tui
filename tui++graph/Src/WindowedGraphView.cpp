@@ -170,6 +170,7 @@ std::string WindowedGraphView::to_string() const {
 
 void WindowedGraphView::init() {
 	base::init();
+	set_focusable(false);
 	this->view = make_component<GraphView>();
 	this->vertical_bar = make_component<ScrollBar>(Orientation::VERTICAL);
 	this->horizontal_bar = make_component<ScrollBar>(Orientation::HORIZONTAL);
