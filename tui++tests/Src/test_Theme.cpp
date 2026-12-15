@@ -531,6 +531,16 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("GraphView.Hover.BorderColor"));
   assert(theme->get<std::optional<Color>>("GraphView.SelectionBackgroundColor"));
   assert(theme->get<std::optional<Color>>("GraphView.SelectionForegroundColor"));
+  assert((theme->get<std::string>("GraphView.Highlight.Node.BorderStroke") == "DOUBLE"));
+  assert((theme->get<std::string>("GraphView.Highlight.Edge.Stroke") == "HEAVY"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.Node.BorderColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.Node.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.Node.ForegroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.Edge.Color"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.Edge.LabelBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.Edge.LabelForegroundColor"));
+  assert(not theme->get<bool>("GraphView.Highlight.DimUnhighlighted"));
+  assert(theme->get<std::optional<Color>>("GraphView.Highlight.DimColor"));
   assert(theme->get<std::optional<Color>>("GraphView.PaletteColor1"));
   assert(theme->get<std::optional<Color>>("GraphView.PaletteColor8"));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
@@ -631,6 +641,12 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("GraphView.Hover.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("GraphView.SelectionBackgroundColor"));
     assert(theme->get<std::optional<Color>>("GraphView.SelectionForegroundColor"));
+    assert((theme->get<std::string>("GraphView.Highlight.Node.BorderStroke") == "DOUBLE"));
+    assert((theme->get<std::string>("GraphView.Highlight.Edge.Stroke") == "HEAVY"));
+    assert(theme->get<std::optional<Color>>("GraphView.Highlight.Node.BorderColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.Highlight.Edge.Color"));
+    assert(theme->get<std::optional<Color>>("GraphView.Highlight.DimColor"));
+    assert(not theme->get<bool>("GraphView.Highlight.DimUnhighlighted"));
     assert(theme->get<std::optional<Color>>("GraphView.PaletteColor1"));
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
@@ -744,6 +760,13 @@ void test_theme_palette_matches_across_backends() {
       "GraphView.Hover.BorderColor",
       "GraphView.SelectionBackgroundColor",
       "GraphView.SelectionForegroundColor",
+      "GraphView.Highlight.Node.BorderColor",
+      "GraphView.Highlight.Node.BackgroundColor",
+      "GraphView.Highlight.Node.ForegroundColor",
+      "GraphView.Highlight.Edge.Color",
+      "GraphView.Highlight.Edge.LabelBackgroundColor",
+      "GraphView.Highlight.Edge.LabelForegroundColor",
+      "GraphView.Highlight.DimColor",
       "GraphView.PaletteColor1",
       "GraphView.PaletteColor2",
       "GraphView.PaletteColor3",

@@ -37,6 +37,61 @@ void drain() {
   }
 }
 
+GraphScene make_highlight_scene() {
+  auto scene = GraphScene { };
+  scene.size = { 30, 12 };
+
+  auto alpha = GraphSceneNode { };
+  alpha.bounds = { 1, 1, 8, 3 };
+  alpha.label = "alpha";
+  alpha.border_color = Color { 10, 100, 200 };
+  alpha.foreground_color = Color { 10, 100, 200 };
+  scene.nodes.push_back(alpha);
+
+  auto beta = GraphSceneNode { };
+  beta.bounds = { 14, 1, 8, 3 };
+  beta.label = "beta";
+  beta.border_color = Color { 200, 100, 10 };
+  beta.foreground_color = Color { 200, 100, 10 };
+  scene.nodes.push_back(beta);
+
+  auto round = GraphSceneNode { };
+  round.bounds = { 20, 7, 8, 3 };
+  round.label = "round";
+  round.rounded = true;
+  round.border_color = Color { 40, 160, 90 };
+  round.foreground_color = Color { 40, 160, 90 };
+  scene.nodes.push_back(round);
+
+  auto horizontal = GraphSceneEdge { };
+  horizontal.points = { { 9, 2 }, { 10, 2 }, { 11, 2 }, { 12, 2 }, { 13, 2 } };
+  horizontal.arrow = true;
+  horizontal.color = Color { 0, 180, 180 };
+  scene.edges.push_back(horizontal);
+
+  auto vertical = GraphSceneEdge { };
+  vertical.points = { { 11, 0 }, { 11, 1 }, { 11, 2 }, { 11, 3 }, { 11, 4 } };
+  vertical.arrow = false;
+  vertical.color = Color { 220, 60, 60 };
+  scene.edges.push_back(vertical);
+
+  auto rounded = GraphSceneEdge { };
+  rounded.points = { { 2, 5 }, { 3, 5 }, { 3, 6 } };
+  rounded.arrow = false;
+  rounded.rounded = true;
+  rounded.color = Color { 40, 200, 80 };
+  scene.edges.push_back(rounded);
+
+  auto labelled = GraphSceneEdge { };
+  labelled.points = { { 22, 4 }, { 23, 4 }, { 24, 4 } };
+  labelled.arrow = false;
+  labelled.color = Color { 200, 180, 60 };
+  labelled.label = "hi";
+  labelled.label_position = { 23, 4 };
+  scene.edges.push_back(labelled);
+  return scene;
+}
+
 GraphScene make_scene() {
   auto scene = GraphScene { };
   scene.size = { 40, 14 };
@@ -247,4 +302,122 @@ void test_GraphView() {
   drain();
   laf->load_theme({ });
   std::fprintf(stderr, "test_GraphView: ok\n");
+}
+
+void test_GraphViewHighlight() {
+  std::fprintf(stderr, "test_GraphViewHighlight: path/subgraph highlighting\n");
+  auto laf = screen.get_look_and_feel();
+  laf->load_theme({ });
+
+  auto const dimension = screen.get_size();
+  auto frame = make_component<Frame>();
+  frame->set_size(dimension);
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+  auto view = make_component<GraphView>();
+  auto scene = std::make_shared<GraphScene>(make_highlight_scene());
+  view->set_scene(scene);
+  content->add(view, BorderLayout::CENTER);
+  frame->set_visible(true);
+  drain();
+
+  auto const origin = view->get_location_on_screen();
+  auto snapshot = util::PaintSnapshot::capture(dimension);
+  auto cell = [&](int x, int y) -> util::PaintSnapshot::Cell const& {
+    return snapshot.at(origin.x + x, origin.y + y);
+  };
+  auto refresh = [&] {
+    snapshot = util::PaintSnapshot::capture(dimension);
+  };
+
+  auto highlight = GraphHighlight { { 2, 0, 0 }, { 2, 0, 2, 3 } };
+  view->set_highlight(highlight);
+  CHECK((view->get_highlight().nodes == std::vector<std::size_t> { 0, 2 }));
+  CHECK((view->get_highlight().edges == std::vector<std::size_t> { 0, 2, 3 }));
+  CHECK(view->is_node_highlighted(0));
+  CHECK(not view->is_node_highlighted(1));
+  CHECK(view->is_edge_highlighted(2));
+  CHECK(not view->is_edge_highlighted(1));
+  drain();
+  refresh();
+
+  // Double highlighted node border inherits the node color.
+  CHECK((cell(1, 1).glyph == "╔"));
+  CHECK((cell(2, 1).glyph == "═"));
+  CHECK((cell(1, 2).glyph == "║"));
+  CHECK((cell(1, 1).foreground == std::optional<Color> { Color { 10, 100, 200 } }));
+  CHECK((cell(14, 1).glyph == "┌"));
+  CHECK((cell(14, 2).glyph == "│"));
+  // Rounded highlighted node keeps arc corners and takes the double stroke on its sides.
+  CHECK((cell(20, 7).glyph == "╭"));
+  CHECK((cell(21, 7).glyph == "═"));
+  CHECK((cell(20, 8).glyph == "║"));
+  CHECK((cell(27, 9).glyph == "╯"));
+
+  // Highlighted edge is heavy and wins the shared junction over the normal edge.
+  CHECK((cell(9, 2).glyph == "━"));
+  CHECK((cell(10, 2).glyph == "━"));
+  CHECK((cell(10, 2).foreground == std::optional<Color> { Color { 0, 180, 180 } }));
+  CHECK((cell(11, 2).glyph == "╋"));
+  CHECK((cell(11, 2).foreground == std::optional<Color> { Color { 0, 180, 180 } }));
+  CHECK((cell(13, 2).glyph == "→"));
+  CHECK((cell(13, 2).foreground == std::optional<Color> { Color { 0, 180, 180 } }));
+  CHECK((cell(11, 0).glyph == "│"));
+  CHECK((cell(11, 0).foreground == std::optional<Color> { Color { 220, 60, 60 } }));
+  CHECK((cell(2, 5).glyph == "━"));
+  CHECK((cell(3, 5).glyph == "╮"));
+  CHECK((cell(3, 6).glyph == "┃"));
+  CHECK((cell(2, 5).foreground == std::optional<Color> { Color { 40, 200, 80 } }));
+
+  // An explicit style overrides the theme colors and dims unhighlighted elements.
+  auto style = GraphHighlightStyle { };
+  style.node_border_color = Color { 1, 2, 3 };
+  style.node_background_color = Color { 4, 5, 6 };
+  style.node_foreground_color = Color { 7, 8, 9 };
+  style.edge_color = Color { 10, 11, 12 };
+  style.edge_label_background_color = Color { 13, 14, 15 };
+  style.edge_label_foreground_color = Color { 16, 17, 18 };
+  style.dim_unhighlighted = true;
+  style.dim_color = Color { 90, 91, 92 };
+  view->set_highlight_style(style);
+  drain();
+  refresh();
+  CHECK(view->get_highlight_style().has_value());
+  CHECK((cell(2, 1).foreground == std::optional<Color> { Color { 1, 2, 3 } }));
+  CHECK((cell(2, 2).glyph == "a"));
+  CHECK((cell(2, 2).foreground == std::optional<Color> { Color { 7, 8, 9 } }));
+  CHECK((cell(2, 2).background == std::optional<Color> { Color { 4, 5, 6 } }));
+  CHECK((cell(10, 2).foreground == std::optional<Color> { Color { 10, 11, 12 } }));
+  CHECK((cell(23, 4).glyph == "h"));
+  CHECK((cell(23, 4).foreground == std::optional<Color> { Color { 16, 17, 18 } }));
+  CHECK((cell(23, 4).background == std::optional<Color> { Color { 13, 14, 15 } }));
+  CHECK((cell(14, 1).foreground == std::optional<Color> { Color { 90, 91, 92 } }));
+  CHECK((cell(11, 0).foreground == std::optional<Color> { Color { 90, 91, 92 } }));
+
+  // With no highlight there is no dimming, even while the style asks for it.
+  view->clear_highlight();
+  drain();
+  refresh();
+  CHECK(view->get_highlight().empty());
+  CHECK((cell(14, 1).glyph == "┌"));
+  CHECK((cell(14, 1).foreground == std::optional<Color> { Color { 200, 100, 10 } }));
+  CHECK((cell(11, 0).foreground == std::optional<Color> { Color { 220, 60, 60 } }));
+
+  // Clearing the style returns to the theme defaults; set_scene clears the highlight.
+  view->set_highlight_style(std::nullopt);
+  view->set_highlight({ { 0 }, { 0 } });
+  drain();
+  refresh();
+  CHECK((cell(1, 1).glyph == "╔"));
+  CHECK((cell(1, 1).foreground == std::optional<Color> { Color { 10, 100, 200 } }));
+  CHECK((cell(10, 2).foreground == std::optional<Color> { Color { 0, 180, 180 } }));
+  CHECK((cell(14, 1).foreground == std::optional<Color> { Color { 200, 100, 10 } }));
+  view->set_scene(scene);
+  CHECK(view->get_highlight().empty());
+  CHECK(not view->is_node_highlighted(0));
+
+  frame->set_visible(false);
+  drain();
+  laf->load_theme({ });
+  std::fprintf(stderr, "test_GraphViewHighlight: ok\n");
 }

@@ -610,6 +610,16 @@ void TextTheme::init_component_defaults() {
   put("GraphView.Hover.BorderColor", Color { 0x9A, 0x67, 0x00 });
   put("GraphView.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
   put("GraphView.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+  put("GraphView.Highlight.Node.BorderStroke", std::string("DOUBLE"));
+  put("GraphView.Highlight.Node.BorderColor", std::optional<Color> { });
+  put("GraphView.Highlight.Node.BackgroundColor", std::optional<Color> { });
+  put("GraphView.Highlight.Node.ForegroundColor", std::optional<Color> { });
+  put("GraphView.Highlight.Edge.Stroke", std::string("HEAVY"));
+  put("GraphView.Highlight.Edge.Color", std::optional<Color> { });
+  put("GraphView.Highlight.Edge.LabelBackgroundColor", std::optional<Color> { });
+  put("GraphView.Highlight.Edge.LabelForegroundColor", std::optional<Color> { });
+  put("GraphView.Highlight.DimUnhighlighted", false);
+  put("GraphView.Highlight.DimColor", GRAY_COLOR);
   constexpr Color graph_palette[] = {
       Color { 0x28, 0x69, 0x83 }, Color { 0x3F, 0x7F, 0x5F }, Color { 0x96, 0x5D, 0x0D }, Color { 0x9C, 0x4A, 0x63 },
       Color { 0x7A, 0x5C, 0x9E }, Color { 0x3A, 0x72, 0x7B }, Color { 0xB4, 0x63, 0x7A }, Color { 0x56, 0x94, 0x9F },

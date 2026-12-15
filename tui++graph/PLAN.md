@@ -56,6 +56,16 @@ tui++graph/
   in place as an overlay (`GraphView.Hover.BackgroundColor` / `BorderColor`),
   keeping the scene and layout unchanged. Hover state lives in `GraphView`
   (`MouseMoveEvent` / `MouseOverEvent`), not in `ToolTipManager`.
+- Path and subgraph highlighting is `GraphView`-owned scene-index state
+  (`GraphHighlight`), normalized on `set_highlight` and cleared by `set_scene`;
+  a caller showing a window maps its graph indices through
+  `WindowedScene::node_indices` / `edge_indices`. The `GraphView.Highlight.*`
+  theme block configures the node border stroke/colors, edge stroke/colors,
+  and optional dimming of unhighlighted elements; the built-in look is a
+  double node border and heavy edges. Text merges the stroke into the edge
+  glyph grid, keeping light arc corners where Unicode has no heavy or double
+  arcs; sixel draws pixel strokes and an inner ring for double rounded
+  borders.
 - `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
   DFS back-edge pass, assigns longest-path ranks, reduces crossings with
   barycenter sweeps, centres layers, allocates ports on node faces and routes
@@ -75,15 +85,20 @@ tui++graph [text|sixel] [--theme FILE] [--log-events]
 
 With no file the app draws a built-in package-dependency graph; `-` reads DOT
 from stdin. The Graph menu configures node/edge label width caps separately,
-node shape, edge corners, flow direction and edge colour mode; the status bar
-shows counts and the current label settings. Theme palette keys
-`GraphView.PaletteColor1..8` colour nodes and (in source/target mode) edges.
+node shape, edge corners, flow direction, edge colour mode and highlighting
+(sample path, node border stroke, edge line stroke, dim others); the status
+bar shows counts and the current label settings. Theme palette keys
+`GraphView.PaletteColor1..8` colour nodes and (in source/target mode) edges;
+`GraphView.Highlight.*` keys style the highlighted path.
 
 ## Tests and verification
 
 - `tui++tests/Src/test_GraphView.cpp` covers elision, rounded boxes, corner
   glyphs, arrows, label pills, the hover overlay and hit testing on the text
-  screen; `test_Theme` checks the `GraphView.*` keys in every theme file.
+  screen; `test_GraphViewHighlight` covers highlight state, double node
+  borders, heavy edges, shared junctions, rounded strokes, colours, dimming and
+  style overrides. `test_Theme` checks the `GraphView.*` and
+  `GraphView.Highlight.*` keys in every theme file.
 - `tui++graph-tests` covers the model, DOT parser, router and layout.
 - `./build.sh` builds and runs both packs. Visual checks run the app on `text`
   and `sixel`; the sixel stream is checked with the terminal or a probe

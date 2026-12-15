@@ -702,6 +702,22 @@ GraphView {
     }
     SelectionBackgroundColor: Foam
     SelectionForegroundColor: Canvas
+    Highlight {
+        Node {
+            BorderStroke: DOUBLE
+            BorderColor: Gold
+            BackgroundColor: Canvas
+            ForegroundColor: Ink
+        }
+        Edge {
+            Stroke: HEAVY
+            Color: Gold
+            LabelBackgroundColor: Canvas
+            LabelForegroundColor: Gold
+        }
+        DimUnhighlighted: false
+        DimColor: Muted
+    }
     PaletteColor1: Foam
     PaletteColor2: Leaf
     PaletteColor3: Gold

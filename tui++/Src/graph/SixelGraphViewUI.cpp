@@ -46,7 +46,11 @@ void set_solid(Graphics &g, Color const &color) {
   g.set_stroke(Stroke::LIGHT);
 }
 
-void draw_route(Graphics &g, GraphSceneEdge const &edge, Color const &color, Pixels const &p) {
+int line_width(Stroke stroke) {
+  return stroke == Stroke::HEAVY or stroke == Stroke::BOLD ? 2 : 1;
+}
+
+void draw_route(Graphics &g, GraphSceneEdge const &edge, Color const &color, Stroke stroke, Pixels const &p) {
   if (edge.points.size() < 2) {
     return;
   }
@@ -57,6 +61,7 @@ void draw_route(Graphics &g, GraphSceneEdge const &edge, Color const &color, Pix
   }
 
   set_solid(g, color);
+  g.set_stroke(stroke);
 
   auto direction = [](Point const &a, Point const &b) -> Point {
     return { (b.x > a.x) - (b.x < a.x), (b.y > a.y) - (b.y < a.y) };
@@ -76,6 +81,20 @@ void draw_route(Graphics &g, GraphSceneEdge const &edge, Color const &color, Pix
     }
   };
 
+  auto fill_arc = [&](Point const &center, double start, double finish, int arc_radius, int thickness) {
+    auto const steps = std::max(2, arc_radius * 2);
+    for (auto step = 0; step <= steps; ++step) {
+      auto const angle = start + (finish - start) * double(step) / double(steps);
+      auto const x = int(std::lround(double(center.x) + double(arc_radius) * std::cos(angle)));
+      auto const y = int(std::lround(double(center.y) + double(arc_radius) * std::sin(angle)));
+      if (thickness <= 1) {
+        g.fill_rect(x, y, 1, 1);
+      } else {
+        g.fill_rect(x - thickness / 2, y - thickness / 2, thickness, thickness);
+      }
+    }
+  };
+
   auto draw_arc = [&](Point const &corner, Point const &in, Point const &out) {
     auto const tangent_in = Point { corner.x - in.x * radius, corner.y - in.y * radius };
     auto const tangent_out = Point { corner.x + out.x * radius, corner.y + out.y * radius };
@@ -89,12 +108,11 @@ void draw_route(Graphics &g, GraphSceneEdge const &edge, Color const &color, Pix
     while (delta < -std::numbers::pi) {
       delta += 2 * std::numbers::pi;
     }
-    auto const steps = std::max(2, radius * 2);
-    for (auto step = 0; step <= steps; ++step) {
-      auto const angle = start + delta * double(step) / double(steps);
-      auto const x = int(std::lround(double(center.x) + double(radius) * std::cos(angle)));
-      auto const y = int(std::lround(double(center.y) + double(radius) * std::sin(angle)));
-      g.fill_rect(x, y, 1, 1);
+    if (stroke == Stroke::DOUBLE) {
+      fill_arc(center, start, start + delta, std::max(1, radius - 1), 1);
+      fill_arc(center, start, start + delta, radius + 1, 1);
+    } else {
+      fill_arc(center, start, start + delta, radius, line_width(stroke));
     }
   };
 
@@ -142,8 +160,9 @@ void draw_route(Graphics &g, GraphSceneEdge const &edge, Color const &color, Pix
     auto const d = direction(before_cell, tip_cell);
     if (d.x != 0 or d.y != 0) {
       auto const base = center_of(tip_cell, p);
-      auto const length = std::max(4, (d.x != 0 ? p.cell_width : p.cell_height) / 2);
-      auto const half = std::max(2, length / 2);
+      auto const extra = stroke == Stroke::LIGHT or stroke == Stroke::DASHED ? 0 : 1;
+      auto const length = std::max(4, (d.x != 0 ? p.cell_width : p.cell_height) / 2) + extra;
+      auto const half = std::max(2, length / 2) + extra;
       auto const perpendicular = Point { -d.y, d.x };
       for (auto step = 0; step <= length; ++step) {
         auto const x = base.x + d.x * step;
@@ -202,41 +221,44 @@ void SixelGraphViewUI::paint(Graphics &g, std::shared_ptr<const Component> const
     return;
   }
   auto const colors = get_colors(view);
+  auto const highlight = get_highlight_style(view);
   auto const p = get_pixels();
 
-  for (auto const &edge : scene->edges) {
-    draw_route(g, edge, edge_color(edge, colors), p);
+  for (auto i = std::size_t { 0 }; i < scene->edges.size(); ++i) {
+    auto const look = edge_look(view, scene->edges[i], i, colors, highlight);
+    draw_route(g, scene->edges[i], look.color, look.stroke, p);
   }
 
-  for (auto const &edge : scene->edges) {
+  for (auto i = std::size_t { 0 }; i < scene->edges.size(); ++i) {
+    auto const &edge = scene->edges[i];
     if (edge.label.empty()) {
       continue;
     }
+    auto const look = edge_look(view, edge, i, colors, highlight);
     auto const pill = to_pixels(graph_edge_label_bounds(edge), p);
-    g.set_background_color(colors.edge_label_background);
-    g.set_foreground_color(colors.edge_label_background);
+    g.set_background_color(look.label_background);
+    g.set_foreground_color(look.label_background);
     g.fill_rect(pill);
     for (auto const &line : graph_edge_label_lines(edge, false)) {
-      draw_label_line(g, line, edge_color(edge, colors), colors.ellipsis, colors.edge_label_background, p);
+      draw_label_line(g, line, look.label_foreground, colors.ellipsis, look.label_background, p);
     }
   }
 
-  for (auto const &node : scene->nodes) {
-    auto const border = node_border_color(node, colors);
-    auto const background = node_background_color(node, colors);
-    auto const foreground = node_foreground_color(node, colors);
+  for (auto i = std::size_t { 0 }; i < scene->nodes.size(); ++i) {
+    auto const &node = scene->nodes[i];
+    auto const look = node_look(view, node, i, colors, highlight);
     auto const box = to_pixels(node.bounds, p);
-    set_solid(g, background);
+    set_solid(g, look.background);
     g.fill_rect(box);
-    g.set_foreground_color(border);
-    g.set_background_color(background);
-    g.set_stroke(Stroke::LIGHT);
+    g.set_foreground_color(look.border);
+    g.set_background_color(look.background);
+    g.set_stroke(look.border_stroke);
     if (node.rounded) {
       g.draw_rounded_rect(box);
     } else {
       g.draw_rect(box);
     }
-    paint_node_label(g, node, false, foreground, colors.ellipsis, background, p);
+    paint_node_label(g, node, false, look.foreground, colors.ellipsis, look.background, p);
   }
 
   for (auto const &selected : view.get_selected_labels()) {

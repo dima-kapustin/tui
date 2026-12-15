@@ -71,22 +71,6 @@ bool parse_double(std::string_view text, double &value) {
   return in.eof();
 }
 
-bool parse_stroke(std::string_view text, Stroke &stroke) {
-  if (text == "LIGHT") {
-    stroke = Stroke::LIGHT;
-  } else if (text == "HEAVY") {
-    stroke = Stroke::HEAVY;
-  } else if (text == "DOUBLE") {
-    stroke = Stroke::DOUBLE;
-  } else if (text == "DASHED") {
-    stroke = Stroke::DASHED;
-  } else if (text == "BOLD") {
-    stroke = Stroke::BOLD;
-  } else {
-    return false;
-  }
-  return true;
-}
 
 Font::Style parse_style(std::string_view text) {
   if (text == "BOLD") {
@@ -255,8 +239,12 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
         if (stroke_name == "NONE") {
           return { };
         }
-        if (not stroke_name.empty() and not parse_stroke(stroke_name, stroke)) {
-          return { };
+        if (not stroke_name.empty()) {
+          auto parsed = parse_stroke(stroke_name);
+          if (not parsed) {
+            return { };
+          }
+          stroke = *parsed;
         }
         auto rounded = get<bool>(field(key, "Rounded"), false);
         return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")), get<std::optional<Color>>(field(key, "BackgroundColor")), rounded);
@@ -412,10 +400,11 @@ void Theme::set_from_text(std::string key, std::string_view value, Symbols const
   if (value.starts_with("line ")) {
     auto rest = trim(value.substr(5));
     auto space = rest.find(' ');
-    auto stroke = Stroke { };
-    if (not parse_stroke(trim(rest.substr(0, space)), stroke)) {
+    auto parsed = parse_stroke(trim(rest.substr(0, space)));
+    if (not parsed) {
       return;
     }
+    auto const stroke = *parsed;
     if (space == std::string_view::npos) {
       put(key, BorderFactory { [this, stroke] {
         return make_shared_resource<LineBorder>(stroke, std::optional<Color> { });

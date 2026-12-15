@@ -64,6 +64,22 @@ std::string width_label(int width) {
   return width == 0 ? "Off" : std::to_string(width) + " cells";
 }
 
+std::string stroke_name(Stroke stroke) {
+  switch (stroke) {
+  case Stroke::LIGHT:
+    return "LIGHT";
+  case Stroke::HEAVY:
+    return "HEAVY";
+  case Stroke::DOUBLE:
+    return "DOUBLE";
+  case Stroke::DASHED:
+    return "DASHED";
+  case Stroke::BOLD:
+    return "BOLD";
+  }
+  return "LIGHT";
+}
+
 }
 
 GraphApp::GraphApp() = default;
@@ -81,6 +97,9 @@ std::shared_ptr<GraphApp> GraphApp::build(graph::Graph graph, graph::LayoutOptio
 void GraphApp::set_backend(std::string next) {
   this->backend = std::move(next);
   this->options.palette = theme_palette();
+  if (this->highlight_style_customized) {
+    apply_highlight_theme();
+  }
   relayout();
 }
 
@@ -102,6 +121,14 @@ void GraphApp::build_ui() {
       terminal.shutdown();
     }
   });
+
+  if (auto parsed = parse_stroke(laf::LookAndFeel::get<std::string>("GraphView.Highlight.Node.BorderStroke", std::string("DOUBLE")))) {
+    this->highlight_node_stroke = *parsed;
+  }
+  if (auto parsed = parse_stroke(laf::LookAndFeel::get<std::string>("GraphView.Highlight.Edge.Stroke", std::string("HEAVY")))) {
+    this->highlight_edge_stroke = *parsed;
+  }
+  this->dim_unhighlighted = laf::LookAndFeel::get<bool>("GraphView.Highlight.DimUnhighlighted", false);
 
   auto content = this->frame->get_content_pane();
   content->set_layout(std::make_shared<BorderLayout>());
@@ -210,6 +237,59 @@ void GraphApp::build_ui() {
   });
   graph_menu->add(color_menu);
 
+  auto highlight_menu = make_component<Menu>("Highlight");
+  auto show_group = make_group();
+  auto show_menu = make_component<Menu>("Path");
+  add_radio(show_menu, show_group, "Off", not this->highlight_sample, [this] {
+    set_highlight_sample(false);
+  });
+  add_radio(show_menu, show_group, "Sample", this->highlight_sample, [this] {
+    set_highlight_sample(true);
+  });
+  highlight_menu->add(show_menu);
+
+  auto stroke_choices = { Stroke::LIGHT, Stroke::HEAVY, Stroke::DOUBLE };
+  auto node_stroke_group = make_group();
+  auto node_stroke_menu = make_component<Menu>("Node Border");
+  for (auto stroke : stroke_choices) {
+    add_radio(node_stroke_menu, node_stroke_group, stroke_name(stroke), this->highlight_node_stroke == stroke, [this, stroke] {
+      this->highlight_node_stroke = stroke;
+      this->highlight_style_customized = true;
+      apply_highlight_theme();
+      this->view->repaint();
+    });
+  }
+  highlight_menu->add(node_stroke_menu);
+
+  auto edge_stroke_group = make_group();
+  auto edge_stroke_menu = make_component<Menu>("Edge Line");
+  for (auto stroke : stroke_choices) {
+    add_radio(edge_stroke_menu, edge_stroke_group, stroke_name(stroke), this->highlight_edge_stroke == stroke, [this, stroke] {
+      this->highlight_edge_stroke = stroke;
+      this->highlight_style_customized = true;
+      apply_highlight_theme();
+      this->view->repaint();
+    });
+  }
+  highlight_menu->add(edge_stroke_menu);
+
+  auto dim_group = make_group();
+  auto dim_menu = make_component<Menu>("Dim Others");
+  add_radio(dim_menu, dim_group, "Off", not this->dim_unhighlighted, [this] {
+    this->dim_unhighlighted = false;
+    this->highlight_style_customized = true;
+    apply_highlight_theme();
+    this->view->repaint();
+  });
+  add_radio(dim_menu, dim_group, "On", this->dim_unhighlighted, [this] {
+    this->dim_unhighlighted = true;
+    this->highlight_style_customized = true;
+    apply_highlight_theme();
+    this->view->repaint();
+  });
+  highlight_menu->add(dim_menu);
+  graph_menu->add(highlight_menu);
+
   bar->add(graph_menu);
 
   auto laf_menu = laf::create_look_and_feel_menu(this->backend, [this](std::string next) {
@@ -233,11 +313,61 @@ void GraphApp::set_node_shape(bool rounded) {
   relayout();
 }
 
+void GraphApp::set_highlight_sample(bool enabled) {
+  this->highlight_sample = enabled;
+  if (this->highlight_sample) {
+    this->view->set_highlight(sample_highlight());
+  } else {
+    this->view->clear_highlight();
+  }
+}
+
+void GraphApp::apply_highlight_theme() {
+  laf::LookAndFeel::put("GraphView.Highlight.Node.BorderStroke", stroke_name(this->highlight_node_stroke));
+  laf::LookAndFeel::put("GraphView.Highlight.Edge.Stroke", stroke_name(this->highlight_edge_stroke));
+  laf::LookAndFeel::put("GraphView.Highlight.DimUnhighlighted", this->dim_unhighlighted);
+}
+
+GraphHighlight GraphApp::sample_highlight() const {
+  auto result = GraphHighlight { };
+  auto const add_node = [&](std::string_view id) {
+    auto index = this->graph.find_node(id);
+    if (index != graph::Graph::npos) {
+      result.nodes.push_back(index);
+    }
+  };
+  auto const add_edge = [&](std::string_view from, std::string_view to) {
+    auto from_index = this->graph.find_node(from);
+    auto to_index = this->graph.find_node(to);
+    if (from_index == graph::Graph::npos or to_index == graph::Graph::npos) {
+      return;
+    }
+    auto const &edges = this->graph.get_edges();
+    for (auto i = std::size_t { 0 }; i < edges.size(); ++i) {
+      if (edges[i].from == from_index and edges[i].to == to_index) {
+        result.edges.push_back(i);
+        return;
+      }
+    }
+  };
+  add_node("regexp");
+  add_node("bytes");
+  add_node("sort");
+  add_node("strconv");
+  add_edge("regexp", "bytes");
+  add_edge("bytes", "sort");
+  add_edge("bytes", "strconv");
+  return result;
+}
+
 void GraphApp::relayout() {
   auto scene = graph::LayeredLayout { }.layout(this->graph, this->options);
   auto const node_count = this->graph.get_nodes().size();
   auto const edge_count = this->graph.get_edges().size();
   this->view->set_scene(std::make_shared<GraphScene>(std::move(scene)));
+  if (this->highlight_sample) {
+    this->view->set_highlight(sample_highlight());
+  }
   if (this->status) {
     this->status->set_text(StatusBar::Slot::START,
                            std::to_string(node_count) + " nodes, " + std::to_string(edge_count) + " edges");

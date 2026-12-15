@@ -708,6 +708,22 @@ GraphView {
     }
     SelectionBackgroundColor: Pine
     SelectionForegroundColor: Surface
+    Highlight {
+        Node {
+            BorderStroke: DOUBLE
+            BorderColor: GoldDeep
+            BackgroundColor: Canvas
+            ForegroundColor: Ink
+        }
+        Edge {
+            Stroke: HEAVY
+            Color: GoldDeep
+            LabelBackgroundColor: Canvas
+            LabelForegroundColor: GoldDeep
+        }
+        DimUnhighlighted: false
+        DimColor: Muted
+    }
     PaletteColor1: Pine
     PaletteColor2: Leaf
     PaletteColor3: GoldDeep

@@ -230,7 +230,13 @@ void TextGraphics::draw_rect(int x, int y, int width, int height) {
 }
 
 void TextGraphics::draw_rounded_rect(int x, int y, int width, int height) {
-  draw_rect(x, y, width, height, ROUNDED_LIGHT_BOX);
+  auto chars = get_box_chars(this->stroke);
+  // Unicode has only the light arc corners; the straight runs keep the requested stroke.
+  chars.top_left = ROUNDED_LIGHT_BOX.top_left;
+  chars.top_right = ROUNDED_LIGHT_BOX.top_right;
+  chars.bottom_right = ROUNDED_LIGHT_BOX.bottom_right;
+  chars.bottom_left = ROUNDED_LIGHT_BOX.bottom_left;
+  draw_rect(x, y, width, height, chars);
 }
 
 void TextGraphics::draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes) {

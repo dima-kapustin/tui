@@ -1,9 +1,11 @@
 #pragma once
 
 #include <tui++/Component.h>
+#include <tui++/graph/GraphHighlight.h>
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace tui {
@@ -58,6 +60,26 @@ public:
 
   void set_hover_target(LabelTarget target);
 
+  // Highlighted scene nodes and edges. The indices are normalized to sorted,
+  // unique order; set_scene clears the highlight alongside hover and selection.
+  void set_highlight(GraphHighlight highlight);
+  void clear_highlight();
+
+  GraphHighlight const& get_highlight() const {
+    return this->highlight;
+  }
+
+  bool is_node_highlighted(std::size_t index) const;
+  bool is_edge_highlighted(std::size_t index) const;
+
+  // An explicit style overrides the GraphView.Highlight theme defaults; an
+  // empty optional returns to the theme.
+  void set_highlight_style(std::optional<GraphHighlightStyle> style);
+
+  std::optional<GraphHighlightStyle> const& get_highlight_style() const {
+    return this->highlight_style;
+  }
+
   LabelTarget hit_test(int x, int y) const;
 
   bool has_selection() const {
@@ -108,6 +130,8 @@ private:
   void unregister_drag_observer();
 
   std::shared_ptr<GraphScene const> scene;
+  GraphHighlight highlight;
+  std::optional<GraphHighlightStyle> highlight_style;
   LabelTarget hover;
   LabelTarget selection_anchor;
   LabelTarget selection_caret;

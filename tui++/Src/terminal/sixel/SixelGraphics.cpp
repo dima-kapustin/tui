@@ -214,45 +214,52 @@ void SixelGraphics::draw_rounded_rect(int x, int y, int width, int height) {
     return;
   }
   if (auto color = get_line_color()) {
-    auto left = x + this->dx;
-    auto top = y + this->dy;
-    auto line_w = std::min(stroke_width(), std::min(width, height));
-    // Half a glyph wide, so the arc reads as a corner and stays inside the
-    // padding a bubble leaves around its text.
-    auto radius = std::min({ std::max(this->font.get_size() / 2, 2), width / 2, height / 2 });
-
+    auto const left = x + this->dx;
+    auto const top = y + this->dy;
     log_graphics_ln("SixelGraphics::draw_rounded_rect (" << left << ", " << top << " " << width << 'x' << height << ") color=" << color_hex(*color));
 
-    // The straight edges span between the four corner arcs.
-    if (width > 2 * radius) {
-      this->screen.fill_pixels(Rectangle { left + radius, top, width - 2 * radius, line_w } & this->clip, *color);
-      this->screen.fill_pixels(Rectangle { left + radius, top + height - line_w, width - 2 * radius, line_w } & this->clip, *color);
-    }
-    if (height > 2 * radius) {
-      this->screen.fill_pixels(Rectangle { left, top + radius, line_w, height - 2 * radius } & this->clip, *color);
-      this->screen.fill_pixels(Rectangle { left + width - line_w, top + radius, line_w, height - 2 * radius } & this->clip, *color);
-    }
+    auto draw_ring = [&](int ring_left, int ring_top, int ring_width, int ring_height, int line_w) {
+      // Half a glyph wide, so the arc reads as a corner and stays inside the
+      // padding a bubble leaves around its text.
+      auto const radius = std::min({ std::max(this->font.get_size() / 2, 2), ring_width / 2, ring_height / 2 });
 
-    // One quarter ring per corner: a pixel belongs to the arc when its centre
-    // lies between the arc's inner and outer radius.
-    auto arc = [&](int cx, int cy, int sx, int sy) {
-      for (auto dy = 0; dy < radius; ++dy) {
-        for (auto dx = 0; dx < radius; ++dx) {
-          auto px = cx + (sx < 0 ? -1 - dx : dx);
-          auto py = cy + (sy < 0 ? -1 - dy : dy);
-          auto ox = double(px) + 0.5 - double(cx);
-          auto oy = double(py) + 0.5 - double(cy);
-          auto distance = std::sqrt(ox * ox + oy * oy);
-          if (distance <= double(radius) and distance >= double(std::max(0, radius - line_w))) {
-            this->screen.fill_pixels(Rectangle { px, py, 1, 1 } & this->clip, *color);
+      // The straight edges span between the four corner arcs.
+      if (ring_width > 2 * radius) {
+        this->screen.fill_pixels(Rectangle { ring_left + radius, ring_top, ring_width - 2 * radius, line_w } & this->clip, *color);
+        this->screen.fill_pixels(Rectangle { ring_left + radius, ring_top + ring_height - line_w, ring_width - 2 * radius, line_w } & this->clip, *color);
+      }
+      if (ring_height > 2 * radius) {
+        this->screen.fill_pixels(Rectangle { ring_left, ring_top + radius, line_w, ring_height - 2 * radius } & this->clip, *color);
+        this->screen.fill_pixels(Rectangle { ring_left + ring_width - line_w, ring_top + radius, line_w, ring_height - 2 * radius } & this->clip, *color);
+      }
+
+      // One quarter ring per corner: a pixel belongs to the arc when its centre
+      // lies between the arc's inner and outer radius.
+      auto arc = [&](int cx, int cy, int sx, int sy) {
+        for (auto dy = 0; dy < radius; ++dy) {
+          for (auto dx = 0; dx < radius; ++dx) {
+            auto px = cx + (sx < 0 ? -1 - dx : dx);
+            auto py = cy + (sy < 0 ? -1 - dy : dy);
+            auto ox = double(px) + 0.5 - double(cx);
+            auto oy = double(py) + 0.5 - double(cy);
+            auto distance = std::sqrt(ox * ox + oy * oy);
+            if (distance <= double(radius) and distance >= double(std::max(0, radius - line_w))) {
+              this->screen.fill_pixels(Rectangle { px, py, 1, 1 } & this->clip, *color);
+            }
           }
         }
-      }
+      };
+      arc(ring_left + radius, ring_top + radius, -1, -1);
+      arc(ring_left + ring_width - radius, ring_top + radius, 1, -1);
+      arc(ring_left + radius, ring_top + ring_height - radius, -1, 1);
+      arc(ring_left + ring_width - radius, ring_top + ring_height - radius, 1, 1);
     };
-    arc(left + radius, top + radius, -1, -1);
-    arc(left + width - radius, top + radius, 1, -1);
-    arc(left + radius, top + height - radius, -1, 1);
-    arc(left + width - radius, top + height - radius, 1, 1);
+
+    auto const line_w = std::min(stroke_width(), std::min(width, height));
+    draw_ring(left, top, width, height, line_w);
+    if (this->stroke == Stroke::DOUBLE and width > 4 and height > 4) {
+      draw_ring(left + 2, top + 2, width - 4, height - 4, 1);
+    }
   }
 }
 

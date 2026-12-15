@@ -1,6 +1,8 @@
 #pragma once
 
+#include <tui++/Stroke.h>
 #include <tui++/graph/Graph.h>
+#include <tui++/graph/GraphHighlight.h>
 #include <tui++/graph/GraphLayout.h>
 
 #include <memory>
@@ -41,9 +43,17 @@ private:
 
   void build_ui();
   void set_node_shape(bool rounded);
+  void set_highlight_sample(bool enabled);
+  void apply_highlight_theme();
+  tui::GraphHighlight sample_highlight() const;
 
   tui::graph::Graph graph;
   tui::graph::LayoutOptions options;
+  bool highlight_sample = false;
+  tui::Stroke highlight_node_stroke = tui::Stroke::DOUBLE;
+  tui::Stroke highlight_edge_stroke = tui::Stroke::HEAVY;
+  bool dim_unhighlighted = false;
+  bool highlight_style_customized = false;
   std::string backend;
   std::optional<std::string> requested_backend;
   std::shared_ptr<tui::Frame> frame;

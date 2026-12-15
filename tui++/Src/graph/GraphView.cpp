@@ -91,6 +91,15 @@ std::vector<GraphView::LabelTarget> ordered_labels(GraphScene const &scene) {
   return result;
 }
 
+void normalize_indices(std::vector<std::size_t> &indices) {
+  std::sort(indices.begin(), indices.end());
+  indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+}
+
+bool contains_index(std::vector<std::size_t> const &indices, std::size_t index) {
+  return std::binary_search(indices.begin(), indices.end(), index);
+}
+
 bool grid_point(int x, int y, int &gx, int &gy) {
   auto metrics = screen.get_text_metrics();
   if (not metrics) {
@@ -165,6 +174,7 @@ GraphView::GraphView() {
 
 void GraphView::set_scene(std::shared_ptr<GraphScene const> new_scene) {
   this->scene = std::move(new_scene);
+  this->highlight = { };
   this->hover = { };
   this->selection_anchor = { };
   this->selection_caret = { };
@@ -217,6 +227,36 @@ void GraphView::repaint_grid(Rectangle const &rect) {
   auto const cw = std::max(1, metrics->get_char_width('M'));
   auto const ch = std::max(1, metrics->get_line_height());
   repaint(rect.x * cw, rect.y * ch, rect.width * cw, rect.height * ch);
+}
+
+void GraphView::set_highlight(GraphHighlight next) {
+  normalize_indices(next.nodes);
+  normalize_indices(next.edges);
+  if (next == this->highlight) {
+    return;
+  }
+  this->highlight = std::move(next);
+  repaint();
+}
+
+void GraphView::clear_highlight() {
+  set_highlight({ });
+}
+
+bool GraphView::is_node_highlighted(std::size_t index) const {
+  return this->scene and index < this->scene->nodes.size() and contains_index(this->highlight.nodes, index);
+}
+
+bool GraphView::is_edge_highlighted(std::size_t index) const {
+  return this->scene and index < this->scene->edges.size() and contains_index(this->highlight.edges, index);
+}
+
+void GraphView::set_highlight_style(std::optional<GraphHighlightStyle> style) {
+  if (style == this->highlight_style) {
+    return;
+  }
+  this->highlight_style = std::move(style);
+  repaint();
 }
 
 void GraphView::set_hover_target(LabelTarget target) {
