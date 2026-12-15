@@ -678,4 +678,37 @@ P 'indented code')");
   }
   growing.finish();
   CHECK(blocks_dump(growing.get_blocks(), growing.get_blocks().size()) == expected);
+
+  // ---- replacing a top-level block keeps earlier blocks and reparses on ----
+  {
+    md::StreamParser replacer;
+    replacer.reset("# One\n\nfirst\n\nsecond\n");
+    CHECK(replacer.get_blocks().size() == 3);
+    auto const *kept = &replacer.get_blocks().front();
+    CHECK(not replacer.replace_block(9, "missing"));
+    CHECK(replacer.replace_block(1, "replaced **one**\n\nand another"));
+    CHECK(replacer.get_blocks().size() == 4);
+    CHECK(&replacer.get_blocks().front() == kept);
+    CHECK(replacer.get_source() == "# One\n\nreplaced **one**\n\nand another\n\nsecond\n");
+    CHECK(blocks_dump(replacer.get_blocks(), replacer.get_blocks().size()) == dump(replacer.get_source()));
+  }
+
+  // Replacing the streamed tail keeps committed blocks and replaces the open
+  // suffix (including a pending partial line).
+  {
+    md::StreamParser tail;
+    tail.append("intro\n\nfirst\n\npartial");
+    CHECK(tail.get_stable_block_count() == 1);
+    CHECK(tail.get_blocks().size() == 2);
+    auto const *stable = &tail.get_blocks().front();
+    tail.replace_tail("replacement\n\nsecond");
+    CHECK(tail.get_blocks().size() == 3);
+    CHECK(&tail.get_blocks().front() == stable);
+    CHECK(tail.get_source() == "intro\n\nreplacement\n\nsecond");
+    CHECK(blocks_dump(tail.get_blocks(), tail.get_blocks().size()) == dump(tail.get_source()));
+    tail.append("\n\nmore\n");
+    tail.finish();
+    CHECK(tail.get_blocks().size() == 4);
+    CHECK(blocks_dump(tail.get_blocks(), tail.get_blocks().size()) == dump(tail.get_source()));
+  }
 }

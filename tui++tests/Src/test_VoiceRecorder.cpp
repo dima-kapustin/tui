@@ -451,8 +451,10 @@ void test_VoiceRecorder() {
 	}
 	auto recorder = VoiceRecorder{};
 	CHECK(VoiceRecorder::is_available() == Microphone::is_available());
+	CHECK(VoiceRecorder::Options{}.pre_roll_seconds == 0.0);
 	CHECK(recorder.get_device().empty());
 	CHECK(recorder.get_stop_reason() == VoiceRecorder::StopReason::NONE);
+	CHECK(not recorder.is_armed());
 	CHECK(not recorder.is_recording());
 	CHECK(not recorder.is_truncated());
 	CHECK(not recorder.is_too_short());
@@ -461,6 +463,7 @@ void test_VoiceRecorder() {
 	CHECK(recorder.take_clip().samples.empty());
 	recorder.poll();
 	recorder.stop();
+	recorder.disarm();
 	recorder.close();
 
 	auto named_options = VoiceRecorder::Options{};
@@ -484,6 +487,28 @@ void test_VoiceRecorder() {
 		CHECK(missing.take_clip().samples.empty());
 		missing.stop();
 		missing.close();
+
+		auto arm_options = VoiceRecorder::Options{};
+		arm_options.device = "tui++ device that does not exist";
+		arm_options.pre_roll_seconds = 0.25;
+		auto unarmed = VoiceRecorder{arm_options};
+		CHECK(not unarmed.arm());
+		CHECK(not unarmed.get_error().empty());
+		CHECK(not unarmed.is_armed());
+		CHECK(not unarmed.is_recording());
+		// A failed arm does not break the synthetic feed path.
+		auto const tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.5);
+		unarmed.feed(tone.samples);
+		CHECK(unarmed.is_recording());
+		CHECK(not unarmed.is_armed());
+		unarmed.stop();
+		CHECK(not unarmed.is_recording());
+		auto const clip = unarmed.take_clip();
+		CHECK(clip.format.sample_rate == 16000);
+		CHECK(clip.format.channels == 1);
+		unarmed.disarm();
+		unarmed.close();
 	} else {
 		auto offline = VoiceRecorder{};
 		CHECK(not offline.start());
@@ -493,6 +518,12 @@ void test_VoiceRecorder() {
 		CHECK(not offline.is_recording());
 		CHECK(offline.get_stop_reason() == VoiceRecorder::StopReason::NONE);
 		CHECK(not offline.is_too_short());
+
+		auto arm_offline = VoiceRecorder{};
+		CHECK(not arm_offline.arm());
+		CHECK(arm_offline.get_error() == "audio support was not compiled in");
+		CHECK(not arm_offline.is_armed());
+		arm_offline.disarm();
 	}
 
 	std::fprintf(stderr, "test_VoiceRecorder: ok\n");

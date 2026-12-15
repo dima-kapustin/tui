@@ -33,6 +33,7 @@ struct VoiceRecorder::Impl {
 	Microphone microphone;
 	VoiceActivityDetector activity;
 	std::vector<float> clip; // canonical interleaved float32
+	bool armed = false;
 	bool recording = false;
 	bool synthetic = false;
 	bool truncated = false;
@@ -171,20 +172,53 @@ std::string VoiceRecorder::get_device() const {
 	return this->impl->options.device;
 }
 
+bool VoiceRecorder::arm() {
+	if (this->impl->armed or this->impl->recording) {
+		return true;
+	}
+	if (not this->impl->microphone.arm(
+			this->impl->options.device, this->impl->options.pre_roll_seconds)) {
+		this->impl->error = this->impl->microphone.get_error();
+		return false;
+	}
+	this->impl->armed = true;
+	this->impl->error.clear();
+	return true;
+}
+
+void VoiceRecorder::disarm() {
+	if (this->impl->recording) {
+		this->stop();
+	}
+	if (this->impl->armed) {
+		this->impl->microphone.disarm();
+		this->impl->armed = false;
+	}
+}
+
+bool VoiceRecorder::is_armed() const { return this->impl->armed; }
+
 bool VoiceRecorder::start() {
 	if (this->impl->recording) {
 		return true;
 	}
 	this->impl->reset_take();
-	if (not this->impl->microphone.is_open()) {
-		if (not this->impl->microphone.open(this->impl->options.device)) {
+	if (this->impl->armed) {
+		if (not this->impl->microphone.start()) {
 			this->impl->error = this->impl->microphone.get_error();
 			return false;
 		}
-	}
-	if (not this->impl->microphone.start()) {
-		this->impl->error = this->impl->microphone.get_error();
-		return false;
+	} else {
+		if (not this->impl->microphone.is_open()) {
+			if (not this->impl->microphone.open(this->impl->options.device)) {
+				this->impl->error = this->impl->microphone.get_error();
+				return false;
+			}
+		}
+		if (not this->impl->microphone.start()) {
+			this->impl->error = this->impl->microphone.get_error();
+			return false;
+		}
 	}
 	this->impl->recording = true;
 	this->impl->synthetic = false;
@@ -260,6 +294,10 @@ void VoiceRecorder::close() {
 	if (this->impl->recording) {
 		this->stop();
 	}
+	if (this->impl->armed) {
+		this->impl->microphone.disarm();
+		this->impl->armed = false;
+	}
 	this->impl->microphone.stop();
 	this->impl->microphone.close();
 }
@@ -283,6 +321,15 @@ VoiceRecorder::~VoiceRecorder() { close(); }
 bool VoiceRecorder::is_available() { return false; }
 
 std::string VoiceRecorder::get_device() const { return {}; }
+
+bool VoiceRecorder::arm() {
+	this->impl->error = "audio support was not compiled in";
+	return false;
+}
+
+void VoiceRecorder::disarm() {}
+
+bool VoiceRecorder::is_armed() const { return false; }
 
 bool VoiceRecorder::start() {
 	this->impl->error = "audio support was not compiled in";

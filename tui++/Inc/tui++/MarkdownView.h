@@ -97,7 +97,9 @@ struct MarkdownViewLayout;
 //     cells are painted and selected by the Table's own UI.
 //   - A link span is a hit rectangle and paints underlined: a Ctrl+click runs
 //     the handler set by set_link_handler (a javascript: target is never
-//     handed over), while a plain click stays the text-selection gesture.
+//     handed over), while a plain click stays the text-selection gesture by
+//     default. set_link_activation(CLICK) makes a plain click (without a drag)
+//     run the same handler while Ctrl+click keeps working.
 //     Hovering it changes the terminal pointer to the hand (OSC 22, where the
 //     terminal supports it) and repaints it inverted. The view emits the OSC 8
 //     target only when set_osc8_links(true) opted in. A link in a table cell is
@@ -160,6 +162,22 @@ public:
   // Parses the trailing unterminated line and ends the stream.
   void finish_markdown();
 
+  // The number of top-level blocks in the current document.
+  std::size_t get_block_count() const;
+
+  // Replaces the top-level block at `index` with `markdown`, which may hold
+  // several blocks. Earlier blocks keep their objects, layout, collapsed
+  // state and Table children; the replacement and the following blocks are
+  // reparsed and the view measures from `index`. Returns false when the index
+  // is out of range. Call on the event-dispatch thread.
+  bool replace_markdown_block(std::size_t index, std::string_view markdown);
+
+  // Replaces the open streamed tail (the last top-level block and any partial
+  // line, or the whole source when there are no blocks) with `markdown` and
+  // reparses it as final blocks. Keeps every committed block. Call on the
+  // event-dispatch thread.
+  void replace_markdown_tail(std::string_view markdown);
+
   // Enables autoscroll: the view is pinned to the end now and stays there as
   // the document grows, until the user scrolls away; scrolling back to the
   // end resumes it. Disabling leaves the view where it is. A document set
@@ -218,11 +236,19 @@ public:
   // The directory relative image sources resolve against.
   void set_base_path(std::string base_path);
 
-  // Sets the callback a Ctrl+click on a link runs with its target (never a
-  // javascript: one). A handler returning true marks the gesture handled, so
-  // the press is consumed; false, or no handler at all, leaves the plain
-  // selection gesture. A plain click never activates a link.
+  enum class LinkActivation {
+    CTRL_CLICK, // a Ctrl+click runs the handler; a plain click selects
+    CLICK,      // a plain click without a drag runs the handler; Ctrl+click still works
+  };
+
+  // Sets the callback a link activation runs with its target (never a
+  // javascript: one). A handler returning true marks the gesture handled; false,
+  // or no handler at all, leaves the text-selection gesture.
   void set_link_handler(std::function<bool(std::string_view)> handler);
+
+  // Selects which gesture activates a link. Ctrl+click works in both modes.
+  void set_link_activation(LinkActivation activation);
+  LinkActivation get_link_activation() const;
 
   // Whether link spans carry an OSC 8 target the terminal itself makes
   // clickable. Off by default: the view paints and hit-tests its links, and a
@@ -365,10 +391,11 @@ private:
   };
 
   void on_key_pressed(KeyEvent &e);
-  // A press on a link activates it; the click that follows the same press is
-  // consumed without a second callback. A left press also anchors a text
-  // selection and registers the observer that receives the drags, because the
-  // window dispatcher delivers drags to screen listeners, not components.
+  // A Ctrl+press on a link activates it; in CLICK mode the press records the
+  // link and the click that follows activates it if no drag occurred. A left
+  // press also anchors a text selection and registers the observer that
+  // receives the drags, because the window dispatcher delivers drags to screen
+  // listeners, not components.
   void on_mouse_pressed(MousePressEvent &e);
   void on_mouse_clicked(MouseClickEvent &e);
   void on_mouse_moved(MouseMoveEvent &e);
@@ -458,6 +485,9 @@ private:
   markdown::Block const *get_context_details() const;
   bool expand_ancestors(markdown::Block const &target);
   void prune_collapsed_blocks();
+  // Keeps the overrides attached to the first `keep_blocks` top-level blocks
+  // only; used before a replacement destroys the old blocks at its index.
+  void prune_collapsed_blocks(std::size_t keep_blocks);
 
   std::string base_path;
   markdown::StreamParser stream;
@@ -518,6 +548,10 @@ private:
   std::string hovered_link;
   bool osc8_links = false;
   std::function<bool(std::string_view)> link_handler;
+  LinkActivation link_activation = LinkActivation::CTRL_CLICK;
+  // A press landed on a link in CLICK mode; the following click activates it
+  // unless a drag consumed the gesture.
+  bool link_press = false;
 
   // The text selection, in document coordinates. A left press anchors it; a
   // drag or a Shift+key extends it. Drags are delivered to a screen listener

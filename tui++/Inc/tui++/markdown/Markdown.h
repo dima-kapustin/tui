@@ -99,6 +99,16 @@ public:
   // Parses the trailing unterminated line and makes every block final.
   void finish();
 
+  // Replaces the top-level block at `index` with `markdown`, which may contain
+  // several blocks. Earlier blocks keep their addresses; the replacement and
+  // the following source are reparsed as final blocks. False when the index
+  // is out of range.
+  bool replace_block(std::size_t index, std::string_view markdown);
+
+  // Replaces the last top-level block (or the whole source when there are no
+  // blocks) with `markdown` and reparses it as final blocks.
+  void replace_tail(std::string_view markdown);
+
   std::string const &get_source() const {
     return this->source;
   }
@@ -118,12 +128,21 @@ public:
   }
 
 private:
+  struct BlockSpan {
+    std::size_t begin = 0;
+    std::size_t end = 0;
+  };
+
   void parse_tail(bool final);
+  void replace_range(std::size_t keep_blocks, std::size_t begin, std::size_t end, std::string_view markdown);
 
   std::string source;
   std::string pending;
+  std::size_t pending_start = 0;
   std::vector<std::string> tail_lines;
+  std::vector<std::size_t> tail_line_offsets;
   std::deque<Block> blocks;
+  std::vector<BlockSpan> block_spans;
   std::size_t stable_blocks = 0;
   std::size_t revision = 0;
 };

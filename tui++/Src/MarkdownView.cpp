@@ -980,9 +980,13 @@ public:
 
 class MarkdownTable final: public Table {
 public:
-  // Called with the target of a Ctrl+clicked link in a cell; returns whether
+  // Called with the target of an activated link in a cell; returns whether
   // the program handled it. The view filters javascript: targets.
   std::function<bool(std::string const &)> on_link;
+
+  // Whether a plain click (without a drag) activates a cell link; mirrors the
+  // owning MarkdownView's LinkActivation mode.
+  bool activate_links_on_click = false;
 
   // The link the pointer is over, painted inverted by the cell renderer.
   std::string hovered_link;
@@ -1040,23 +1044,37 @@ public:
 
 protected:
   void on_mouse_pressed(MousePressEvent &e) override {
-    if (e.id == MousePressEvent::MOUSE_PRESSED and e.button == MouseEvent::LEFT_BUTTON
-        and (e.modifiers & InputEvent::CTRL_DOWN)) {
-      if (activate(e.x, e.y)) {
-        e.consume();
-        return;
+    this->link_press = false;
+    if (e.id == MousePressEvent::MOUSE_PRESSED and e.button == MouseEvent::LEFT_BUTTON) {
+      if (e.modifiers & InputEvent::CTRL_DOWN) {
+        if (activate(e.x, e.y)) {
+          e.consume();
+          return;
+        }
+      } else if (this->activate_links_on_click) {
+        this->link_press = not link_at(e.x, e.y).empty();
       }
     }
     Table::on_mouse_pressed(e);
   }
 
   void on_mouse_clicked(MouseClickEvent &e) override {
+    auto const clicked = this->link_press;
+    this->link_press = false;
+    if (clicked and this->activate_links_on_click and e.button == MouseEvent::LEFT_BUTTON) {
+      if (activate(e.x, e.y)) {
+        e.consume();
+        return;
+      }
+    }
     // The Ctrl+press already ran the link; a plain click belongs to the
-    // table's selection and edit gestures.
+    // table's selection and edit gestures unless the click mode handled it.
     Table::on_mouse_clicked(e);
   }
 
 private:
+  bool link_press = false;
+
   bool activate(int x, int y) {
     auto link = std::string { link_at(x, y) };
     if (link.empty()) {
@@ -1266,6 +1284,10 @@ bool MarkdownView::expand_ancestors(markdown::Block const &target) {
 }
 
 void MarkdownView::prune_collapsed_blocks() {
+  this->prune_collapsed_blocks(this->stream.get_blocks().size());
+}
+
+void MarkdownView::prune_collapsed_blocks(std::size_t keep_blocks) {
   auto reachable = std::unordered_set<markdown::Block const *> { };
   auto visit = [&](auto &&self, markdown::Block const &block) -> void {
     reachable.insert(&block);
@@ -1273,8 +1295,10 @@ void MarkdownView::prune_collapsed_blocks() {
       self(self, child);
     }
   };
-  for (auto const &block : this->stream.get_blocks()) {
-    visit(visit, block);
+  auto const &blocks = this->stream.get_blocks();
+  auto const count = std::min(keep_blocks, blocks.size());
+  for (auto index = std::size_t { 0 }; index < count; ++index) {
+    visit(visit, blocks[index]);
   }
   for (auto it = this->collapsed_overrides.begin(); it != this->collapsed_overrides.end();) {
     if (reachable.contains(it->first)) {
@@ -1381,6 +1405,7 @@ void MarkdownView::set_markdown(std::string markdown) {
   this->selection_anchor = { };
   this->selection_caret = { };
   this->selection_dragged = false;
+  this->link_press = false;
   // The records point into the stream's blocks: drop them before the old
   // document dies.
   this->block_layouts.clear();
@@ -1444,6 +1469,60 @@ void MarkdownView::finish_markdown() {
   stream_changed(this->auto_scroll_active or measured_before == blocks_before);
 }
 
+std::size_t MarkdownView::get_block_count() const {
+  return this->stream.get_blocks().size();
+}
+
+bool MarkdownView::replace_markdown_block(std::size_t index, std::string_view markdown) {
+  if (index >= this->stream.get_blocks().size()) {
+    return false;
+  }
+  set_hovered_link({ });
+  clear_selection();
+  this->selection_dragged = false;
+  this->link_press = false;
+  this->prune_collapsed_blocks(index);
+  auto const was_measured = index < this->block_ranges.size();
+  this->truncate_measure(index);
+  if (not this->stream.replace_block(index, markdown)) {
+    return false;
+  }
+  this->measured_stable = std::min(this->measured_stable, index);
+  this->window_valid = false;
+  revalidate();
+  repaint();
+  if (this->layout_valid and (this->auto_scroll_active or was_measured)) {
+    this->measure_all();
+    this->refresh_view_size();
+    this->measured_revision = this->stream.get_revision();
+  }
+  fire_event<ChangeEvent>(shared_from_this());
+  return true;
+}
+
+void MarkdownView::replace_markdown_tail(std::string_view markdown) {
+  auto const blocks_before = this->stream.get_blocks().size();
+  auto const keep = blocks_before == 0 ? std::size_t { 0 } : blocks_before - 1;
+  set_hovered_link({ });
+  clear_selection();
+  this->selection_dragged = false;
+  this->link_press = false;
+  this->prune_collapsed_blocks(keep);
+  auto const was_measured = keep < this->block_ranges.size() or blocks_before == 0;
+  this->truncate_measure(keep);
+  this->stream.replace_tail(markdown);
+  this->measured_stable = std::min(this->measured_stable, keep);
+  this->window_valid = false;
+  revalidate();
+  repaint();
+  if (this->layout_valid and (this->auto_scroll_active or was_measured)) {
+    this->measure_all();
+    this->refresh_view_size();
+    this->measured_revision = this->stream.get_revision();
+  }
+  fire_event<ChangeEvent>(shared_from_this());
+}
+
 void MarkdownView::set_base_path(std::string base_path) {
   this->base_path = std::move(base_path);
   this->layout_valid = false;
@@ -1455,6 +1534,20 @@ void MarkdownView::set_base_path(std::string base_path) {
 
 void MarkdownView::set_link_handler(std::function<bool(std::string_view)> handler) {
   this->link_handler = std::move(handler);
+}
+
+void MarkdownView::set_link_activation(LinkActivation activation) {
+  this->link_activation = activation;
+  this->link_press = false;
+  for (auto &entry : this->window_tables) {
+    if (auto table = std::dynamic_pointer_cast<MarkdownTable>(entry.second)) {
+      table->activate_links_on_click = activation == LinkActivation::CLICK;
+    }
+  }
+}
+
+MarkdownView::LinkActivation MarkdownView::get_link_activation() const {
+  return this->link_activation;
 }
 
 void MarkdownView::set_osc8_links(bool value) {
@@ -1501,6 +1594,7 @@ std::shared_ptr<Table> MarkdownView::make_table(markdown::Block const &block) {
   table->on_link = [this](std::string const &uri) {
     return this->link_handler ? this->link_handler(uri) : false;
   };
+  table->activate_links_on_click = this->link_activation == LinkActivation::CLICK;
   // The table is the pointer's target inside its bounds, so it forwards the
   // hover state to the view for the pointer shape.
   auto *table_ptr = table.get();
@@ -1594,6 +1688,7 @@ void MarkdownView::on_mouse_drag(int x, int y) {
     return;
   }
   this->selection_dragged = true;
+  this->link_press = false;
   // A drag past the viewport edge scrolls one line per event; the next event's
   // local y is already the new content position.
   if (auto viewport = get_viewport()) {
@@ -2336,6 +2431,7 @@ void MarkdownView::on_mouse_pressed(MousePressEvent &e) {
   auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
   auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
   this->selection_dragged = false;
+  this->link_press = false;
   if (ctrl and activate_link(e.x, e.y)) {
     // The link owns the Ctrl+click; the caret and the selection stay where
     // they were.
@@ -2343,8 +2439,11 @@ void MarkdownView::on_mouse_pressed(MousePressEvent &e) {
     e.consume();
     return;
   }
+  auto const on_link = not find_link(e.x, e.y).empty();
   if (not ctrl and not shift) {
-    if (auto *block = toggle_at(e.x, e.y)) {
+    if (this->link_activation == LinkActivation::CLICK and on_link) {
+      this->link_press = true;
+    } else if (auto *block = toggle_at(e.x, e.y)) {
       request_focus(FocusEvent::Cause::ACTIVATION);
       set_collapsed(*block, not is_collapsed(*block));
       e.consume();
@@ -2363,6 +2462,8 @@ void MarkdownView::on_mouse_pressed(MousePressEvent &e) {
 
 void MarkdownView::on_mouse_clicked(MouseClickEvent &e) {
   request_focus(FocusEvent::Cause::ACTIVATION);
+  auto const pressed_on_link = this->link_press;
+  this->link_press = false;
   if (this->selection_dragged) {
     // The gesture was a selection drag; its release must not open a link the
     // pointer happened to cross.
@@ -2370,8 +2471,13 @@ void MarkdownView::on_mouse_clicked(MouseClickEvent &e) {
     e.consume();
     return;
   }
-  // Links are activated by the Ctrl+press; a plain click is the selection
-  // gesture and must not run the handler.
+  if (this->link_activation == LinkActivation::CLICK and pressed_on_link and
+      e.button == MouseEvent::LEFT_BUTTON and activate_link(e.x, e.y)) {
+    e.consume();
+    return;
+  }
+  // Ctrl+press already ran the link; a plain click is the selection gesture
+  // unless CLICK mode consumed it above.
 }
 
 void MarkdownView::on_mouse_moved(MouseMoveEvent &e) {

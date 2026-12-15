@@ -359,6 +359,65 @@ MarkdownView {
   cell_table->dispatch_event(table_press);
   CHECK(activated == "https://cell.example");
   CHECK(not cell_table->is_editing());
+
+  // ---- CLICK mode activates on a plain press+click, not on a drag ----
+  view->set_markdown("[go](https://plain.example)");
+  settle(frame);
+  CHECK(view->get_link_activation() == MarkdownView::LinkActivation::CTRL_CLICK);
+  activated.clear();
+  view->set_link_handler([&](std::string_view url) {
+    activated = std::string(url);
+    return true;
+  });
+  view->set_link_activation(MarkdownView::LinkActivation::CLICK);
+  CHECK(view->get_link_activation() == MarkdownView::LinkActivation::CLICK);
+  auto click_press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
+  view->dispatch_event(click_press);
+  CHECK(activated.empty());
+  auto click_release = MousePressEvent { view, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, false };
+  view->dispatch_event(click_release);
+  auto click_mode_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->dispatch_event(click_mode_click);
+  CHECK(activated == "https://plain.example");
+
+  // A drag that starts on the link suppresses the click activation.
+  activated.clear();
+  view->dispatch_event(click_press);
+  auto link_drag = MouseDragEvent { view, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, 5, 0 };
+  view->dispatch_event(link_drag);
+  view->dispatch_event(click_release);
+  auto dragged_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, 1, false };
+  view->dispatch_event(dragged_click);
+  CHECK(activated.empty());
+
+  // A handler returning false leaves the plain selection click in place.
+  view->set_link_handler([&](std::string_view) { return false; });
+  view->dispatch_event(click_press);
+  view->dispatch_event(click_release);
+  view->dispatch_event(click_mode_click);
+  CHECK(activated.empty());
+  view->set_link_activation(MarkdownView::LinkActivation::CTRL_CLICK);
+  view->set_link_handler({ });
+
+  // In CLICK mode a table cell link fires on a plain press+click and still
+  // rejects the cell edit gesture.
+  view->set_markdown("| H |\n| --- |\n| [cell](https://cell.example) |");
+  settle(frame);
+  auto click_table = std::dynamic_pointer_cast<Table>(view->get_component(0));
+  CHECK(click_table);
+  view->set_link_handler([&](std::string_view url) {
+    activated = std::string(url);
+    return true;
+  });
+  view->set_link_activation(MarkdownView::LinkActivation::CLICK);
+  activated.clear();
+  auto cell_plain_press = MousePressEvent { click_table, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, false };
+  click_table->dispatch_event(cell_plain_press);
+  auto cell_plain_click = MouseClickEvent { click_table, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), link_x, link_y, 1, false };
+  click_table->dispatch_event(cell_plain_click);
+  CHECK(activated == "https://cell.example");
+  CHECK(not click_table->is_editing());
+  view->set_link_activation(MarkdownView::LinkActivation::CTRL_CLICK);
   view->set_link_handler({ });
 
   // ---- a streamed document renders as complete lines arrive ----
@@ -388,6 +447,56 @@ MarkdownView {
   settle(frame);
   CHECK(paint().find("tail without newline") != std::string::npos);
   CHECK(view->get_markdown() == "| Stream |\n| --- |\nfirst line\nsecond line\ntail without newline");
+
+  // ---- replacing a block keeps earlier blocks' state and drops stale children ----
+  view->set_markdown(
+      "<details><summary>Fold</summary>\n\nfolded body\n</details>\n\n"
+      "| H |\n| --- |\n| cell |\n\n"
+      "last paragraph\n");
+  settle(frame);
+  CHECK(view->get_block_count() == 3);
+  auto replace_outline = view->build_outline();
+  CHECK(replace_outline.children.size() == 3);
+  auto *kept_details = replace_outline.children[0].block;
+  CHECK(kept_details and kept_details->kind == markdown::Block::Kind::DETAILS);
+  view->set_collapsed(*kept_details, false);
+  settle(frame);
+  CHECK(view->get_component_count() == 1);
+  CHECK(view->replace_markdown_block(1, "replacement **text**\n\nsecond block"));
+  settle(frame);
+  CHECK(view->get_block_count() == 4);
+  CHECK(view->build_outline().children[0].block == kept_details);
+  CHECK(not view->is_collapsed(*kept_details));
+  CHECK(view->get_component_count() == 0);
+  auto replaced_stream = paint();
+  CHECK(replaced_stream.find("folded body") != std::string::npos);
+  CHECK(replaced_stream.find("replacement") != std::string::npos);
+  CHECK(replaced_stream.find("second block") != std::string::npos);
+  CHECK(replaced_stream.find("last paragraph") != std::string::npos);
+  CHECK(replaced_stream.find("cell") == std::string::npos);
+  CHECK(not view->replace_markdown_block(9, "missing"));
+
+  // ---- replacing the streamed tail keeps committed blocks and auto-scroll ----
+  view->begin_markdown();
+  settle(frame);
+  view->append_markdown("intro paragraph\n\nstreamed **part**\n\npartial");
+  settle(frame);
+  CHECK(view->get_block_count() == 2);
+  CHECK(paint().find("intro paragraph") != std::string::npos);
+  CHECK(paint().find("streamed") != std::string::npos);
+  view->replace_markdown_tail("updated tail\n\nsecond tail block");
+  settle(frame);
+  CHECK(view->is_auto_scroll());
+  CHECK(view->get_block_count() == 3);
+  CHECK(view->get_markdown() == "intro paragraph\n\nupdated tail\n\nsecond tail block");
+  CHECK(paint().find("intro paragraph") != std::string::npos);
+  CHECK(paint().find("updated tail") != std::string::npos);
+  CHECK(paint().find("second tail block") != std::string::npos);
+  CHECK(paint().find("streamed") == std::string::npos);
+  CHECK(paint().find("partial") == std::string::npos);
+  view->append_markdown("\n\nappended after replacement\n");
+  settle(frame);
+  CHECK(paint().find("appended after replacement") != std::string::npos);
 
   // ---- a streamed document follows its end until the user takes over ----
   frame->set_size(Dimension { 40, 10 });

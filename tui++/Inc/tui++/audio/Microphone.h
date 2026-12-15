@@ -20,6 +20,12 @@ namespace tui {
 //   - set_gain() applies software gain to the captured samples (clipped to
 //     [-1, 1]) and therefore to the level and to read() alike. The default is
 //     1.0.
+//   - arm() starts the capture stream once and keeps it running between takes
+//     so start() does not pay the device wake-up delay. Idle samples are
+//     discarded, except the last pre_roll_seconds of canonical audio, which
+//     start() seeds into the take. While armed the stream is live; disarm()
+//     and close() stop it. stop() ends a take and leaves an armed stream
+//     running, while an unarmed stop() stops the device as before.
 class Microphone {
 public:
   Microphone();
@@ -46,6 +52,13 @@ public:
   bool start();
   void stop();
   bool is_active() const;
+
+  // Opens the device if needed and starts the stream once. pre_roll_seconds
+  // is clamped to the two-second capture ring; 0 keeps no pre-roll. False
+  // leaves get_error() set and the microphone unarmed.
+  bool arm(std::string const &device = {}, double pre_roll_seconds = 0.0);
+  void disarm();
+  bool is_armed() const;
 
   // Copies up to `interleaved.size() / AUDIO_CHANNELS` frames, interleaved.
   std::size_t read(std::span<float> interleaved);

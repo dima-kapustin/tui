@@ -1647,7 +1647,9 @@ std::size_t collect_html(std::vector<std::string> const &lines, std::size_t star
 
 // ---- block parsing --------------------------------------------------------
 
-std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth, std::size_t *last_block_start = nullptr);
+using LineSpan = std::pair<std::size_t, std::size_t>;
+
+std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth, std::size_t *last_block_start = nullptr, std::vector<LineSpan> *block_spans = nullptr);
 
 std::vector<Block> parse_html_blocks(std::string_view html, int depth);
 
@@ -2122,15 +2124,21 @@ bool standalone_image(std::string_view text, std::string &path, std::string &alt
   return false;
 }
 
-std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth, std::size_t *last_block_start) {
+std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth, std::size_t *last_block_start, std::vector<LineSpan> *block_spans) {
   auto blocks = std::vector<Block> { };
   auto i = std::size_t(0);
   // At depth zero the caller needs the source line of the last emitted block:
   // a streamed parser re-parses from there when more lines extend it.
-  auto note_block = [depth, last_block_start](std::size_t start) {
-    if (depth == 0 and last_block_start) {
-      *last_block_start = start;
+  auto emit = [&](Block block, std::size_t start, std::size_t end) {
+    if (depth == 0) {
+      if (last_block_start) {
+        *last_block_start = start;
+      }
+      if (block_spans) {
+        block_spans->emplace_back(start, end);
+      }
     }
+    blocks.push_back(std::move(block));
   };
   while (i < lines.size()) {
     auto line = std::string_view(lines[i]);
@@ -2143,9 +2151,8 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
       if (is_thematic_break(line)) {
         auto block = Block { };
         block.kind = Block::Kind::RULE;
-        note_block(block_start);
-        blocks.push_back(std::move(block));
         ++i;
+        emit(std::move(block), block_start, i);
         continue;
       }
       if (auto fence = fence_open(line); fence.ok) {
@@ -2162,8 +2169,7 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
         if (i < lines.size()) {
           ++i;
         }
-        note_block(block_start);
-        blocks.push_back(std::move(block));
+        emit(std::move(block), block_start, i);
         continue;
       }
       if (auto div = fenced_div_open(line); div.ok) {
@@ -2182,8 +2188,7 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
           ++i;
         }
         block.children = parse_blocks(inner, depth + 1);
-        note_block(block_start);
-        blocks.push_back(std::move(block));
+        emit(std::move(block), block_start, i);
         continue;
       }
       if (auto heading = atx_heading(line); heading.ok) {
@@ -2191,9 +2196,8 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
         block.kind = Block::Kind::HEADING;
         block.level = heading.level;
         block.spans = parse_inline(heading.text, depth + 1);
-        note_block(block_start);
-        blocks.push_back(std::move(block));
         ++i;
+        emit(std::move(block), block_start, i);
         continue;
       }
       std::string quoted;
@@ -2214,9 +2218,8 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
           inner.erase(inner.begin());
         }
         block.children = parse_blocks(inner, depth + 1);
-        note_block(block_start);
-        blocks.push_back(std::move(block));
         i = j;
+        emit(std::move(block), block_start, i);
         continue;
       }
       if (is_block_html_start(line)) {
@@ -2227,10 +2230,19 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
         // does the last emitted block stay the real checkpoint.
         auto const before = blocks.size();
         append_blocks(blocks, parse_html_blocks(fragment, depth + 1));
-        if (blocks.size() != before) {
-          note_block(block_start);
-        }
         i += consumed;
+        if (blocks.size() != before) {
+          if (depth == 0) {
+            if (last_block_start) {
+              *last_block_start = block_start;
+            }
+            if (block_spans) {
+              for (auto emitted = before; emitted < blocks.size(); ++emitted) {
+                block_spans->emplace_back(block_start, i);
+              }
+            }
+          }
+        }
         // While streaming, an unclosed structural HTML block may still gain
         // its closing tag and more lines, so keep it and the lines after it in
         // the re-parsed tail instead of committing the block as final.
@@ -2240,13 +2252,13 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
         continue;
       }
       if (list_marker(line).ok) {
-        note_block(block_start);
-        blocks.push_back(parse_list(lines, i, depth));
+        auto block = parse_list(lines, i, depth);
+        emit(std::move(block), block_start, i);
         continue;
       }
       if (is_table_start(lines, i)) {
-        note_block(block_start);
-        blocks.push_back(parse_table(lines, i, depth));
+        auto block = parse_table(lines, i, depth);
+        emit(std::move(block), block_start, i);
         continue;
       }
     }
@@ -2270,16 +2282,14 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
       block.image_path = std::move(path);
       block.image_alt = std::move(alt);
       block.image_link = make_link(block.image_path);
-      note_block(block_start);
-      blocks.push_back(std::move(block));
+      emit(std::move(block), block_start, i);
     } else {
       auto spans = parse_inline(trim_right(joined), depth + 1);
       if (not spans.empty()) {
         auto block = Block { };
         block.kind = Block::Kind::PARAGRAPH;
         block.spans = std::move(spans);
-        note_block(block_start);
-        blocks.push_back(std::move(block));
+        emit(std::move(block), block_start, i);
       }
     }
   }
@@ -2295,21 +2305,81 @@ Document parse(std::string_view markdown) {
   return document;
 }
 
+namespace {
+
+struct SourceLines {
+  std::vector<std::string> lines;
+  std::vector<std::size_t> offsets;
+};
+
+// Splits `text` whose first byte starts at `base` in the source; offsets are
+// absolute byte positions of each line start.
+SourceLines split_source_lines(std::string_view text, std::size_t base) {
+  auto info = SourceLines { };
+  auto start = std::size_t { 0 };
+  while (start < text.size()) {
+    auto const newline = text.find('\n', start);
+    auto const stop = newline == std::string_view::npos ? text.size() : newline;
+    auto line = std::string(text.substr(start, stop - start));
+    if (not line.empty() and line.back() == '\r') {
+      line.pop_back();
+    }
+    info.lines.push_back(std::move(line));
+    info.offsets.push_back(base + start);
+    if (newline == std::string_view::npos) {
+      break;
+    }
+    start = newline + 1;
+  }
+  return info;
+}
+
+// Maps a parsed line span to the source bytes that cover the block, dropping
+// trailing blank separator lines and keeping `end_override` for the last line.
+struct ByteSpan {
+  std::size_t begin = 0;
+  std::size_t end = 0;
+};
+
+ByteSpan byte_span(SourceLines const &info, LineSpan span, std::size_t end_override) {
+  auto begin = span.first;
+  auto end = span.second;
+  while (end > begin + 1 and is_blank(info.lines[end - 1])) {
+    --end;
+  }
+  auto result = ByteSpan { };
+  result.begin = info.offsets[begin];
+  result.end = end < info.offsets.size() ? info.offsets[end] : end_override;
+  return result;
+}
+
+}
+
 void StreamParser::reset(std::string source) {
   this->source = std::move(source);
   this->pending.clear();
+  this->pending_start = 0;
   this->tail_lines.clear();
+  this->tail_line_offsets.clear();
   this->blocks.clear();
+  this->block_spans.clear();
   this->stable_blocks = 0;
   ++this->revision;
-  auto document = parse(this->source);
-  for (auto &block : document.blocks) {
+  auto info = split_source_lines(this->source, 0);
+  auto spans = std::vector<LineSpan> { };
+  auto parsed = parse_blocks(info.lines, 0, nullptr, &spans);
+  for (auto &block : parsed) {
     this->blocks.push_back(std::move(block));
+  }
+  for (auto const span : spans) {
+    auto bytes = byte_span(info, span, this->source.size());
+    this->block_spans.push_back({ bytes.begin, bytes.end });
   }
   this->stable_blocks = this->blocks.size();
 }
 
 void StreamParser::append(std::string_view bytes) {
+  auto const base = this->source.size();
   this->source.append(bytes);
   auto start = std::size_t { 0 };
   while (true) {
@@ -2317,16 +2387,24 @@ void StreamParser::append(std::string_view bytes) {
     if (newline == std::string_view::npos) {
       break;
     }
+    auto const had_pending = not this->pending.empty();
     auto line = std::move(this->pending);
     this->pending.clear();
+    auto const line_start = had_pending ? this->pending_start : base + start;
     line.append(bytes.substr(start, newline - start));
     if (not line.empty() and line.back() == '\r') {
       line.pop_back();
     }
     this->tail_lines.push_back(std::move(line));
+    this->tail_line_offsets.push_back(line_start);
     start = newline + 1;
   }
-  this->pending.append(bytes.substr(start));
+  if (start < bytes.size()) {
+    if (this->pending.empty()) {
+      this->pending_start = base + start;
+    }
+    this->pending.append(bytes.substr(start));
+  }
   if (start > 0) {
     this->parse_tail(false);
   }
@@ -2338,6 +2416,7 @@ void StreamParser::finish() {
       this->pending.pop_back();
     }
     this->tail_lines.push_back(std::move(this->pending));
+    this->tail_line_offsets.push_back(this->pending_start);
     this->pending.clear();
   }
   this->parse_tail(true);
@@ -2348,26 +2427,101 @@ void StreamParser::parse_tail(bool final) {
     return;
   }
   auto last_start = std::size_t { 0 };
-  auto parsed = parse_blocks(this->tail_lines, 0, final ? nullptr : &last_start);
+  auto spans = std::vector<LineSpan> { };
+  auto parsed = parse_blocks(this->tail_lines, 0, final ? nullptr : &last_start, &spans);
   this->blocks.resize(this->stable_blocks);
+  this->block_spans.resize(this->stable_blocks);
   if (parsed.empty()) {
     // Blank lines cannot open a block; keeping them would re-scan them forever.
     this->tail_lines.clear();
+    this->tail_line_offsets.clear();
     ++this->revision;
     return;
   }
+  auto const complete_end = this->source.size() - this->pending.size();
+  auto note_span = [&](LineSpan span) {
+    auto begin = span.first;
+    auto end = span.second;
+    while (end > begin + 1 and is_blank(this->tail_lines[end - 1])) {
+      --end;
+    }
+    auto begin_byte = this->tail_line_offsets[begin];
+    auto end_byte = end < this->tail_line_offsets.size() ? this->tail_line_offsets[end] : complete_end;
+    this->block_spans.push_back({ begin_byte, end_byte });
+  };
   auto const committed = final ? parsed.size() : parsed.size() - 1;
   for (auto i = std::size_t { 0 }; i < committed; ++i) {
     this->blocks.push_back(std::move(parsed[i]));
+    note_span(spans[i]);
     ++this->stable_blocks;
   }
   if (final) {
     this->tail_lines.clear();
+    this->tail_line_offsets.clear();
   } else {
     this->blocks.push_back(std::move(parsed.back()));
+    note_span(spans.back());
     this->tail_lines.erase(this->tail_lines.begin(), this->tail_lines.begin() + std::ptrdiff_t(last_start));
+    this->tail_line_offsets.erase(this->tail_line_offsets.begin(), this->tail_line_offsets.begin() + std::ptrdiff_t(last_start));
   }
   ++this->revision;
+}
+
+void StreamParser::replace_range(std::size_t keep_blocks, std::size_t begin, std::size_t end, std::string_view markdown) {
+  auto replacement = std::string(markdown);
+  auto const has_after = end < this->source.size();
+  if (has_after and not replacement.empty()) {
+    if (replacement.back() != '\n') {
+      replacement += '\n';
+    }
+    auto const blank = replacement.size() >= 2 and replacement[replacement.size() - 2] == '\n';
+    if (not blank and this->source[end] != '\n') {
+      replacement += '\n';
+    }
+  } else if (has_after and replacement.empty() and begin > 0 and this->source[end] != '\n') {
+    // Deleting a block between two adjacent blocks keeps them separate.
+    replacement = "\n";
+  }
+  this->source.replace(begin, end - begin, replacement);
+  this->blocks.resize(keep_blocks);
+  this->block_spans.resize(keep_blocks);
+  this->stable_blocks = keep_blocks;
+  this->tail_lines.clear();
+  this->tail_line_offsets.clear();
+  this->pending.clear();
+  this->pending_start = 0;
+
+  auto info = split_source_lines(std::string_view(this->source).substr(begin), begin);
+  auto spans = std::vector<LineSpan> { };
+  auto parsed = parse_blocks(info.lines, 0, nullptr, &spans);
+  for (auto i = std::size_t { 0 }; i < parsed.size(); ++i) {
+    this->blocks.push_back(std::move(parsed[i]));
+    auto bytes = byte_span(info, spans[i], this->source.size());
+    this->block_spans.push_back({ bytes.begin, bytes.end });
+  }
+  this->stable_blocks = this->blocks.size();
+  ++this->revision;
+}
+
+bool StreamParser::replace_block(std::size_t index, std::string_view markdown) {
+  if (index >= this->blocks.size()) {
+    return false;
+  }
+  auto const begin = this->block_spans[index].begin;
+  auto end = this->block_spans[index].end;
+  if (index + 1 == this->blocks.size() and not this->pending.empty()) {
+    end = this->source.size();
+  }
+  this->replace_range(index, begin, end, markdown);
+  return true;
+}
+
+void StreamParser::replace_tail(std::string_view markdown) {
+  if (this->blocks.empty()) {
+    this->replace_range(0, 0, this->source.size(), markdown);
+    return;
+  }
+  this->replace_block(this->blocks.size() - 1, markdown);
 }
 
 }

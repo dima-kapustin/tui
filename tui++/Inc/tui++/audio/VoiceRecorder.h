@@ -17,9 +17,16 @@ namespace tui {
 // UI timer, so no user code runs on the audio thread and no drain thread is
 // spawned. The microphone's two-second ring is the buffer between polls.
 //
+//   - arm() opens the configured device if needed and starts the capture
+//     stream once, so start() does not pay the wake-up delay. While armed and
+//     idle the meter stays live, idle samples are discarded and the last
+//     Options::pre_roll_seconds are kept for the next take. disarm() stops the
+//     stream while keeping the device open; close() and the destructor stop
+//     and close it. The stream is live while armed.
 //   - start() clears the previous take, opens the configured device if needed
-//     and starts capture. Starting while already recording keeps the take and
-//     returns true.
+//     (or just seeds the take from an armed stream's pre-roll) and starts
+//     capture. Starting while already recording keeps the take and returns
+//     true.
 //   - poll() copies every frame currently in the microphone ring, capped at
 //     Options::max_seconds. Reaching the cap stops capture and sets
 //     is_truncated(); trailing silence longer than Options::silence_seconds
@@ -61,6 +68,11 @@ public:
 		// silence or max_seconds, never after an explicit stop() or close().
 		// The take is stopped and is_too_short() is settled when it runs.
 		std::function<void()> on_auto_stop;
+
+		// Seconds of armed idle audio seeded into the next take; clamped to the
+		// microphone's two-second ring. 0 disables the pre-roll. Pre-roll frames
+		// count toward the take's VAD and is_too_short() like captured audio.
+		double pre_roll_seconds = 0.0;
 	};
 
 	enum class StopReason {
@@ -86,6 +98,10 @@ public:
 	// The opened device's name, or the configured name before start(); empty
 	// means the backend default.
 	std::string get_device() const;
+
+	bool arm();
+	void disarm();
+	bool is_armed() const;
 
 	bool start();
 	void poll();
