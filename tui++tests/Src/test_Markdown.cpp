@@ -183,6 +183,19 @@ std::string block_dump(md::Block const &block, int indent) {
       out += " link=<" + block.image_link->get_uri() + ">";
     }
     break;
+  case md::Block::Kind::DETAILS:
+    out += "DETAILS";
+    if (block.open) {
+      out += " open";
+    }
+    out += block_suffix(block);
+    if (not block.spans.empty()) {
+      out += " " + spans_dump(block.spans);
+    }
+    for (auto const &child : block.children) {
+      out += "\n" + block_dump(child, indent + 2);
+    }
+    break;
   }
   return out;
 }
@@ -423,6 +436,34 @@ LIST ordered start=1
   CHECK_DUMP("<table>text</table>", R"(P 'text')");
   CHECK_DUMP("<table></table>after", R"(P 'after')");
 
+  // <details> blocks keep their summary in spans, their open flag and a full
+  // Markdown body; nested details and missing summaries are supported.
+  CHECK_DUMP("<details>\n<summary>Title</summary>\n\nbody **bold**\n\n- item\n</details>", R"(DETAILS 'Title'
+  P 'body ' 'bold'{B}
+  LIST bullet
+    ITEM 'item')");
+  CHECK_DUMP("<details open>\n<summary>Open</summary>\n\ntext\n</details>", R"(DETAILS open 'Open'
+  P 'text')");
+  CHECK_DUMP("<details class=\"owner\"><summary>Summary</summary>body</details>", R"(DETAILS class=owner 'Summary'
+  P 'body')");
+  CHECK_DUMP("<details><summary>**Bold** <code>x</code></summary></details>", "DETAILS 'Bold'{B} ' ' 'x'{C}");
+  CHECK_DUMP("<details><summary>Not</summary><details><summary>Inner</summary>in</details></details>", R"(DETAILS 'Not'
+  DETAILS 'Inner'
+    P 'in')");
+  CHECK_DUMP("<details><summary>Outer</summary>\n\n<details><summary>Inner</summary>\n\nin\n\n</details>\n\n</details>", R"(DETAILS 'Outer'
+  DETAILS 'Inner'
+    P 'in')");
+  CHECK_DUMP("<details><details><summary>Inner</summary>in</details></details>", R"(DETAILS
+  DETAILS 'Inner'
+    P 'in')");
+  CHECK_DUMP("<details><summary>No body</summary></details>", "DETAILS 'No body'");
+  CHECK_DUMP("<details>body</details>", R"(DETAILS
+  P 'body')");
+  CHECK_DUMP("<details open=\"yes\"><summary>Attr</summary></details>", "DETAILS open 'Attr'");
+  CHECK_DUMP("<details>\n<summary>S</summary>\nbody\n\nnext", R"(DETAILS 'S'
+  P 'body'
+P 'next')");
+
   // HTML <pre> keeps its literal lines.
   CHECK_DUMP("<pre><code>int a;\nint b;\n</code></pre>\n\n<pre>raw &amp; line</pre>", R"(CODE info='' |int a; |int b;
 CODE info='' |raw & line)");
@@ -532,6 +573,11 @@ P 'indented code')");
   auto div_model = md::parse("::: owner\nx\n:::");
   CHECK(div_model.blocks.front().kind == md::Block::Kind::DIV);
   CHECK(div_model.blocks.front().style_class == "owner");
+  auto details_model = md::parse("<details open><summary>Sum</summary>\n\nbody\n</details>");
+  CHECK(details_model.blocks.front().kind == md::Block::Kind::DETAILS);
+  CHECK(details_model.blocks.front().open);
+  CHECK(spans_dump(details_model.blocks.front().spans) == "'Sum'");
+  CHECK(details_model.blocks.front().children.size() == 1);
 
   // Deep nesting is capped instead of overflowing the stack; the content of
   // the innermost level survives as text.
@@ -575,6 +621,7 @@ P 'indented code')");
       "::: owner\nrole **text**\n:::\n\n"
       "> [!TIP]\n> streamed callout\n\n"
       "<div>an html block</div>\n\n"
+      "<details>\n<summary>Fold</summary>\n\nfolded **body**\n\n</details>\n\n"
       "![alt](image.bmp)\n\n"
       "---\n\n"
       "tail without a newline" };

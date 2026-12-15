@@ -114,6 +114,16 @@ void test_containers() {
   assert(role_outline.children[0].children[0].kind == md::OutlineKind::QUOTE);
   assert(role_outline.children[0].children[0].title == "TIP");
   assert(role_outline.children[0].children[0].children[0].title == "body");
+
+  // A details block is titled by its summary and keeps its body children.
+  auto fold = md::parse("<details open class=\"owner\"><summary>More</summary>\n\ntext\n\n</details>");
+  auto fold_outline = md::build_outline(fold.blocks);
+  assert(fold_outline.children.size() == 1);
+  assert(fold_outline.children[0].kind == md::OutlineKind::DETAILS);
+  assert(fold_outline.children[0].title == "More");
+  assert(fold_outline.children[0].children.size() == 1);
+  assert(fold_outline.children[0].children[0].kind == md::OutlineKind::PARAGRAPH);
+  assert(fold_outline.children[0].children[0].title == "text");
 }
 
 void test_empty() {

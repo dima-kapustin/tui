@@ -107,6 +107,10 @@ std::string glyph(Char const &c) {
   return std::string(std::string_view(c));
 }
 
+std::string disclosure_marker(bool collapsed) {
+  return glyph(collapsed ? Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK : Symbols::TRIANGLE_DOWN_POINTING_SMALL_BLACK) + ' ';
+}
+
 // A heading title or table title is one plain line; a hard break becomes a
 // space so the flattened text never carries a newline.
 std::string flattened(std::vector<markdown::Span> const &spans) {
@@ -207,6 +211,7 @@ struct MarkdownViewLayout {
   void list(markdown::Block const &block, int left, int width, StyleContext const &style);
   void quote(markdown::Block const &block, int left, int width, StyleContext const &style);
   void div(markdown::Block const &block, int left, int width, StyleContext const &style);
+  void details(markdown::Block const &block, int left, int width, StyleContext const &style);
   void code(markdown::Block const &block, int left, int width, StyleContext const &style);
   void table_block(markdown::Block const &block, int left, int width, StyleContext const &style);
   void image_block(markdown::Block const &block, int left, int width, StyleContext const &style);
@@ -331,6 +336,15 @@ int MarkdownViewLayout::preferred_width(markdown::Block const &block) const {
       auto cap = class_width(block.style_class);
       return cap > 0 ? std::min(width, cap) : width;
     }
+    case markdown::Block::Kind::DETAILS: {
+      auto width = this->metrics.get_width(disclosure_marker(false)) + max_line_width(block.spans, this->metrics);
+      for (auto const &child : block.children) {
+        width = std::max(width, preferred_width(child));
+      }
+      width = std::min(fill_width, width + class_padding(block.style_class).width() + class_border_insets(block.style_class).width());
+      auto cap = class_width(block.style_class);
+      return cap > 0 ? std::min(width, cap) : width;
+    }
     case markdown::Block::Kind::LIST: {
       auto width = 0;
       auto index = 0;
@@ -437,6 +451,9 @@ void MarkdownViewLayout::block(markdown::Block const &block, int left, int width
       return;
     case markdown::Block::Kind::DIV:
       div(block, left, width, inner);
+      return;
+    case markdown::Block::Kind::DETAILS:
+      details(block, left, width, inner);
       return;
   }
 }
@@ -578,6 +595,56 @@ void MarkdownViewLayout::div(markdown::Block const &block, int left, int width, 
   this->y += border.top + padding.top;
   auto inner = StyleContext { style.style_class, style.quote, alignment, style.callout };
   blocks(block.children, content_left, content_width, true, inner);
+  this->y += padding.bottom + border.bottom;
+  this->style_boxes[box_index] = MarkdownView::StyledRect { { bubble_left, start, bubble_width, std::max(0, this->y - start) }, class_name, { }, false };
+}
+
+void MarkdownViewLayout::details(markdown::Block const &block, int left, int width, StyleContext const &style) {
+  auto const collapsed = this->view.is_collapsed(block);
+  auto const marker = disclosure_marker(collapsed);
+  auto const marker_width = std::max(1, this->metrics.get_width(marker));
+  auto const &class_name = block.style_class;
+  if (class_name.empty()) {
+    auto const inner = StyleContext { style.style_class, style.quote, style.alignment, style.callout };
+    text(block, left, left + marker_width, std::max(1, width - marker_width), 0, marker, this->metrics, inner);
+    if (not collapsed) {
+      if (not block.children.empty()) {
+        this->y += this->spacing;
+      }
+      blocks(block.children, left, width, true, inner);
+    }
+    return;
+  }
+  auto const padding = class_padding(class_name);
+  auto const border = class_border_insets(class_name);
+  auto const alignment = class_alignment(class_name);
+  auto preferred = 0;
+  for (auto const &child : block.children) {
+    preferred = std::max(preferred, preferred_width(child));
+  }
+  preferred = std::max(preferred, marker_width + max_line_width(block.spans, this->metrics));
+  auto const decoration = padding.width() + border.width();
+  auto bubble_width = preferred >= width ? width : std::min(width, preferred + decoration);
+  auto cap = class_width(class_name);
+  if (cap > 0) {
+    bubble_width = std::min(bubble_width, cap);
+  }
+  bubble_width = std::max(1, bubble_width);
+  auto const bubble_left = left + alignment_offset(alignment, width, bubble_width);
+  auto const content_left = bubble_left + border.left + padding.left;
+  auto const content_width = std::max(1, bubble_width - border.width() - padding.width());
+  auto const start = this->y;
+  auto const box_index = this->style_boxes.size();
+  this->style_boxes.push_back({ });
+  this->y += border.top + padding.top;
+  auto const inner = StyleContext { &block.style_class, style.quote, alignment, style.callout };
+  text(block, content_left, content_left + marker_width, std::max(1, content_width - marker_width), 0, marker, this->metrics, inner);
+  if (not collapsed) {
+    if (not block.children.empty()) {
+      this->y += this->spacing;
+    }
+    blocks(block.children, content_left, content_width, true, inner);
+  }
   this->y += padding.bottom + border.bottom;
   this->style_boxes[box_index] = MarkdownView::StyledRect { { bubble_left, start, bubble_width, std::max(0, this->y - start) }, class_name, { }, false };
 }
@@ -1090,6 +1157,9 @@ void MarkdownView::scroll_to_block(markdown::Block const *block) {
   if (index >= this->stream.get_blocks().size()) {
     return;
   }
+  if (expand_ancestors(*block)) {
+    this->truncate_measure(index);
+  }
   this->measure_upto(std::numeric_limits<int>::max(), index);
   this->refresh_view_size();
   auto y = block_y(*block);
@@ -1097,6 +1167,122 @@ void MarkdownView::scroll_to_block(markdown::Block const *block) {
     return;
   }
   viewport->set_view_position(viewport->get_view_position().x, *y);
+}
+
+bool MarkdownView::is_collapsed(markdown::Block const &block) const {
+  if (auto found = this->collapsed_overrides.find(&block); found != this->collapsed_overrides.end()) {
+    return found->second;
+  }
+  return block.kind == markdown::Block::Kind::DETAILS and not block.open;
+}
+
+void MarkdownView::set_collapsed(markdown::Block const &block, bool collapsed) {
+  if (block.kind != markdown::Block::Kind::DETAILS or is_collapsed(block) == collapsed) {
+    return;
+  }
+  auto const index = top_level_index(block);
+  if (index >= this->stream.get_blocks().size()) {
+    return;
+  }
+  this->collapsed_overrides[&block] = collapsed;
+  if (index < this->block_ranges.size()) {
+    this->truncate_measure(index);
+  }
+  revalidate();
+  repaint();
+  fire_event<ChangeEvent>(shared_from_this());
+}
+
+markdown::Block const *MarkdownView::toggle_at(int x, int y) const {
+  for (auto const &hit : this->toggle_hits) {
+    if (hit.bounds.contains(x, y)) {
+      return hit.block;
+    }
+  }
+  return nullptr;
+}
+
+markdown::Block const *MarkdownView::get_context_details() const {
+  if (not this->context_point_set) {
+    return nullptr;
+  }
+  auto block = get_block_at(this->context_point.y);
+  if (not block) {
+    return nullptr;
+  }
+  auto find = [&](auto &&self, markdown::Block const &candidate, markdown::Block const *details) -> markdown::Block const * {
+    if (&candidate == *block) {
+      return candidate.kind == markdown::Block::Kind::DETAILS ? &candidate : details;
+    }
+    auto nearest = candidate.kind == markdown::Block::Kind::DETAILS ? &candidate : details;
+    for (auto const &child : candidate.children) {
+      if (auto found = self(self, child, nearest)) {
+        return found;
+      }
+    }
+    return nullptr;
+  };
+  for (auto const &top : this->stream.get_blocks()) {
+    if (auto found = find(find, top, nullptr)) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+bool MarkdownView::expand_ancestors(markdown::Block const &target) {
+  auto changed = false;
+  auto walk = [&](auto &&self, markdown::Block const &block, std::vector<markdown::Block const *> &ancestors) -> bool {
+    if (&block == &target) {
+      for (auto *ancestor : ancestors) {
+        if (is_collapsed(*ancestor)) {
+          this->collapsed_overrides[ancestor] = false;
+          changed = true;
+        }
+      }
+      return true;
+    }
+    auto pushes = block.kind == markdown::Block::Kind::DETAILS;
+    if (pushes) {
+      ancestors.push_back(&block);
+    }
+    for (auto const &child : block.children) {
+      if (self(self, child, ancestors)) {
+        return true;
+      }
+    }
+    if (pushes) {
+      ancestors.pop_back();
+    }
+    return false;
+  };
+  for (auto const &block : this->stream.get_blocks()) {
+    auto ancestors = std::vector<markdown::Block const *> { };
+    if (walk(walk, block, ancestors)) {
+      break;
+    }
+  }
+  return changed;
+}
+
+void MarkdownView::prune_collapsed_blocks() {
+  auto reachable = std::unordered_set<markdown::Block const *> { };
+  auto visit = [&](auto &&self, markdown::Block const &block) -> void {
+    reachable.insert(&block);
+    for (auto const &child : block.children) {
+      self(self, child);
+    }
+  };
+  for (auto const &block : this->stream.get_blocks()) {
+    visit(visit, block);
+  }
+  for (auto it = this->collapsed_overrides.begin(); it != this->collapsed_overrides.end();) {
+    if (reachable.contains(it->first)) {
+      ++it;
+    } else {
+      it = this->collapsed_overrides.erase(it);
+    }
+  }
 }
 
 bool MarkdownView::can_select_block() const {
@@ -1205,6 +1391,8 @@ void MarkdownView::set_markdown(std::string markdown) {
   this->quote_bars.clear();
   this->style_boxes.clear();
   this->link_hits.clear();
+  this->toggle_hits.clear();
+  this->collapsed_overrides.clear();
   this->images.clear();
   this->stream.reset(std::move(markdown));
   this->document_height = 1;
@@ -1679,6 +1867,7 @@ void MarkdownView::ensure_measured_below(int top, int page) {
 }
 
 void MarkdownView::stream_changed(bool measure_tail) {
+  prune_collapsed_blocks();
   this->window_valid = false;
   revalidate();
   repaint();
@@ -1950,6 +2139,7 @@ void MarkdownView::render_window() {
   this->quote_bars.clear();
   this->style_boxes.clear();
   this->link_hits.clear();
+  this->toggle_hits.clear();
   this->images.clear();
 
   auto needed_tables = std::unordered_set<markdown::Block const *> { };
@@ -1964,6 +2154,10 @@ void MarkdownView::render_window() {
       auto const &record = this->block_layouts[index];
       if (record.y >= bottom or record.y + record.height <= top) {
         continue;
+      }
+      if (record.kind == BlockLayout::Kind::TEXT and record.source->kind == markdown::Block::Kind::DETAILS) {
+        auto width = std::max(1, (record.text_left - record.left) + record.width);
+        this->toggle_hits.push_back(ToggleHit { { record.left, record.y, width, std::max(1, record.height) }, record.source });
       }
       if (record.kind == BlockLayout::Kind::TABLE) {
         needed_tables.insert(record.source);
@@ -2148,6 +2342,14 @@ void MarkdownView::on_mouse_pressed(MousePressEvent &e) {
     request_focus(FocusEvent::Cause::ACTIVATION);
     e.consume();
     return;
+  }
+  if (not ctrl and not shift) {
+    if (auto *block = toggle_at(e.x, e.y)) {
+      request_focus(FocusEvent::Cause::ACTIVATION);
+      set_collapsed(*block, not is_collapsed(*block));
+      e.consume();
+      return;
+    }
   }
   if (shift) {
     this->set_selection(this->has_selection() ? this->selection_anchor : this->selection_caret, point);

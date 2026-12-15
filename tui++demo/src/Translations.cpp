@@ -61,6 +61,8 @@ void install_translations() {
     { "Delete", "Löschen", "Supprimer", "Удалить", "删除" },
     { "Select All", "Alles auswählen", "Tout sélectionner", "Выделить всё", "全选" },
     { "Select Block", "Block auswählen", "Sélectionner le bloc", "Выделить блок", "选择块" },
+    { "Collapse", "Einklappen", "Réduire", "Свернуть", "折叠" },
+    { "Expand", "Ausklappen", "Développer", "Развернуть", "展开" },
 
     // The dialog contents.
     { "The comment line:", "Die Kommentarzeile:", "La ligne de commentaire :", "Строка комментария:", "注释行：" },

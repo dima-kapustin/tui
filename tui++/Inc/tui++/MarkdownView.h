@@ -44,7 +44,8 @@ class Viewport;
 struct MarkdownViewLayout;
 
 // A scrollable view of one Markdown document: paragraphs, headings, lists,
-// quotes, callouts, fenced role blocks, code, rules, images and GFM tables.
+// quotes, callouts, fenced role blocks, collapsible details, code, rules,
+// images and GFM tables.
 //
 //   - A heading is laid out without its `#` markers: the level's theme style
 //     (font, underline, capitals and color) carries the hierarchy, and the
@@ -55,6 +56,11 @@ struct MarkdownViewLayout;
 //     padding from the theme. A `> [!NOTE]` callout gets a generated bold
 //     title and the kind's accent. The content width, block spacing and
 //     heading margins are theme geometry too.
+//   - A `<details>` block is a collapsible container: `<summary>` is its
+//     header row with a disclosure triangle, its body is laid out only while
+//     expanded, and `<details open>` starts expanded. A click on the header
+//     row or the context menu toggles it. A `class=` on the block reuses the
+//     role bubble like a fenced div.
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.
@@ -64,9 +70,9 @@ struct MarkdownViewLayout;
 //     it reaches beyond the materialized window; tables and images contribute
 //     no text.
 //   - The popup trigger (the right press, or Shift+F10) opens the view's
-//     context menu: Copy, Select Block and Select All. Select Block selects
-//     the whole top-level block under the trigger, so a chat turn's role block
-//     copies as one message.
+//     context menu: Copy, Select Block, Collapse/Expand and Select All. Select
+//     Block selects the whole top-level block under the trigger, so a chat
+//     turn's role block copies as one message.
 //   - The view tracks the viewport width, so paragraphs, list items and table
 //     cells wrap to it; block heights are measured lazily: the visible band is
 //     measured first and the rest when it is scrolled into view, so a very
@@ -196,9 +202,18 @@ public:
 
   // Measures up to `block` and scrolls so its top sits at the viewport's top.
   // A nested block (a quote paragraph, a list item) scrolls to its own line,
-  // not to the start of its container. A no-op without a viewport or when the
-  // block is not part of the document.
+  // not to the start of its container; a nested block inside a collapsed
+  // details block expands its ancestors first. A no-op without a viewport or
+  // when the block is not part of the document.
   void scroll_to_block(markdown::Block const *block);
+
+  // True when a DETAILS block is collapsed; every other block is always
+  // expanded. The block pointer must belong to the current document.
+  bool is_collapsed(markdown::Block const &block) const;
+
+  // Expands or collapses a DETAILS block. The containing top-level block is
+  // re-measured so the document height and scroll range follow.
+  void set_collapsed(markdown::Block const &block, bool collapsed);
 
   // The directory relative image sources resolve against.
   void set_base_path(std::string base_path);
@@ -338,6 +353,11 @@ private:
     std::shared_ptr<Hyperlink const> link;
   };
 
+  struct ToggleHit {
+    Rectangle bounds;
+    markdown::Block const *block = nullptr;
+  };
+
   struct ImagePlacement {
     std::shared_ptr<Image> image;
     Rectangle bounds;
@@ -434,6 +454,10 @@ private:
   // and the measured y of a block or its first measurable descendant.
   std::size_t top_level_index(markdown::Block const &block) const;
   std::optional<int> block_y(markdown::Block const &block) const;
+  markdown::Block const *toggle_at(int x, int y) const;
+  markdown::Block const *get_context_details() const;
+  bool expand_ancestors(markdown::Block const &target);
+  void prune_collapsed_blocks();
 
   std::string base_path;
   markdown::StreamParser stream;
@@ -446,6 +470,7 @@ private:
   std::vector<StyledRect> quote_bars;
   std::vector<StyledRect> style_boxes;
   std::vector<LinkHit> link_hits;
+  std::vector<ToggleHit> toggle_hits;
   std::vector<ImagePlacement> images;
   std::unordered_map<markdown::Block const *, std::shared_ptr<Table>> window_tables;
   std::unordered_map<std::string, std::shared_ptr<Image>> image_cache;
@@ -476,6 +501,12 @@ private:
   // viewport's direct view.
   ChangeListener viewport_listener;
   std::weak_ptr<Viewport> scroll_viewport;
+
+  // User overrides of a DETAILS block's initial state; blocks absent from the
+  // map read their parsed `open` flag.
+  //   - Pruned to the reachable blocks when the stream re-parses its tail
+  //     (see prune_collapsed_blocks).
+  std::unordered_map<markdown::Block const *, bool> collapsed_overrides;
 
   // The materialized line range and whether it covers the viewport.
   int window_top = 0;

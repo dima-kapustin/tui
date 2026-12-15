@@ -316,7 +316,12 @@ Tag read_tag(std::string_view text, std::size_t pos) {
   return tag;
 }
 
-std::string get_attribute(std::string_view attrs, std::string_view wanted) {
+struct AttributeMatch {
+  bool found = false;
+  std::string value;
+};
+
+AttributeMatch find_attribute(std::string_view attrs, std::string_view wanted) {
   auto i = std::size_t(0);
   while (i < attrs.size()) {
     while (i < attrs.size() and is_space(attrs[i])) {
@@ -359,10 +364,18 @@ std::string get_attribute(std::string_view attrs, std::string_view wanted) {
     }
     auto lowered = lowercase(name);
     if (std::string_view(lowered) == wanted) {
-      return decode_entities(value);
+      return { true, decode_entities(value) };
     }
   }
   return { };
+}
+
+std::string get_attribute(std::string_view attrs, std::string_view wanted) {
+  return find_attribute(attrs, wanted).value;
+}
+
+bool has_attribute(std::string_view attrs, std::string_view wanted) {
+  return find_attribute(attrs, wanted).found;
 }
 
 struct CloseMatch {
@@ -416,9 +429,9 @@ std::size_t find_next_open(std::string_view text, std::size_t from, std::string_
 }
 
 bool is_block_tag(std::string_view name) {
-  return name == "p" or name == "div" or name == "blockquote" or name == "pre" or name == "ul" or name == "ol" or
-         name == "li" or name == "hr" or name == "table" or name == "thead" or name == "tbody" or name == "tr" or
-         name == "th" or name == "td" or
+  return name == "p" or name == "div" or name == "details" or name == "blockquote" or name == "pre" or name == "ul" or
+         name == "ol" or name == "li" or name == "hr" or name == "table" or name == "thead" or name == "tbody" or
+         name == "tr" or name == "th" or name == "td" or
          (name.size() == 2 and name[0] == 'h' and name[1] >= '1' and name[1] <= '6');
 }
 
@@ -1543,7 +1556,10 @@ Block parse_table(std::vector<std::string> const &lines, std::size_t &i, int dep
   return block;
 }
 
-std::size_t collect_html(std::vector<std::string> const &lines, std::size_t start, std::string &fragment) {
+std::size_t collect_html(std::vector<std::string> const &lines, std::size_t start, std::string &fragment, bool *closed = nullptr) {
+  if (closed) {
+    *closed = true;
+  }
   auto first = std::string_view(lines[start]);
   auto text = trim_left(first);
   auto offset = first.size() - text.size();
@@ -1565,8 +1581,8 @@ std::size_t collect_html(std::vector<std::string> const &lines, std::size_t star
     name = tag.name;
     open_end = offset + tag.end;
     persistent = name == "script" or name == "style" or name == "pre";
-    structural = name == "div" or name == "blockquote" or name == "ul" or name == "ol" or name == "li" or
-                 name == "table" or name == "thead" or name == "tbody" or name == "tr";
+    structural = name == "div" or name == "details" or name == "blockquote" or name == "ul" or name == "ol" or
+                 name == "li" or name == "table" or name == "thead" or name == "tbody" or name == "tr";
   }
   if (comment or persistent or structural) {
     // A container may hold blank lines (a div's paragraphs, a list's items,
@@ -1594,6 +1610,9 @@ std::size_t collect_html(std::vector<std::string> const &lines, std::size_t star
     if (found or comment or persistent) {
       fragment = std::move(joined);
       return consumed == 0 ? 1 : consumed;
+    }
+    if (structural and closed) {
+      *closed = false;
     }
     joined.clear();
     consumed = 0;
@@ -1875,6 +1894,26 @@ void handle_html_block(Tag const &tag, std::string_view inner, int depth, std::v
       block.children = parse_html_blocks(inner, depth + 1);
       blocks.push_back(std::move(block));
     }
+  } else if (name == "details") {
+    auto block = Block { };
+    block.kind = Block::Kind::DETAILS;
+    block.style_class = std::move(class_name);
+    block.open = has_attribute(tag.attrs, "open");
+    auto body = std::string(inner);
+    auto summary_at = find_next_open(inner, 0, "summary");
+    auto leading = inner.size() - trim_left(inner).size();
+    if (summary_at == leading) {
+      auto summary_tag = read_tag(inner, summary_at);
+      auto close = find_matching_close(inner, summary_tag.end, "summary");
+      if (close.found) {
+        block.spans = parse_inline(trim(inner.substr(summary_tag.end, close.content_end - summary_tag.end)), depth + 1);
+        body.assign(inner.substr(0, summary_at));
+        body += '\n';
+        body += inner.substr(close.after);
+      }
+    }
+    block.children = parse_blocks(split_lines(body), depth + 1);
+    blocks.push_back(std::move(block));
   } else if (name == "blockquote") {
     auto block = Block { };
     block.kind = Block::Kind::QUOTE;
@@ -2182,7 +2221,8 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
       }
       if (is_block_html_start(line)) {
         auto fragment = std::string { };
-        auto consumed = collect_html(lines, i, fragment);
+        auto closed = true;
+        auto consumed = collect_html(lines, i, fragment, &closed);
         // A fragment can produce no block at all (an empty <div>); only then
         // does the last emitted block stay the real checkpoint.
         auto const before = blocks.size();
@@ -2191,6 +2231,12 @@ std::vector<Block> parse_blocks(std::vector<std::string> const &lines, int depth
           note_block(block_start);
         }
         i += consumed;
+        // While streaming, an unclosed structural HTML block may still gain
+        // its closing tag and more lines, so keep it and the lines after it in
+        // the re-parsed tail instead of committing the block as final.
+        if (not closed and last_block_start and blocks.size() != before) {
+          break;
+        }
         continue;
       }
       if (list_marker(line).ok) {
@@ -2302,7 +2348,7 @@ void StreamParser::parse_tail(bool final) {
     return;
   }
   auto last_start = std::size_t { 0 };
-  auto parsed = parse_blocks(this->tail_lines, 0, &last_start);
+  auto parsed = parse_blocks(this->tail_lines, 0, final ? nullptr : &last_start);
   this->blocks.resize(this->stable_blocks);
   if (parsed.empty()) {
     // Blank lines cannot open a block; keeping them would re-scan them forever.

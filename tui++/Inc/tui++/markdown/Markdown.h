@@ -38,6 +38,8 @@ struct Table {
 //   - CODE carries `info` and `code_lines`, one line per entry.
 //   - QUOTE carries `children`; a first `[!KIND]` line sets `callout`.
 //   - DIV carries `children` and the fenced-div `style_class`.
+//   - DETAILS carries the `<summary>` in `spans`, its body in `children` and
+//     the initial expanded state in `open`.
 //   - LIST carries `ordered`/`start` and ITEM children.
 //   - ITEM carries `task`/`checked`, its first paragraph in `spans` and its
 //     further blocks in `children`.
@@ -46,17 +48,18 @@ struct Table {
 // A QUOTE, HEADING, PARAGRAPH or ITEM may also carry `style_class` from HTML
 // `class=`; the view treats it like a fenced-div class.
 struct Block {
-  enum class Kind { PARAGRAPH, HEADING, CODE, QUOTE, LIST, ITEM, RULE, TABLE, IMAGE, DIV };
+  enum class Kind { PARAGRAPH, HEADING, CODE, QUOTE, LIST, ITEM, RULE, TABLE, IMAGE, DIV, DETAILS };
   Kind kind = Kind::PARAGRAPH;
   int level = 0;                               // heading 1..6
   bool ordered = false;                        // LIST
   int start = 1;                               // LIST ordered start
   bool task = false;                           // ITEM task-list item
   bool checked = false;                        // ITEM task checked
+  bool open = false;                           // DETAILS initially expanded
   std::string info;                            // CODE fence info string
   std::vector<std::string> code_lines;         // CODE, without trailing newlines
-  std::vector<Span> spans;                     // PARAGRAPH, HEADING, ITEM first paragraph
-  std::vector<Block> children;                 // QUOTE/DIV contents; LIST items; ITEM nested blocks
+  std::vector<Span> spans;                     // PARAGRAPH, HEADING, ITEM first paragraph, DETAILS summary
+  std::vector<Block> children;                 // QUOTE/DIV/DETAILS contents; LIST items; ITEM nested blocks
   Table table;                                 // TABLE
   std::string image_path;                      // IMAGE source
   std::string image_alt;                       // IMAGE alt text

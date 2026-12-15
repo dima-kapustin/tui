@@ -2,10 +2,11 @@
 // the MarkdownView, with a one-line status panel under it. The built-in sample
 // covers H1/H2/H3 headings, bold/italic/strike/inline code/link spans, bullet
 // and task lists, a nested quote, a fenced code block, a thematic break, a GFM
-// table, basic HTML (h2/b/a) and a local BMP image. File > Open loads a
-// document and resolves its relative images against the file's directory. An
-// activated link hands its target to the status line. A right press (or
-// Shift+F10) opens the view's context menu: Copy, Select Block and Select All.
+// table, collapsible `<details>` blocks, basic HTML (h2/b/a) and a local BMP
+// image. File > Open loads a document and resolves its relative images against
+// the file's directory. An activated link hands its target to the status line.
+// A right press (or Shift+F10) opens the view's context menu: Copy, Select
+// Block, Collapse/Expand and Select All.
 //
 // View > Outline puts the document's full hierarchy in the split's leading
 // side: heading sections nest by level and quotes, lists and items keep their
@@ -99,6 +100,8 @@ constexpr auto SAMPLE_MARKDOWN = std::string_view { R"markdown(# tui++ MarkdownV
 
 A paragraph with **bold**, *italic*, ~~struck~~ and `inline code` text plus a
 [demo link](https://example.com) that the status line reports when clicked.
+// A `<details>` block is collapsible: click its summary row or use the context
+// menu's Collapse/Expand row; `<details open>` starts expanded.
 
 ## Inline styles
 
@@ -161,6 +164,25 @@ view->select_all();
 | ScrollPane | Provides the vertical scroll bar and the viewport | The markdown view tracks the viewport width, so the pane only adds the bars | Ready | UI team |
 | Table | Paints a GFM table as a real Table child | Header cells and body cells wrap inside their columns at any width | Ready | UI team |
 | Image | Draws a local BMP through the sixel screen | The image resolves against the base path and scales to the viewport | Ready | Graphics team |
+
+## Details
+
+<details>
+<summary>Collapsed by default</summary>
+
+A details body can hold Markdown:
+
+- a bullet
+- `inline code`
+
+</details>
+
+<details open class="owner">
+<summary>Open **owner** block</summary>
+
+A classed details block reuses the role bubble.
+
+</details>
 
 ## Basic HTML
 
@@ -429,6 +451,8 @@ std::string outline_label(markdown::OutlineNode const &node) {
       return node.title.empty() ? "Image" : "Image: " + node.title;
     case markdown::OutlineKind::DIV:
       return node.title;
+    case markdown::OutlineKind::DETAILS:
+      return node.title.empty() ? "Details" : node.title;
   }
   return node.title;
 }

@@ -21,7 +21,8 @@ enum class OutlineKind {
   RULE,
   TABLE,
   IMAGE,
-  DIV
+  DIV,
+  DETAILS
 };
 
 // One node of the full document hierarchy. `block` points into the parsed

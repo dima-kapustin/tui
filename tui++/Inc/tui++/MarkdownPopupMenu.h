@@ -5,13 +5,16 @@
 //     Copy
 //     ------
 //     Select Block
+//     Collapse / Expand
 //     Select All
 //
 // Copy is always shown and live only with a selection; Select Block selects
 // the top-level block under the popup trigger, so a chat turn's `::: owner`
-// block selects as one message; Select All always runs. The rows re-ask the
-// view whenever the menu is about to show, and the view installs the menu on
-// itself when it is created (see MarkdownView::init).
+// block selects as one message; the Collapse/Expand row targets the `<details>`
+// block at or enclosing the trigger and swaps its label with the block's
+// state; Select All always runs. The rows re-ask the view whenever the menu is
+// about to show, and the view installs the menu on itself when it is created
+// (see MarkdownView::init).
 
 #include <tui++/AbstractAction.h>
 #include <tui++/PopupMenu.h>
@@ -28,22 +31,26 @@ class MarkdownView;
 
 namespace detail {
 
-// One row's action over the view; the enablement is re-asked when the menu is
-// about to show.
+// One row's action over the view; the enablement and optional dynamic label
+// are re-asked when the menu is about to show.
 class MarkdownPopupAction: public AbstractAction {
   std::weak_ptr<MarkdownView> const target;
   std::function<bool(MarkdownView const &)> const can_do;
   std::function<void(MarkdownView &)> const do_it;
+  std::function<std::string(MarkdownView const &)> const label;
 
 public:
-  MarkdownPopupAction(std::string const &name, std::shared_ptr<MarkdownView> const &target, std::function<bool(MarkdownView const &)> can_do, std::function<void(MarkdownView &)> do_it) :
-      target(target), can_do(std::move(can_do)), do_it(std::move(do_it)) {
+  MarkdownPopupAction(std::string const &name, std::shared_ptr<MarkdownView> const &target, std::function<bool(MarkdownView const &)> can_do, std::function<void(MarkdownView &)> do_it, std::function<std::string(MarkdownView const &)> label = { }) :
+      target(target), can_do(std::move(can_do)), do_it(std::move(do_it)), label(std::move(label)) {
     set_name(name);
   }
 
   void refresh() {
     if (auto target = this->target.lock()) {
       set_enabled(this->can_do(*target));
+      if (this->label) {
+        set_name(this->label(*target));
+      }
     } else {
       set_enabled(false);
     }

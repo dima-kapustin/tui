@@ -403,11 +403,12 @@ static void test_markdown_popup_menu() {
       rows.push_back("-");
     }
   }
-  CHECK((rows == std::vector<std::string> { "Copy", "-", "Select Block", "Select All" }));
+  CHECK((rows == std::vector<std::string> { "Copy", "-", "Select Block", "Collapse", "Select All" }));
 
   // The popup trigger on the role block opens the menu; with nothing selected
-  // only Copy is out, Select Block and Select All are live. The built-in theme
-  // has no class blocks, so the paragraph is the block's first row.
+  // Copy and Collapse are out, Select Block and Select All are live. The
+  // built-in theme has no class blocks, so the paragraph is the block's first
+  // row.
   auto at = view->get_location_on_screen();
   auto frame_at = frame->get_location_on_screen();
   auto local = Point { at.x - frame_at.x + 2, at.y - frame_at.y };
@@ -415,6 +416,7 @@ static void test_markdown_popup_menu() {
   CHECK(popup->is_popup_showing());
   CHECK(row(popup, "Copy") and not row(popup, "Copy")->is_enabled());
   CHECK(row(popup, "Select Block") and row(popup, "Select Block")->is_enabled());
+  CHECK(row(popup, "Collapse") and not row(popup, "Collapse")->is_enabled());
   CHECK(row(popup, "Select All") and row(popup, "Select All")->is_enabled());
 
   // A disabled row cannot be armed (the pointer cannot focus it either), and
@@ -446,9 +448,33 @@ static void test_markdown_popup_menu() {
   CHECK(view->has_selection());
   popup->set_visible(false);
 
+  // A details block enables the row and swaps its label with the block's
+  // state; the action toggles the block through the view.
+  view->set_markdown("<details><summary>Head</summary>\n\nbody\n</details>");
+  frame->validate();
+  drain();
+  at = view->get_location_on_screen();
+  frame_at = frame->get_location_on_screen();
+  local = Point { at.x - frame_at.x, at.y - frame_at.y };
+  auto details = view->get_block_at(0);
+  CHECK(details and view->is_collapsed(**details));
+  right_press(frame, local.x, local.y);
+  CHECK(row(popup, "Expand") and row(popup, "Expand")->is_enabled());
+  CHECK(not row(popup, "Collapse"));
+  row(popup, "Expand")->do_click(std::chrono::milliseconds::zero());
+  CHECK(not view->is_collapsed(**details));
+  popup->set_visible(false);
+  right_press(frame, local.x, local.y);
+  CHECK(row(popup, "Collapse") and row(popup, "Collapse")->is_enabled());
+  row(popup, "Collapse")->do_click(std::chrono::milliseconds::zero());
+  CHECK(view->is_collapsed(**details));
+  popup->set_visible(false);
+
   // Shift+F10 opens the same menu at the last press once the view owns the
   // focus (a left press both focuses it and records the point).
   left_press(frame, local.x, local.y);
+  frame->validate();
+  drain();
   CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_F10, InputEvent::SHIFT_DOWN)->consumed);
   CHECK(popup->is_popup_showing());
   CHECK(row(popup, "Select Block") and row(popup, "Select Block")->is_enabled());

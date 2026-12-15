@@ -703,6 +703,102 @@ MarkdownView {
   CHECK(callout_stream.find("[!WARNING]") == std::string::npos);
   CHECK(callout_stream.find("\x1b[38;2;255;238;221m") != std::string::npos);
 
+  // ---- a details block collapses to its summary row and toggles on click ----
+  view->set_markdown(
+      "<details>\n"
+      "<summary>Hidden body</summary>\n\n"
+      "secret paragraph\n\n"
+      "</details>\n\n"
+      "after details\n");
+  settle(frame);
+  auto collapsed_height = view->get_preferred_size().height;
+  auto collapsed_stream = paint();
+  CHECK(collapsed_stream.find("Hidden body") != std::string::npos);
+  CHECK(collapsed_stream.find("secret paragraph") == std::string::npos);
+  CHECK(collapsed_stream.find("after details") != std::string::npos);
+  CHECK(collapsed_stream.find(glyph(Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK)) != std::string::npos);
+  auto details_at_top = view->get_block_at(0);
+  CHECK(details_at_top and (*details_at_top)->kind == markdown::Block::Kind::DETAILS);
+  CHECK(view->is_collapsed(**details_at_top));
+  auto press_header = [&] {
+    auto press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
+    view->dispatch_event(press);
+  };
+  press_header();
+  settle(frame);
+  auto expanded_height = view->get_preferred_size().height;
+  CHECK(expanded_height > collapsed_height);
+  CHECK(not view->is_collapsed(**details_at_top));
+  auto expanded_stream = paint();
+  CHECK(expanded_stream.find("secret paragraph") != std::string::npos);
+  CHECK(expanded_stream.find(glyph(Symbols::TRIANGLE_DOWN_POINTING_SMALL_BLACK)) != std::string::npos);
+  press_header();
+  settle(frame);
+  CHECK(view->is_collapsed(**details_at_top));
+  CHECK(view->get_preferred_size().height == collapsed_height);
+  CHECK(view->get_block_at(0) == details_at_top);
+
+  // `<details open>` starts expanded; a class uses the role bubble.
+  view->set_markdown("<details open><summary>Shown</summary>\n\nvisible body\n</details>");
+  settle(frame);
+  auto open_at_top = view->get_block_at(0);
+  CHECK(open_at_top and (*open_at_top)->kind == markdown::Block::Kind::DETAILS);
+  CHECK(not view->is_collapsed(**open_at_top));
+  CHECK(paint().find("visible body") != std::string::npos);
+
+  view->set_markdown("<details open class=\"owner\"><summary>Classed</summary>\n\ninside classed\n</details>");
+  settle(frame);
+  auto classed_stream = paint();
+  CHECK(classed_stream.find("Classed") != std::string::npos);
+  CHECK(classed_stream.find("inside classed") != std::string::npos);
+  CHECK(classed_stream.find("\x1b[38;2;119;136;153m") != std::string::npos);
+  CHECK(classed_stream.find(glyph(Symbols::DOWN_AND_RIGHT_ARC)) != std::string::npos);
+
+  // A collapsed child is not copied and scrolling to it expands its ancestor.
+  view->set_markdown("<details><summary>Only header</summary>\n\nhidden text\n</details>");
+  settle(frame);
+  view->select_all();
+  Clipboard::set_text("");
+  view->copy();
+  auto copied_details = Clipboard::get_text();
+  CHECK(copied_details.find("Only header") != std::string::npos);
+  CHECK(copied_details.find("hidden text") == std::string::npos);
+  view->clear_selection();
+
+  view->set_markdown("<details><summary>Fold</summary>\n\nchild paragraph\n</details>\n");
+  settle(frame);
+  auto fold_outline = view->build_outline();
+  CHECK(fold_outline.children.size() == 1);
+  CHECK(fold_outline.children[0].kind == markdown::OutlineKind::DETAILS);
+  auto *fold_block = fold_outline.children[0].block;
+  auto *child_block = fold_outline.children[0].children[0].block;
+  CHECK(fold_block and child_block);
+  CHECK(view->is_collapsed(*fold_block));
+  view->scroll_to_block(child_block);
+  settle(frame);
+  CHECK(not view->is_collapsed(*fold_block));
+  CHECK(paint().find("child paragraph") != std::string::npos);
+
+  // A stable streamed details block keeps its user state across appends.
+  view->begin_markdown();
+  settle(frame);
+  view->append_markdown("<details><summary>Streamed</summary>\n\nstream body\n</details>\n\ntail paragraph\n\n");
+  settle(frame);
+  auto stream_outline = view->build_outline();
+  CHECK(stream_outline.children.size() >= 1);
+  auto *stream_details = stream_outline.children[0].block;
+  CHECK(stream_details and stream_details->kind == markdown::Block::Kind::DETAILS);
+  CHECK(view->is_collapsed(*stream_details));
+  view->set_collapsed(*stream_details, false);
+  settle(frame);
+  CHECK(not view->is_collapsed(*stream_details));
+  view->append_markdown("more text\n\n");
+  settle(frame);
+  auto after_stream_outline = view->build_outline();
+  CHECK(after_stream_outline.children[0].block == stream_details);
+  CHECK(not view->is_collapsed(*stream_details));
+  CHECK(paint().find("stream body") != std::string::npos);
+
   // A drag selects cells; Copy writes the selection and Select All covers the
   // document including the blank line between blocks.
   view->set_markdown("alpha beta\n\nsecond line");
