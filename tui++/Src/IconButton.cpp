@@ -35,18 +35,38 @@ void IconButton::init() {
       }
       this->pressed = true;
       request_focus(FocusEvent::Cause::MOUSE_EVENT);
+      if (this->gesture_handler) {
+        request_mouse_capture();
+      }
       repaint();
       e.consume();
+      if (this->gesture_handler) {
+        auto handler = this->gesture_handler;
+        handler(GestureInfo{Gesture::PRESSED, 0});
+      }
     } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+      auto const was_pressed = this->pressed;
       this->pressed = false;
+      if (was_pressed) {
+        release_mouse_capture();
+      }
       repaint();
+      if (was_pressed and this->gesture_handler) {
+        auto handler = this->gesture_handler;
+        handler(GestureInfo{Gesture::RELEASED, 0});
+      }
     }
   });
   add_listener(MouseClickEvent::MOUSE_CLICKED, [this](MouseClickEvent &e) {
     this->pressed = false;
+    release_mouse_capture();
     repaint();
-    activate();
+    if (this->gesture_handler) {
+      auto handler = this->gesture_handler;
+      handler(GestureInfo{Gesture::CLICKED, e.click_count});
+    }
     e.consume();
+    activate();
   });
   add_listener([this](FocusEvent &) {
     repaint();
@@ -70,6 +90,10 @@ std::shared_ptr<laf::ComponentUI> IconButton::create_ui() {
 
 void IconButton::set_action(std::function<void()> action) {
   this->action = std::move(action);
+}
+
+void IconButton::set_gesture_handler(std::function<void(GestureInfo const &)> handler) {
+  this->gesture_handler = std::move(handler);
 }
 
 void IconButton::activate() {

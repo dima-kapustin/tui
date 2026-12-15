@@ -5,7 +5,9 @@
 // face, so the button reads as a small footer affordance.
 //
 // Enter and Space activate it while it is focused; a click activates it too.
-// The tooltip is the component's ordinary tool_tip_text.
+// The tooltip is the component's ordinary tool_tip_text. A gesture handler
+// observes the mouse press, release and click count before the click action
+// runs, without adding a raw mouse listener.
 
 #include <tui++/Component.h>
 
@@ -23,9 +25,28 @@ class IconButton: public Component {
   using base = Component;
 
 public:
+  enum class Gesture {
+    PRESSED,
+    RELEASED,
+    CLICKED,
+  };
+
+  struct GestureInfo {
+    Gesture gesture = Gesture::PRESSED;
+    unsigned click_count = 0; // valid for CLICKED
+  };
+
   // The action a click or a focused Enter/Space runs. Empty means the button
   // only takes the focus.
   void set_action(std::function<void()> action);
+
+  // Observes the left-button mouse gesture from the button's own listener: a
+  // press and release pair while enabled, then a click carrying the terminal's
+  // click_count (2 for a double click). While a handler is set the button
+  // takes mouse capture on press and releases it on release, so a release
+  // outside the button still arrives. CLICKED runs before the action; the
+  // action still runs for every click and focused Enter/Space.
+  void set_gesture_handler(std::function<void(GestureInfo const &)> handler);
 
 protected:
   // `face_width` is how many cells the glyph and its inversion take;
@@ -49,6 +70,7 @@ private:
   int trailing_gap = 0;
   bool pressed = false;
   std::function<void()> action;
+  std::function<void(GestureInfo const &)> gesture_handler;
 };
 
 }

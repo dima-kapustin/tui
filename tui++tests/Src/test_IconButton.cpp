@@ -248,7 +248,6 @@ void test_IconButton() {
     ++clicks;
   });
 
-
   // A click focuses the button and runs the action once.
   sink->request_focus(FocusEvent::Cause::ACTIVATION);
   auto at = button->get_location_on_screen();
@@ -267,6 +266,45 @@ void test_IconButton() {
   assert(clicks == 2);
   press_key(frame, KeyEvent::VK_SPACE);
   assert(clicks == 3);
+
+  // The gesture handler sees press/release/click counts from the button's own
+  // listeners, captures the pointer on press, and runs before the action.
+  auto gestures = std::vector<IconButton::GestureInfo> { };
+  auto clicks_at_click = -1;
+  button->set_gesture_handler([&](IconButton::GestureInfo const &info) {
+    gestures.push_back(info);
+    if (info.gesture == IconButton::Gesture::CLICKED) {
+      clicks_at_click = clicks;
+    }
+  });
+  auto hold_press = MousePressEvent { button, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON,
+                                      InputEvent::LEFT_BUTTON_DOWN, 0, 0, false };
+  button->dispatch_event(hold_press);
+  assert(gestures.size() == 1 and gestures[0].gesture == IconButton::Gesture::PRESSED);
+  assert(screen.get_mouse_capture() == frame);
+  auto hold_release = MousePressEvent { button, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON,
+                                        InputEvent::NO_MODIFIERS, 0, 0, false };
+  button->dispatch_event(hold_release);
+  assert(gestures.size() == 2 and gestures[1].gesture == IconButton::Gesture::RELEASED);
+  assert(screen.get_mouse_capture() == nullptr);
+
+  screen.post<MouseClickEvent>(button, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, 1, false);
+  button->dispatch_event(*screen.get_event_queue().pop());
+  assert(clicks == 4);
+  assert(gestures.size() == 3 and gestures[2].gesture == IconButton::Gesture::CLICKED);
+  assert(gestures[2].click_count == 1);
+  assert(clicks_at_click == 3);
+
+  // A double click reports its count; keyboard activation is not a gesture.
+  screen.post<MouseClickEvent>(button, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, 2, false);
+  button->dispatch_event(*screen.get_event_queue().pop());
+  assert(clicks == 5);
+  assert(gestures.size() == 4 and gestures[3].gesture == IconButton::Gesture::CLICKED);
+  assert(gestures[3].click_count == 2);
+  assert(clicks_at_click == 4);
+  press_key(frame, KeyEvent::VK_ENTER);
+  assert(clicks == 6);
+  assert(gestures.size() == 4);
 
   // The face cell takes the button's foreground as its background; the gap
   // cell keeps the parent's background.
@@ -309,6 +347,7 @@ void test_IconButton() {
   assert(unfocused.background[std::size_t(plus_row)][std::size_t(plus_col + 1)] == "0,0,0");
 
   std::cout.rdbuf(old_cout);
+  button->set_gesture_handler({ });
   frame->set_visible(false);
   drain_events();
 
