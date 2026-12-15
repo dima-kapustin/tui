@@ -1,0 +1,83 @@
+# tui++graph - plan
+
+`tui++graph` is an extension project of the tui tree: a standalone CMake
+project the root super-build also adds (`TUI_ENABLE_GRAPH`). It depends on
+`tui++`; the core library never includes a `tui++/graph/` header.
+
+The graph viewer component itself (`GraphScene`, `GraphView`, `GraphViewUI`,
+`SixelGraphViewUI`) lives in core `tui++`, like `SignalWave`, so the
+look-and-feel delegates, theme defaults and theme files follow the toolkit's
+component rules. This project owns the graph model, layered layout, orthogonal
+edge routing, DOT loader, colouring, regression pack and viewer app.
+
+## Layout
+
+```
+tui++graph/
+  CMakeLists.txt
+  PLAN.md
+  Inc/tui++/graph/
+    Graph.h          directed/undirected graph, nodes, edges, shape/colour attributes
+    GraphLayout.h    LayoutOptions, FlowDirection, EdgeColorMode, default palette
+    LayeredLayout.h  Sugiyama-shaped layout producing a core GraphScene
+    EdgeRouter.h     orthogonal A* grid router with node boxes blocked
+    DotLoader.h      Graphviz DOT subset parser
+  Src/
+    Graph.cpp
+    LayeredLayout.cpp
+    EdgeRouter.cpp
+    DotLoader.cpp
+  tests/
+    CMakeLists.txt
+    Src/main.cpp, test_Graph.cpp, test_DotLoader.cpp, test_EdgeRouter.cpp, test_LayeredLayout.cpp
+  apps/tui++graph/
+    CMakeLists.txt   target tui++graph-app (binary tui++graph)
+    src/main.cpp, src/GraphApp.h, src/GraphApp.cpp
+```
+
+## Rendering and layout
+
+- The scene is in **grid units** (one unit is one text cell). Node boxes hold
+  the full label and a `label_max_width` cap; edge routes are orthogonal cell
+  polylines with an optional label pill anchored on a route cell.
+- The text delegate merges all routes into one direction-mask grid, so shared
+  cells resolve to the right box-drawing junction (`┼`, `├`, ...), with
+  optional rounded corner glyphs. The sixel delegate maps the same grid through
+  the screen's cell metrics, drawing crisp pixel boxes, lines, rounded corner
+  arcs, arrowheads and scaled glyph labels.
+- Node boxes are square or rounded (`NodeShape`, per node or layout default).
+- Shortened node and edge labels reserve one cell for `»`
+  (`GraphView.EllipsisColor`). Hovering a shortened item expands the full label
+  in place as an overlay (`GraphView.Hover.BackgroundColor` / `BorderColor`),
+  keeping the scene and layout unchanged. Hover state lives in `GraphView`
+  (`MouseMoveEvent` / `MouseOverEvent`), not in `ToolTipManager`.
+- `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
+  DFS back-edge pass, assigns longest-path ranks, reduces crossings with
+  barycenter sweeps, centres layers, allocates ports on node faces and routes
+  orthogonally with `EdgeRouter` (step/turn/reuse costs, back edges and
+  self-loops included).
+
+## App
+
+```
+tui++graph [text|sixel] [--theme FILE] [--log-events]
+           [--flow down|right] [--color source|target|none]
+           [--node-label-width N] [--edge-label-width N]
+           [--rounded] [--rounded-nodes] [--rounded-edges] [FILE]
+```
+
+With no file the app draws a built-in package-dependency graph; `-` reads DOT
+from stdin. The Graph menu configures node/edge label width caps separately,
+node shape, edge corners, flow direction and edge colour mode; the status bar
+shows counts and the current label settings. Theme palette keys
+`GraphView.PaletteColor1..8` colour nodes and (in source/target mode) edges.
+
+## Tests and verification
+
+- `tui++tests/Src/test_GraphView.cpp` covers elision, rounded boxes, corner
+  glyphs, arrows, label pills, the hover overlay and hit testing on the text
+  screen; `test_Theme` checks the `GraphView.*` keys in every theme file.
+- `tui++graph-tests` covers the model, DOT parser, router and layout.
+- `./build.sh` builds and runs both packs. Visual checks run the app on `text`
+  and `sixel`; the sixel stream is checked with the terminal or a probe
+  sampling `SixelScreen::debug_pixels()`.

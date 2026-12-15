@@ -95,6 +95,7 @@ void test_ColorDepth();
 void test_Slider();
 void test_LevelBar();
 void test_SignalWave();
+void test_GraphView();
 void test_Audio();
 void test_AudioDuplex();
 void test_AudioDevice();
@@ -210,6 +211,7 @@ int main(int argc, char *argv[]) {
   test_Slider();
   test_LevelBar();
   test_SignalWave();
+  test_GraphView();
   test_Audio();
   test_AudioDuplex();
   test_AudioDevice();

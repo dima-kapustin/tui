@@ -594,6 +594,30 @@ void TextTheme::init_component_defaults() {
   put("SignalWave.Height", 5);
   put("SignalWave.ScrollSpeed", 8);
 
+  // The graph view: node boxes, orthogonal edges, the ellipsis accent of a
+  // shortened label, the hover overlay and the per-node palette. The scene is
+  // in grid units; the sixel delegate scales it by its cell metrics.
+  put("GraphView.BackgroundColor", window.value_or(Color { 255, 255, 255 }));
+  put("GraphView.ForegroundColor", textText.value_or(BLACK_COLOR));
+  put("GraphView.Node.BorderColor", textText.value_or(BLACK_COLOR));
+  put("GraphView.Node.BackgroundColor", window.value_or(Color { 255, 255, 255 }));
+  put("GraphView.Node.ForegroundColor", textText.value_or(BLACK_COLOR));
+  put("GraphView.Edge.Color", textText.value_or(BLACK_COLOR));
+  put("GraphView.Edge.OverlapColor", GRAY_COLOR);
+  put("GraphView.Edge.LabelBackgroundColor", window.value_or(Color { 255, 255, 255 }));
+  put("GraphView.EllipsisColor", Color { 0x9A, 0x67, 0x00 });
+  put("GraphView.Hover.BackgroundColor", Color { 0xFF, 0xE8, 0xB0 });
+  put("GraphView.Hover.BorderColor", Color { 0x9A, 0x67, 0x00 });
+  put("GraphView.SelectionBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("GraphView.SelectionForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+  constexpr Color graph_palette[] = {
+      Color { 0x28, 0x69, 0x83 }, Color { 0x3F, 0x7F, 0x5F }, Color { 0x96, 0x5D, 0x0D }, Color { 0x9C, 0x4A, 0x63 },
+      Color { 0x7A, 0x5C, 0x9E }, Color { 0x3A, 0x72, 0x7B }, Color { 0xB4, 0x63, 0x7A }, Color { 0x56, 0x94, 0x9F },
+  };
+  for (auto i = 0; i < int(std::size(graph_palette)); ++i) {
+    put("GraphView.PaletteColor" + std::to_string(i + 1), graph_palette[i]);
+  }
+
 //  put( { { "MenuItem.border", margin_border } });
 //
 //  auto border = get_border("MenuItem.border");

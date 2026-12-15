@@ -519,6 +519,20 @@ void test_example_theme_file() {
   assert(theme->get<int>("SignalWave.Height") == 5);
   assert(theme->get<int>("SignalWave.ScrollSpeed") == 8);
   assert((theme->get<std::string>("SignalWave.Style") == "BRAILLE"));
+  assert(theme->get<std::optional<Color>>("GraphView.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.EllipsisColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Node.BorderColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Node.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Node.ForegroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Edge.Color"));
+  assert(theme->get<std::optional<Color>>("GraphView.Edge.OverlapColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Edge.LabelBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Hover.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Hover.BorderColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.SelectionBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.SelectionForegroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.PaletteColor1"));
+  assert(theme->get<std::optional<Color>>("GraphView.PaletteColor8"));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -610,6 +624,14 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.EllipsisColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.Node.BorderColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.Edge.Color"));
+    assert(theme->get<std::optional<Color>>("GraphView.Hover.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.SelectionBackgroundColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.SelectionForegroundColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.PaletteColor1"));
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
     auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -709,6 +731,27 @@ void test_theme_palette_matches_across_backends() {
       "SignalWave.MutedColor",
       "SignalWave.IdleColor",
       "SignalWave.BackgroundColor",
+      "GraphView.BackgroundColor",
+      "GraphView.ForegroundColor",
+      "GraphView.EllipsisColor",
+      "GraphView.Node.BorderColor",
+      "GraphView.Node.BackgroundColor",
+      "GraphView.Node.ForegroundColor",
+      "GraphView.Edge.Color",
+      "GraphView.Edge.OverlapColor",
+      "GraphView.Edge.LabelBackgroundColor",
+      "GraphView.Hover.BackgroundColor",
+      "GraphView.Hover.BorderColor",
+      "GraphView.SelectionBackgroundColor",
+      "GraphView.SelectionForegroundColor",
+      "GraphView.PaletteColor1",
+      "GraphView.PaletteColor2",
+      "GraphView.PaletteColor3",
+      "GraphView.PaletteColor4",
+      "GraphView.PaletteColor5",
+      "GraphView.PaletteColor6",
+      "GraphView.PaletteColor7",
+      "GraphView.PaletteColor8",
       "ScrollBar.BackgroundColor",
       "Viewport.BackgroundColor",
   };

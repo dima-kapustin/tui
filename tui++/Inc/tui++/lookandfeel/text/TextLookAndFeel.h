@@ -30,6 +30,7 @@
 #include <tui++/lookandfeel/TreeTableUI.h>
 #include <tui++/lookandfeel/TreeUI.h>
 #include <tui++/lookandfeel/MarkdownViewUI.h>
+#include <tui++/graph/GraphViewUI.h>
 
 #include <tui++/lookandfeel/MenuUI.h>
 #include <tui++/lookandfeel/MenuBarUI.h>
@@ -130,6 +131,10 @@ public:
 
   virtual std::shared_ptr<MarkdownViewUI> create_markdown_view_ui(MarkdownView *c) override {
     return std::make_shared<MarkdownViewUI>();
+  }
+
+  virtual std::shared_ptr<GraphViewUI> create_graph_view_ui(GraphView *c) override {
+    return std::make_shared<GraphViewUI>();
   }
 
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) override {

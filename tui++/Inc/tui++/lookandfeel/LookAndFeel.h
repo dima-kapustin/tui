@@ -42,6 +42,7 @@ class Tree;
 class Table;
 class TreeTable;
 class MarkdownView;
+class GraphView;
 class ToolTip;
 
 class InputMap;
@@ -73,6 +74,7 @@ class TreeUI;
 class TableUI;
 class TreeTableUI;
 class MarkdownViewUI;
+class GraphViewUI;
 class ListUI;
 class ScrollBarUI;
 class SliderUI;
@@ -150,6 +152,7 @@ public:
   virtual std::shared_ptr<TableUI> create_table_ui(Table *c) = 0;
   virtual std::shared_ptr<TreeTableUI> create_tree_table_ui(TreeTable *c) = 0;
   virtual std::shared_ptr<MarkdownViewUI> create_markdown_view_ui(MarkdownView *c) = 0;
+  virtual std::shared_ptr<GraphViewUI> create_graph_view_ui(GraphView *c) = 0;
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) = 0;
   virtual std::shared_ptr<ColorChooserUI> create_color_chooser_ui(ColorChooser *c) = 0;
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
@@ -333,6 +336,9 @@ public:
   }
   static std::shared_ptr<MarkdownViewUI> create_ui(MarkdownView *c) {
     return get_current()->create_markdown_view_ui(c);
+  }
+  static std::shared_ptr<GraphViewUI> create_ui(GraphView *c) {
+    return get_current()->create_graph_view_ui(c);
   }
   static std::shared_ptr<ComboBoxUI> create_ui(ComboBox *c) {
     return get_current()->create_combo_box_ui(c);

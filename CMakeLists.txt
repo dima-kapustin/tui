@@ -26,3 +26,9 @@ if(TUI_ENABLE_CHAT AND TUI_ENABLE_AUDIO)
     add_subdirectory(tui++chat)
 endif()
 add_subdirectory(tui++themes)
+
+# The graph drawing extension: model, layout, edge routing and the viewer app.
+option(TUI_ENABLE_GRAPH "Build the tui++graph extension" ON)
+if(TUI_ENABLE_GRAPH)
+    add_subdirectory(tui++graph)
+endif()

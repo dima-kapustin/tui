@@ -682,6 +682,36 @@ SignalWave {
     ScrollSpeed: 8
 }
 
+GraphView {
+    BackgroundColor: Canvas
+    ForegroundColor: Ink
+    EllipsisColor: Gold
+    Node {
+        BorderColor: Foam
+        BackgroundColor: Canvas
+        ForegroundColor: Ink
+    }
+    Edge {
+        Color: Subtle
+        OverlapColor: Muted
+        LabelBackgroundColor: Canvas
+    }
+    Hover {
+        BackgroundColor: Surface
+        BorderColor: Gold
+    }
+    SelectionBackgroundColor: Foam
+    SelectionForegroundColor: Canvas
+    PaletteColor1: Foam
+    PaletteColor2: Leaf
+    PaletteColor3: Gold
+    PaletteColor4: Love
+    PaletteColor5: Rose
+    PaletteColor6: Pine
+    PaletteColor7: Iris
+    PaletteColor8: Subtle
+}
+
 ScrollBar {
     BackgroundColor: Surface
     ForegroundColor: Subtle

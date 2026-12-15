@@ -17,6 +17,8 @@
 // vacuously; CHECK below aborts regardless, so the test always verifies.
 #include <tui++/Clipboard.h>
 #include <tui++/Frame.h>
+#include <tui++/graph/GraphScene.h>
+#include <tui++/graph/GraphView.h>
 #include <tui++/MarkdownView.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuItem.h>
@@ -498,6 +500,126 @@ static void test_markdown_popup_menu() {
   drain();
 }
 
+static void test_graph_popup_menu() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 80, 24 });
+  auto view = make_component<GraphView>();
+  auto scene = std::make_shared<GraphScene>();
+  scene->size = { 40, 10 };
+  auto node = GraphSceneNode { };
+  node.bounds = { 2, 2, 10, 3 };
+  node.label = "alpha";
+  scene->nodes.push_back(node);
+  auto edge = GraphSceneEdge { };
+  edge.points = { { 3, 7 }, { 4, 7 } };
+  edge.label = "edge label";
+  edge.label_position = { 12, 7 };
+  scene->edges.push_back(edge);
+  view->set_scene(scene);
+  frame->add(view);
+  frame->set_visible(true);
+  drain();
+
+  auto popup = view->get_component_popup_menu();
+  CHECK(popup != nullptr);
+  auto rows = std::vector<std::string> { };
+  for (auto &&component : popup->get_components()) {
+    if (auto item = std::dynamic_pointer_cast<MenuItem>(component)) {
+      rows.push_back(item->get_text());
+    } else {
+      rows.push_back("-");
+    }
+  }
+  CHECK((rows == std::vector<std::string> { "Copy", "Copy Label", "-", "Select Label", "Select All" }));
+  CHECK((row(popup, "Copy") and row(popup, "Copy")->get_accelerator() == KeyStroke { KeyEvent::VK_C, InputEvent::CTRL_DOWN }));
+  CHECK((row(popup, "Select All") and row(popup, "Select All")->get_accelerator() == KeyStroke { KeyEvent::VK_A, InputEvent::CTRL_DOWN }));
+
+  auto at = view->get_location_on_screen();
+  auto frame_at = frame->get_location_on_screen();
+  auto local = [&](int x, int y) {
+    return Point { at.x - frame_at.x + x, at.y - frame_at.y + y };
+  };
+
+  // Right-clicking a node label targets that label: Copy is out until a
+  // selection exists, Copy Label and Select Label are live, and Select All
+  // always is.
+  auto point = local(4, 3);
+  right_press(frame, point.x, point.y);
+  CHECK(popup->is_popup_showing());
+  CHECK(popup->is_context_menu());
+  CHECK(popup->get_invoker() == view);
+  CHECK(not row(popup, "Copy")->is_enabled());
+  CHECK(row(popup, "Copy Label")->is_enabled());
+  CHECK(row(popup, "Select Label")->is_enabled());
+  CHECK(row(popup, "Select All")->is_enabled());
+  Clipboard::set_text("");
+  row(popup, "Copy Label")->do_click(std::chrono::milliseconds::zero());
+  CHECK(Clipboard::get_text() == "alpha");
+  CHECK(not view->has_selection());
+  popup->set_visible(false);
+
+  right_press(frame, point.x, point.y);
+  row(popup, "Select Label")->do_click(std::chrono::milliseconds::zero());
+  CHECK(view->has_selection());
+  CHECK((view->get_selected_labels() == std::vector<GraphView::LabelTarget> { { GraphView::LabelKind::NODE, 0 } }));
+  popup->set_visible(false);
+
+  right_press(frame, point.x, point.y);
+  CHECK(row(popup, "Copy")->is_enabled());
+  row(popup, "Copy")->do_click(std::chrono::milliseconds::zero());
+  CHECK(Clipboard::get_text() == "alpha");
+  popup->set_visible(false);
+
+  // Right-clicking an edge label targets the edge.
+  point = local(12, 7);
+  right_press(frame, point.x, point.y);
+  Clipboard::set_text("");
+  row(popup, "Copy Label")->do_click(std::chrono::milliseconds::zero());
+  CHECK(Clipboard::get_text() == "edge label");
+  popup->set_visible(false);
+
+  // Right-clicking the background leaves the label rows out; Select All still
+  // selects both labels.
+  right_press(frame, local(0, 0).x, local(0, 0).y);
+  CHECK(not row(popup, "Copy Label")->is_enabled());
+  CHECK(not row(popup, "Select Label")->is_enabled());
+  CHECK(row(popup, "Select All")->is_enabled());
+  row(popup, "Select All")->do_click(std::chrono::milliseconds::zero());
+  CHECK((view->get_selected_labels() == std::vector<GraphView::LabelTarget> { { GraphView::LabelKind::NODE, 0 },
+                                                                              { GraphView::LabelKind::EDGE, 0 } }));
+  popup->set_visible(false);
+  Clipboard::set_text("");
+  view->copy();
+  CHECK(Clipboard::get_text() == "alpha\nedge label");
+  view->clear_selection();
+
+  // A left press focuses the view; Ctrl+A selects all labels and Ctrl+C copies
+  // them, and Shift+F10 opens the context menu at the last press.
+  point = local(4, 3);
+  left_press(frame, point.x, point.y);
+  drain();
+  screen.post<MousePressEvent>(frame, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON,
+                               InputEvent::NO_MODIFIERS, point.x, point.y, false);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+  view->clear_selection();
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_A, InputEvent::CTRL_DOWN)->consumed);
+  CHECK(view->has_selection());
+  Clipboard::set_text("");
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_C, InputEvent::CTRL_DOWN)->consumed);
+  CHECK(Clipboard::get_text() == "alpha\nedge label");
+  CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_F10, InputEvent::SHIFT_DOWN)->consumed);
+  CHECK(popup->is_popup_showing());
+  CHECK(row(popup, "Select Label")->is_enabled());
+  popup->set_visible(false);
+
+  frame->set_visible(false);
+  drain();
+}
+
 static void test_popup_fits_screen() {
   terminal.set_type("text");
   drain();
@@ -536,6 +658,7 @@ void test_ContextMenu() {
   test_popup_trigger_key_and_custom_menu();
   test_inherited_popup_menu();
   test_markdown_popup_menu();
+  test_graph_popup_menu();
   test_popup_fits_screen();
   std::fprintf(stderr, "test_ContextMenu: ok\n");
 }
