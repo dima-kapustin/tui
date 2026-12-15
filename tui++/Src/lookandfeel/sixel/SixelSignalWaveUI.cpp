@@ -57,15 +57,21 @@ void SixelSignalWaveUI::paint(
   auto const travelled = speed * wave.get_phase_time();
   auto const offset = std::max(0.0, travelled - dots);
   auto const visible = std::min(dots, travelled);
+  auto const rtl = wave.get_direction() == SignalWave::Direction::RIGHT_TO_LEFT;
+  auto const start = rtl ? dots - visible : 0.0;
   auto const bar_width = std::max(1, int(std::lround(dot_width * 0.6)));
   auto const gap = (dot_width - double(bar_width)) / 2.0;
 
-  for (auto dot = 0; dot < int(visible); ++dot) {
-    auto const level = wave.get_level_at((offset + double(dot)) / speed);
+  for (auto index = 0; index < int(std::ceil(dots)); ++index) {
+    auto const dot = double(index);
+    if (dot < start or dot >= start + visible) {
+      continue;
+    }
+    auto const level = wave.get_level_at((offset + dot - start) / speed);
     auto const bar_height = std::clamp(
         int(std::lround(level * double(height))), 1, height);
     auto const top = (height - bar_height) / 2;
-    auto const left = int(std::lround(double(dot) * dot_width + gap));
+    auto const left = int(std::lround(dot * dot_width + gap));
     g.fill_rect(left, top, bar_width, bar_height);
   }
 }

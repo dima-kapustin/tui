@@ -1,13 +1,17 @@
 #pragma once
 
+#include <tui++/lookandfeel/LiveSwitch.h>
+
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace tui {
 class AudioPlayer;
 class Button;
+class ButtonGroup;
 class CheckBox;
 class Frame;
 class LevelBar;
@@ -28,7 +32,7 @@ class AudioApp {
 public:
   ~AudioApp();
 
-  static std::shared_ptr<AudioApp> build();
+  static std::shared_ptr<AudioApp> build(std::string backend);
 
   std::shared_ptr<tui::Frame> get_frame() const {
     return this->frame;
@@ -38,8 +42,13 @@ public:
   // the file passed on the command line.
   void open_file(std::filesystem::path const &path);
 
+  // The host calls set_backend after Terminal::set_type, then walks the UI
+  // tree and reattaches the frame.
+  void set_backend(std::string backend);
+  std::optional<std::string> take_backend_request();
+
 private:
-  AudioApp();
+  explicit AudioApp(std::string backend);
 
   void build_ui();
   void rebuild_menu_bar();
@@ -63,6 +72,7 @@ private:
   void show_error(std::string const &text);
   void show_info(std::string const &text);
 
+  std::string backend;
   std::shared_ptr<tui::Frame> frame;
   std::shared_ptr<tui::AudioPlayer> player;
   std::shared_ptr<tui::Microphone> microphone;
@@ -80,6 +90,10 @@ private:
   std::shared_ptr<tui::SignalWave> signal;
   std::shared_ptr<tui::LevelBar> level;
   std::shared_ptr<tui::StatusBar> status;
+
+  tui::laf::LookAndFeelMenu laf_choice;
+  std::shared_ptr<tui::ButtonGroup> direction_group;
+  std::optional<std::string> requested_backend;
 
   std::unique_ptr<tui::Timer> record_timer;
   std::unique_ptr<tui::Timer> play_timer;

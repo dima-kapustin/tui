@@ -3,6 +3,7 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/BoxLayout.h>
 #include <tui++/Button.h>
+#include <tui++/ButtonGroup.h>
 #include <tui++/Char.h>
 #include <tui++/CheckBox.h>
 #include <tui++/Component.h>
@@ -14,6 +15,8 @@
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>
 #include <tui++/MenuItem.h>
+#include <tui++/MenuSelectionManager.h>
+#include <tui++/RadioButtonMenuItem.h>
 #include <tui++/Orientation.h>
 #include <tui++/Panel.h>
 #include <tui++/Screen.h>
@@ -35,6 +38,7 @@
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/WindowEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <algorithm>
@@ -98,9 +102,34 @@ std::shared_ptr<tui::MenuItem> add_item(std::shared_ptr<tui::Menu> const &menu, 
   return item;
 }
 
+std::shared_ptr<tui::RadioButtonMenuItem> add_radio_item(
+    std::shared_ptr<tui::Menu> const &menu,
+    std::shared_ptr<tui::ButtonGroup> const &group,
+    std::string text, char mnemonic, bool selected,
+    std::function<void()> action) {
+  auto item = mnemonic
+                  ? tui::make_component<tui::RadioButtonMenuItem>(
+                        std::move(text), tui::Char { mnemonic })
+                  : tui::make_component<tui::RadioButtonMenuItem>(
+                        std::move(text));
+  group->add(item);
+  item->set_selected(selected);
+  auto weak_menu = std::weak_ptr<tui::Menu> { menu };
+  item->add_listener(
+      [weak_menu, action = std::move(action)](tui::ActionEvent &) {
+        if (auto menu = weak_menu.lock()) {
+          menu->set_popup_menu_visible(false);
+        }
+        action();
+      });
+  menu->add(item);
+  return item;
 }
 
-AudioApp::AudioApp() :
+}
+
+AudioApp::AudioApp(std::string backend) :
+    backend(std::move(backend)),
     last_directory(std::filesystem::current_path()) {
 }
 
@@ -121,10 +150,20 @@ AudioApp::~AudioApp() {
   }
 }
 
-std::shared_ptr<AudioApp> AudioApp::build() {
-  auto app = std::shared_ptr<AudioApp>(new AudioApp());
+std::shared_ptr<AudioApp> AudioApp::build(std::string backend) {
+  auto app = std::shared_ptr<AudioApp>(new AudioApp(std::move(backend)));
   app->build_ui();
   return app;
+}
+
+void AudioApp::set_backend(std::string next) {
+  this->backend = std::move(next);
+  this->rebuild_menu_bar();
+  this->apply_metric_sizes();
+}
+
+std::optional<std::string> AudioApp::take_backend_request() {
+  return std::exchange(this->requested_backend, std::nullopt);
 }
 
 void AudioApp::build_ui() {
@@ -266,6 +305,7 @@ void AudioApp::build_ui() {
 }
 
 void AudioApp::rebuild_menu_bar() {
+  tui::MenuSelectionManager::single->clear_selected_path();
   auto bar = tui::make_component<tui::MenuBar>();
 
   auto file_menu = tui::make_component<tui::Menu>("File");
@@ -295,7 +335,34 @@ void AudioApp::rebuild_menu_bar() {
   }, tui::KeyStroke { tui::KeyEvent::VK_PERIOD, tui::InputEvent::CTRL_DOWN });
   bar->add(playback_menu);
 
+  auto wave_menu = tui::make_component<tui::Menu>("Wave");
+  wave_menu->set_mnemonic('W');
+  auto direction_group = std::make_shared<tui::ButtonGroup>();
+  auto const direction = this->signal->get_direction();
+  add_radio_item(wave_menu, direction_group, "Left to right", 'L',
+                 direction == tui::SignalWave::Direction::LEFT_TO_RIGHT,
+                 [this] {
+                   this->signal->set_direction(
+                       tui::SignalWave::Direction::LEFT_TO_RIGHT);
+                 });
+  add_radio_item(wave_menu, direction_group, "Right to left", 'R',
+                 direction == tui::SignalWave::Direction::RIGHT_TO_LEFT,
+                 [this] {
+                   this->signal->set_direction(
+                       tui::SignalWave::Direction::RIGHT_TO_LEFT);
+                 });
+  bar->add(wave_menu);
+
+  auto laf_menu = tui::laf::create_look_and_feel_menu(
+      this->backend, [this](std::string next) {
+        this->requested_backend = std::move(next);
+        terminal.shutdown();
+      });
+  bar->add(laf_menu.menu);
+
   this->frame->set_menu_bar(bar);
+  this->direction_group = std::move(direction_group);
+  this->laf_choice = std::move(laf_menu);
 }
 
 void AudioApp::apply_metric_sizes() {

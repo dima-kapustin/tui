@@ -22,6 +22,10 @@ class SignalWaveUI;
 //     function of the stored samples.
 //   - The strip starts empty: the more samples arrive, the longer the bars.
 //     Time going backwards (a new call or recording) starts a new strip.
+//   - Direction picks where the first bars sit: LEFT_TO_RIGHT grows from the
+//     left edge, RIGHT_TO_LEFT starts at the right edge, shifts the earlier
+//     bars left and adds the new bar on the right. Once the strip is full, old
+//     bars are clipped at the left edge and the newest stay on the right.
 //   - State only picks the color: LIVE for a running meter, MUTED for the
 //     muted trace, IDLE for the inactive trace. Silence is not a state; a zero
 //     level is the baseline dot in the LIVE color.
@@ -33,11 +37,15 @@ class SignalWave: public Component {
 
 public:
   enum class State { IDLE, LIVE, MUTED };
+  enum class Direction { LEFT_TO_RIGHT, RIGHT_TO_LEFT };
 
   SignalWave();
 
   void set_state(State state);
   State get_state() const { return this->state; }
+
+  void set_direction(Direction direction);
+  Direction get_direction() const { return this->direction; }
 
   void set_level(double level, double now_seconds);
   double get_level() const { return this->level; }
@@ -56,6 +64,7 @@ protected:
 
 private:
   State state = State::IDLE;
+  Direction direction = Direction::LEFT_TO_RIGHT;
   double level = 0;
   double phase_time = 0;
   // One sample per set_level call with advancing time, bounded so a long call

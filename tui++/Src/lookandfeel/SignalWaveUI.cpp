@@ -28,19 +28,30 @@ struct WaveTrace {
   double speed = 1;
   double offset = 0;
   double visible = 0;
+  double start = 0;
 
   static WaveTrace from(SignalWave const &wave, double speed, double dots) {
     auto const travelled = speed * wave.get_phase_time();
+    auto const visible = std::min(dots, travelled);
+    auto const rtl =
+        wave.get_direction() == SignalWave::Direction::RIGHT_TO_LEFT;
     return {
         speed,
         std::max(0.0, travelled - dots),
-        std::min(dots, travelled),
+        visible,
+        rtl ? dots - visible : 0.0,
     };
   }
 
-  // The history's dot under the strip's dot `dot`, and the time it was drawn.
-  double phase_dot(double dot) const { return this->offset + dot; }
-  double time_at(double dot) const { return this->phase_dot(dot) / this->speed; }
+  // Whether the display's dot `dot` is inside the visible part of the strip.
+  bool contains(double dot) const {
+    return dot >= this->start and dot < this->start + this->visible;
+  }
+
+  // The history's time under the strip's dot `dot`.
+  double time_at(double dot) const {
+    return (this->offset + dot - this->start) / this->speed;
+  }
 };
 
 // The five-row filled band: font-independent, used when the terminal font has
@@ -56,8 +67,8 @@ void paint_cells(Graphics &g, SignalWave const &wave, Color const &color,
   g.set_background_color(color);
   for (auto x = 0; x < width; ++x) {
     auto const dot = 2.0 * double(x) + 1.0;
-    if (dot >= trace.visible) {
-      break;
+    if (not trace.contains(dot)) {
+      continue;
     }
     auto const level = wave.get_level_at(trace.time_at(dot));
     auto const height = std::max(1, int(std::lround(level * double(rows))));
@@ -97,13 +108,10 @@ void paint_braille(Graphics &g, SignalWave const &wave, Color const &color,
 
   g.set_foreground_color(color);
   for (auto x = 0; x < width; ++x) {
-    if (2.0 * double(x) >= trace.visible) {
-      break;
-    }
     auto mask = std::uint8_t { 0 };
     for (auto column = 0; column < 2; ++column) {
       auto const dot = 2.0 * double(x) + double(column);
-      if (dot >= trace.visible) {
+      if (not trace.contains(dot)) {
         continue;
       }
       auto const level = wave.get_level_at(trace.time_at(dot));

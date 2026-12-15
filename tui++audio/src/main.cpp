@@ -7,7 +7,9 @@
 
 #include "AudioApp.h"
 
+#include <tui++/Frame.h>
 #include <tui++/Screen.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/log.h>
@@ -80,12 +82,24 @@ int main(int argc, char *argv[]) {
   terminal.set_type(type);
   screen.get_look_and_feel()->load_theme(theme);
 
-  auto app = app::AudioApp::build();
+  auto app = app::AudioApp::build(type);
   if (not file.empty()) {
     app->open_file(file);
   }
 
-  terminal.run_event_loop();
+  for (;;) {
+    terminal.run_event_loop();
+    if (auto next = app->take_backend_request()) {
+      type = std::move(*next);
+      terminal.set_type(type);
+      screen.get_look_and_feel()->load_theme(theme);
+      app->set_backend(type);
+      laf::update_ui_tree(*app->get_frame());
+      laf::reattach_frame(app->get_frame());
+      continue;
+    }
+    break;
+  }
   app.reset();
   return 0;
 }

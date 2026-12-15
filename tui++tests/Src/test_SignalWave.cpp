@@ -1,7 +1,7 @@
-// Exercises the signal wave without audio: the level clamps, states and
-// history, the bar waveform that grows from the left at eight dots a second
-// and then scrolls, the level-driven bar heights and the centered-bar fallback
-// for fonts without braille.
+// Exercises the signal wave without audio: the level clamps, states, history
+// and growth direction, the bar waveform that grows at eight dots a second and
+// then scrolls, the level-driven bar heights and the centered-bar fallback for
+// fonts without braille.
 #include <tui++/BorderLayout.h>
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
@@ -154,6 +154,11 @@ void test_SignalWave() {
   CHECK(wave->get_level() == 1.0);
   wave->set_state(SignalWave::State::MUTED);
   CHECK(wave->get_state() == SignalWave::State::MUTED);
+  CHECK(wave->get_direction() == SignalWave::Direction::LEFT_TO_RIGHT);
+  wave->set_direction(SignalWave::Direction::RIGHT_TO_LEFT);
+  CHECK(wave->get_direction() == SignalWave::Direction::RIGHT_TO_LEFT);
+  wave->set_direction(SignalWave::Direction::LEFT_TO_RIGHT);
+  CHECK(wave->get_direction() == SignalWave::Direction::LEFT_TO_RIGHT);
 
   // Each level holds until the next sample, and a time that goes backwards
   // starts a new strip.
@@ -243,6 +248,57 @@ void test_SignalWave() {
     rows = braille_rows(snapshot);
     CHECK(rows.first == 2);
     CHECK(rows.second == 2);
+  }
+
+  // Right-to-left growth: the first bars sit at the right edge; earlier bars
+  // move left as new ones arrive on the right.
+  {
+    auto frame = make_component<Frame>();
+    frame->set_size(dimension);
+    auto content = frame->get_content_pane();
+    content->set_layout(std::make_shared<BorderLayout>());
+    auto painted = make_component<SignalWave>();
+    painted->set_direction(SignalWave::Direction::RIGHT_TO_LEFT);
+    content->add(painted, BorderLayout::NORTH);
+    frame->set_visible(true);
+    drain();
+
+    auto const origin = painted->get_location_on_screen();
+    painted->set_state(SignalWave::State::LIVE);
+    painted->set_level(0, 0);
+    drain();
+    auto snapshot = util::PaintSnapshot::capture(dimension);
+    CHECK(first_braille_cell(snapshot) == nullptr);
+
+    painted->set_level(0.5, 0.5);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    auto columns = braille_columns(snapshot);
+    CHECK(columns.first >= 0);
+    CHECK(columns.second - columns.first == 1);
+    CHECK(columns.second == origin.x + painted->get_width() - 1);
+
+    painted->set_level(0.5, 2);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    columns = braille_columns(snapshot);
+    CHECK(columns.second - columns.first == 7);
+    CHECK(columns.second == origin.x + painted->get_width() - 1);
+
+    // Once full, the bars span the whole width and each level sets its height.
+    painted->set_level(0.8, 0);
+    painted->set_level(0.8, 200);
+    drain();
+    snapshot = util::PaintSnapshot::capture(dimension);
+    auto rows = braille_rows(snapshot);
+    CHECK(rows.first == 0);
+    CHECK(rows.second == 3);
+    columns = braille_columns(snapshot);
+    CHECK(columns.first >= 0);
+    CHECK(columns.second - columns.first == painted->get_width() - 1);
+
+    frame->set_visible(false);
+    drain();
   }
 
   // The cell-band fallback for fonts without braille.
