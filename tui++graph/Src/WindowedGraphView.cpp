@@ -176,6 +176,8 @@ void WindowedGraphView::init() {
 	this->horizontal_bar = make_component<ScrollBar>(Orientation::HORIZONTAL);
 	this->vertical_bar->set_visible(false);
 	this->horizontal_bar->set_visible(false);
+	this->vertical_bar->set_focusable(false);
+	this->horizontal_bar->set_focusable(false);
 	this->add(this->view);
 	this->add(this->horizontal_bar);
 	this->add(this->vertical_bar);
