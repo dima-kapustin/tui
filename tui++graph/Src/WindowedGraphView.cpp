@@ -54,49 +54,75 @@ public:
 
 WindowedGraphView::WindowedGraphView() = default;
 
+void WindowedGraphView::set_graph(Graph graph) {
+	this->set_graph(std::move(graph), this->options);
+}
+
 void WindowedGraphView::set_graph(Graph graph, LayoutOptions options) {
+	auto const anchor = this->find_center_anchor();
 	this->graph = std::move(graph);
 	this->options = std::move(options);
-	this->apply_placement(false);
+	this->apply_placement(anchor, true);
 }
 
 void WindowedGraphView::set_options(LayoutOptions options) {
+	auto const anchor = this->find_center_anchor();
 	this->options = std::move(options);
-	this->apply_placement(true);
+	this->apply_placement(anchor, false);
 }
 
-void WindowedGraphView::apply_placement(bool keep_center) {
-	std::optional<std::size_t> anchor;
-	auto anchor_center = Point{ };
-	if (keep_center and this->viewport_width > 0 and this->viewport_height > 0) {
-		auto const viewport = Rectangle{ this->origin.x, this->origin.y,
-									   this->viewport_width, this->viewport_height };
-		auto const center = Point{ this->origin.x + this->viewport_width / 2,
-								  this->origin.y + this->viewport_height / 2 };
-		auto best_distance = std::numeric_limits<long long>::max();
-		for (auto i = std::size_t{ 0 }; i < this->placement.nodes.size(); ++i) {
-			auto const &box = this->placement.nodes[i];
-			if (not box.intersects(viewport)) {
-				continue;
-			}
-			auto const box_center =
-				Point{ box.x + box.width / 2, box.y + box.height / 2 };
-			auto const dx = static_cast<long long>(box_center.x) - center.x;
-			auto const dy = static_cast<long long>(box_center.y) - center.y;
-			auto const distance = dx * dx + dy * dy;
-			if (distance < best_distance) {
-				best_distance = distance;
-				anchor = i;
-				anchor_center = box_center;
-			}
+std::optional<WindowedGraphView::CenterAnchor>
+WindowedGraphView::find_center_anchor() const {
+	if (this->viewport_width <= 0 or this->viewport_height <= 0) {
+		return std::nullopt;
+	}
+	auto const viewport =
+		Rectangle{ this->origin.x, this->origin.y, this->viewport_width,
+				   this->viewport_height };
+	auto const center = Point{ this->origin.x + this->viewport_width / 2,
+							  this->origin.y + this->viewport_height / 2 };
+	auto const &nodes = this->graph.get_nodes();
+	auto const count = std::min(this->placement.nodes.size(), nodes.size());
+	auto best_distance = std::numeric_limits<long long>::max();
+	std::optional<CenterAnchor> anchor;
+	for (auto i = std::size_t{ 0 }; i < count; ++i) {
+		auto const &box = this->placement.nodes[i];
+		if (not box.intersects(viewport)) {
+			continue;
+		}
+		auto const box_center =
+			Point{ box.x + box.width / 2, box.y + box.height / 2 };
+		auto const dx = static_cast<long long>(box_center.x) - center.x;
+		auto const dy = static_cast<long long>(box_center.y) - center.y;
+		auto const distance = dx * dx + dy * dy;
+		if (distance < best_distance) {
+			best_distance = distance;
+			anchor = CenterAnchor{ i, box_center, nodes[i].id };
 		}
 	}
+	return anchor;
+}
+
+void WindowedGraphView::apply_placement(
+	std::optional<CenterAnchor> const &anchor, bool match_by_id) {
 	this->placement = LayeredLayout{}.place(this->graph, this->options);
-	if (anchor and *anchor < this->placement.nodes.size()) {
-		auto const &box = this->placement.nodes[*anchor];
-		auto const box_center = Point{ box.x + box.width / 2, box.y + box.height / 2 };
-		this->origin.x += box_center.x - anchor_center.x;
-		this->origin.y += box_center.y - anchor_center.y;
+	if (anchor) {
+		std::optional<std::size_t> node;
+		if (match_by_id) {
+			auto const index = this->graph.find_node(anchor->id);
+			if (index != Graph::npos) {
+				node = index;
+			}
+		} else {
+			node = anchor->node;
+		}
+		if (node and *node < this->placement.nodes.size()) {
+			auto const &box = this->placement.nodes[*node];
+			auto const box_center =
+				Point{ box.x + box.width / 2, box.y + box.height / 2 };
+			this->origin.x += box_center.x - anchor->center.x;
+			this->origin.y += box_center.y - anchor->center.y;
+		}
 	}
 	this->clamp_origin();
 	this->rebuild_window();
@@ -203,6 +229,36 @@ WindowedGraphView::graph_edge_at(std::size_t scene_edge) const {
 	return this->window_edge_to_graph[scene_edge];
 }
 
+std::vector<WindowedGraphView::SelectionTarget>
+WindowedGraphView::get_selected_targets() const {
+	std::vector<SelectionTarget> targets;
+	if (not this->view) {
+		return targets;
+	}
+	for (auto const &label : this->view->get_selected_labels()) {
+		if (label.kind == GraphView::LabelKind::NODE) {
+			if (auto graph_node = this->graph_node_at(label.index)) {
+				targets.push_back(
+					SelectionTarget{ GraphView::LabelKind::NODE, *graph_node });
+			}
+		} else if (label.kind == GraphView::LabelKind::EDGE) {
+			if (auto graph_edge = this->graph_edge_at(label.index)) {
+				targets.push_back(
+					SelectionTarget{ GraphView::LabelKind::EDGE, *graph_edge });
+			}
+		}
+	}
+	return targets;
+}
+
+bool WindowedGraphView::has_view_focus() const {
+	return this->view and this->view->is_focus_owner();
+}
+
+void WindowedGraphView::on_view_selection_changed() {
+	this->fire_event<ChangeEvent>(shared_from_this());
+}
+
 std::string WindowedGraphView::to_string() const {
 	return describe("windowed graph view");
 }
@@ -211,6 +267,14 @@ void WindowedGraphView::init() {
 	base::init();
 	set_focusable(false);
 	this->view = make_component<GraphView>();
+	this->view->add_listener(
+		[weak = std::weak_ptr<WindowedGraphView>(
+			 std::static_pointer_cast<WindowedGraphView>(shared_from_this()))](
+			ChangeEvent &) {
+			if (auto self = weak.lock()) {
+				self->on_view_selection_changed();
+			}
+		});
 	this->vertical_bar = make_component<ScrollBar>(Orientation::VERTICAL);
 	this->horizontal_bar = make_component<ScrollBar>(Orientation::HORIZONTAL);
 	this->vertical_bar->set_visible(false);

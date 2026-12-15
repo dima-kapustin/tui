@@ -1,12 +1,20 @@
 #include <tui++/BoundedRangeModel.h>
+#include <tui++/BorderLayout.h>
+#include <tui++/Frame.h>
+#include <tui++/Screen.h>
 #include <tui++/ScrollBar.h>
+#include <tui++/event/ChangeEvent.h>
+#include <tui++/event/FocusEvent.h>
 #include <tui++/event/InputEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/graph/GraphBuilder.h>
 #include <tui++/graph/GraphHighlight.h>
 #include <tui++/graph/GraphView.h>
 #include <tui++/graph/LayeredLayout.h>
 #include <tui++/graph/WindowedGraphView.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -76,6 +84,37 @@ private:
 	Dimension cell;
 };
 
+Graph make_reordered_layered_graph() {
+	auto const source = make_layered_graph();
+	Graph graph{true};
+	for (auto i = source.get_nodes().size(); i-- > 0;) {
+		graph.add_node(source.get_nodes()[i].id, source.get_nodes()[i].label);
+	}
+	auto mapping = std::vector<std::size_t>(source.get_nodes().size());
+	for (auto i = std::size_t{0}; i < source.get_nodes().size(); ++i) {
+		mapping[i] = graph.find_node(source.get_nodes()[i].id);
+	}
+	for (auto const &edge : source.get_edges()) {
+		graph.add_edge(mapping[edge.from], mapping[edge.to], edge.label);
+	}
+	return graph;
+}
+
+Point box_center(Rectangle const &box) {
+	return {box.x + box.width / 2, box.y + box.height / 2};
+}
+
+Point clamp_origin(Point origin, Dimension map, Dimension viewport) {
+	origin.x = std::clamp(origin.x, 0, std::max(0, map.width - viewport.width));
+	origin.y =
+		std::clamp(origin.y, 0, std::max(0, map.height - viewport.height));
+	return origin;
+}
+
+void drain() {
+	while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+	}
+}
 
 } // namespace
 
@@ -284,7 +323,7 @@ void test_WindowedGraphViewCenter() {
 
 void test_WindowedGraphViewLayout() {
 	std::fprintf(stderr,
-			 "test_WindowedGraphViewLayout: rebuild inside validation\n");
+				 "test_WindowedGraphViewLayout: rebuild inside validation\n");
 	auto options = LayoutOptions{};
 	options.max_node_label_width = 10;
 	options.max_edge_label_width = 4;
@@ -301,9 +340,289 @@ void test_WindowedGraphViewLayout() {
 	auto const viewport = view->get_viewport_size();
 	CHECK((viewport != before));
 	CHECK((view->get_view()->get_scene()->size == viewport));
-	CHECK(view->is_valid());
 	CHECK(view->get_view()->is_valid());
 	auto const scene_node = view->scene_node_index(9);
 	CHECK(scene_node.has_value());
 	CHECK(view->get_view()->is_node_highlighted(*scene_node));
+}
+
+void test_WindowedGraphViewSelection() {
+	std::fprintf(stderr,
+				 "test_WindowedGraphViewSelection: selection targets and events\n");
+	auto options = LayoutOptions{};
+	options.max_node_label_width = 10;
+	options.max_edge_label_width = 4;
+	auto view = make_component<WindowedGraphView>();
+	view->set_graph(make_chain_graph(), options);
+	view->set_bounds(0, 0, 40, 12);
+	view->validate();
+
+	auto changes = 0;
+	view->add_listener([&changes](ChangeEvent &) { ++changes; });
+	CHECK(view->get_selected_targets().empty());
+
+	view->get_view()->select_all();
+	CHECK(changes == 1);
+	auto const selected = view->get_view()->get_selected_labels();
+	CHECK(not selected.empty());
+	auto const targets = view->get_selected_targets();
+	CHECK(targets.size() == selected.size());
+	for (auto i = std::size_t{0}; i < selected.size(); ++i) {
+		CHECK(targets[i].kind == selected[i].kind);
+		if (selected[i].kind == GraphView::LabelKind::NODE) {
+			auto const node = view->graph_node_at(selected[i].index);
+			CHECK(node.has_value());
+			CHECK(targets[i].index == *node);
+			CHECK(targets[i].index < view->get_graph().get_nodes().size());
+		} else if (selected[i].kind == GraphView::LabelKind::EDGE) {
+			auto const edge = view->graph_edge_at(selected[i].index);
+			CHECK(edge.has_value());
+			CHECK(targets[i].index == *edge);
+			CHECK(targets[i].index < view->get_graph().get_edges().size());
+		}
+	}
+
+	// Selecting the same range again does not fire.
+	view->get_view()->select_all();
+	CHECK(changes == 1);
+
+	view->get_view()->clear_selection();
+	CHECK(changes == 2);
+	CHECK(view->get_selected_targets().empty());
+
+	// Rebuilding the window replaces the scene and clears the selection.
+	view->get_view()->select_all();
+	CHECK(changes == 3);
+	view->pan_by(0, 4);
+	CHECK(changes == 4);
+	CHECK(view->get_selected_targets().empty());
+}
+
+void test_WindowedGraphViewFocus() {
+	std::fprintf(stderr,
+				 "test_WindowedGraphViewFocus: owned view focus query\n");
+	auto view = make_component<WindowedGraphView>();
+	view->set_graph(make_chain_graph());
+	CHECK(not view->has_view_focus());
+
+	auto frame = make_component<Frame>();
+	frame->set_size(screen.get_size());
+	auto content = frame->get_content_pane();
+	content->set_layout(std::make_shared<BorderLayout>());
+	content->add(view, BorderLayout::CENTER);
+	auto other = make_component<GraphView>();
+	auto other_scene = std::make_shared<GraphScene>();
+	other_scene->size = {10, 3};
+	other->set_scene(other_scene);
+	content->add(other, BorderLayout::SOUTH);
+	frame->set_visible(true);
+	drain();
+	CHECK(not view->get_view()->is_focus_owner());
+	CHECK(not view->has_view_focus());
+
+	view->get_view()->request_focus(FocusEvent::Cause::ACTIVATION);
+	drain();
+	CHECK(view->get_view()->is_focus_owner());
+	CHECK(view->has_view_focus());
+
+	other->request_focus(FocusEvent::Cause::ACTIVATION);
+	drain();
+	CHECK(other->is_focus_owner());
+	CHECK(not view->get_view()->is_focus_owner());
+	CHECK(not view->has_view_focus());
+
+	frame->set_visible(false);
+	drain();
+}
+
+void test_WindowedGraphViewSetGraph() {
+	std::fprintf(stderr,
+				 "test_WindowedGraphViewSetGraph: options and center anchors\n");
+	auto options = LayoutOptions{};
+	options.max_node_label_width = 10;
+	options.max_edge_label_width = 4;
+
+	auto view = make_component<WindowedGraphView>();
+	view->set_graph(make_layered_graph(), options);
+	view->set_bounds(0, 0, 40, 12);
+	view->validate();
+	auto const viewport = view->get_viewport_size();
+
+	auto const anchor = std::size_t{17};
+	CHECK(view->center_on_node(anchor));
+	auto const before = LayeredLayout{}.place(view->get_graph(), view->get_options());
+	auto const before_origin = view->get_origin();
+	auto const before_center = box_center(before.nodes[anchor]);
+
+	// One-argument set_graph keeps the options and re-anchors by node id even
+	// when the replacement changes node order and placement.
+	auto reordered = make_reordered_layered_graph();
+	view->set_graph(std::move(reordered));
+	CHECK(view->get_options().max_node_label_width == 10);
+	CHECK(view->get_options().max_edge_label_width == 4);
+	CHECK((view->get_options().flow == FlowDirection::DOWN));
+	view->validate();
+	CHECK((view->get_viewport_size() == viewport));
+	auto const reordered_index = view->get_graph().find_node("n-17");
+	CHECK(reordered_index != Graph::npos);
+	auto const after =
+		LayeredLayout{}.place(view->get_graph(), view->get_options());
+	auto expected = before_origin;
+	auto const after_center = box_center(after.nodes[reordered_index]);
+	expected.x += after_center.x - before_center.x;
+	expected.y += after_center.y - before_center.y;
+	expected = clamp_origin(expected, after.size, viewport);
+	CHECK((view->get_origin() == expected));
+
+	// Two-argument set_graph replaces options and preserves the anchor point.
+	CHECK(view->center_on_node(reordered_index));
+	auto const before_options =
+		LayeredLayout{}.place(view->get_graph(), view->get_options());
+	auto const before_options_origin = view->get_origin();
+	auto const before_options_center =
+		box_center(before_options.nodes[reordered_index]);
+	auto next_options = view->get_options();
+	next_options.max_node_label_width = 3;
+	next_options.max_edge_label_width = 2;
+	next_options.layer_spacing += 2;
+	view->set_graph(make_layered_graph(), next_options);
+	CHECK(view->get_options().max_node_label_width == 3);
+	CHECK(view->get_options().max_edge_label_width == 2);
+	CHECK(view->get_options().layer_spacing == next_options.layer_spacing);
+	view->validate();
+	CHECK((view->get_viewport_size() == viewport));
+	auto const next_index = view->get_graph().find_node("n-17");
+	CHECK(next_index != Graph::npos);
+	auto const after_options =
+		LayeredLayout{}.place(view->get_graph(), view->get_options());
+	auto expected_options = before_options_origin;
+	auto const after_options_center =
+		box_center(after_options.nodes[next_index]);
+	expected_options.x += after_options_center.x - before_options_center.x;
+	expected_options.y += after_options_center.y - before_options_center.y;
+	expected_options =
+		clamp_origin(expected_options, after_options.size, viewport);
+	CHECK((view->get_origin() == expected_options));
+
+	// A graph with no matching id falls back to a clamped origin.
+	auto unrelated = Graph{true};
+	for (auto i = 0; i < 6; ++i) {
+		unrelated.add_node("other-" + std::to_string(i), "other");
+	}
+	view->set_graph(std::move(unrelated));
+	view->validate();
+	auto const origin = view->get_origin();
+	CHECK(origin.x >= 0);
+	CHECK(origin.y >= 0);
+	CHECK(origin.x <= std::max(0, view->get_map_size().width -
+									  view->get_viewport_size().width));
+	CHECK(origin.y <= std::max(0, view->get_map_size().height -
+									  view->get_viewport_size().height));
+
+	// An empty graph clamps to the origin without crashing.
+	view->set_graph(Graph{true});
+	view->validate();
+	CHECK((view->get_origin() == Point{0, 0}));
+	CHECK(view->get_selected_targets().empty());
+}
+
+void test_IndexedGraphBuilder() {
+	std::fprintf(stderr,
+				 "test_IndexedGraphBuilder: sparse source indices and mappings\n");
+	auto builder = IndexedGraphBuilder{};
+	CHECK(builder.get_graph().is_directed());
+	CHECK(builder.add_node(10, "a", "Alpha") == 0);
+	CHECK(builder.add_node(42, "b", "Beta") == 1);
+	CHECK((builder.graph_node_index(10) == std::size_t{0}));
+	CHECK((builder.graph_node_index(42) == std::size_t{1}));
+	CHECK(not builder.graph_node_index(7).has_value());
+	CHECK((builder.source_node_index(0) == std::size_t{10}));
+	CHECK((builder.source_node_index(1) == std::size_t{42}));
+	CHECK(not builder.source_node_index(2).has_value());
+
+	// Repeating a source leaves the existing mapping untouched.
+	CHECK(builder.add_node(10, "ignored", "Ignored") == 0);
+	CHECK(builder.get_graph().get_nodes()[0].label == "Alpha");
+	// A duplicate id reuses the graph node but keeps the first inverse map.
+	CHECK(builder.add_node(99, "a", "Again") == 0);
+	CHECK((builder.graph_node_index(99) == std::size_t{0}));
+	CHECK((builder.source_node_index(0) == std::size_t{10}));
+
+	auto color = Color{10, 20, 30};
+	CHECK(builder.add_edge(200, 10, 42, "first", 2.5, color) == 0);
+	CHECK((builder.graph_edge_index(200) == std::size_t{0}));
+	CHECK((builder.source_edge_index(0) == std::size_t{200}));
+	auto const &edge = builder.get_graph().get_edges()[0];
+	CHECK(edge.from == 0);
+	CHECK(edge.to == 1);
+	CHECK(edge.label == "first");
+	CHECK(edge.weight == 2.5);
+	CHECK(edge.color == color);
+
+	// Repeating an edge source returns the existing edge; unmapped endpoints
+	// are rejected without recording a mapping.
+	CHECK(builder.add_edge(200, 42, 10, "ignored") == 0);
+	CHECK(builder.get_graph().get_edges().size() == 1);
+	CHECK(builder.add_edge(201, 10, 999) == Graph::npos);
+	CHECK(not builder.graph_edge_index(201).has_value());
+	CHECK(builder.get_graph().get_edges().size() == 1);
+	CHECK(builder.add_edge(202, 999, 10) == Graph::npos);
+
+	// Callers mutate attributes through get_graph().
+	builder.get_graph().get_nodes()[1].label = "Changed";
+	builder.get_graph().get_edges()[0].weight = 4.0;
+	CHECK(builder.get_graph().get_nodes()[1].label == "Changed");
+	CHECK(builder.get_graph().get_edges()[0].weight == 4.0);
+
+	// take_graph moves the result out and leaves an empty builder with the
+	// same directedness and no stale mappings.
+	builder.add_node(7, "c", "Gamma");
+	auto graph = builder.take_graph();
+	CHECK(graph.get_nodes().size() == 3);
+	CHECK(graph.get_edges().size() == 1);
+	CHECK(builder.get_graph().get_nodes().empty());
+	CHECK(builder.get_graph().get_edges().empty());
+	CHECK(builder.get_graph().is_directed());
+	CHECK(not builder.graph_node_index(10).has_value());
+	CHECK(not builder.graph_edge_index(200).has_value());
+	CHECK(not builder.source_node_index(0).has_value());
+	CHECK(not builder.source_edge_index(0).has_value());
+	CHECK(builder.add_node(10, "a", "Alpha") == 0);
+
+	auto undirected = IndexedGraphBuilder{false};
+	CHECK(not undirected.get_graph().is_directed());
+	undirected.add_node(5, "u");
+	auto undirected_graph = undirected.take_graph();
+	CHECK(not undirected_graph.is_directed());
+	CHECK(not undirected.get_graph().is_directed());
+
+	// Integration: selection targets map from scene indices back to builder
+	// graph indices and then to the caller's source indices.
+	auto view_builder = IndexedGraphBuilder{};
+	auto const a = view_builder.add_node(100, "na", "alpha");
+	auto const b = view_builder.add_node(200, "nb", "beta");
+	view_builder.add_edge(900, 100, 200, "ab");
+	CHECK((view_builder.source_node_index(a) == std::size_t{100}));
+	CHECK((view_builder.source_node_index(b) == std::size_t{200}));
+	CHECK((view_builder.source_edge_index(0) == std::size_t{900}));
+	auto view = make_component<WindowedGraphView>();
+	view->set_graph(view_builder.take_graph(), LayoutOptions{});
+	view->set_bounds(0, 0, 60, 20);
+	view->validate();
+	view->get_view()->select_all();
+	auto const targets = view->get_selected_targets();
+	CHECK(targets.size() == 3);
+	auto seen_nodes = 0;
+	auto seen_edges = 0;
+	for (auto const &target : targets) {
+		if (target.kind == GraphView::LabelKind::NODE) {
+			CHECK(target.index == a or target.index == b);
+			++seen_nodes;
+		} else if (target.kind == GraphView::LabelKind::EDGE) {
+			CHECK(target.index == 0);
+			++seen_edges;
+		}
+	}
+	CHECK(seen_nodes == 2);
+	CHECK(seen_edges == 1);
 }

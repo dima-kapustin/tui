@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tui++/Component.h>
+#include <tui++/event/ChangeEvent.h>
 #include <tui++/graph/GraphHighlight.h>
 
 #include <cstddef>
@@ -30,8 +31,10 @@ class GraphViewUI;
 //   - A label can be selected by clicking it, by dragging across labels, or
 //     from the context menu (Copy, Copy Label, Select Label, Select All).
 //     Copy writes the full source labels, including text hidden by a width cap.
-class GraphView: public Component {
-  using base = Component;
+//     A ChangeEvent fires after the selection changes or is cleared by a new
+//     scene.
+class GraphView: public ComponentExtension<Component, ChangeEvent> {
+  using base = ComponentExtension<Component, ChangeEvent>;
 
 public:
   enum class LabelKind { NONE, NODE, EDGE };

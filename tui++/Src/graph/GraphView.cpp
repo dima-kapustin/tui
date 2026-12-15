@@ -173,6 +173,7 @@ GraphView::GraphView() {
 }
 
 void GraphView::set_scene(std::shared_ptr<GraphScene const> new_scene, bool request_revalidate) {
+  auto const selection_changed = has_selection();
   this->scene = std::move(new_scene);
   this->highlight = { };
   this->hover = { };
@@ -187,6 +188,9 @@ void GraphView::set_scene(std::shared_ptr<GraphScene const> new_scene, bool requ
     invalidate();
   }
   repaint();
+  if (selection_changed) {
+    fire_event<ChangeEvent>(shared_from_this());
+  }
 }
 
 Rectangle GraphView::hover_damage(GraphScene const &scene, LabelTarget target) const {
@@ -373,6 +377,7 @@ void GraphView::set_selection(LabelTarget anchor, LabelTarget caret) {
   this->selection_anchor = anchor;
   this->selection_caret = caret;
   repaint();
+  fire_event<ChangeEvent>(shared_from_this());
 }
 
 void GraphView::copy() {

@@ -11,6 +11,10 @@ void test_WindowedGraphView();
 void test_WindowedGraphViewUnits();
 void test_WindowedGraphViewCenter();
 void test_WindowedGraphViewLayout();
+void test_WindowedGraphViewSelection();
+void test_WindowedGraphViewFocus();
+void test_WindowedGraphViewSetGraph();
+void test_IndexedGraphBuilder();
 
 int main() {
 	test_Graph();
@@ -23,6 +27,10 @@ int main() {
 	test_WindowedGraphViewUnits();
 	test_WindowedGraphViewCenter();
 	test_WindowedGraphViewLayout();
+	test_WindowedGraphViewSelection();
+	test_WindowedGraphViewFocus();
+	test_WindowedGraphViewSetGraph();
+	test_IndexedGraphBuilder();
 	std::fprintf(stderr, "tui++graph-tests: all suites passed\n");
 	return 0;
 }

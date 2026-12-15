@@ -3,10 +3,12 @@
 #include <tui++/Component.h>
 #include <tui++/Dimension.h>
 #include <tui++/Point.h>
+#include <tui++/event/ChangeEvent.h>
 #include <tui++/graph/Graph.h>
 #include <tui++/graph/GraphHighlight.h>
 #include <tui++/graph/GraphLayout.h>
 #include <tui++/graph/GraphPlacement.h>
+#include <tui++/graph/GraphView.h>
 
 #include <cstddef>
 #include <memory>
@@ -16,7 +18,6 @@
 
 namespace tui {
 
-class GraphView;
 class KeyEvent;
 class ScrollBar;
 
@@ -34,13 +35,26 @@ class WindowedGraphViewKeyForwarder;
 //   - Panning keeps the origin clamped to the placement.
 //   - Graph indices in set_graph_highlight() are mapped to the current scene
 //     indices on every rebuild, so a pan or center keeps the highlight.
-class WindowedGraphView : public Component {
-	using base = Component;
+//   - Selection changes in the owned GraphView are forwarded as ChangeEvent
+//     notifications; get_selected_targets() maps them back to graph indices.
+class WindowedGraphView : public ComponentExtension<Component, ChangeEvent> {
+	using base = ComponentExtension<Component, ChangeEvent>;
 
 public:
+	// A selected graph node or edge; index refers to Graph's node/edge vector.
+	struct SelectionTarget {
+		GraphView::LabelKind kind = GraphView::LabelKind::NONE;
+		std::size_t index = 0;
+
+		bool operator==(SelectionTarget const &) const = default;
+	};
+
 	WindowedGraphView();
 
-	void set_graph(Graph graph, LayoutOptions options = {});
+	// Replaces the graph, keeping the current layout options.
+	void set_graph(Graph graph);
+	// Replaces the graph and its layout options.
+	void set_graph(Graph graph, LayoutOptions options);
 	Graph const &get_graph() const { return this->graph; }
 
 	LayoutOptions const &get_options() const { return this->options; }
@@ -77,6 +91,12 @@ public:
 	bool center_on_node(std::size_t graph_node);
 	bool center_on_edge(std::size_t graph_edge);
 
+	// The selected labels mapped to graph node/edge indices, in visual order.
+	std::vector<SelectionTarget> get_selected_targets() const;
+
+	// Whether the owned child GraphView currently has the keyboard focus.
+	bool has_view_focus() const;
+
 	// Highlight indices are graph node and edge indices, not scene indices.
 	void set_graph_highlight(GraphHighlight highlight);
 	void clear_graph_highlight();
@@ -104,13 +124,21 @@ protected:
 	virtual Dimension get_cell_size() const;
 
 private:
+	struct CenterAnchor {
+		std::size_t node = 0;
+		Point center { };
+		std::string id;
+	};
+
 	void layout_children();
 	void clamp_origin();
-	void apply_placement(bool keep_center);
+	std::optional<CenterAnchor> find_center_anchor() const;
+	void apply_placement(std::optional<CenterAnchor> const &anchor, bool match_by_id);
 	void rebuild_window(bool request_revalidate = true);
 	void sync_scrollbars();
 	void apply_highlight();
 	void on_scrollbar_changed();
+	void on_view_selection_changed();
 	void on_key_pressed(KeyEvent &e);
 
 	Graph graph{true};

@@ -23,10 +23,12 @@ tui++graph/
     LayeredLayout.h  Sugiyama-shaped layout producing GraphPlacement and GraphScene
     WindowedLayout.h viewport-sized Scene and node/edge index mappings
     WindowedGraphView.h scrollable viewport component with its scroll bars
+    GraphBuilder.h   IndexedGraphBuilder mapping sparse source indices to Graph
     EdgeRouter.h     orthogonal A* grid router with node boxes blocked
     DotLoader.h      Graphviz DOT subset parser
   Src/
     Graph.cpp
+    GraphBuilder.cpp
     LayeredLayout.cpp
     LayeredLayoutDetail.h, LayeredLayoutDetail.cpp
     WindowedLayout.cpp
@@ -36,7 +38,8 @@ tui++graph/
   tests/
     CMakeLists.txt
     Src/main.cpp, test_Graph.cpp, test_DotLoader.cpp, test_EdgeRouter.cpp,
-    test_LayeredLayout.cpp, test_Placement.cpp, test_WindowedLayout.cpp
+    test_LayeredLayout.cpp, test_Placement.cpp, test_WindowedLayout.cpp,
+    test_WindowedGraphView.cpp
   apps/tui++graph/
     CMakeLists.txt   target tui++graph-app (binary tui++graph)
     src/main.cpp, src/GraphApp.h, src/GraphApp.cpp
@@ -75,7 +78,13 @@ tui++graph/
   Origins, viewport sizes and scrollbar ranges/unit steps stay in grid cells;
   child bounds convert to screen units through the cell metrics. Changing
   options re-places the graph while keeping the nearest visible node anchored
-  at its viewport position.
+  at its viewport position. Replacing the graph keeps the current options (or
+  takes new ones) and re-anchors the nearest visible node by its id. Selection
+  changes in the owned GraphView are forwarded as `ChangeEvent`;
+  `get_selected_targets()` maps the scene selection back to graph node/edge
+  indices, and `has_view_focus()` reports whether the owned view owns focus.
+  `IndexedGraphBuilder` builds a `Graph` from sparse caller indices and keeps
+  both directions of the source-to-graph mapping.
 - `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
   DFS back-edge pass, assigns longest-path ranks, reduces crossings with
   barycenter sweeps, centres layers, allocates ports on node faces and routes
