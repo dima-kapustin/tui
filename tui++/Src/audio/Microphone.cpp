@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -36,6 +38,22 @@ constexpr auto LEVEL_DECAY_SECONDS = 0.25;
 constexpr auto MAX_PRE_ROLL_SECONDS =
     double(CAPTURE_CAPACITY_FRAMES) / AUDIO_SAMPLE_RATE;
 
+// A live stream delivers callbacks every capture period (10-20 ms); a gap this
+// long means the backend stopped calling back (for example across a wake).
+constexpr auto CALLBACK_STALL_NS = std::int64_t(1000000000LL);
+
+// Recovery retry backoff: the first attempt after a stall is immediate, then
+// failed or silent reopens wait 1 s, 2 s, 4 s ... up to 30 s until a callback
+// proves the stream is alive.
+constexpr auto RETRY_MIN_NS = std::int64_t(1000000000LL);
+constexpr auto RETRY_MAX_NS = std::int64_t(30000000000LL);
+
+std::int64_t now_ns() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
 struct CallbackGuard {
   std::atomic<int> &depth;
   explicit CallbackGuard(std::atomic<int> &depth) : depth(depth) {
@@ -63,6 +81,21 @@ struct Microphone::Impl {
   std::atomic<bool> armed{false};
   std::atomic<bool> capturing{false};
   std::atomic<int> callbacks{0};
+  std::atomic<std::int64_t> last_callback_ns{0};
+  std::atomic<bool> callback_seen{false};
+
+  std::string opened_device;
+  double requested_pre_roll = 0.0;
+  bool reopen_pending = false;
+  struct Recovery {
+    std::string device;
+    double pre_roll_seconds = 0.0;
+    bool armed = false;
+    bool capturing = false;
+    bool active = false;
+  } recovery;
+  std::int64_t retry_delay_ns = RETRY_MIN_NS;
+  std::int64_t next_retry_ns = 0;
 
   mutable std::mutex pre_roll_mutex;
   std::vector<float> pre_roll;
@@ -97,6 +130,8 @@ struct Microphone::Impl {
     (void)output;
     auto *self = static_cast<Impl *>(device->pUserData);
     auto const guard = CallbackGuard{self->callbacks};
+    self->last_callback_ns.store(now_ns(), std::memory_order_relaxed);
+    self->callback_seen.store(true, std::memory_order_relaxed);
     auto const *source = static_cast<float const *>(input);
     if (not source or frame_count == 0) {
       return;
@@ -203,6 +238,7 @@ bool open_device(Microphone::Impl &impl, std::string const &device) {
   }
   impl.ring_initialized = true;
   impl.scratch.resize(std::size_t(MAX_CALLBACK_FRAMES) * AUDIO_CHANNELS);
+  impl.opened_device = device;
   impl.error.clear();
   return true;
 }
@@ -225,6 +261,122 @@ bool write_ring(ma_pcm_rb &ring, float const *samples, std::size_t frames) {
   return true;
 }
 
+void clear_pre_roll_locked(Microphone::Impl &impl) {
+  std::lock_guard pre_lock(impl.pre_roll_mutex);
+  impl.pre_roll_capacity = 0;
+  impl.pre_roll_write = 0;
+  impl.pre_roll_frames = 0;
+  impl.pre_roll = {};
+}
+
+void configure_pre_roll(Microphone::Impl &impl, double pre_roll_seconds) {
+  auto const clamped =
+      std::clamp(pre_roll_seconds, 0.0, MAX_PRE_ROLL_SECONDS);
+  auto const frames = std::min<std::size_t>(
+      CAPTURE_CAPACITY_FRAMES,
+      std::size_t(clamped * AUDIO_SAMPLE_RATE + 0.5));
+  std::lock_guard pre_lock(impl.pre_roll_mutex);
+  impl.pre_roll_capacity = frames;
+  impl.pre_roll_write = 0;
+  impl.pre_roll_frames = 0;
+  impl.pre_roll.assign(frames * AUDIO_CHANNELS, 0.0f);
+}
+
+void close_stream_locked(Microphone::Impl &impl) {
+  impl.capturing.store(false, std::memory_order_release);
+  impl.armed.store(false, std::memory_order_release);
+  if (impl.device_initialized) {
+    if (impl.active.load(std::memory_order_relaxed)) {
+      ma_device_stop(&impl.device);
+      impl.active.store(false, std::memory_order_relaxed);
+    }
+    wait_callbacks(impl);
+  }
+  impl.level.store(0, std::memory_order_relaxed);
+  impl.level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
+  clear_pre_roll_locked(impl);
+  if (impl.ring_initialized) {
+    ma_pcm_rb_uninit(&impl.ring);
+    impl.ring_initialized = false;
+  }
+  if (impl.device_initialized) {
+    ma_device_uninit(&impl.device);
+    impl.device_initialized = false;
+  }
+}
+
+void stamp_stream_start(Microphone::Impl &impl) {
+  impl.last_callback_ns.store(now_ns(), std::memory_order_relaxed);
+  impl.callback_seen.store(false, std::memory_order_relaxed);
+}
+
+void schedule_retry(Microphone::Impl &impl, std::int64_t now) {
+  impl.next_retry_ns = now + impl.retry_delay_ns;
+  impl.retry_delay_ns =
+      std::min(impl.retry_delay_ns * 2, RETRY_MAX_NS);
+}
+
+// Reopens the capture device when an armed or active stream stopped calling
+// back for longer than CALLBACK_STALL_NS. Returns false when a reopen is
+// pending (failed or waiting out its backoff); start() forces one attempt,
+// read() respects the backoff.
+bool recover_if_needed_locked(Microphone::Impl &impl, bool force) {
+  auto const now = now_ns();
+  if (impl.callback_seen.exchange(false, std::memory_order_acq_rel)) {
+    impl.retry_delay_ns = RETRY_MIN_NS;
+    impl.next_retry_ns = 0;
+  }
+  if (not impl.reopen_pending) {
+    if (not impl.device_initialized or
+        not (impl.armed.load(std::memory_order_relaxed) or
+             impl.active.load(std::memory_order_relaxed))) {
+      return true;
+    }
+    auto const last = impl.last_callback_ns.load(std::memory_order_relaxed);
+    if (last == 0 or now - last <= CALLBACK_STALL_NS) {
+      return true;
+    }
+    if (not force and now < impl.next_retry_ns) {
+      return false;
+    }
+    impl.recovery.device = impl.opened_device;
+    impl.recovery.pre_roll_seconds = impl.requested_pre_roll;
+    impl.recovery.armed = impl.armed.load(std::memory_order_relaxed);
+    impl.recovery.capturing = impl.capturing.load(std::memory_order_relaxed);
+    impl.recovery.active = impl.active.load(std::memory_order_relaxed);
+    impl.reopen_pending = true;
+  } else if (not force and now < impl.next_retry_ns) {
+    return false;
+  }
+
+  auto const recovery = impl.recovery;
+  close_stream_locked(impl);
+  if (not open_device(impl, recovery.device)) {
+    schedule_retry(impl, now);
+    return false;
+  }
+  configure_pre_roll(impl, recovery.pre_roll_seconds);
+  if (recovery.armed or recovery.active) {
+    impl.armed.store(recovery.armed, std::memory_order_release);
+    impl.capturing.store(recovery.capturing, std::memory_order_release);
+    stamp_stream_start(impl);
+    auto const result = ma_device_start(&impl.device);
+    if (result != MA_SUCCESS) {
+      impl.error = ma_result_description(result);
+      close_stream_locked(impl);
+      schedule_retry(impl, now);
+      return false;
+    }
+    impl.active.store(true, std::memory_order_relaxed);
+  }
+  impl.reopen_pending = false;
+  impl.error.clear();
+  // Start the backoff for the case where the reopened device still delivers
+  // no callback; a callback resets it on the next check.
+  schedule_retry(impl, now);
+  return true;
+}
+
 }
 
 Microphone::Microphone() :
@@ -239,37 +391,25 @@ bool Microphone::open(std::string const &device) {
   if (this->impl->device_initialized) {
     return true;
   }
+  this->impl->reopen_pending = false;
+  this->impl->recovery = {};
+  this->impl->retry_delay_ns = RETRY_MIN_NS;
+  this->impl->next_retry_ns = 0;
+  this->impl->callback_seen.store(false, std::memory_order_relaxed);
   return open_device(*this->impl, device);
 }
 
 void Microphone::close() {
   std::lock_guard lock(this->impl->mutex);
-  this->impl->capturing.store(false, std::memory_order_release);
-  this->impl->armed.store(false, std::memory_order_release);
-  if (this->impl->device_initialized) {
-    if (this->impl->active.load(std::memory_order_relaxed)) {
-      ma_device_stop(&this->impl->device);
-      this->impl->active.store(false, std::memory_order_relaxed);
-    }
-    wait_callbacks(*this->impl);
-  }
-  this->impl->level.store(0, std::memory_order_relaxed);
-  this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
-  {
-    std::lock_guard pre_lock(this->impl->pre_roll_mutex);
-    this->impl->pre_roll_capacity = 0;
-    this->impl->pre_roll_write = 0;
-    this->impl->pre_roll_frames = 0;
-    this->impl->pre_roll = {};
-  }
-  if (this->impl->ring_initialized) {
-    ma_pcm_rb_uninit(&this->impl->ring);
-    this->impl->ring_initialized = false;
-  }
-  if (this->impl->device_initialized) {
-    ma_device_uninit(&this->impl->device);
-    this->impl->device_initialized = false;
-  }
+  close_stream_locked(*this->impl);
+  this->impl->reopen_pending = false;
+  this->impl->recovery = {};
+  this->impl->opened_device.clear();
+  this->impl->requested_pre_roll = 0.0;
+  this->impl->retry_delay_ns = RETRY_MIN_NS;
+  this->impl->next_retry_ns = 0;
+  this->impl->last_callback_ns.store(0, std::memory_order_relaxed);
+  this->impl->callback_seen.store(false, std::memory_order_relaxed);
 }
 
 bool Microphone::is_open() const {
@@ -305,23 +445,20 @@ bool Microphone::arm(std::string const &device, double pre_roll_seconds) {
     this->impl->error = "the input device is already capturing";
     return false;
   }
+  this->impl->reopen_pending = false;
+  this->impl->recovery = {};
+  this->impl->retry_delay_ns = RETRY_MIN_NS;
+  this->impl->next_retry_ns = 0;
   if (not this->impl->device_initialized) {
     if (not open_device(*this->impl, device)) {
       return false;
     }
   }
 
-  auto const seconds = std::clamp(pre_roll_seconds, 0.0, MAX_PRE_ROLL_SECONDS);
-  auto const frames = std::min<std::size_t>(
-      CAPTURE_CAPACITY_FRAMES,
-      std::size_t(seconds * AUDIO_SAMPLE_RATE + 0.5));
-  {
-    std::lock_guard pre_lock(this->impl->pre_roll_mutex);
-    this->impl->pre_roll_capacity = frames;
-    this->impl->pre_roll_write = 0;
-    this->impl->pre_roll_frames = 0;
-    this->impl->pre_roll.assign(frames * AUDIO_CHANNELS, 0.0f);
-  }
+  auto const seconds =
+      std::clamp(pre_roll_seconds, 0.0, MAX_PRE_ROLL_SECONDS);
+  this->impl->requested_pre_roll = seconds;
+  configure_pre_roll(*this->impl, seconds);
   this->impl->capturing.store(false, std::memory_order_release);
   if (this->impl->ring_initialized) {
     ma_pcm_rb_reset(&this->impl->ring);
@@ -329,6 +466,7 @@ bool Microphone::arm(std::string const &device, double pre_roll_seconds) {
   this->impl->level.store(0, std::memory_order_relaxed);
   this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
   this->impl->armed.store(true, std::memory_order_release);
+  stamp_stream_start(*this->impl);
   auto const result = ma_device_start(&this->impl->device);
   if (result != MA_SUCCESS) {
     this->impl->armed.store(false, std::memory_order_release);
@@ -342,6 +480,10 @@ bool Microphone::arm(std::string const &device, double pre_roll_seconds) {
 
 void Microphone::disarm() {
   std::lock_guard lock(this->impl->mutex);
+  this->impl->reopen_pending = false;
+  this->impl->recovery = {};
+  this->impl->retry_delay_ns = RETRY_MIN_NS;
+  this->impl->next_retry_ns = 0;
   if (not this->impl->armed.load(std::memory_order_relaxed)) {
     return;
   }
@@ -355,13 +497,7 @@ void Microphone::disarm() {
   }
   this->impl->level.store(0, std::memory_order_relaxed);
   this->impl->level_db.store(AUDIO_SILENCE_DB, std::memory_order_relaxed);
-  {
-    std::lock_guard pre_lock(this->impl->pre_roll_mutex);
-    this->impl->pre_roll_capacity = 0;
-    this->impl->pre_roll_write = 0;
-    this->impl->pre_roll_frames = 0;
-    this->impl->pre_roll = {};
-  }
+  clear_pre_roll_locked(*this->impl);
 }
 
 bool Microphone::is_armed() const {
@@ -370,6 +506,9 @@ bool Microphone::is_armed() const {
 
 bool Microphone::start() {
   std::lock_guard lock(this->impl->mutex);
+  if (not recover_if_needed_locked(*this->impl, true)) {
+    return false;
+  }
   if (not this->impl->device_initialized) {
     this->impl->error = "the input device is not open";
     return false;
@@ -421,6 +560,7 @@ bool Microphone::start() {
     ma_pcm_rb_reset(&this->impl->ring);
   }
   this->impl->capturing.store(true, std::memory_order_release);
+  stamp_stream_start(*this->impl);
   auto const result = ma_device_start(&this->impl->device);
   if (result != MA_SUCCESS) {
     this->impl->capturing.store(false, std::memory_order_release);
@@ -460,7 +600,13 @@ bool Microphone::is_active() const {
 
 std::size_t Microphone::read(std::span<float> interleaved) {
   std::lock_guard lock(this->impl->mutex);
-  if (not this->impl->ring_initialized or interleaved.empty()) {
+  if (interleaved.empty()) {
+    return 0;
+  }
+  if (not recover_if_needed_locked(*this->impl, false)) {
+    return 0;
+  }
+  if (not this->impl->ring_initialized) {
     return 0;
   }
   auto available = ma_uint32(interleaved.size() / AUDIO_CHANNELS);
@@ -495,6 +641,7 @@ void Microphone::set_pre_roll(double seconds) {
   auto old = std::vector<float>{};
   {
     std::lock_guard lock(this->impl->mutex);
+    this->impl->requested_pre_roll = clamped;
     std::lock_guard pre_lock(this->impl->pre_roll_mutex);
     auto const capacity = this->impl->pre_roll_capacity;
     if (frames == capacity) {

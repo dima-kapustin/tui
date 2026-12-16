@@ -26,6 +26,10 @@ namespace tui {
 //     start() seeds into the take. While armed the stream is live; disarm()
 //     and close() stop it. stop() ends a take and leaves an armed stream
 //     running, while an unarmed stop() stops the device as before.
+//   - An armed or active stream whose capture callbacks stop for more than a
+//     second (for example across a machine wake) is closed and reopened with
+//     the same device, armed/capturing state and pre-roll length before the
+//     next start() or read(). Failed reopens retry with backoff.
 class Microphone {
 public:
   Microphone();
