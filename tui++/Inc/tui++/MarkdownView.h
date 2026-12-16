@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -84,7 +85,9 @@ public:
 //     content: it tightens to the summary while collapsed. Opening fires a
 //     DetailsOpenEvent; a listener may defer it to load the body lazily, and a
 //     BusyIndicator row occupies the body until the completion supplies the
-//     markdown.
+//     markdown. The row defaults to an empty label and `| / - \` frames in the
+//     class or MarkdownView foreground; set_details_loading_* overrides them
+//     and updates any live loading row.
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.
@@ -258,6 +261,15 @@ public:
   // re-measured so the document height and scroll range follow; the viewport's
   // scroll position stays where it is.
   void set_collapsed(markdown::Block const &block, bool collapsed);
+
+  // Configures the BusyIndicator row shown while an expanded details block is
+  // waiting on DetailsOpenEvent::defer(). The label defaults to empty and the
+  // frames to `| / - \`; empty label or frames are allowed. Nullopt foreground
+  // keeps the block class or MarkdownView.ForegroundColor lookup. Call on the
+  // event-dispatch thread; a change updates live busy rows and re-measures them.
+  void set_details_loading_label(std::string_view label);
+  void set_details_loading_frames(std::span<std::string_view const> frames);
+  void set_details_loading_foreground(std::optional<Color> foreground);
 
   // The directory relative image sources resolve against.
   void set_base_path(std::string base_path);
@@ -521,6 +533,7 @@ private:
   void preserve_view_position();
   void remove_busy_child(markdown::Block const *block);
   void clear_window_busy();
+  void refresh_details_loading();
   void prune_collapsed_blocks();
   // Keeps the overrides attached to the first `keep_blocks` top-level blocks
   // only; used before a replacement destroys the old blocks at its index.
@@ -587,6 +600,11 @@ private:
   };
   std::unordered_map<markdown::Block const *, PendingLoad> pending_loads;
   std::uint64_t next_load_id = 1;
+  // The lazy details busy row: empty label frames are valid and a nullopt
+  // foreground keeps the class or MarkdownView lookup.
+  std::string details_loading_label;
+  std::vector<std::string> details_loading_frames { "|", "/", "-", "\\" };
+  std::optional<Color> details_loading_foreground;
   // Busy indicators for the loading details rows currently in the window;
   // like Table children they exist only while the record is materialized.
   std::unordered_map<markdown::Block const *, std::shared_ptr<BusyIndicator>> window_busy;

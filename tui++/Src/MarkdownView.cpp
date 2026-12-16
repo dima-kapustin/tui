@@ -35,7 +35,6 @@
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -118,10 +117,6 @@ std::string disclosure_marker(bool collapsed) {
   return glyph(collapsed ? Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK : Symbols::TRIANGLE_DOWN_POINTING_SMALL_BLACK) + ' ';
 }
 
-std::span<std::string_view const> details_busy_frames() {
-  static constexpr auto frames = std::array<std::string_view, 4> { "|", "/", "-", "\\" };
-  return frames;
-}
 
 // A heading title or table title is one plain line; a hard break becomes a
 // space so the flattened text never carries a newline.
@@ -214,6 +209,7 @@ struct MarkdownViewLayout {
   markdown::Alignment class_alignment(std::string const &name) const;
   Insets quote_padding() const;
   int max_line_width(std::vector<markdown::Span> const &spans, TextMetrics const &metrics) const;
+  int details_busy_width() const;
   int preferred_width(markdown::Block const &block) const;
 
   void blocks(std::vector<markdown::Block> const &blocks, int left, int width, bool spaced, StyleContext const &style);
@@ -353,8 +349,7 @@ int MarkdownViewLayout::preferred_width(markdown::Block const &block) const {
       auto width = this->metrics.get_width(disclosure_marker(false)) + max_line_width(block.spans, this->metrics);
       if (not this->view.is_collapsed(block)) {
         if (this->view.is_details_loading(block)) {
-          auto frames = details_busy_frames();
-          width = std::max(width, this->metrics.get_width(frames.front()) + this->metrics.get_char_width(' '));
+          width = std::max(width, this->details_busy_width());
         } else {
           for (auto const &child : block.children) {
             width = std::max(width, preferred_width(child));
@@ -619,10 +614,21 @@ void MarkdownViewLayout::div(markdown::Block const &block, int left, int width, 
   this->style_boxes[box_index] = MarkdownView::StyledRect { { bubble_left, start, bubble_width, std::max(0, this->y - start) }, class_name, { }, false };
 }
 
+int MarkdownViewLayout::details_busy_width() const {
+  auto width = 0;
+  auto const &frames = this->view.details_loading_frames;
+  for (auto const &frame : frames) {
+    width = std::max(width, this->metrics.get_width(frame));
+  }
+  if (not frames.empty()) {
+    width += this->metrics.get_char_width(' ');
+  }
+  return width + this->metrics.get_width(this->view.details_loading_label);
+}
+
 void MarkdownViewLayout::busy(markdown::Block const &block, int left, int width, StyleContext const &style) {
-  auto frames = details_busy_frames();
-  auto const busy_width = this->metrics.get_width(frames.front()) + this->metrics.get_char_width(' ');
-  auto const placed_width = std::min(std::max(1, width), std::max(1, busy_width));
+  auto const busy_width = this->details_busy_width();
+  auto const placed_width = std::min(std::max(1, width), std::max(0, busy_width));
   auto record = MarkdownView::BlockLayout {
       &block, MarkdownView::BlockLayout::Kind::BUSY, this->y, this->line_height,
       left, left, std::max(1, width), placed_width, 0, { } };
@@ -665,8 +671,7 @@ void MarkdownViewLayout::details(markdown::Block const &block, int left, int wid
   auto preferred = marker_width + max_line_width(block.spans, this->metrics);
   if (not collapsed) {
     if (loading) {
-      auto frames = details_busy_frames();
-      preferred = std::max(preferred, this->metrics.get_width(frames.front()) + this->metrics.get_char_width(' '));
+      preferred = std::max(preferred, this->details_busy_width());
     } else {
       for (auto const &child : block.children) {
         preferred = std::max(preferred, preferred_width(child));
@@ -1340,6 +1345,54 @@ void MarkdownView::finish_details_load(markdown::Block const *block, std::uint64
 
 bool MarkdownView::is_details_loading(markdown::Block const &block) const {
   return this->pending_loads.contains(&block);
+}
+
+void MarkdownView::refresh_details_loading() {
+  if (this->pending_loads.empty()) {
+    return;
+  }
+  this->preserve_view_position();
+  auto first = this->block_ranges.size();
+  for (auto const &entry : this->pending_loads) {
+    first = std::min(first, this->top_level_index(*entry.first));
+  }
+  if (first < this->block_ranges.size()) {
+    this->truncate_measure(first);
+  }
+  this->clear_window_busy();
+  this->window_valid = false;
+  revalidate();
+  repaint();
+}
+
+void MarkdownView::set_details_loading_label(std::string_view label) {
+  auto value = std::string(label);
+  if (value == this->details_loading_label) {
+    return;
+  }
+  this->details_loading_label = std::move(value);
+  this->refresh_details_loading();
+}
+
+void MarkdownView::set_details_loading_frames(std::span<std::string_view const> frames) {
+  auto value = std::vector<std::string> { };
+  value.reserve(frames.size());
+  for (auto frame : frames) {
+    value.emplace_back(frame);
+  }
+  if (value == this->details_loading_frames) {
+    return;
+  }
+  this->details_loading_frames = std::move(value);
+  this->refresh_details_loading();
+}
+
+void MarkdownView::set_details_loading_foreground(std::optional<Color> foreground) {
+  if (foreground == this->details_loading_foreground) {
+    return;
+  }
+  this->details_loading_foreground = foreground;
+  this->refresh_details_loading();
 }
 
 markdown::Block const *MarkdownView::toggle_at(int x, int y) const {
@@ -2498,7 +2551,10 @@ void MarkdownView::render_window() {
     it = this->window_tables.erase(it);
   }
 
-  auto busy_foreground = [this](std::string const &style_class) {
+  auto busy_foreground = [this](std::string const &style_class) -> std::optional<Color> {
+    if (this->details_loading_foreground) {
+      return this->details_loading_foreground;
+    }
     auto color = style_class.empty()
         ? std::optional<Color> { }
         : laf::LookAndFeel::get<std::optional<Color>>(this, MarkdownView::style_key(style_class, "ForegroundColor"));
@@ -2507,10 +2563,15 @@ void MarkdownView::render_window() {
     }
     return color;
   };
+  auto frame_views = std::vector<std::string_view> { };
+  frame_views.reserve(this->details_loading_frames.size());
+  for (auto const &frame : this->details_loading_frames) {
+    frame_views.emplace_back(frame);
+  }
   for (auto const *record : busy_records) {
     auto found = this->window_busy.find(record->source);
     if (found == this->window_busy.end()) {
-      auto indicator = make_component<BusyIndicator>(std::string_view { }, details_busy_frames());
+      auto indicator = make_component<BusyIndicator>(std::string_view { this->details_loading_label }, frame_views);
       indicator->set_running(true);
       add(indicator);
       found = this->window_busy.emplace(record->source, std::move(indicator)).first;

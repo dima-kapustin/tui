@@ -22,6 +22,7 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -1096,6 +1097,114 @@ MarkdownView {
   settle(frame);
   CHECK(pane->get_viewport()->get_view_position().y == scroll_y);
   view->remove_listener(scroll_listener);
+
+  // ---- the lazy details busy row is configurable ----
+  auto const braille_frames = std::array<std::string_view, 4> { "⠋", "⠙", "⠹", "⠸" };
+  view->set_details_loading_label("thinking");
+  view->set_details_loading_frames(std::span<std::string_view const>(braille_frames));
+  view->set_markdown("<details><summary>Configurable</summary></details>");
+  settle(frame);
+  auto *config_details = *view->get_block_at(0);
+  auto config_complete = std::function<void(std::string_view)> { };
+  auto config_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == config_details and not config_complete) {
+      config_complete = e.defer();
+    }
+  };
+  view->add_listener(config_listener);
+  view->set_collapsed(*config_details, false);
+  settle(frame);
+  CHECK(config_complete and view->get_component_count() == 1);
+  auto config_metrics = screen.get_text_metrics();
+  auto config_width = [&](std::string_view label) {
+    auto width = 0;
+    for (auto frame : braille_frames) {
+      width = std::max(width, config_metrics->get_width(frame));
+    }
+    return width + config_metrics->get_char_width(' ') + config_metrics->get_width(label);
+  };
+  auto config_busy = std::dynamic_pointer_cast<BusyIndicator>(view->get_component(0));
+  CHECK(config_busy and config_busy->is_running());
+  CHECK(config_busy->get_width() == config_width("thinking"));
+  CHECK(config_busy->get_height() == config_metrics->get_line_height());
+  auto config_stream = paint();
+  CHECK(config_stream.find("thinking") != std::string::npos);
+  CHECK(config_stream.find("⠋") != std::string::npos);
+  // Changing the label while loading re-measures and repaints the row.
+  view->set_details_loading_label("loading more");
+  settle(frame);
+  CHECK(view->get_component_count() == 1);
+  config_busy = std::dynamic_pointer_cast<BusyIndicator>(view->get_component(0));
+  CHECK(config_busy and config_busy->is_running());
+  CHECK(config_busy->get_width() == config_width("loading more"));
+  CHECK(config_busy->get_height() == config_metrics->get_line_height());
+  auto widened = paint();
+  CHECK(widened.find("loading more") != std::string::npos);
+  CHECK(widened.find("thinking") == std::string::npos);
+  config_complete("configured body");
+  settle(frame);
+  CHECK(view->get_component_count() == 0);
+  CHECK(paint().find("configured body") != std::string::npos);
+  view->remove_listener(config_listener);
+
+  // A foreground override applies while loading; nullopt restores the lookup.
+  view->set_details_loading_label("fg");
+  view->set_details_loading_foreground(Color { 1, 2, 3 });
+  view->set_markdown("<details><summary>Color</summary></details>");
+  settle(frame);
+  auto *color_details = *view->get_block_at(0);
+  auto color_complete = std::function<void(std::string_view)> { };
+  auto color_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == color_details and not color_complete) {
+      color_complete = e.defer();
+    }
+  };
+  view->add_listener(color_listener);
+  view->set_collapsed(*color_details, false);
+  settle(frame);
+  auto color_busy = std::dynamic_pointer_cast<BusyIndicator>(view->get_component(0));
+  auto const color_override = std::optional<Color> { Color { 1, 2, 3 } };
+  CHECK(color_busy and color_busy->get_foreground_color() == color_override);
+  CHECK(paint().find("\x1b[38;2;1;2;3m") != std::string::npos);
+  view->set_details_loading_foreground(std::nullopt);
+  settle(frame);
+  color_busy = std::dynamic_pointer_cast<BusyIndicator>(view->get_component(0));
+  auto default_foreground = laf::LookAndFeel::get<std::optional<Color>>(view.get(), "MarkdownView.ForegroundColor");
+  CHECK(color_busy and color_busy->get_foreground_color() == default_foreground);
+  color_complete(std::string_view { });
+  settle(frame);
+  CHECK(view->get_component_count() == 0);
+  CHECK(not view->is_collapsed(*color_details));
+  CHECK(color_details->children.empty());
+  view->remove_listener(color_listener);
+
+  // Empty frames and label are allowed and still form one busy row.
+  view->set_details_loading_label({ });
+  view->set_details_loading_frames(std::span<std::string_view const> { });
+  view->set_markdown("<details><summary>Blank</summary></details>");
+  settle(frame);
+  auto *blank_details = *view->get_block_at(0);
+  auto blank_complete = std::function<void(std::string_view)> { };
+  auto blank_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == blank_details and not blank_complete) {
+      blank_complete = e.defer();
+    }
+  };
+  view->add_listener(blank_listener);
+  view->set_collapsed(*blank_details, false);
+  settle(frame);
+  auto blank_busy = std::dynamic_pointer_cast<BusyIndicator>(view->get_component(0));
+  CHECK(blank_busy and blank_busy->get_height() == config_metrics->get_line_height());
+  CHECK(blank_busy->get_width() == 0);
+  blank_complete(std::string_view { });
+  settle(frame);
+  CHECK(view->get_component_count() == 0);
+  view->remove_listener(blank_listener);
+
+  // Restore the defaults for the remaining tests.
+  auto const default_frames = std::array<std::string_view, 4> { "|", "/", "-", "\\" };
+  view->set_details_loading_frames(std::span<std::string_view const>(default_frames));
+  view->set_details_loading_foreground(std::nullopt);
 
   // Toggling a details block keeps the viewport's scroll position even when
   // the collapsed content shrinks the document below the old viewport bottom.
