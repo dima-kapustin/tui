@@ -107,6 +107,11 @@ void test_WindowedLayout() {
 	CHECK((middle.scene.nodes[0].bounds.height == b_box.height));
 	CHECK(middle.scene.edges.size() == 2);
 	CHECK((middle.edge_indices == std::vector<std::size_t>{0, 1}));
+	CHECK(middle.scene.directed);
+	CHECK(not middle.scene.edges[0].source_node.has_value());
+	CHECK((middle.scene.edges[0].target_node == std::size_t{0}));
+	CHECK((middle.scene.edges[1].source_node == std::size_t{0}));
+	CHECK(not middle.scene.edges[1].target_node.has_value());
 	CHECK(routes_orthogonal_inside(middle));
 	CHECK(middle.scene.edges[0].arrow);
 	CHECK(middle.scene.edges[0].points.front().y == 0);
@@ -151,6 +156,8 @@ void test_WindowedLayout() {
 	CHECK(labelled_window.scene.edges.size() == 1);
 	CHECK((labelled_window.scene.edges[0].label == "long edge label"));
 	CHECK(labelled_window.scene.edges[0].label_max_width == 3);
+	CHECK((labelled_window.scene.edges[0].source_node == std::size_t{0}));
+	CHECK((labelled_window.scene.edges[0].target_node == std::size_t{1}));
 	auto const tight_viewport = Rectangle{0, 5, 4, 3};
 	auto const tight_window = windowed.layout(labelled, labelled_placement,
 											  labelled_options, tight_viewport);

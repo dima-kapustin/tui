@@ -3,6 +3,7 @@
 #include <tui++/Component.h>
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/graph/GraphHighlight.h>
+#include <tui++/graph/GraphNavigation.h>
 
 #include <cstddef>
 #include <memory>
@@ -17,6 +18,7 @@ class GraphViewDragObserver;
 class GraphViewKeyForwarder;
 class KeyEvent;
 class MousePressEvent;
+class Viewport;
 
 namespace laf {
 class GraphViewUI;
@@ -31,8 +33,10 @@ class GraphViewUI;
 //   - A label can be selected by clicking it, by dragging across labels, or
 //     from the context menu (Copy, Copy Label, Select Label, Select All).
 //     Copy writes the full source labels, including text hidden by a width cap.
-//     A ChangeEvent fires after the selection changes or is cleared by a new
-//     scene.
+//     Arrow keys select a node spatially and Ctrl+Right/Ctrl+Down/Ctrl+Up
+//     traverse outgoing edges: choosing an edge highlights it, and following it
+//     selects its target node. A ChangeEvent fires after the selection or the
+//     pending edge changes or is cleared by a new scene.
 class GraphView: public ComponentExtension<Component, ChangeEvent> {
   using base = ComponentExtension<Component, ChangeEvent>;
 
@@ -51,10 +55,16 @@ public:
 
   GraphView();
 
-  // Replaces the scene and clears hover, selection and highlight. A container
-  // that sizes the view itself may pass false to repaint without scheduling
-  // another validation pass.
-  void set_scene(std::shared_ptr<GraphScene const> scene, bool revalidate = true);
+  // Replaces the scene and clears hover, selection, highlight and pending
+  // edge. A container that sizes the view itself may pass false to repaint
+  // without scheduling another validation pass.
+  void set_scene(std::shared_ptr<GraphScene const> new_scene, bool revalidate = true);
+
+  // The same swap, restoring a selection in the same update so listeners see
+  // one ChangeEvent when the net selection or pending edge changed.
+  void set_scene_with_selection(std::shared_ptr<GraphScene const> new_scene,
+                                LabelTarget selection_anchor, LabelTarget selection_caret,
+                                bool revalidate = true);
 
   std::shared_ptr<GraphScene const> const& get_scene() const {
     return this->scene;
@@ -98,6 +108,31 @@ public:
 
   bool is_label_selected(LabelTarget target) const;
 
+  // Selects a label; extend keeps the existing anchor when a selection exists.
+  void select(LabelTarget target, bool extend = false);
+  LabelTarget get_selection_anchor() const {
+    return this->selection_anchor;
+  }
+  LabelTarget get_selection_caret() const {
+    return this->selection_caret;
+  }
+
+  // The edge chosen while traversing outgoing edges; its route is painted in
+  // the hover colours. Cleared by selection changes and set_scene.
+  LabelTarget get_pending_edge() const {
+    return this->pending_edge;
+  }
+  void set_pending_edge(LabelTarget target);
+
+  // Keyboard node and edge traversal; WindowedGraphView disables this on its
+  // child to own graph-wide traversal itself.
+  void set_keyboard_navigation(bool enabled) {
+    this->keyboard_navigation = enabled;
+  }
+  bool is_keyboard_navigation_enabled() const {
+    return this->keyboard_navigation;
+  }
+
   // Copies the selected labels, one per line, to the clipboard.
   void copy();
 
@@ -127,6 +162,15 @@ private:
 
   LabelTarget label_at(int gx, int gy) const;
   void set_selection(LabelTarget anchor, LabelTarget caret);
+  std::optional<std::size_t> current_selected_node() const;
+  std::vector<std::size_t> outgoing_edges(GraphScene const &scene, std::size_t node) const;
+  bool navigate_node(GraphDirection direction, bool extend);
+  bool select_boundary_node(bool last);
+  bool enter_edge_choice();
+  bool cycle_pending_edge(int delta);
+  bool follow_pending_edge();
+  std::shared_ptr<Viewport> get_viewport() const;
+  void reveal_selection();
   void on_mouse_pressed(MousePressEvent &e);
   void on_mouse_drag(int x, int y);
   void on_mouse_release();
@@ -141,9 +185,11 @@ private:
   LabelTarget hover;
   LabelTarget selection_anchor;
   LabelTarget selection_caret;
+  LabelTarget pending_edge;
   LabelTarget context_target;
   Point context_point;
   bool context_point_set = false;
+  bool keyboard_navigation = true;
   std::shared_ptr<GraphViewKeyForwarder> key_forwarder;
   std::shared_ptr<GraphViewDragObserver> drag_observer;
 

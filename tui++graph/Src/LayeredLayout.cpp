@@ -232,6 +232,7 @@ GraphScene LayeredLayout::layout(Graph const &graph,
 	auto result = compute_placement(graph, options);
 	auto const n = result.placement.nodes.size();
 	auto scene = GraphScene{};
+	scene.directed = graph.is_directed();
 	if (n == 0) {
 		return scene;
 	}
@@ -286,6 +287,8 @@ GraphScene LayeredLayout::layout(Graph const &graph,
 		scene_edge.rounded = options.rounded_edges;
 		scene_edge.label = detail::flatten_edge_label(edge.label);
 		scene_edge.label_max_width = options.max_edge_label_width;
+		scene_edge.source_node = edge.from;
+		scene_edge.target_node = edge.to;
 		scene_edge.color = detail::scene_edge_color(graph, options, edge);
 		if (not scene_edge.label.empty() and scene_edge.points.size() >= 2) {
 			auto best = std::size_t{0};

@@ -60,7 +60,9 @@ tui++graph/
   (`GraphView.EllipsisColor`). Hovering a shortened item expands the full label
   in place as an overlay (`GraphView.Hover.BackgroundColor` / `BorderColor`),
   keeping the scene and layout unchanged. Hover state lives in `GraphView`
-  (`MouseMoveEvent` / `MouseOverEvent`), not in `ToolTipManager`.
+  (`MouseMoveEvent` / `MouseOverEvent`), not in `ToolTipManager`. Keyboard
+  traversal uses the same hover colours for the chosen outgoing edge, and
+  reports selection/pending-edge changes through `ChangeEvent`.
 - Path and subgraph highlighting is `GraphView`-owned scene-index state
   (`GraphHighlight`), normalized on `set_highlight` and cleared by `set_scene`;
   a caller showing a window maps its graph indices through
@@ -72,7 +74,7 @@ tui++graph/
   arcs; sixel draws pixel strokes and an inner ring for double rounded
   borders.
 - `WindowedGraphView` wraps `GraphView` in a viewport-sized window with its
-  vertical and horizontal scroll bars: wheel and arrow/Page panning, center
+  vertical and horizontal scroll bars: wheel and Alt+Arrow/Page panning, center
   operations, and graph-index highlights mapped to the current scene on every
   rebuild. The scroll bars appear only when the placement exceeds the viewport.
   Origins, viewport sizes and scrollbar ranges/unit steps stay in grid cells;
@@ -83,8 +85,12 @@ tui++graph/
   changes in the owned GraphView are forwarded as `ChangeEvent`;
   `get_selected_targets()` maps the scene selection back to graph node/edge
   indices, and `has_view_focus()` reports whether the owned view owns focus.
-  `IndexedGraphBuilder` builds a `Graph` from sparse caller indices and keeps
-  both directions of the source-to-graph mapping.
+  Plain arrows select nodes spatially across the placement,
+  `Ctrl+Right`/`Ctrl+Down`/`Ctrl+Up` choose and follow outgoing edges, and
+  `Ctrl+Left` cancels the chosen edge; following an offscreen target pans it
+  into view and selects it. `get_pending_edge()` returns the chosen edge as a
+  graph edge index. `IndexedGraphBuilder` builds a `Graph` from sparse caller
+  indices and keeps both directions of the source-to-graph mapping.
 - `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
   DFS back-edge pass, assigns longest-path ranks, reduces crossings with
   barycenter sweeps, centres layers, allocates ports on node faces and routes

@@ -7,6 +7,7 @@
 #include <tui++/graph/Graph.h>
 #include <tui++/graph/GraphHighlight.h>
 #include <tui++/graph/GraphLayout.h>
+#include <tui++/graph/GraphNavigation.h>
 #include <tui++/graph/GraphPlacement.h>
 #include <tui++/graph/GraphView.h>
 
@@ -14,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tui {
@@ -37,6 +39,9 @@ class WindowedGraphViewKeyForwarder;
 //     indices on every rebuild, so a pan or center keeps the highlight.
 //   - Selection changes in the owned GraphView are forwarded as ChangeEvent
 //     notifications; get_selected_targets() maps them back to graph indices.
+//   - Plain arrows select nodes across the whole placement, Ctrl+Right/
+//     Ctrl+Down/Ctrl+Up/Ctrl+Left traverse outgoing edges, and Alt+Arrow and
+//     Page keys pan the window. The pending edge is a graph edge index.
 class WindowedGraphView : public ComponentExtension<Component, ChangeEvent> {
 	using base = ComponentExtension<Component, ChangeEvent>;
 
@@ -94,6 +99,11 @@ public:
 	// The selected labels mapped to graph node/edge indices, in visual order.
 	std::vector<SelectionTarget> get_selected_targets() const;
 
+	// The outgoing edge chosen by keyboard traversal, as a graph edge index.
+	std::optional<std::size_t> get_pending_edge() const {
+		return this->pending_edge;
+	}
+
 	// Whether the owned child GraphView currently has the keyboard focus.
 	bool has_view_focus() const;
 
@@ -134,12 +144,26 @@ private:
 	void clamp_origin();
 	std::optional<CenterAnchor> find_center_anchor() const;
 	void apply_placement(std::optional<CenterAnchor> const &anchor, bool match_by_id);
-	void rebuild_window(bool request_revalidate = true);
+	void rebuild_window(bool request_revalidate = true, std::optional<std::pair<std::size_t, std::size_t>> selection_nodes = std::nullopt);
 	void sync_scrollbars();
 	void apply_highlight();
 	void on_scrollbar_changed();
 	void on_view_selection_changed();
 	void on_key_pressed(KeyEvent &e);
+	std::optional<std::size_t> current_selected_node() const;
+	std::optional<std::size_t> edge_target(std::size_t graph_edge, std::size_t graph_node) const;
+	std::vector<std::size_t> outgoing_edges(std::size_t graph_node) const;
+	bool enter_edge_choice();
+	bool cycle_pending_edge(int delta);
+	bool follow_pending_edge();
+	void set_pending_graph_edge(std::optional<std::size_t> edge);
+	void clear_pending_edge();
+	void sync_pending_edge_to_view();
+	void collect_selectable_nodes(std::vector<Rectangle> &boxes, std::vector<std::size_t> &nodes) const;
+	bool move_selection(GraphDirection direction, bool extend);
+	bool select_boundary_node(bool last);
+	bool reveal_and_select_node(std::size_t graph_node, bool extend);
+	Point reveal_origin_for_box(Rectangle const &box) const;
 
 	Graph graph{true};
 	LayoutOptions options;
@@ -155,7 +179,9 @@ private:
 	bool vertical_visible = false;
 	bool horizontal_visible = false;
 	bool syncing_scrollbars = false;
+	bool syncing_child_state = false;
 	GraphHighlight graph_highlight;
+	std::optional<std::size_t> pending_edge;
 	std::shared_ptr<WindowedGraphViewKeyForwarder> key_forwarder;
 
 	friend class WindowedGraphViewKeyForwarder;

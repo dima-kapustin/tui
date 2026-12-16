@@ -4,10 +4,14 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/Clipboard.h>
 #include <tui++/Frame.h>
+#include <tui++/ScrollPane.h>
+#include <tui++/Viewport.h>
 #include <tui++/graph/GraphScene.h>
 #include <tui++/graph/GraphView.h>
 #include <tui++/Screen.h>
+#include <tui++/event/FocusEvent.h>
 #include <tui++/event/InputEvent.h>
+#include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/util/PaintSnapshot.h>
@@ -35,6 +39,48 @@ namespace {
 void drain() {
   while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
   }
+}
+
+void dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code,
+                  InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
+  drain();
+  screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, modifiers);
+  frame->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+}
+
+GraphScene make_traversal_scene(bool directed = true) {
+  auto scene = GraphScene { };
+  scene.size = { 40, 14 };
+  scene.directed = directed;
+
+  auto add_node = [&](Rectangle bounds, std::string label) {
+    auto node = GraphSceneNode { };
+    node.bounds = bounds;
+    node.label = std::move(label);
+    scene.nodes.push_back(std::move(node));
+  };
+  add_node({ 1, 1, 7, 3 }, "start");
+  add_node({ 12, 1, 7, 3 }, "branch");
+  add_node({ 23, 1, 7, 3 }, "left");
+  add_node({ 12, 7, 7, 3 }, "right");
+  add_node({ 23, 7, 7, 3 }, "other");
+
+  auto add_edge = [&](std::size_t from, std::size_t to, std::vector<Point> points, std::string label = { }) {
+    auto edge = GraphSceneEdge { };
+    edge.points = std::move(points);
+    edge.source_node = from;
+    edge.target_node = to;
+    edge.label = std::move(label);
+    edge.arrow = scene.directed;
+    scene.edges.push_back(std::move(edge));
+  };
+  add_edge(0, 1, { { 8, 2 }, { 9, 2 }, { 10, 2 }, { 11, 2 } }, "first");
+  add_edge(0, 2, { { 4, 4 }, { 4, 5 }, { 26, 5 }, { 26, 4 } });
+  add_edge(3, 0, { { 12, 8 }, { 11, 8 }, { 11, 4 } });
+  add_edge(1, 3, { { 15, 4 }, { 15, 6 } });
+  add_edge(1, 1, { { 19, 1 }, { 20, 1 }, { 20, 0 }, { 19, 0 } });
+  return scene;
 }
 
 GraphScene make_highlight_scene() {
@@ -302,6 +348,170 @@ void test_GraphView() {
   drain();
   laf->load_theme({ });
   std::fprintf(stderr, "test_GraphView: ok\n");
+}
+
+void test_GraphViewKeyboardTraversal() {
+  std::fprintf(stderr, "test_GraphViewKeyboardTraversal: node and edge traversal\n");
+  auto laf = screen.get_look_and_feel();
+  laf->load_theme({ });
+
+  auto const dimension = screen.get_size();
+  auto frame = make_component<Frame>();
+  frame->set_size(dimension);
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+  auto view = make_component<GraphView>();
+  auto scene = std::make_shared<GraphScene>(make_traversal_scene(true));
+  view->set_scene(scene);
+  content->add(view, BorderLayout::CENTER);
+  frame->set_visible(true);
+  drain();
+  view->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(view->is_focus_owner());
+
+  auto changes = 0;
+  view->add_listener([&changes](ChangeEvent &) { ++changes; });
+
+  // Plain arrows select nodes spatially; without a selection Down picks the
+  // first node in reading order.
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+  dispatch_key(frame, KeyEvent::VK_LEFT);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::SHIFT_DOWN);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+  CHECK((view->get_selection_anchor() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+  CHECK(view->get_selected_labels().size() >= 2);
+  view->clear_selection();
+  drain();
+
+  // Ctrl+Right enters edge choice on the first outgoing edge.
+  view->select({ GraphView::LabelKind::NODE, 0 });
+  drain();
+  auto const before_enter = changes;
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 0 }));
+  CHECK(changes == before_enter + 1);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+
+  // Ctrl+Down/Up cycle only outgoing edges (edges 0 and 1), wrapping.
+  dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 1 }));
+  dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 0 }));
+  dispatch_key(frame, KeyEvent::VK_UP, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 1 }));
+
+  // Ctrl+Left cancels without changing the node selection.
+  auto const before_cancel = changes;
+  dispatch_key(frame, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
+  CHECK(view->get_pending_edge().kind == GraphView::LabelKind::NONE);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+  CHECK(changes == before_cancel + 1);
+
+  // Ctrl+Right again chooses edge 0, and a second Ctrl+Right follows it.
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 0 }));
+  drain();
+  auto const hover_border = laf::LookAndFeel::get<std::optional<Color>>("GraphView.Hover.BorderColor");
+  CHECK(hover_border.has_value());
+  auto snapshot = util::PaintSnapshot::capture(dimension);
+  auto const origin = view->get_location_on_screen();
+  CHECK((snapshot.at(origin.x + 9, origin.y + 2).glyph == "━"));
+  CHECK((snapshot.at(origin.x + 9, origin.y + 2).foreground == hover_border));
+  auto const before_follow = changes;
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(view->get_pending_edge().kind == GraphView::LabelKind::NONE);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+  CHECK(changes == before_follow + 1);
+  drain();
+  snapshot = util::PaintSnapshot::capture(dimension);
+  CHECK((snapshot.at(origin.x + 9, origin.y + 2).glyph == "─"));
+
+  // Self-loop: follow keeps the node and clears the chosen edge.
+  view->select({ GraphView::LabelKind::NODE, 1 });
+  drain();
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 3 }));
+  dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 4 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(view->get_pending_edge().kind == GraphView::LabelKind::NONE);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+
+  // Plain node movement cancels an edge choice.
+  view->select({ GraphView::LabelKind::NODE, 0 });
+  drain();
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 0 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK(view->get_pending_edge().kind == GraphView::LabelKind::NONE);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+
+  // Without keyboard navigation the traversal keys do nothing.
+  view->select({ GraphView::LabelKind::NODE, 0 });
+  drain();
+  view->set_keyboard_navigation(false);
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(view->get_pending_edge().kind == GraphView::LabelKind::NONE);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+  view->set_keyboard_navigation(true);
+
+  // Undirected scenes traverse incident edges in both directions.
+  view->set_scene(std::make_shared<GraphScene>(make_traversal_scene(false)));
+  drain();
+  view->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  view->select({ GraphView::LabelKind::NODE, 0 });
+  drain();
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 0 }));
+  dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 1 }));
+  dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+  CHECK((view->get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, 2 }));
+  dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+  CHECK(view->get_pending_edge().kind == GraphView::LabelKind::NONE);
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 3 }));
+
+  // Setting a scene with a selection emits one ChangeEvent when it changes.
+  auto changes_before_scene = changes;
+  view->set_scene_with_selection(std::make_shared<GraphScene>(make_traversal_scene(true)),
+                                 { GraphView::LabelKind::NODE, 1 }, { GraphView::LabelKind::NODE, 1 });
+  CHECK((view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+  CHECK(changes == changes_before_scene + 1);
+
+  frame->set_visible(false);
+  drain();
+
+  // Keyboard selection reveals an offscreen node through the ancestor viewport.
+  auto scroll_frame = make_component<Frame>();
+  scroll_frame->set_size({ 20, 8 });
+  auto scroll_content = scroll_frame->get_content_pane();
+  scroll_content->set_layout(std::make_shared<BorderLayout>());
+  auto scroll = make_component<ScrollPane>();
+  auto scroll_view = make_component<GraphView>();
+  scroll_view->set_scene(std::make_shared<GraphScene>(make_traversal_scene(true)));
+  scroll->set_viewport_view(scroll_view);
+  scroll_content->add(scroll, BorderLayout::CENTER);
+  scroll_frame->set_visible(true);
+  drain();
+  scroll_view->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(scroll_view->is_focus_owner());
+  dispatch_key(scroll_frame, KeyEvent::VK_END);
+  CHECK((scroll_view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 4 }));
+  auto viewport = scroll->get_viewport();
+  CHECK(viewport != nullptr);
+  CHECK(viewport->get_view_position().x > 0 or viewport->get_view_position().y > 0);
+  scroll_frame->set_visible(false);
+  drain();
+
+  laf->load_theme({ });
+  std::fprintf(stderr, "test_GraphViewKeyboardTraversal: ok\n");
 }
 
 void test_GraphViewHighlight() {

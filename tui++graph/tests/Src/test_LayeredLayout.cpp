@@ -63,6 +63,7 @@ void test_LayeredLayout() {
   auto scene = layout.layout(graph, options);
   CHECK(scene.nodes.size() == 3);
   CHECK(scene.edges.size() == 2);
+  CHECK(scene.directed);
   CHECK(not scene.size.empty());
   CHECK(scene.nodes[0].bounds.bottom() < scene.nodes[1].bounds.y);
   CHECK((scene.nodes[1].bounds.y == scene.nodes[2].bounds.y));
@@ -74,6 +75,10 @@ void test_LayeredLayout() {
     CHECK(edge.color.has_value());
     CHECK(not graph_edge_label_truncated(edge));
   }
+  CHECK((scene.edges[0].source_node == a));
+  CHECK((scene.edges[0].target_node == b));
+  CHECK((scene.edges[1].source_node == a));
+  CHECK((scene.edges[1].target_node == c));
   CHECK((scene.edges[0].points.front().y == scene.nodes[0].bounds.bottom()));
   CHECK((scene.edges[0].points.back().y == scene.nodes[1].bounds.y - 1));
   CHECK((scene.edges[0].points[scene.edges[0].points.size() - 2].x == scene.edges[0].points.back().x));
@@ -132,6 +137,8 @@ void test_LayeredLayout() {
   cyclic.add_edge(x, x);
   auto cyclic_scene = layout.layout(cyclic, LayoutOptions { });
   CHECK(cyclic_scene.edges.size() == 3);
+  CHECK((cyclic_scene.edges[2].source_node == x));
+  CHECK((cyclic_scene.edges[2].target_node == x));
   for (auto const &edge : cyclic_scene.edges) {
     CHECK(orthogonal(edge.points));
     CHECK(edge.points.size() >= 2);

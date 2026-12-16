@@ -265,6 +265,7 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 	auto result = WindowedScene{};
 	result.scene.size =
 		Dimension{std::max(0, viewport.width), std::max(0, viewport.height)};
+	result.scene.directed = graph.is_directed();
 	auto const node_count = graph.get_nodes().size();
 	if (viewport.width <= 0 or viewport.height <= 0 or
 		placement.nodes.size() != node_count) {
@@ -272,6 +273,7 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 	}
 
 	auto const options = detail::normalized_options(requested_options);
+	auto node_scene_indices = std::vector<std::optional<std::size_t>>(node_count);
 
 	for (auto i = std::size_t{0}; i < node_count; ++i) {
 		auto const &box = placement.nodes[i];
@@ -284,6 +286,7 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 			Rectangle{bounds.x, bounds.y, box.width, box.height},
 			detail::display_label(graph, i)));
 		result.node_indices.push_back(i);
+		node_scene_indices[i] = result.scene.nodes.size() - 1;
 	}
 
 	auto const ranks = placement.ranks.size() == node_count
@@ -366,6 +369,8 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 		scene_edge.rounded = options.rounded_edges;
 		scene_edge.label = detail::flatten_edge_label(edge.label);
 		scene_edge.label_max_width = options.max_edge_label_width;
+		scene_edge.source_node = node_scene_indices[edge.from];
+		scene_edge.target_node = node_scene_indices[edge.to];
 		scene_edge.color = detail::scene_edge_color(graph, options, edge);
 		place_edge_label(scene_edge, result.scene.size);
 		result.scene.edges.push_back(std::move(scene_edge));

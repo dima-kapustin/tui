@@ -6,6 +6,7 @@
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/InputEvent.h>
+#include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/graph/GraphBuilder.h>
 #include <tui++/graph/GraphHighlight.h>
@@ -114,6 +115,14 @@ Point clamp_origin(Point origin, Dimension map, Dimension viewport) {
 void drain() {
 	while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
 	}
+}
+
+void dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code,
+				  InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
+	drain();
+	screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, modifiers);
+	frame->dispatch_event(*screen.get_event_queue().pop());
+	drain();
 }
 
 } // namespace
@@ -344,6 +353,171 @@ void test_WindowedGraphViewLayout() {
 	auto const scene_node = view->scene_node_index(9);
 	CHECK(scene_node.has_value());
 	CHECK(view->get_view()->is_node_highlighted(*scene_node));
+}
+
+Graph make_windowed_traversal_graph() {
+	auto graph = Graph{true};
+	auto start = graph.add_node("start", "start");
+	auto left = graph.add_node("left", "left");
+	auto right = graph.add_node("right", "right");
+	auto far_node = graph.add_node("far", "far");
+	auto end = graph.add_node("end", "end");
+	graph.add_edge(start, left);
+	graph.add_edge(start, right);
+	graph.add_edge(right, far_node);
+	graph.add_edge(far_node, end);
+	return graph;
+}
+
+void test_WindowedGraphViewKeyboardTraversal() {
+	std::fprintf(stderr,
+				 "test_WindowedGraphViewKeyboardTraversal: edge traversal and "
+				 "offscreen targets\n");
+	auto view = make_component<WindowedGraphView>();
+	view->set_graph(make_windowed_traversal_graph());
+
+	auto frame = make_component<Frame>();
+	frame->set_size({40, 12});
+	auto content = frame->get_content_pane();
+	content->set_layout(std::make_shared<BorderLayout>());
+	content->add(view, BorderLayout::CENTER);
+	frame->set_visible(true);
+	drain();
+	view->validate();
+	view->get_view()->request_focus(FocusEvent::Cause::ACTIVATION);
+	drain();
+	CHECK(view->has_view_focus());
+
+	auto const placement =
+		LayeredLayout{}.place(view->get_graph(), view->get_options());
+	CHECK(placement.nodes.size() == 5);
+	auto const viewport = view->get_viewport_size();
+	CHECK(viewport.height > 0);
+	CHECK(placement.nodes[0].y < viewport.height);
+	CHECK(placement.nodes[2].y < viewport.height);
+	CHECK(placement.nodes[3].y >= viewport.height);
+
+	auto changes = 0;
+	view->add_listener([&changes](ChangeEvent &) { ++changes; });
+
+	// Plain arrow selects the first node (start) when nothing is selected.
+	dispatch_key(frame, KeyEvent::VK_DOWN);
+	auto targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 0}));
+
+	// Ctrl+Right chooses the first outgoing edge; Ctrl+Left cancels.
+	auto const before_enter = changes;
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{0});
+	CHECK(changes == before_enter + 1);
+	auto const scene_edge0 = view->scene_edge_index(0);
+	CHECK(scene_edge0.has_value());
+	CHECK((view->get_view()->get_pending_edge() ==
+		   GraphView::LabelTarget{GraphView::LabelKind::EDGE, *scene_edge0}));
+	auto const before_cancel = changes;
+	dispatch_key(frame, KeyEvent::VK_LEFT, InputEvent::CTRL_DOWN);
+	CHECK(not view->get_pending_edge().has_value());
+	CHECK(view->get_view()->get_pending_edge().kind ==
+		  GraphView::LabelKind::NONE);
+	CHECK(changes == before_cancel + 1);
+	targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 0}));
+
+	// Cycle to the second outgoing edge (start -> right) and follow it.
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{1});
+	dispatch_key(frame, KeyEvent::VK_UP, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{0});
+	dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{1});
+	auto const before_follow = changes;
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(not view->get_pending_edge().has_value());
+	targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 2}));
+	CHECK(changes == before_follow + 1);
+	CHECK(view->scene_node_index(2).has_value());
+
+	// Choosing right -> far and following reveals the offscreen target and
+	// selects it with one ChangeEvent.
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{2});
+	auto const origin_before = view->get_origin();
+	auto const before_reveal = changes;
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(not view->get_pending_edge().has_value());
+	targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 3}));
+	CHECK(changes == before_reveal + 1);
+	auto const far_scene = view->scene_node_index(3);
+	CHECK(far_scene.has_value());
+	CHECK((view->get_view()->get_selection_caret() ==
+		   GraphView::LabelTarget{GraphView::LabelKind::NODE, *far_scene}));
+	auto const origin_after = view->get_origin();
+	CHECK(not(origin_after == origin_before));
+	auto const scene = view->get_view()->get_scene();
+	CHECK(scene != nullptr);
+	auto const &far_bounds = scene->nodes[*far_scene].bounds;
+	CHECK(far_bounds.x >= 0);
+	CHECK(far_bounds.y >= 0);
+	CHECK(far_bounds.right() <= scene->size.width);
+	CHECK(far_bounds.bottom() <= scene->size.height);
+
+	// Alt+Arrow pans and clears selection and pending edge.
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{3});
+	auto const origin_before_pan = view->get_origin();
+	dispatch_key(frame, KeyEvent::VK_DOWN, InputEvent::ALT_DOWN);
+	CHECK(view->get_origin().y == origin_before_pan.y + 4);
+	CHECK(not view->get_pending_edge().has_value());
+	CHECK(view->get_selected_targets().empty());
+	auto const origin_after_alt = view->get_origin();
+	dispatch_key(frame, KeyEvent::VK_PAGE_DOWN);
+	CHECK(view->get_origin().y > origin_after_alt.y);
+
+	// Undirected edges are traversable in either direction.
+	auto undirected = Graph{false};
+	undirected.add_node("a", "a");
+	undirected.add_node("b", "b");
+	undirected.add_edge(0, 1);
+	view->set_graph(std::move(undirected));
+	view->validate();
+	view->get_view()->request_focus(FocusEvent::Cause::ACTIVATION);
+	drain();
+	view->get_view()->clear_selection();
+	drain();
+	dispatch_key(frame, KeyEvent::VK_RIGHT);
+	targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 0}));
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{0});
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(not view->get_pending_edge().has_value());
+	targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 1}));
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	CHECK(view->get_pending_edge() == std::optional<std::size_t>{0});
+	dispatch_key(frame, KeyEvent::VK_RIGHT, InputEvent::CTRL_DOWN);
+	targets = view->get_selected_targets();
+	CHECK(targets.size() == 1);
+	CHECK((targets[0] == WindowedGraphView::SelectionTarget{
+						GraphView::LabelKind::NODE, 0}));
+
+	frame->set_visible(false);
+	drain();
 }
 
 void test_WindowedGraphViewSelection() {

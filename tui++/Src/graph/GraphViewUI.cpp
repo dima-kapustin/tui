@@ -536,6 +536,14 @@ GraphViewUI::EdgeLook GraphViewUI::edge_look(GraphView const &view, GraphSceneEd
                                               Colors const &colors, GraphHighlightStyle const &highlight) const {
   auto const base_color = edge_color(edge, colors);
   auto look = EdgeLook { Stroke::LIGHT, base_color, colors.edge_label_background, base_color };
+  if (view.get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, index }) {
+    look.stroke = Stroke::HEAVY;
+    look.color = colors.hover_border;
+    look.label_background = colors.hover_background;
+    look.label_foreground = colors.hover_border;
+    look.highlighted = true;
+    return look;
+  }
   if (view.is_edge_highlighted(index)) {
     look.stroke = highlight.edge_stroke;
     look.color = highlight.edge_color.value_or(look.color);

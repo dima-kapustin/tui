@@ -5,6 +5,7 @@
 #include <tui++/Point.h>
 #include <tui++/Rectangle.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,12 +39,19 @@ struct GraphSceneEdge {
   std::string label;
   Point label_position { };
   int label_max_width = 0;
+  // Scene-node indices of the route's endpoints. Unset when the scene has no
+  // topology or, in a windowed scene, when an endpoint is outside the window.
+  std::optional<std::size_t> source_node;
+  std::optional<std::size_t> target_node;
 };
 
 struct GraphScene {
   std::vector<GraphSceneNode> nodes;
   std::vector<GraphSceneEdge> edges;
   Dimension size;
+  // Whether edges run from source_node to target_node; an undirected scene is
+  // traversable in both directions.
+  bool directed = true;
 };
 
 // The trailing glyph of a shortened label; it occupies one cell.

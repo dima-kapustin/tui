@@ -11,6 +11,7 @@ void test_WindowedGraphView();
 void test_WindowedGraphViewUnits();
 void test_WindowedGraphViewCenter();
 void test_WindowedGraphViewLayout();
+void test_WindowedGraphViewKeyboardTraversal();
 void test_WindowedGraphViewSelection();
 void test_WindowedGraphViewFocus();
 void test_WindowedGraphViewSetGraph();
@@ -27,6 +28,7 @@ int main() {
 	test_WindowedGraphViewUnits();
 	test_WindowedGraphViewCenter();
 	test_WindowedGraphViewLayout();
+	test_WindowedGraphViewKeyboardTraversal();
 	test_WindowedGraphViewSelection();
 	test_WindowedGraphViewFocus();
 	test_WindowedGraphViewSetGraph();
