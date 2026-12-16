@@ -184,6 +184,10 @@ A classed details block reuses the role bubble.
 
 </details>
 
+<details>
+<summary>Lazy-loaded body</summary>
+</details>
+
 ## Basic HTML
 
 <h2>An HTML heading</h2>
@@ -356,6 +360,12 @@ struct DemoState {
   std::unique_ptr<Timer> stream_timer;
   std::size_t streamed_bytes = 0;
   bool streaming = false;
+  // The lazy details sample: the listener defers the open and a timer supplies
+  // the body so the busy row animates in place.
+  std::unique_ptr<Timer> lazy_timer;
+  std::function<void(std::string_view)> lazy_complete;
+  bool lazy_loading = false;
+  int lazy_ticks = 0;
 };
 
 void rebuild_outline(DemoState &state);
@@ -724,6 +734,46 @@ void build_markdown_content(DemoPage &page, std::shared_ptr<DemoState> const &st
     return true;
   });
 
+  // The lazy details sample: an opening whose body is absent claims the open,
+  // then a timer supplies the body after the busy row has been visible.
+  view->add_listener([weak_state = std::weak_ptr<DemoState> { state }](DetailsOpenEvent &e) {
+    auto state = weak_state.lock();
+    if (not state or e.block->kind != markdown::Block::Kind::DETAILS or not e.block->children.empty()) {
+      return;
+    }
+    auto summary = std::string { };
+    for (auto const &span : e.block->spans) {
+      summary += span.text;
+    }
+    if (summary != "Lazy-loaded body") {
+      return;
+    }
+    auto complete = e.defer();
+    if (not complete or state->lazy_loading) {
+      return;
+    }
+    state->lazy_complete = std::move(complete);
+    state->lazy_loading = true;
+    state->lazy_ticks = 0;
+    if (not state->lazy_timer) {
+      state->lazy_timer = std::make_unique<Timer>(std::chrono::milliseconds(50), [weak_state] {
+        auto state = weak_state.lock();
+        if (not state or not state->lazy_loading or ++state->lazy_ticks < 12) {
+          return;
+        }
+        state->lazy_loading = false;
+        if (state->lazy_timer) {
+          state->lazy_timer->stop();
+        }
+        auto complete = std::move(state->lazy_complete);
+        if (complete) {
+          complete("Loaded **lazily** when the summary was opened.\n\n- fetched in the background\n- shown in place");
+        }
+      });
+    }
+    state->lazy_timer->start();
+  });
+
   // Tree -> view: picking a node jumps to its block and opts out of following
   // the stream, so the next append cannot pull the view away from the jump.
   outline_tree->get_selection_model()->add_listener([weak_state = std::weak_ptr<DemoState> { state }](TreeSelectionEvent &e) {
@@ -842,6 +892,9 @@ public:
     if (this->state and this->state->stream_timer) {
       this->state->stream_timer->stop();
     }
+    if (this->state and this->state->lazy_timer) {
+      this->state->lazy_timer->stop();
+    }
   }
 
 protected:
@@ -871,6 +924,11 @@ private:
       if (this->state->stream_timer) {
         this->state->stream_timer->stop();
       }
+      if (this->state->lazy_timer) {
+        this->state->lazy_timer->stop();
+      }
+      this->state->lazy_loading = false;
+      this->state->lazy_complete = { };
       this->state->reader.reset();
       this->state->streaming = false;
       if (this->state->view) {

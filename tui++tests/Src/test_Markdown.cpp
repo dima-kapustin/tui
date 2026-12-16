@@ -579,6 +579,25 @@ P 'indented code')");
   CHECK(spans_dump(details_model.blocks.front().spans) == "'Sum'");
   CHECK(details_model.blocks.front().children.size() == 1);
 
+  // A stream parser replaces one details body in place; the source stays as
+  // written and a missing block is rejected.
+  md::StreamParser details_parser;
+  details_parser.reset("<div class=\"role\">\n<details><summary>Lazy</summary></details>\n</div>\n\n<details><summary>Top</summary></details>");
+  auto const *nested_details = &details_parser.get_blocks().front().children.front();
+  CHECK(nested_details->kind == md::Block::Kind::DETAILS);
+  CHECK(details_parser.set_details_body(nested_details, "loaded **text**\n\n- item"));
+  CHECK(block_dump(*nested_details, 0) == R"(DETAILS 'Lazy'
+  P 'loaded ' 'text'{B}
+  LIST bullet
+    ITEM 'item')");
+  CHECK(details_parser.get_source().find("loaded") == std::string::npos);
+  auto const *top_details = &details_parser.get_blocks().back();
+  CHECK(details_parser.set_details_body(top_details, ""));
+  CHECK(top_details->children.empty());
+  auto missing_details = md::Block { };
+  missing_details.kind = md::Block::Kind::DETAILS;
+  CHECK(not details_parser.set_details_body(&missing_details, "x"));
+
   // Deep nesting is capped instead of overflowing the stack; the content of
   // the innermost level survives as text.
   auto quotes = md::parse(repeat("> ", 200) + "deep");

@@ -2,6 +2,7 @@
 // every block kind, the Table child of a GFM table, OSC 8 links, press and
 // hover link handling, image placeholders, basic HTML and a live look-and-feel
 // re-measure. The sixel image path is exercised by the demo, not here.
+#include <tui++/BusyIndicator.h>
 #include <tui++/Clipboard.h>
 #include <tui++/Frame.h>
 #include <tui++/Insets.h>
@@ -927,6 +928,174 @@ MarkdownView {
   CHECK(after_stream_outline.children[0].block == stream_details);
   CHECK(not view->is_collapsed(*stream_details));
   CHECK(paint().find("stream body") != std::string::npos);
+
+  // ---- opening a collapsed details can defer its body behind a busy row ----
+  frame->set_size(Dimension { 40, 8 });
+  settle(frame);
+  view->set_markdown("<details><summary>Lazy</summary></details>\n\nafter lazy\n");
+  settle(frame);
+  auto lazy_at_top = view->get_block_at(0);
+  CHECK(lazy_at_top and (*lazy_at_top)->kind == markdown::Block::Kind::DETAILS);
+  auto *lazy_details = *lazy_at_top;
+  auto const lazy_collapsed_height = view->get_preferred_size().height;
+  auto lazy_opens = 0;
+  auto lazy_complete = std::function<void(std::string_view)> { };
+  auto lazy_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == lazy_details and e.block->children.empty()) {
+      ++lazy_opens;
+      lazy_complete = e.defer();
+    }
+  };
+  view->add_listener(lazy_listener);
+  auto press_summary = [&] {
+    auto press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 0, false };
+    view->dispatch_event(press);
+    settle(frame);
+  };
+  press_summary();
+  CHECK(lazy_opens == 1);
+  CHECK(lazy_complete);
+  CHECK(not view->is_collapsed(*lazy_details));
+  auto const lazy_step = view->get_scrollable_unit_increment({ }, Orientation::VERTICAL);
+  CHECK(view->get_preferred_size().height >= lazy_collapsed_height + lazy_step);
+  CHECK(view->get_component_count() == 1);
+  auto busy = std::dynamic_pointer_cast<BusyIndicator>(view->get_component(0));
+  CHECK(busy and busy->is_running());
+  CHECK(busy->get_height() == lazy_step);
+
+  // Collapsing hides the busy row; reopening shows it again without asking
+  // the listener for the content a second time.
+  press_summary();
+  CHECK(view->is_collapsed(*lazy_details));
+  CHECK(view->get_component_count() == 0);
+  press_summary();
+  CHECK(not view->is_collapsed(*lazy_details));
+  CHECK(lazy_opens == 1);
+  CHECK(view->get_component_count() == 1);
+
+  lazy_complete("loaded **body**");
+  settle(frame);
+  CHECK(not view->is_collapsed(*lazy_details));
+  CHECK(view->get_component_count() == 0);
+  auto lazy_stream = paint();
+  CHECK(lazy_stream.find("loaded") != std::string::npos);
+  CHECK(lazy_stream.find("body") != std::string::npos);
+  CHECK(lazy_details->children.size() == 1);
+  CHECK(lazy_details->children[0].kind == markdown::Block::Kind::PARAGRAPH);
+  lazy_complete("stale body");
+  settle(frame);
+  CHECK(paint().find("stale body") == std::string::npos);
+
+  // With the body present, a later open is an ordinary details toggle.
+  press_summary();
+  CHECK(view->is_collapsed(*lazy_details));
+  press_summary();
+  CHECK(not view->is_collapsed(*lazy_details));
+  CHECK(lazy_opens == 1);
+  CHECK(view->get_component_count() == 0);
+  view->remove_listener(lazy_listener);
+
+  // Empty completion clears the busy row; a late completion after the document
+  // is replaced is a no-op.
+  view->set_markdown("<details><summary>Empty</summary></details>");
+  settle(frame);
+  auto *empty_details = *view->get_block_at(0);
+  auto empty_complete = std::function<void(std::string_view)> { };
+  auto empty_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == empty_details and not empty_complete) {
+      empty_complete = e.defer();
+    }
+  };
+  view->add_listener(empty_listener);
+  view->set_collapsed(*empty_details, false);
+  settle(frame);
+  CHECK(empty_complete and view->get_component_count() == 1);
+  empty_complete(std::string_view { });
+  settle(frame);
+  CHECK(view->get_component_count() == 0);
+  CHECK(not view->is_collapsed(*empty_details));
+  CHECK(empty_details->children.empty());
+  view->remove_listener(empty_listener);
+
+  view->set_markdown("<details><summary>Late</summary></details>");
+  settle(frame);
+  auto *late_details = *view->get_block_at(0);
+  auto late_complete = std::function<void(std::string_view)> { };
+  auto late_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == late_details and not late_complete) {
+      late_complete = e.defer();
+    }
+  };
+  view->add_listener(late_listener);
+  view->set_collapsed(*late_details, false);
+  settle(frame);
+  CHECK(late_complete and view->get_component_count() == 1);
+  view->set_markdown("replacement");
+  settle(frame);
+  CHECK(view->get_component_count() == 0);
+  late_complete("late body");
+  settle(frame);
+  CHECK(paint().find("replacement") != std::string::npos);
+  CHECK(paint().find("late body") == std::string::npos);
+  view->remove_listener(late_listener);
+
+  // A listener may complete synchronously while the event is fired.
+  view->set_markdown("<details><summary>Sync</summary></details>");
+  settle(frame);
+  auto *sync_details = *view->get_block_at(0);
+  auto sync_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == sync_details and e.block->children.empty()) {
+      if (auto complete = e.defer()) {
+        complete("instant body");
+      }
+    }
+  };
+  view->add_listener(sync_listener);
+  view->set_collapsed(*sync_details, false);
+  settle(frame);
+  CHECK(not view->is_collapsed(*sync_details));
+  CHECK(view->get_component_count() == 0);
+  CHECK(paint().find("instant body") != std::string::npos);
+  view->remove_listener(sync_listener);
+
+  // Loading and completion keep the viewport's scroll position.
+  auto lazy_tall = std::string { };
+  for (int i = 0; i < 6; ++i) {
+    lazy_tall += "before " + std::to_string(i) + "\n\n";
+  }
+  lazy_tall += "<details><summary>Scroll lazy</summary></details>\n\n";
+  for (int i = 0; i < 6; ++i) {
+    lazy_tall += "after " + std::to_string(i) + "\n\n";
+  }
+  view->set_markdown(lazy_tall);
+  settle(frame);
+  auto scroll_outline = view->build_outline();
+  markdown::Block const *scroll_details = nullptr;
+  for (auto const &child : scroll_outline.children) {
+    if (child.kind == markdown::OutlineKind::DETAILS) {
+      scroll_details = child.block;
+    }
+  }
+  CHECK(scroll_details);
+  view->scroll_to_block(scroll_details);
+  settle(frame);
+  auto scroll_y = pane->get_viewport()->get_view_position().y;
+  CHECK(scroll_y > 0);
+  auto scroll_complete = std::function<void(std::string_view)> { };
+  auto scroll_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == scroll_details and not scroll_complete) {
+      scroll_complete = e.defer();
+    }
+  };
+  view->add_listener(scroll_listener);
+  view->set_collapsed(*scroll_details, false);
+  settle(frame);
+  CHECK(scroll_complete);
+  CHECK(pane->get_viewport()->get_view_position().y == scroll_y);
+  scroll_complete("loaded line one\n\nloaded line two\n\nloaded line three");
+  settle(frame);
+  CHECK(pane->get_viewport()->get_view_position().y == scroll_y);
+  view->remove_listener(scroll_listener);
 
   // Toggling a details block keeps the viewport's scroll position even when
   // the collapsed content shrinks the document below the old viewport bottom.

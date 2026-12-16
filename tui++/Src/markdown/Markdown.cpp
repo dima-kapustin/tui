@@ -2524,4 +2524,30 @@ void StreamParser::replace_tail(std::string_view markdown) {
   this->replace_block(this->blocks.size() - 1, markdown);
 }
 
+bool StreamParser::set_details_body(Block const *details, std::string_view markdown) {
+  if (not details or details->kind != Block::Kind::DETAILS) {
+    return false;
+  }
+  auto replace = [&](auto &&self, Block &block, int depth) -> bool {
+    if (&block == details) {
+      auto lines = split_lines(markdown);
+      block.children = parse_blocks(lines, depth + 1);
+      return true;
+    }
+    for (auto &child : block.children) {
+      if (self(self, child, depth + 1)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (auto &block : this->blocks) {
+    if (replace(replace, block, 0)) {
+      ++this->revision;
+      return true;
+    }
+  }
+  return false;
+}
+
 }

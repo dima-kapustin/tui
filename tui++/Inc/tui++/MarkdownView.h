@@ -14,6 +14,7 @@
 
 #include <functional>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -28,8 +29,10 @@ namespace laf {
 class MarkdownViewUI;
 }
 
+class BusyIndicator;
 class Image;
 class KeyEvent;
+class MarkdownView;
 class MarkdownPopupMenu;
 class MarkdownViewDragObserver;
 class MarkdownViewKeyForwarder;
@@ -42,6 +45,23 @@ class TextMetrics;
 class Viewport;
 
 struct MarkdownViewLayout;
+
+// Fired when a collapsed DETAILS block is opened. A listener that loads the
+// body lazily calls defer() and completes the returned callback later on the
+// event-dispatch thread; the view shows a busy row in the body until then.
+class DetailsOpenEvent {
+public:
+  DetailsOpenEvent(std::shared_ptr<MarkdownView> source, markdown::Block const *block);
+
+  const std::shared_ptr<MarkdownView> source;
+  markdown::Block const *const block;
+
+  // Claims the open and returns its completion callback; empty when another
+  // listener already claimed it or a load is already pending. The completion
+  // takes the body markdown (empty ends loading with no body) and becomes a
+  // no-op once the document or block is replaced.
+  std::function<void(std::string_view)> defer();
+};
 
 // A scrollable view of one Markdown document: paragraphs, headings, lists,
 // quotes, callouts, fenced role blocks, collapsible details, code, rules,
@@ -61,7 +81,10 @@ struct MarkdownViewLayout;
 //     expanded, and `<details open>` starts expanded. A click on the header
 //     row or the context menu toggles it. A `class=` on the block reuses the
 //     role bubble like a fenced div, and its width follows the visible
-//     content: it tightens to the summary while collapsed.
+//     content: it tightens to the summary while collapsed. Opening fires a
+//     DetailsOpenEvent; a listener may defer it to load the body lazily, and a
+//     BusyIndicator row occupies the body until the completion supplies the
+//     markdown.
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.
@@ -111,8 +134,8 @@ struct MarkdownViewLayout;
 //     a missing image keeps the placeholder box on both backends.
 //
 // The Markdown text is program data: no label is looked up in Messages.
-class MarkdownView: public ComponentExtension<Component, ChangeEvent>, public Scrollable {
-  using base = ComponentExtension<Component, ChangeEvent>;
+class MarkdownView: public ComponentExtension<Component, ChangeEvent, DetailsOpenEvent>, public Scrollable {
+  using base = ComponentExtension<Component, ChangeEvent, DetailsOpenEvent>;
 
 public:
   // The decoration a heading level carries below its text. The text backend
@@ -333,7 +356,7 @@ private:
   // materialized into lines, hits, images and table children. A TITLE record
   // carries the generated callout title in `title` and has no source spans.
   struct BlockLayout {
-    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE, TITLE };
+    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE, TITLE, BUSY };
 
     markdown::Block const *source = nullptr;
     Kind kind = Kind::TEXT;
@@ -492,6 +515,12 @@ private:
   markdown::Block const *toggle_at(int x, int y) const;
   markdown::Block const *get_context_details() const;
   bool expand_ancestors(markdown::Block const &target);
+  std::function<void(std::string_view)> begin_details_load(markdown::Block const &block);
+  void finish_details_load(markdown::Block const *block, std::uint64_t id, std::string_view markdown);
+  bool is_details_loading(markdown::Block const &block) const;
+  void preserve_view_position();
+  void remove_busy_child(markdown::Block const *block);
+  void clear_window_busy();
   void prune_collapsed_blocks();
   // Keeps the overrides attached to the first `keep_blocks` top-level blocks
   // only; used before a replacement destroys the old blocks at its index.
@@ -551,6 +580,17 @@ private:
   //     (see prune_collapsed_blocks).
   std::unordered_map<markdown::Block const *, bool> collapsed_overrides;
 
+  // A details body waiting on a deferred open; the id guards a stale
+  // completion after the block was replaced or reloaded.
+  struct PendingLoad {
+    std::uint64_t id = 0;
+  };
+  std::unordered_map<markdown::Block const *, PendingLoad> pending_loads;
+  std::uint64_t next_load_id = 1;
+  // Busy indicators for the loading details rows currently in the window;
+  // like Table children they exist only while the record is materialized.
+  std::unordered_map<markdown::Block const *, std::shared_ptr<BusyIndicator>> window_busy;
+
   // The materialized line range and whether it covers the viewport.
   int window_top = 0;
   int window_bottom = 0;
@@ -579,6 +619,7 @@ private:
   bool context_point_set = false;
   std::shared_ptr<MarkdownViewDragObserver> drag_observer;
 
+  friend class DetailsOpenEvent;
   friend class MarkdownPopupMenu;
   friend class MarkdownViewDragObserver;
   friend class MarkdownViewKeyForwarder;

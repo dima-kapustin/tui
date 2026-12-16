@@ -109,6 +109,12 @@ public:
   // blocks) with `markdown` and reparses it as final blocks.
   void replace_tail(std::string_view markdown);
 
+  // Replaces the body of `details` (a DETAILS block in the parsed document)
+  // with blocks parsed from `markdown`. The source string stays unchanged, so
+  // a later reparse of the containing block drops the replacement. Returns
+  // false when the block is not part of the document.
+  bool set_details_body(Block const *details, std::string_view markdown);
+
   std::string const &get_source() const {
     return this->source;
   }

@@ -474,11 +474,20 @@ static void test_markdown_popup_menu() {
   local = Point { at.x - frame_at.x, at.y - frame_at.y };
   auto details = view->get_block_at(0);
   CHECK(details and view->is_collapsed(**details));
+  auto open_events = 0;
+  auto open_listener = [&](DetailsOpenEvent &e) {
+    if (e.block == *details) {
+      ++open_events;
+    }
+  };
+  view->add_listener(open_listener);
   right_press(frame, local.x, local.y);
   CHECK(row(popup, "Expand") and row(popup, "Expand")->is_enabled());
   CHECK(not row(popup, "Collapse"));
   row(popup, "Expand")->do_click(std::chrono::milliseconds::zero());
   CHECK(not view->is_collapsed(**details));
+  CHECK(open_events == 1);
+  view->remove_listener(open_listener);
   popup->set_visible(false);
   right_press(frame, local.x, local.y);
   CHECK(row(popup, "Collapse") and row(popup, "Collapse")->is_enabled());

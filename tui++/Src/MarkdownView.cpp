@@ -1,6 +1,7 @@
 #include <tui++/MarkdownView.h>
 
 #include <tui++/Border.h>
+#include <tui++/BusyIndicator.h>
 #include <tui++/MarkdownPopupMenu.h>
 #include <tui++/Clipboard.h>
 #include <tui++/Graphics.h>
@@ -34,6 +35,7 @@
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -114,6 +116,11 @@ std::string glyph(Char const &c) {
 
 std::string disclosure_marker(bool collapsed) {
   return glyph(collapsed ? Symbols::TRIANGLE_RIGHT_POINTING_SMALL_BLACK : Symbols::TRIANGLE_DOWN_POINTING_SMALL_BLACK) + ' ';
+}
+
+std::span<std::string_view const> details_busy_frames() {
+  static constexpr auto frames = std::array<std::string_view, 4> { "|", "/", "-", "\\" };
+  return frames;
 }
 
 // A heading title or table title is one plain line; a hard break becomes a
@@ -217,6 +224,7 @@ struct MarkdownViewLayout {
   void quote(markdown::Block const &block, int left, int width, StyleContext const &style);
   void div(markdown::Block const &block, int left, int width, StyleContext const &style);
   void details(markdown::Block const &block, int left, int width, StyleContext const &style);
+  void busy(markdown::Block const &block, int left, int width, StyleContext const &style);
   void code(markdown::Block const &block, int left, int width, StyleContext const &style);
   void table_block(markdown::Block const &block, int left, int width, StyleContext const &style);
   void image_block(markdown::Block const &block, int left, int width, StyleContext const &style);
@@ -344,8 +352,13 @@ int MarkdownViewLayout::preferred_width(markdown::Block const &block) const {
     case markdown::Block::Kind::DETAILS: {
       auto width = this->metrics.get_width(disclosure_marker(false)) + max_line_width(block.spans, this->metrics);
       if (not this->view.is_collapsed(block)) {
-        for (auto const &child : block.children) {
-          width = std::max(width, preferred_width(child));
+        if (this->view.is_details_loading(block)) {
+          auto frames = details_busy_frames();
+          width = std::max(width, this->metrics.get_width(frames.front()) + this->metrics.get_char_width(' '));
+        } else {
+          for (auto const &child : block.children) {
+            width = std::max(width, preferred_width(child));
+          }
         }
       }
       width = std::min(fill_width, width + class_padding(block.style_class).width() + class_border_insets(block.style_class).width());
@@ -606,8 +619,28 @@ void MarkdownViewLayout::div(markdown::Block const &block, int left, int width, 
   this->style_boxes[box_index] = MarkdownView::StyledRect { { bubble_left, start, bubble_width, std::max(0, this->y - start) }, class_name, { }, false };
 }
 
+void MarkdownViewLayout::busy(markdown::Block const &block, int left, int width, StyleContext const &style) {
+  auto frames = details_busy_frames();
+  auto const busy_width = this->metrics.get_width(frames.front()) + this->metrics.get_char_width(' ');
+  auto const placed_width = std::min(std::max(1, width), std::max(1, busy_width));
+  auto record = MarkdownView::BlockLayout {
+      &block, MarkdownView::BlockLayout::Kind::BUSY, this->y, this->line_height,
+      left, left, std::max(1, width), placed_width, 0, { } };
+  record.quote = style.quote;
+  record.alignment = style.alignment;
+  if (style.style_class) {
+    record.style_class = *style.style_class;
+  }
+  if (style.callout) {
+    record.callout = *style.callout;
+  }
+  this->records.push_back(std::move(record));
+  this->y += this->line_height;
+}
+
 void MarkdownViewLayout::details(markdown::Block const &block, int left, int width, StyleContext const &style) {
   auto const collapsed = this->view.is_collapsed(block);
+  auto const loading = not collapsed and this->view.is_details_loading(block);
   auto const marker = disclosure_marker(collapsed);
   auto const marker_width = std::max(1, this->metrics.get_width(marker));
   auto const &class_name = block.style_class;
@@ -615,10 +648,14 @@ void MarkdownViewLayout::details(markdown::Block const &block, int left, int wid
     auto const inner = StyleContext { style.style_class, style.quote, style.alignment, style.callout };
     text(block, left, left + marker_width, std::max(1, width - marker_width), 0, marker, this->metrics, inner);
     if (not collapsed) {
-      if (not block.children.empty()) {
+      if (loading or not block.children.empty()) {
         this->y += this->spacing;
       }
-      blocks(block.children, left, width, true, inner);
+      if (loading) {
+        busy(block, left, width, inner);
+      } else {
+        blocks(block.children, left, width, true, inner);
+      }
     }
     return;
   }
@@ -627,8 +664,13 @@ void MarkdownViewLayout::details(markdown::Block const &block, int left, int wid
   auto const alignment = class_alignment(class_name);
   auto preferred = marker_width + max_line_width(block.spans, this->metrics);
   if (not collapsed) {
-    for (auto const &child : block.children) {
-      preferred = std::max(preferred, preferred_width(child));
+    if (loading) {
+      auto frames = details_busy_frames();
+      preferred = std::max(preferred, this->metrics.get_width(frames.front()) + this->metrics.get_char_width(' '));
+    } else {
+      for (auto const &child : block.children) {
+        preferred = std::max(preferred, preferred_width(child));
+      }
     }
   }
   auto const decoration = padding.width() + border.width();
@@ -648,10 +690,14 @@ void MarkdownViewLayout::details(markdown::Block const &block, int left, int wid
   auto const inner = StyleContext { &block.style_class, style.quote, alignment, style.callout };
   text(block, content_left, content_left + marker_width, std::max(1, content_width - marker_width), 0, marker, this->metrics, inner);
   if (not collapsed) {
-    if (not block.children.empty()) {
+    if (loading or not block.children.empty()) {
       this->y += this->spacing;
     }
-    blocks(block.children, content_left, content_width, true, inner);
+    if (loading) {
+      busy(block, content_left, content_width, inner);
+    } else {
+      blocks(block.children, content_left, content_width, true, inner);
+    }
   }
   this->y += padding.bottom + border.bottom;
   this->style_boxes[box_index] = MarkdownView::StyledRect { { bubble_left, start, bubble_width, std::max(0, this->y - start) }, class_name, { }, false };
@@ -1094,6 +1140,17 @@ private:
 
 }
 
+DetailsOpenEvent::DetailsOpenEvent(std::shared_ptr<MarkdownView> source, markdown::Block const *block) :
+    source(std::move(source)), block(block) {
+}
+
+std::function<void(std::string_view)> DetailsOpenEvent::defer() {
+  if (not this->source or not this->block) {
+    return { };
+  }
+  return this->source->begin_details_load(*this->block);
+}
+
 MarkdownView::MarkdownView() {
   this->viewport_listener = [this](ChangeEvent &) {
     viewport_changed();
@@ -1203,6 +1260,13 @@ bool MarkdownView::is_collapsed(markdown::Block const &block) const {
   return block.kind == markdown::Block::Kind::DETAILS and not block.open;
 }
 
+void MarkdownView::preserve_view_position() {
+  if (auto viewport = get_viewport()) {
+    auto const position = std::max(0, viewport->get_view_position().y);
+    this->preserved_bottom = position > 0 ? position + std::max(1, viewport->get_height()) : 0;
+  }
+}
+
 void MarkdownView::set_collapsed(markdown::Block const &block, bool collapsed) {
   if (block.kind != markdown::Block::Kind::DETAILS or is_collapsed(block) == collapsed) {
     return;
@@ -1212,16 +1276,70 @@ void MarkdownView::set_collapsed(markdown::Block const &block, bool collapsed) {
     return;
   }
   this->collapsed_overrides[&block] = collapsed;
-  if (auto viewport = get_viewport()) {
-    auto const position = std::max(0, viewport->get_view_position().y);
-    this->preserved_bottom = position > 0 ? position + std::max(1, viewport->get_height()) : 0;
-  }
+  this->preserve_view_position();
   if (index < this->block_ranges.size()) {
     this->truncate_measure(index);
+  }
+  if (not collapsed and not this->pending_loads.contains(&block) and this->get_event_listener_count<DetailsOpenEvent>() > 0) {
+    fire_event<DetailsOpenEvent>(std::static_pointer_cast<MarkdownView>(shared_from_this()), &block);
   }
   revalidate();
   repaint();
   fire_event<ChangeEvent>(shared_from_this());
+}
+
+std::function<void(std::string_view)> MarkdownView::begin_details_load(markdown::Block const &block) {
+  if (block.kind != markdown::Block::Kind::DETAILS or this->pending_loads.contains(&block) or
+      this->top_level_index(block) >= this->stream.get_blocks().size()) {
+    return { };
+  }
+  auto const id = this->next_load_id++;
+  this->pending_loads.emplace(&block, PendingLoad { id });
+  this->window_valid = false;
+  auto weak = std::weak_ptr<MarkdownView>(std::static_pointer_cast<MarkdownView>(shared_from_this()));
+  return [weak, block_ptr = &block, id](std::string_view markdown) {
+    if (auto view = weak.lock()) {
+      view->finish_details_load(block_ptr, id, markdown);
+    }
+  };
+}
+
+void MarkdownView::finish_details_load(markdown::Block const *block, std::uint64_t id, std::string_view markdown) {
+  if (not block) {
+    return;
+  }
+  auto found = this->pending_loads.find(block);
+  if (found == this->pending_loads.end() or found->second.id != id) {
+    return;
+  }
+  auto const index = this->top_level_index(*block);
+  if (index >= this->stream.get_blocks().size()) {
+    this->pending_loads.erase(found);
+    this->remove_busy_child(block);
+    return;
+  }
+  this->pending_loads.erase(found);
+  this->remove_busy_child(block);
+  this->preserve_view_position();
+  if (not this->stream.set_details_body(block, markdown)) {
+    revalidate();
+    repaint();
+    return;
+  }
+  this->prune_collapsed_blocks();
+  this->measured_stable = std::min(this->measured_stable, index);
+  if (index < this->block_ranges.size()) {
+    this->truncate_measure(index);
+  }
+  this->measured_revision = this->stream.get_revision();
+  this->window_valid = false;
+  revalidate();
+  repaint();
+  fire_event<ChangeEvent>(shared_from_this());
+}
+
+bool MarkdownView::is_details_loading(markdown::Block const &block) const {
+  return this->pending_loads.contains(&block);
 }
 
 markdown::Block const *MarkdownView::toggle_at(int x, int y) const {
@@ -1318,6 +1436,14 @@ void MarkdownView::prune_collapsed_blocks(std::size_t keep_blocks) {
       ++it;
     } else {
       it = this->collapsed_overrides.erase(it);
+    }
+  }
+  for (auto it = this->pending_loads.begin(); it != this->pending_loads.end();) {
+    if (reachable.contains(it->first)) {
+      ++it;
+    } else {
+      this->remove_busy_child(it->first);
+      it = this->pending_loads.erase(it);
     }
   }
 }
@@ -1433,6 +1559,8 @@ void MarkdownView::set_markdown(std::string markdown) {
   this->auto_scroll_active = false;
   set_hovered_link({ });
   clear_window_tables();
+  clear_window_busy();
+  this->pending_loads.clear();
   this->selection_anchor = { };
   this->selection_caret = { };
   this->selection_dragged = false;
@@ -2107,6 +2235,22 @@ void MarkdownView::clear_window_tables() {
   this->window_tables.clear();
 }
 
+void MarkdownView::remove_busy_child(markdown::Block const *block) {
+  if (auto found = this->window_busy.find(block); found != this->window_busy.end()) {
+    found->second->set_running(false);
+    remove(found->second);
+    this->window_busy.erase(found);
+  }
+}
+
+void MarkdownView::clear_window_busy() {
+  for (auto &entry : this->window_busy) {
+    entry.second->set_running(false);
+    remove(entry.second);
+  }
+  this->window_busy.clear();
+}
+
 void MarkdownView::materialize_record(BlockLayout const &record, int top, int bottom, std::vector<VisualLine> &out, std::vector<LinkHit> *hits) const {
   auto const &metrics = *this->layout_metrics;
   auto step = std::max(1, metrics.get_line_height());
@@ -2247,6 +2391,7 @@ void MarkdownView::materialize_record(BlockLayout const &record, int top, int bo
     }
     case BlockLayout::Kind::TABLE:
     case BlockLayout::Kind::IMAGE:
+    case BlockLayout::Kind::BUSY:
       return;
   }
 }
@@ -2282,6 +2427,8 @@ void MarkdownView::render_window() {
 
   auto needed_tables = std::unordered_set<markdown::Block const *> { };
   auto table_records = std::vector<BlockLayout const *> { };
+  auto needed_busy = std::unordered_set<markdown::Block const *> { };
+  auto busy_records = std::vector<BlockLayout const *> { };
 
   // The ranges are ordered by y, so the renderer jumps straight to the first
   // block that reaches the window and stops at the first one below it.
@@ -2297,7 +2444,10 @@ void MarkdownView::render_window() {
         auto width = std::max(1, (record.text_left - record.left) + record.width);
         this->toggle_hits.push_back(ToggleHit { { record.left, record.y, width, std::max(1, record.height) }, record.source });
       }
-      if (record.kind == BlockLayout::Kind::TABLE) {
+      if (record.kind == BlockLayout::Kind::BUSY) {
+        needed_busy.insert(record.source);
+        busy_records.push_back(&record);
+      } else if (record.kind == BlockLayout::Kind::TABLE) {
         needed_tables.insert(record.source);
         table_records.push_back(&record);
       } else if (record.kind == BlockLayout::Kind::IMAGE) {
@@ -2346,6 +2496,38 @@ void MarkdownView::render_window() {
     }
     remove(it->second);
     it = this->window_tables.erase(it);
+  }
+
+  auto busy_foreground = [this](std::string const &style_class) {
+    auto color = style_class.empty()
+        ? std::optional<Color> { }
+        : laf::LookAndFeel::get<std::optional<Color>>(this, MarkdownView::style_key(style_class, "ForegroundColor"));
+    if (not color) {
+      color = laf::LookAndFeel::get<std::optional<Color>>(this, "MarkdownView.ForegroundColor");
+    }
+    return color;
+  };
+  for (auto const *record : busy_records) {
+    auto found = this->window_busy.find(record->source);
+    if (found == this->window_busy.end()) {
+      auto indicator = make_component<BusyIndicator>(std::string_view { }, details_busy_frames());
+      indicator->set_running(true);
+      add(indicator);
+      found = this->window_busy.emplace(record->source, std::move(indicator)).first;
+    }
+    auto &indicator = found->second;
+    indicator->set_foreground_color(busy_foreground(record->style_class));
+    auto const x = record->left + alignment_offset(record->alignment, record->width, record->placed_width);
+    indicator->set_bounds(x, record->y, record->placed_width, record->height);
+  }
+  for (auto it = this->window_busy.begin(); it != this->window_busy.end();) {
+    if (needed_busy.contains(it->first)) {
+      ++it;
+      continue;
+    }
+    it->second->set_running(false);
+    remove(it->second);
+    it = this->window_busy.erase(it);
   }
 
   auto link_visible = [&](std::string_view uri) {
