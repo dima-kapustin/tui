@@ -52,6 +52,7 @@ struct Colors {
   Color note_border { 0, 0, 0 };
   Color note_background { 0, 0, 0 };
   Color activation_background { 0, 0, 0 };
+  Color activation_border { 0, 0, 0 };
   Color lifeline { 0, 0, 0 };
   Color bar { 0, 0, 0 };
   Color bar_secondary { 0, 0, 0 };
@@ -83,6 +84,7 @@ Colors get_colors(Component const &c, DiagramPalette source) {
   colors.note_border = color("DiagramView.Note.BorderColor", foreground);
   colors.note_background = color("DiagramView.Note.BackgroundColor", background);
   colors.activation_background = color("DiagramView.Activation.BackgroundColor", background);
+  colors.activation_border = color("DiagramView.Activation.BorderColor", colors.frame_border);
   colors.bar = color("DiagramView.Bar.Color", foreground);
   colors.bar_secondary = color("DiagramView.Bar.SecondaryColor", colors.bar);
   colors.grid = color("DiagramView.Grid.Color", colors.line);
@@ -349,9 +351,23 @@ void paint_box(Graphics &g, DiagramBox const &box, Colors const &colors, Scale c
   }
   if (box.shape == DiagramBoxShape::ACTIVATION) {
     auto const fill = box.fill_color.value_or(colors.activation_background);
+    auto const border = box.border_color.value_or(colors.activation_border);
+    auto rect = scale_rect(box.bounds, s);
+    if (s.cell_height > 1) {
+      // Messages run on the row centres, so the bar's top and bottom edges
+      // meet the first and last message lines rather than extending half a
+      // cell past them.
+      auto const inset = s.cell_height / 2;
+      rect.y += inset;
+      rect.height = std::max(1, rect.height - 2 * inset + 1);
+    }
     g.set_background_color(fill);
-    g.set_foreground_color(fill);
-    g.fill_rect(scale_rect(box.bounds, s));
+    g.set_foreground_color(border);
+    g.set_stroke(box.border_stroke);
+    g.fill_rect(rect);
+    if (s.cell_width > 1 or s.cell_height > 1) {
+      g.draw_rect(rect);
+    }
     return;
   }
   auto const note = box.shape == DiagramBoxShape::NOTE;
@@ -516,13 +532,15 @@ void paint_line(Graphics &g, DiagramLine const &line, Colors const &colors, Scal
   auto const cell_x = [&](int x) { return x * s.cell_width + s.cell_width / 2; };
   auto const cell_y = [&](int y) { return y * s.cell_height + s.cell_height / 2; };
   auto const thickness = std::max(1, s.cell_width / 8);
-  auto draw_run = [&](bool horizontal, int from, int to, int fixed) {
+  auto draw_run = [&](bool horizontal, int from, int to, int fixed, int trim_from, int trim_to) {
+    auto const start = (horizontal ? cell_x(from) : cell_y(from)) + trim_from;
+    auto const finish = (horizontal ? cell_x(to) : cell_y(to)) - trim_to;
     if (not dashed) {
       if (horizontal) {
-        g.draw_hline(cell_x(from), cell_y(fixed), (to - from) * s.cell_width + 1);
+        g.draw_hline(start, cell_y(fixed), std::max(0, finish - start + 1));
       } else {
-        auto const top = cell_y(from) - (line.grid ? s.cell_height / 2 : 0);
-        auto const length = (to - from) * s.cell_height + 1 + (line.grid ? s.cell_height : 0);
+        auto const top = start - (line.grid ? s.cell_height / 2 : 0);
+        auto const length = std::max(0, finish - start + 1 + (line.grid ? s.cell_height : 0));
         g.draw_vline(cell_x(fixed), top, length);
       }
       return;
@@ -531,8 +549,6 @@ void paint_line(Graphics &g, DiagramLine const &line, Colors const &colors, Scal
       // Pixel dashes are short dots like mermaid's, not cell-long blocks.
       auto const axis = horizontal ? s.cell_width : s.cell_height;
       auto const step_px = std::max(1, line.style == GraphEdgeLine::DOTTED ? axis / 4 : axis / 3);
-      auto const start = horizontal ? cell_x(from) : cell_y(from);
-      auto const finish = horizontal ? cell_x(to) : cell_y(to);
       auto const span = std::abs(finish - start) + 1;
       auto const direction = finish >= start ? 1 : -1;
       for (auto at = 0; at < span; at += 2 * step_px) {
@@ -562,9 +578,27 @@ void paint_line(Graphics &g, DiagramLine const &line, Colors const &colors, Scal
     if (line.curved) {
       paint_curve(g, cell_x(a.x), cell_y(a.y), cell_x(b.x), cell_y(b.y), color, thickness);
     } else if (a.y == b.y) {
-      draw_run(true, std::min(a.x, b.x), std::max(a.x, b.x), a.y);
+      auto trim_from = 0;
+      auto trim_to = 0;
+      if (i == 0 and line.tail_at_edge) {
+        if (a.x < b.x) {
+          trim_from = s.cell_width / 2;
+        } else if (a.x > b.x) {
+          trim_to = s.cell_width / 2;
+        }
+      }
+      draw_run(true, std::min(a.x, b.x), std::max(a.x, b.x), a.y, trim_from, trim_to);
     } else if (a.x == b.x) {
-      draw_run(false, std::min(a.y, b.y), std::max(a.y, b.y), a.x);
+      auto trim_from = 0;
+      auto trim_to = 0;
+      if (i == 0 and line.tail_at_edge) {
+        if (a.y < b.y) {
+          trim_from = s.cell_height / 2;
+        } else if (a.y > b.y) {
+          trim_to = s.cell_height / 2;
+        }
+      }
+      draw_run(false, std::min(a.y, b.y), std::max(a.y, b.y), a.x, trim_from, trim_to);
     } else {
       paint_segment(g, cell_x(a.x), cell_y(a.y), cell_x(b.x), cell_y(b.y), color, thickness);
     }

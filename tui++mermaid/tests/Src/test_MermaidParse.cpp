@@ -92,6 +92,7 @@ flowchart TD
   CHECK((flow->nodes[1].palette == 1));
   CHECK(not flow->nodes[0].border_color.has_value());
   CHECK(not flow->edges[0].color.has_value());
+  CHECK(flow->edges[0].curved);
 
   // Chains and `&` groups produce every pairwise edge.
   auto chain = graph_of("graph LR\n A --> B --> C\n D & E --> F\n");
@@ -340,6 +341,16 @@ sequenceDiagram
     }
   }
   CHECK(has_edge_head);
+  auto has_tail_edge = false;
+  auto has_activation = false;
+  for (auto const &line : sequence->lines) {
+    has_tail_edge = has_tail_edge or line.tail_at_edge;
+  }
+  for (auto const &box : sequence->boxes) {
+    has_activation = has_activation or box.shape == DiagramBoxShape::ACTIVATION;
+  }
+  CHECK(has_tail_edge);
+  CHECK(has_activation);
 
   // ---- zenuml adapter ----
   auto zen = scene_of("zenuml\n  A->B: hello\n  B-->A: reply\n");

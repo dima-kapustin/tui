@@ -7,9 +7,10 @@
 
 namespace tui::graph {
 
-// Layered (Sugiyama-shaped) layout: cycle breaking, longest-path ranks,
-// barycenter crossing reduction, centred layer coordinates, port allocation
-// and orthogonal grid routing. place() stops before ports and routing.
+// Dagre-style layered layout: cycle breaking, edge-length ranks, label and
+// edge dummy chains, barycenter crossing reduction, Brandes-Kopf horizontal
+// compaction and routes through the dummy chain clipped to node shapes.
+// place() stops before routing.
 class LayeredLayout {
 public:
 	GraphPlacement place(Graph const &graph,

@@ -105,7 +105,9 @@ Rectangle graph_edge_label_expanded_bounds(GraphSceneEdge const &edge) {
 
 std::vector<GraphLabelLine> graph_node_label_lines(GraphSceneNode const &node, bool expanded) {
   auto const bounds = expanded ? graph_node_expanded_bounds(node) : node.bounds;
-  auto const text_box = Rectangle { bounds.x + 1, bounds.y + 1, std::max(0, bounds.width - 2),
+  auto const inset = node.shape == GraphNodeShape::CIRCLE ? 0 : 1;
+  auto const text_box = Rectangle { bounds.x + inset, bounds.y + 1,
+                                    std::max(0, bounds.width - 2 * inset),
                                     std::max(0, bounds.height - 2) };
   auto const max_width = expanded ? 0 : node.label_max_width;
   auto const lines = split_label_lines(node.label);

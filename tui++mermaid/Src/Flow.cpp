@@ -158,6 +158,7 @@ std::optional<GraphResult> parse_flowchart(Source const &source) {
   result.options.max_node_label_width = 28;
   result.options.max_edge_label_width = 20;
   result.options.layer_spacing = 3;
+  result.options.curved_edges = true;
 
   auto class_defs = std::map<std::string, std::string> { };
   auto node_classes = std::map<std::string, std::string> { };

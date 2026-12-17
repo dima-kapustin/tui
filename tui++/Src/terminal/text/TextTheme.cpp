@@ -643,6 +643,7 @@ void TextTheme::init_component_defaults() {
   put("DiagramView.Note.BorderColor", Color { 0xD8, 0xD8, 0xD8 });
   put("DiagramView.Note.BackgroundColor", Color { 0xE8, 0xE8, 0xE8 });
   put("DiagramView.Activation.BackgroundColor", Color { 0xE6, 0xE6, 0xE6 });
+  put("DiagramView.Activation.BorderColor", Color { 0xC9, 0xC9, 0xCA });
   put("DiagramView.Bar.Color", textHighlight.value_or(Color { 0, 0, 128 }));
   put("DiagramView.Bar.SecondaryColor", controlDkShadow.value_or(GRAY_COLOR));
   put("DiagramView.Grid.Color", Color { 0x32, 0x32, 0x32 });

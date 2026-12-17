@@ -29,6 +29,7 @@ tui++graph/
   Src/
     Graph.cpp
     GraphBuilder.cpp
+    DagreLayout.h, DagreLayout.cpp
     LayeredLayout.cpp
     LayeredLayoutDetail.h, LayeredLayoutDetail.cpp
     WindowedLayout.cpp
@@ -48,13 +49,17 @@ tui++graph/
 ## Rendering and layout
 
 - The scene is in **grid units** (one unit is one text cell). Node boxes hold
-  the full label and a `label_max_width` cap; edge routes are orthogonal cell
-  polylines with an optional label pill anchored on a route cell.
+  the full label and a `label_max_width` cap; edge routes are cell polylines
+  produced from the layout's continuous route (straight for two-point routes,
+  a D3 `curveBasis` spline through the intermediate waypoints when the edges
+  are curved) with an optional label pill anchored on a route cell.
 - The text delegate merges all routes into one direction-mask grid, so shared
-  cells resolve to the right box-drawing junction (`┼`, `├`, ...), with
-  optional rounded corner glyphs. The sixel delegate maps the same grid through
-  the screen's cell metrics, drawing crisp pixel boxes, lines, rounded corner
-  arcs, arrowheads and scaled glyph labels.
+  cells resolve to the right box-drawing junction (`┼`, `├`, ...); non-axis or
+  curved routes are sampled and walked as a cell chain with optional rounded
+  corner glyphs. The sixel delegate maps the same routes through the screen's
+  cell metrics, snapping endpoints to the node shape outline, sampling the
+  Basis spline in pixels, and drawing pixel boxes, lines, arrowheads and
+  scaled glyph labels.
 - Shortened node and edge labels reserve one cell for `»`
   (`GraphView.EllipsisColor`). Hovering a shortened item expands the full label
   in place as an overlay (`GraphView.Hover.BackgroundColor` / `BorderColor`),
@@ -90,13 +95,20 @@ tui++graph/
   into view and selects it. `get_pending_edge()` returns the chosen edge as a
   graph edge index. `IndexedGraphBuilder` builds a `Graph` from sparse caller
   indices and keeps both directions of the source-to-graph mapping.
-- `LayeredLayout` sizes nodes from label glyph widths, breaks cycles with a
-  DFS back-edge pass, assigns longest-path ranks, reduces crossings with
-  barycenter sweeps, centres layers, allocates ports on node faces and routes
-  orthogonally with `EdgeRouter` (step/turn/reuse costs, back edges and
-  self-loops included). `LayeredLayout::place` stops after node placement;
-  `WindowedLayout` slices that placement into a viewport-sized scene with a
-  padded local router for nearby edges and clipped elbow routes for long ones.
+- `LayeredLayout` wraps the dagre pipeline in `DagreLayout`: label-driven node
+  sizing (circles are two cells wide per row so the pixel outline stays round,
+  diamonds about half their width in rows), DFS back-edge reversal, directed
+  longest-path ranks with doubled minimum edge lengths for label ranks
+  tightened by edge weight, edge-label dummies at the middle rank, dummy chains
+  for every rank span, barycenter crossing reduction that keeps clusters and
+  the chains touching them as contiguous blocks with best-layering retention,
+  Brandes-Kopf horizontal compaction, rank-height Y placement, cluster bounds
+  from placed members (non-member nodes on its ranks are pushed outside), and
+  routes through the dummy chain clipped to the node shape; self-loops keep
+  their own route. `LayeredLayout::place` returns the placement without the
+  routes; `WindowedLayout` slices that placement into a viewport-sized scene
+  with `EdgeRouter`/port allocation for nearby edges and clipped elbow routes
+  for long ones.
 - Node shapes are `NodeShape` (the core `GraphNodeShape` the scene carries):
   square, rounded, diamond, circle, hexagon, cylinder, parallelogram and
   stadium, per node or the layout default (`rounded_nodes`). The text delegate
@@ -104,13 +116,19 @@ tui++graph/
   rasterises the true outlines. Edge ends carry a `GraphEdgeHead` (none, arrow,
   circle, cross) and the route a `GraphEdgeLine` (solid, dashed, dotted, thick,
   invisible); unset model values take the layout defaults (directed graphs put
-  an arrow at the target). Text paints straight dashed runs with dash glyphs,
-  sixel draws dash segments.
+  an arrow at the target). Text paints dashed runs with dash glyphs, sixel
+  draws dash segments along arc length. `curved_edges` marks a scene's edges
+  `curved`: routes with three or more points become a D3 `curveBasis` spline
+  (uniform cubic B-spline with linear end segments), while two-point routes
+  stay straight; the text delegate approximates the sampled route with rounded
+  corner glyphs, and sixel draws the sampled cubic segments and pixel
+  arrowheads at the node outline.
 - A `Cluster` groups nodes under a label. The layout nests a cluster whose
-  nodes are a strict subset of another's, gives every node and cluster one
-  column band across all layers (so cluster boundaries never overlap) and
-  encloses the member boxes with a border and a title row; `GraphScene`
-  carries the cluster boxes and both delegates paint the border and label.
+  nodes are a strict subset of another's, assigns dummy chains touching a
+  cluster to its ordering block so members stay contiguous, encloses the
+  placed member boxes with padding and pushes non-member nodes on its ranks
+  outside its boundary; `GraphScene` carries the cluster boxes with a centred
+  label and both delegates paint the border and label.
 
 ## App
 

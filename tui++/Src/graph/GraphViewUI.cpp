@@ -10,6 +10,7 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -314,31 +315,9 @@ void rasterize_edge(std::vector<EdgeCell> &grid, int width, int height, GraphSce
     return;
   }
   auto const stroke = text_stroke(edge.line == GraphEdgeLine::THICK ? Stroke::HEAVY : look.stroke);
-  for (auto i = std::size_t { 0 }; i + 1 < edge.points.size(); ++i) {
-    auto const &a = edge.points[i];
-    auto const &b = edge.points[i + 1];
-    if (a.x != b.x and a.y != b.y) {
-      continue;
-    }
-    if (a == b) {
-      continue;
-    }
-    auto const dx = (b.x > a.x) - (b.x < a.x);
-    auto const dy = (b.y > a.y) - (b.y < a.y);
-    auto const length = std::abs(b.x - a.x) + std::abs(b.y - a.y);
-    for (auto step = 0; step <= length; ++step) {
-      auto const x = a.x + dx * step;
-      auto const y = a.y + dy * step;
-      auto mask = std::uint8_t { 0 };
-      if (step > 0) {
-        mask |= dx > 0 ? WEST_BIT : dx < 0 ? EAST_BIT : dy > 0 ? NORTH_BIT : SOUTH_BIT;
-      }
-      if (step < length) {
-        mask |= dx > 0 ? EAST_BIT : dx < 0 ? WEST_BIT : dy > 0 ? SOUTH_BIT : NORTH_BIT;
-      }
-      add_edge_cell(grid, width, height, x, y, mask, look.color, edge.rounded, stroke, edge.line, look.highlighted);
-    }
-  }
+  // Cells cannot bend a line, so a curved edge shows the rounded corner glyphs
+  // along its orthogonal route.
+  auto const rounded = edge.rounded or edge.curved;
   auto const place_head = [&](Point const &cell_point, Point const &before, GraphEdgeHead head) {
     if (head == GraphEdgeHead::NONE or cell_point.x < 0 or cell_point.y < 0 or cell_point.x >= width or cell_point.y >= height) {
       return;
@@ -348,8 +327,157 @@ void rasterize_edge(std::vector<EdgeCell> &grid, int width, int height, GraphSce
     cell.head = head;
     cell.arrow_color = look.color;
   };
-  place_head(edge.points.back(), edge.points[edge.points.size() - 2], edge.head);
-  place_head(edge.points.front(), edge.points[1], edge.tail);
+  auto const axis_aligned = [&] {
+    for (auto i = std::size_t { 1 }; i < edge.points.size(); ++i) {
+      auto const &a = edge.points[i - 1];
+      auto const &b = edge.points[i];
+      if (a.x != b.x and a.y != b.y) {
+        return false;
+      }
+    }
+    return true;
+  }();
+  if (axis_aligned) {
+    for (auto i = std::size_t { 0 }; i + 1 < edge.points.size(); ++i) {
+      auto const &a = edge.points[i];
+      auto const &b = edge.points[i + 1];
+      if (a == b) {
+        continue;
+      }
+      auto const dx = (b.x > a.x) - (b.x < a.x);
+      auto const dy = (b.y > a.y) - (b.y < a.y);
+      auto const length = std::abs(b.x - a.x) + std::abs(b.y - a.y);
+      for (auto step = 0; step <= length; ++step) {
+        auto const x = a.x + dx * step;
+        auto const y = a.y + dy * step;
+        auto mask = std::uint8_t { 0 };
+        if (step > 0) {
+          mask |= dx > 0 ? WEST_BIT : dx < 0 ? EAST_BIT : dy > 0 ? NORTH_BIT : SOUTH_BIT;
+        }
+        if (step < length) {
+          mask |= dx > 0 ? EAST_BIT : dx < 0 ? WEST_BIT : dy > 0 ? SOUTH_BIT : NORTH_BIT;
+        }
+        add_edge_cell(grid, width, height, x, y, mask, look.color, rounded, stroke, edge.line, look.highlighted);
+      }
+    }
+    place_head(edge.points.back(), edge.points[edge.points.size() - 2], edge.head);
+    place_head(edge.points.front(), edge.points[1], edge.tail);
+    return;
+  }
+
+  // A sloped or curved route is sampled in cell space and walked as a
+  // 4-connected cell chain so the text grid can spell it with corner glyphs.
+  struct Sample {
+    double x = 0.0;
+    double y = 0.0;
+  };
+  auto samples = std::vector<Sample> { };
+  auto add_line = [&](Sample const &from, Sample const &to) {
+    auto const length = std::hypot(to.x - from.x, to.y - from.y);
+    auto const steps = std::max(1, int(std::ceil(length * 2.0)));
+    for (auto step = 1; step <= steps; ++step) {
+      auto const t = double(step) / double(steps);
+      samples.push_back({ from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t });
+    }
+  };
+  auto add_cubic = [&](Sample const &from, Sample const &c1, Sample const &c2, Sample const &end) {
+    auto const length = std::hypot(c1.x - from.x, c1.y - from.y) + std::hypot(c2.x - c1.x, c2.y - c1.y) +
+                        std::hypot(end.x - c2.x, end.y - c2.y);
+    auto const steps = std::max(8, int(std::ceil(length * 2.0)));
+    for (auto step = 1; step <= steps; ++step) {
+      auto const t = double(step) / double(steps);
+      auto const u = 1.0 - t;
+      samples.push_back({ u * u * u * from.x + 3.0 * u * u * t * c1.x + 3.0 * u * t * t * c2.x + t * t * t * end.x,
+                          u * u * u * from.y + 3.0 * u * u * t * c1.y + 3.0 * u * t * t * c2.y + t * t * t * end.y });
+    }
+  };
+  auto const points = [&] {
+    auto result = std::vector<Sample> { };
+    result.reserve(edge.points.size());
+    for (auto const &point : edge.points) {
+      result.push_back({ double(point.x), double(point.y) });
+    }
+    return result;
+  }();
+  samples.push_back(points.front());
+  if (edge.curved and points.size() > 2) {
+    auto const &p0 = points[0];
+    auto const &p1 = points[1];
+    add_line(samples.back(), { (5.0 * p0.x + p1.x) / 6.0, (5.0 * p0.y + p1.y) / 6.0 });
+    for (auto i = std::size_t { 1 }; i + 1 < points.size(); ++i) {
+      auto const &previous = points[i - 1];
+      auto const &current = points[i];
+      auto const &next = points[i + 1];
+      add_cubic(samples.back(),
+                { (2.0 * previous.x + current.x) / 3.0, (2.0 * previous.y + current.y) / 3.0 },
+                { (previous.x + 2.0 * current.x) / 3.0, (previous.y + 2.0 * current.y) / 3.0 },
+                { (previous.x + 4.0 * current.x + next.x) / 6.0, (previous.y + 4.0 * current.y + next.y) / 6.0 });
+    }
+    auto const &previous = points[points.size() - 2];
+    auto const &current = points[points.size() - 1];
+    add_cubic(samples.back(),
+              { (2.0 * previous.x + current.x) / 3.0, (2.0 * previous.y + current.y) / 3.0 },
+              { (previous.x + 2.0 * current.x) / 3.0, (previous.y + 2.0 * current.y) / 3.0 },
+              { (previous.x + 5.0 * current.x) / 6.0, (previous.y + 5.0 * current.y) / 6.0 });
+    add_line(samples.back(), current);
+  } else {
+    for (auto i = std::size_t { 1 }; i < points.size(); ++i) {
+      add_line(points[i - 1], points[i]);
+    }
+  }
+  auto cells = std::vector<Point> { };
+  auto const push_cell = [&](Point cell) {
+    if (cells.empty() or cells.back() != cell) {
+      cells.push_back(cell);
+    }
+  };
+  auto current = Point { int(std::lround(samples.front().x)), int(std::lround(samples.front().y)) };
+  push_cell(current);
+  for (auto i = std::size_t { 1 }; i < samples.size(); ++i) {
+    auto const target = Point { int(std::lround(samples[i].x)), int(std::lround(samples[i].y)) };
+    auto diagonal_turn = false;
+    while (current != target) {
+      auto const dx = target.x - current.x;
+      auto const dy = target.y - current.y;
+      if (dx != 0 and (dy == 0 or (std::abs(dx) > std::abs(dy) or (std::abs(dx) == std::abs(dy) and diagonal_turn)))) {
+        current.x += dx > 0 ? 1 : -1;
+      } else if (dy != 0) {
+        current.y += dy > 0 ? 1 : -1;
+      } else {
+        break;
+      }
+      if (std::abs(dx) == std::abs(dy)) {
+        diagonal_turn = not diagonal_turn;
+      }
+      push_cell(current);
+    }
+  }
+  auto const bit_toward = [](Point const &from, Point const &to) -> std::uint8_t {
+    if (to.x > from.x) {
+      return EAST_BIT;
+    }
+    if (to.x < from.x) {
+      return WEST_BIT;
+    }
+    if (to.y > from.y) {
+      return SOUTH_BIT;
+    }
+    return NORTH_BIT;
+  };
+  for (auto i = std::size_t { 0 }; i < cells.size(); ++i) {
+    auto mask = std::uint8_t { 0 };
+    if (i > 0) {
+      mask |= bit_toward(cells[i], cells[i - 1]);
+    }
+    if (i + 1 < cells.size()) {
+      mask |= bit_toward(cells[i], cells[i + 1]);
+    }
+    add_edge_cell(grid, width, height, cells[i].x, cells[i].y, mask, look.color, rounded, stroke, edge.line, look.highlighted);
+  }
+  if (cells.size() >= 2) {
+    place_head(cells.back(), cells[cells.size() - 2], edge.head);
+    place_head(cells.front(), cells[1], edge.tail);
+  }
 }
 
 // Draws one rendered label line, appending the ellipsis cell in its own color
@@ -450,7 +578,9 @@ void paint_clusters(Graphics &g, GraphScene const &scene, GraphViewUI::Colors co
       auto const label = elide_label(cluster.label, std::max(0, cluster.bounds.width - 4));
       g.set_background_color(colors.cluster_background);
       g.set_foreground_color(colors.cluster_foreground);
-      g.draw_string(label.text, cluster.bounds.x + 2, cluster.bounds.y + 1);
+      auto const label_x = std::max(cluster.bounds.x + 1,
+                                   cluster.bounds.x + (cluster.bounds.width - label.width) / 2);
+      g.draw_string(label.text, label_x, cluster.bounds.y + 1);
     }
   }
 }

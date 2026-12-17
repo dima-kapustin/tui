@@ -47,13 +47,13 @@ std::string find_theme_file(std::string const &name, std::string const &backend 
 
 void test_MermaidTheme() {
   std::fprintf(stderr, "test_MermaidTheme: diagram theme keys in the example themes\n");
-  auto const keys = std::array<std::string_view, 32> {
+  auto const keys = std::array<std::string_view, 33> {
       "DiagramView.Box.BorderColor", "DiagramView.Line.Color", "DiagramView.Grid.Color", "DiagramView.Axis.Color",
       "DiagramView.Pie.BorderColor",
       "DiagramView.Frame.BorderColor",
       "DiagramView.Frame.TitleBackgroundColor", "DiagramView.Lifeline.Color",
       "DiagramView.Note.BorderColor", "DiagramView.Note.BackgroundColor",
-      "DiagramView.Activation.BackgroundColor",
+      "DiagramView.Activation.BackgroundColor", "DiagramView.Activation.BorderColor",
       "DiagramView.Bar.Color", "DiagramView.Bar.SecondaryColor",
       "DiagramView.PaletteColor1", "DiagramView.PaletteColor2", "DiagramView.PaletteColor3", "DiagramView.PaletteColor4",
       "DiagramView.PaletteColor5", "DiagramView.PaletteColor6", "DiagramView.PaletteColor7", "DiagramView.PaletteColor8",

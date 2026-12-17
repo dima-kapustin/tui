@@ -18,17 +18,6 @@ using namespace tui::graph;
 
 namespace {
 
-bool orthogonal(std::vector<Point> const &points) {
-  if (points.size() < 2) {
-    return false;
-  }
-  for (auto i = std::size_t { 1 }; i < points.size(); ++i) {
-    if (points[i - 1].x != points[i].x and points[i - 1].y != points[i].y) {
-      return false;
-    }
-  }
-  return true;
-}
 
 bool same_scene(GraphScene const &a, GraphScene const &b) {
   if (not(a.size == b.size) or a.nodes.size() != b.nodes.size() or a.edges.size() != b.edges.size()) {
@@ -70,7 +59,7 @@ void test_LayeredLayout() {
   CHECK(scene.nodes[1].bounds.x < scene.nodes[2].bounds.x);
   CHECK((scene.nodes[1].bounds & scene.nodes[2].bounds).empty());
   for (auto const &edge : scene.edges) {
-    CHECK(orthogonal(edge.points));
+    CHECK(edge.points.size() >= 2);
     CHECK((edge.head == GraphEdgeHead::ARROW));
     CHECK((edge.tail == GraphEdgeHead::NONE));
     CHECK((edge.line == GraphEdgeLine::SOLID));
@@ -81,10 +70,12 @@ void test_LayeredLayout() {
   CHECK((scene.edges[0].target_node == b));
   CHECK((scene.edges[1].source_node == a));
   CHECK((scene.edges[1].target_node == c));
+  // A labeled edge routes through its label dummy: source, label point, target.
+  CHECK((scene.edges[0].points.size() == 3));
   CHECK((scene.edges[0].points.front().y == scene.nodes[0].bounds.bottom()));
-  CHECK((scene.edges[0].points.back().y == scene.nodes[1].bounds.y - 1));
-  CHECK((scene.edges[0].points[scene.edges[0].points.size() - 2].x == scene.edges[0].points.back().x));
-  CHECK((scene.edges[0].points[scene.edges[0].points.size() - 2].y < scene.edges[0].points.back().y));
+  CHECK((scene.edges[0].points.back().y == scene.nodes[1].bounds.y));
+  CHECK((scene.edges[0].points[1].y > scene.nodes[0].bounds.bottom()));
+  CHECK((scene.edges[0].points[1].y < scene.nodes[1].bounds.y));
   CHECK((scene.edges[0].color == scene.nodes[0].border_color));
   CHECK(same_scene(scene, layout.layout(graph, options)));
 
@@ -95,6 +86,7 @@ void test_LayeredLayout() {
   capped.max_edge_label_width = 3;
   capped.rounded_nodes = true;
   capped.rounded_edges = true;
+  capped.curved_edges = true;
   auto capped_scene = layout.layout(graph, capped);
   auto const &node = capped_scene.nodes[0];
   CHECK((node.label == "alpha"));
@@ -111,6 +103,7 @@ void test_LayeredLayout() {
   CHECK((graph_edge_label_bounds(edge).width == 3 + 2 * GRAPH_EDGE_LABEL_PADDING));
   CHECK(graph_edge_label_expanded_bounds(edge).width > graph_edge_label_bounds(edge).width);
   CHECK(edge.rounded);
+  CHECK(edge.curved);
   CHECK(not edge.label_position.x == 0);
 
   // A per-node shape overrides the global node shape.
@@ -142,7 +135,6 @@ void test_LayeredLayout() {
   CHECK((cyclic_scene.edges[2].source_node == x));
   CHECK((cyclic_scene.edges[2].target_node == x));
   for (auto const &edge : cyclic_scene.edges) {
-    CHECK(orthogonal(edge.points));
     CHECK(edge.points.size() >= 2);
   }
   CHECK((cyclic_scene.edges[2].points.size() >= 5));
@@ -153,7 +145,7 @@ void test_LayeredLayout() {
   auto right_scene = layout.layout(graph, right_options);
   CHECK(right_scene.nodes[0].bounds.right() < right_scene.nodes[1].bounds.x);
   for (auto const &edge : right_scene.edges) {
-    CHECK(orthogonal(edge.points));
+    CHECK(edge.points.size() >= 2);
   }
 
   // An explicit edge color overrides the source/target mode.
@@ -186,6 +178,14 @@ void test_LayeredLayout() {
   CHECK((styled_scene.edges[0].tail == GraphEdgeHead::CROSS));
   CHECK((styled_scene.edges[0].line == GraphEdgeLine::DASHED));
 
+  // A circle box is two cells wide per row so the pixel shape stays round.
+  auto round = Graph { true };
+  auto round_node = round.add_node("again", "Again");
+  round.get_nodes()[round_node].shape = NodeShape::CIRCLE;
+  auto round_scene = layout.layout(round, LayoutOptions { });
+  CHECK((round_scene.nodes[0].shape == GraphNodeShape::CIRCLE));
+  CHECK((round_scene.nodes[0].bounds.width == 2 * round_scene.nodes[0].bounds.height));
+
   // A cluster encloses its member boxes and a nested cluster encloses theirs
   // without overlapping its sibling nodes.
   auto contains_box = [](Rectangle const &outer, Rectangle const &inner) {
@@ -213,10 +213,16 @@ void test_LayeredLayout() {
   CHECK(contains_box(inner_box, grouped_scene.nodes[g1].bounds));
   CHECK(contains_box(inner_box, grouped_scene.nodes[g2].bounds));
   CHECK(contains_box(outer_box, inner_box));
-  CHECK(contains_box(outer_box, grouped_scene.nodes[outside].bounds));
+  	CHECK(contains_box(outer_box, grouped_scene.nodes[outside].bounds));
   CHECK((inner_box & grouped_scene.nodes[outside].bounds).empty());
   CHECK(inner_box.x >= 0 and inner_box.y >= 0);
   CHECK(outer_box.right() <= grouped_scene.size.width and outer_box.bottom() <= grouped_scene.size.height);
+  // Nodes on different ranks share their layer's cross centre instead of
+  // each owning a column.
+  auto const center_x = [](Rectangle const &box) { return box.x + box.width / 2; };
+  auto const center_y = [](Rectangle const &box) { return box.y + box.height / 2; };
+  CHECK((center_x(grouped_scene.nodes[g1].bounds) == center_x(grouped_scene.nodes[g2].bounds)));
+  CHECK((center_x(grouped_scene.nodes[g1].bounds) == center_x(grouped_scene.nodes[outside].bounds)));
 
   // The same clustering places a right-flow graph along the same rules.
   auto right_grouped = layout.layout(grouped, right_options);
@@ -224,4 +230,6 @@ void test_LayeredLayout() {
   CHECK(contains_box(right_grouped.clusters[0].bounds, right_grouped.nodes[g1].bounds));
   CHECK(contains_box(right_grouped.clusters[1].bounds, right_grouped.clusters[0].bounds));
   CHECK((right_grouped.clusters[0].bounds & right_grouped.nodes[outside].bounds).empty());
+  CHECK((center_y(right_grouped.nodes[g1].bounds) == center_y(right_grouped.nodes[g2].bounds)));
+  CHECK((center_y(right_grouped.nodes[g1].bounds) == center_y(right_grouped.nodes[outside].bounds)));
 }

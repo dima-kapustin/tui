@@ -428,6 +428,7 @@ std::optional<DiagramScene> parse_sequence(Source const &source) {
       auto const row_y = y;
       auto const from_x = model.participants[row.from].x;
       auto const to_x = model.participants[row.to].x;
+      auto const source_active = row.deactivate_from or not activation_depth[row.from].empty();
       if (row.deactivate_from) {
         deactivate(row.from, row_y);
       }
@@ -455,6 +456,7 @@ std::optional<DiagramScene> parse_sequence(Source const &source) {
         line.label_position = { std::min(from_x, to_x) + std::abs(to_x - from_x) / 2 - label_width / 2, row_y - 1 };
         line.over_boxes = true;
         line.head_at_edge = target_active;
+        line.tail_at_edge = source_active;
         scene.lines.push_back(std::move(line));
         y = row_y + 2;
       }

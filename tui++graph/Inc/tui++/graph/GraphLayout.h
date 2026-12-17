@@ -26,6 +26,7 @@ struct LayoutOptions {
   int max_edge_label_width = 0;
   bool rounded_nodes = false;
   bool rounded_edges = false;
+  bool curved_edges = false;
   int node_hpad = 1;
   int node_spacing = 2;
   int layer_spacing = 3;

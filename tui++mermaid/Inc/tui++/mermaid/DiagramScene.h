@@ -62,9 +62,11 @@ struct DiagramLine {
   // Sequence messages paint above the activation bars; other lines sit
   // under the boxes so a box clips the line at its border.
   bool over_boxes = false;
-  // The head marker extends half a cell past its endpoint cell centre to reach
-  // an activation bar's edge.
+  // A line end that meets an activation bar reaches its edge instead of the
+  // lifeline cell centre: the head marker extends half a cell and the tail is
+  // trimmed half a cell.
   bool head_at_edge = false;
+  bool tail_at_edge = false;
   // Sequence lifelines use the softer lifeline color.
   bool lifeline = false;
   // Gantt grid lines use the grid color.

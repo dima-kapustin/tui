@@ -47,8 +47,9 @@ tui++mermaid/
 - `DiagramView`'s delegate paints the scene's cell coordinates through
   `Graphics`, scaled by the text metrics (1x1 on text, the cell size in pixels
   on sixel), so one paint path serves both backends: boxes (rect, rounded,
-  diamond, circle, hexagon, cylinder, parallelogram, stadium, note, frame),
-  connectors with end markers and line styles, filled bars/rasters, pie discs
+  diamond, circle, hexagon, cylinder, parallelogram, stadium, note, frame,
+  activation), connectors with end markers and line styles, filled bars/rasters,
+  pie discs
   (70%-tinted palette wedges, a border ring and radial separators), pixel
   ellipses for circle boxes, chamfered frame-title tabs, curved and slanted
   connectors, and labels.
@@ -64,7 +65,14 @@ tui++mermaid/
   `--o`, `--x`, inline `-- text -->` and pipe `-->|text|` labels, chains, `&`
   groups), nested `subgraph` clusters, `classDef` / `class` / `style` /
   `linkStyle`, `%%` comments, `%%{init}%%` directives, frontmatter, directions
-  TD/TB/LR/RL/BT.
+  TD/TB/LR/RL/BT. The layered layout follows Mermaid's dagre pipeline: label
+  dummies, clusters owning their touching dummy chains in contiguous ordering
+  blocks, Brandes-Kopf compaction and member-box cluster bounds with a centred
+  title. Connectors follow a D3 `curveBasis` spline through their route
+  waypoints (`curved_edges`; two-point routes stay straight) with arrowheads
+  at the node outline, approximated on the cell grid with rounded corner
+  glyphs. Circle nodes are two cells wide per row so the pixel outline stays
+  round.
 - `classDiagram`: classes with members and `<<annotations>>`, namespaces,
   relationship connectors (`<|--`, `--|>`, `*--`, `o--`, `-->`, `..>`, ...)
   with labels; `classDef` / `cssClass` / `style`.
@@ -87,9 +95,11 @@ tui++mermaid/
   arrows (`->>`, `-->>`, `->`, `-->`, `-x`, `--)` and variants), `+`/`-`
   activations, `activate`/`deactivate`, notes (over/left/right), frames
   (`loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`/`option`, `break`,
-  `rect rgb(...)`, `box`), self messages, `destroy`. Frame kinds draw on a
-  chamfered tab in the frame's top-left corner. `zenuml` is accepted as a
-  basic message adapter.
+  `rect rgb(...)`, `box`), self messages, `destroy`. Activation bars are
+  bordered; on the pixel backend their top and bottom edges meet the first and
+  last message lines, incoming arrows end on the bar edge and outgoing lines
+  start there. Frame kinds draw on a chamfered tab in the frame's top-left
+  corner. `zenuml` is accepted as a basic message adapter.
 - `gantt`: dateFormat/axisFormat, sections, tasks with id/tags/dates/durations
   and `after` dependencies, milestones, done/active/crit tags.
 - `timeline`, `journey`, `mindmap` (radial layout around a circled root:
@@ -106,7 +116,8 @@ tui++mermaid/
   `DiagramView.Frame.TitleBackgroundColor`,
   `DiagramView.Lifeline.Color`, `DiagramView.Note.BorderColor`,
   `DiagramView.Note.BackgroundColor`, `DiagramView.Activation.BackgroundColor`,
-  `DiagramView.Bar.Color`, `DiagramView.Bar.SecondaryColor` and
+  `DiagramView.Activation.BorderColor`, `DiagramView.Bar.Color`,
+  `DiagramView.Bar.SecondaryColor` and
   `DiagramView.PaletteColor1..8`. The palette colors outlines, labels and chart
   fills; a palette box takes its border color with a 15% tinted fill over the
   document face, and solid boxes fill with the palette color itself (gantt
@@ -117,7 +128,8 @@ tui++mermaid/
   mindmap colours the root and each top-level branch sequentially for box
   borders, 15%-tinted fills and connectors. The keys have
   built-in defaults in `TextTheme::init_component_defaults`, blocks in all four
-  `.tui/laf/{text,sixel}/{light,dark}.tui` files and checks in `test_Theme`.
+  `.tui/laf/{text,sixel}/{light,dark}.tui` files and checks in
+  `test_MermaidTheme`.
   The component has no face keys of its own: `MarkdownView` syncs the
   document's face onto the child, so an unstyled diagram blends into the
   document.

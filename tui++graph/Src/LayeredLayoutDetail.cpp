@@ -297,12 +297,6 @@ void assign_ports(Graph const &graph, LayoutOptions const &options,
 	}
 }
 
-Rectangle cluster_label_bounds(Rectangle const &bounds, std::string_view label) {
-	auto const width = graph_label_width(label, std::max(0, bounds.width - 4));
-	return Rectangle{bounds.x + 1, bounds.y + 1,
-					 std::min(std::max(1, bounds.width - 2), width + 3), 1};
-}
-
 std::vector<Point> self_loop_route(Rectangle const &box) {
 	auto const mid_y = box.y + box.height / 2;
 	auto const mid_x = box.x + box.width / 2;

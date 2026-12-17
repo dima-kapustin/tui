@@ -65,9 +65,9 @@ struct GraphSceneNode {
   int palette = -1;
 };
 
-// One orthogonal edge route in grid units: `points` are the cell coordinates
-// of the route, the first cell outside the source box and the last outside
-// the target box. A label sits on a pill around `label_position` (the text's
+// One edge route in grid units: `points` are the routed cell coordinates from
+// the source outline to the target outline, including any label or bend
+// waypoints. A label sits on a pill around `label_position` (the text's
 // top-left cell); the pill adds GRAPH_EDGE_LABEL_PADDING cells on each side.
 // `head` marks the target end and `tail` the source end.
 struct GraphSceneEdge {
@@ -76,6 +76,10 @@ struct GraphSceneEdge {
   GraphEdgeHead tail = GraphEdgeHead::NONE;
   GraphEdgeLine line = GraphEdgeLine::SOLID;
   bool rounded = false;
+  // Curved connectors paint a uniform cubic B-spline through the route
+  // points (two points stay straight); cell delegates draw a rounded
+  // 4-connected approximation of the sampled path.
+  bool curved = false;
   std::optional<Color> color;
   std::string label;
   Point label_position { };
@@ -87,8 +91,8 @@ struct GraphSceneEdge {
 };
 
 // A named boundary around a group of nodes (a subgraph). The bounds enclose
-// the member boxes; the label sits on the top border row, starting two cells
-// in from the left edge. The delegates paint it in the view's edge color.
+// the member boxes; the label sits centred on the top border row. The
+// delegates paint it in the view's edge color.
 struct GraphSceneCluster {
   Rectangle bounds;
   std::string label;

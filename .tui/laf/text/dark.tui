@@ -781,6 +781,7 @@ DiagramView {
         TitleBackgroundColor: Overlay
     }
     Activation {
+        BorderColor: Muted
         BackgroundColor: Overlay
     }
     Lifeline {

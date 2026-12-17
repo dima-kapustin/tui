@@ -317,17 +317,6 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 	for (auto const &box : placement.nodes) {
 		add_obstacle(box);
 	}
-	for (auto const &placement_cluster : placement.clusters) {
-		if (placement_cluster.cluster >= graph.get_clusters().size()) {
-			continue;
-		}
-		auto const &cluster = graph.get_clusters()[placement_cluster.cluster];
-		auto const label = cluster.label.empty() ? cluster.id : cluster.label;
-		if (not label.empty()) {
-			add_obstacle(detail::cluster_label_bounds(placement_cluster.bounds,
-													  label));
-		}
-	}
 	auto router = std::optional<EdgeRouter>{};
 
 	for (auto i = std::size_t{0}; i < edges.size(); ++i) {
@@ -387,6 +376,7 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 		scene_edge.tail = edge.tail.value_or(GraphEdgeHead::NONE);
 		scene_edge.line = edge.line.value_or(GraphEdgeLine::SOLID);
 		scene_edge.rounded = options.rounded_edges;
+		scene_edge.curved = options.curved_edges;
 		scene_edge.label = detail::flatten_edge_label(edge.label);
 		scene_edge.label_max_width = options.max_edge_label_width;
 		scene_edge.source_node = node_scene_indices[edge.from];

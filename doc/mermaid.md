@@ -88,9 +88,14 @@ out with `LayeredLayout` and paint it through `GraphView`. The scene families
 (sequenceDiagram, gantt, timeline, journey, mindmap, pie, quadrantChart,
 xychart-beta, radar-beta, sankey-beta, treemap-beta, kanban, packet-beta) lay
 out a `DiagramScene` and paint it through `DiagramView`. ZenUML is accepted as
-a basic message adapter. Mindmap lays its tree out radially around a circled
-root, with rounded boxes coloured per top-level branch and curved connectors;
-sequence frames sit under a chamfered title tab in the frame's top-left corner.
+a basic message adapter. Flowchart and graph connectors follow a D3 `curveBasis`
+spline through the layout's dummy and label waypoints (straight for two-point
+routes), with arrowheads meeting the node shape outline and the text backend
+approximating the same route on the cell grid. Mindmap lays its tree out
+radially around a circled root, with rounded boxes coloured per top-level
+branch and curved connectors; sequence activation bars carry a border whose
+top and bottom edges meet the first and last message lines, and sequence
+frames sit under a chamfered title tab in the frame's top-left corner.
 
 Both views paint through `Graphics` scaled by the text metrics (cells on the
 text backend, pixels on sixel), so one delegate path serves both backends.
@@ -102,7 +107,8 @@ text backend, pixels on sixel), so one delegate path serves both backends.
 `DiagramView.Pie.BorderColor`, `DiagramView.Frame.BorderColor`,
 `DiagramView.Frame.TitleBackgroundColor`, `DiagramView.Lifeline.Color`,
 `DiagramView.Note.BorderColor`, `DiagramView.Note.BackgroundColor`,
-`DiagramView.Activation.BackgroundColor`, `DiagramView.Bar.Color`,
+`DiagramView.Activation.BackgroundColor`, `DiagramView.Activation.BorderColor`,
+`DiagramView.Bar.Color`,
 `DiagramView.Bar.SecondaryColor` and `DiagramView.PaletteColor1..8` (the
 palette for participants, gantt sections, bars and chart fills; palette boxes
 take the palette border with a 15% tinted fill over the document face). Pie
