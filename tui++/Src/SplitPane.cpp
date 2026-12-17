@@ -218,6 +218,10 @@ bool SplitPane::can_drag() const {
 
 void SplitPane::set_divider_location(int location) {
   location = snap_location(location);
+  // An explicit location is authoritative: the next layout keeps it as given
+  // instead of reinterpreting it against the old extent, which on a backend
+  // switch (cells to pixels) would read as a collapsed trailing side.
+  this->location_overridden = true;
   if (this->divider_location == location) {
     return;
   }
@@ -576,6 +580,7 @@ void SplitPane::layout_split() {
       trailing->set_bounds(x0, y0, width, height);
     }
     this->last_extent = horizontal ? width : height;
+    this->location_overridden = false;
     return;
   }
 
@@ -584,8 +589,9 @@ void SplitPane::layout_split() {
   auto available = std::max(0, extent - divider);
 
   // A resize shares its delta through the weight, but a side the user
-  // collapsed stays collapsed and keeps the divider at its edge.
-  if (this->last_extent >= 0 and this->last_extent != extent) {
+  // collapsed stays collapsed and keeps the divider at its edge. A location
+  // set explicitly since the last layout is kept as given.
+  if (this->last_extent >= 0 and this->last_extent != extent and not this->location_overridden) {
     auto last_available = std::max(0, this->last_extent - divider);
     if (this->divider_location <= 0) {
       this->divider_location = 0;
@@ -597,6 +603,7 @@ void SplitPane::layout_split() {
       this->divider_location = snap_location(this->divider_location);
     }
   }
+  this->location_overridden = false;
   this->last_extent = extent;
 
   auto location = std::clamp(this->divider_location, 0, available);

@@ -5,6 +5,7 @@
 #include <tui++/graph/GraphHighlight.h>
 #include <tui++/lookandfeel/ComponentUI.h>
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -43,6 +44,10 @@ public:
     Color edge_label_background;
     Color selection_background;
     Color selection_foreground;
+    std::array<std::optional<Color>, 8> palette;
+    Color cluster_background;
+    Color cluster_border;
+    Color cluster_foreground;
   };
 
   struct NodeLook {

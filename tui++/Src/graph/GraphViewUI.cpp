@@ -35,6 +35,13 @@ Stroke text_stroke(Stroke stroke) {
   }
 }
 
+Color blend(Color const &base, Color const &accent, double amount) {
+  auto const mix = [amount](uint8_t a, uint8_t b) {
+    return uint8_t(std::lround(double(a) * (1.0 - amount) + double(b) * amount));
+  };
+  return Color { mix(base.red(), accent.red()), mix(base.green(), accent.green()), mix(base.blue(), accent.blue()) };
+}
+
 int stroke_rank(Stroke stroke) {
   switch (stroke) {
   case Stroke::DOUBLE:
@@ -56,8 +63,10 @@ struct EdgeCell {
   bool conflict = false;
   bool rounded = false;
   Stroke stroke = Stroke::LIGHT;
+  GraphEdgeLine line = GraphEdgeLine::SOLID;
   bool highlighted = false;
   int arrow = -1; // 0 north, 1 east, 2 south, 3 west
+  GraphEdgeHead head = GraphEdgeHead::ARROW;
   std::optional<Color> arrow_color;
 };
 
@@ -81,6 +90,24 @@ Char horizontal_glyph(Stroke stroke) {
   default:
     return Symbols::HORIZONTAL_LIGHT;
   }
+}
+
+// A straight edge cell of a dashed or dotted edge: Unicode has no dashed
+// corners or junctions, so only the straight runs carry the dash glyphs.
+Char dashed_horizontal_glyph(Stroke stroke, GraphEdgeLine line) {
+  auto const heavy = stroke == Stroke::HEAVY or stroke == Stroke::BOLD;
+  if (line == GraphEdgeLine::DOTTED) {
+    return heavy ? Symbols::HORIZONTAL_HEAVY_TRIPLE_DASH : Symbols::HORIZONTAL_LIGHT_TRIPLE_DASH;
+  }
+  return heavy ? Symbols::HORIZONTAL_HEAVY_DOUBLE_DASH : Symbols::HORIZONTAL_LIGHT_DOUBLE_DASH;
+}
+
+Char dashed_vertical_glyph(Stroke stroke, GraphEdgeLine line) {
+  auto const heavy = stroke == Stroke::HEAVY or stroke == Stroke::BOLD;
+  if (line == GraphEdgeLine::DOTTED) {
+    return heavy ? Symbols::VERTICAL_HEAVY_TRIPLE_DASH : Symbols::VERTICAL_LIGHT_TRIPLE_DASH;
+  }
+  return heavy ? Symbols::VERTICAL_HEAVY_DOUBLE_DASH : Symbols::VERTICAL_LIGHT_DOUBLE_DASH;
 }
 
 Char corner_glyph(std::uint8_t mask, Stroke stroke, bool rounded) {
@@ -187,11 +214,12 @@ Char edge_glyph(EdgeCell const &cell) {
   if (mask == 0) {
     return Char { ' ' };
   }
+  auto const dashed = cell.line == GraphEdgeLine::DASHED or cell.line == GraphEdgeLine::DOTTED;
   if (mask == (NORTH_BIT | SOUTH_BIT)) {
-    return vertical_glyph(cell.stroke);
+    return dashed and cell.stroke != Stroke::DOUBLE ? dashed_vertical_glyph(cell.stroke, cell.line) : vertical_glyph(cell.stroke);
   }
   if (mask == (EAST_BIT | WEST_BIT)) {
-    return horizontal_glyph(cell.stroke);
+    return dashed and cell.stroke != Stroke::DOUBLE ? dashed_horizontal_glyph(cell.stroke, cell.line) : horizontal_glyph(cell.stroke);
   }
   if (mask == (NORTH_BIT | EAST_BIT) or mask == (NORTH_BIT | WEST_BIT) or
       mask == (SOUTH_BIT | EAST_BIT) or mask == (SOUTH_BIT | WEST_BIT)) {
@@ -225,6 +253,16 @@ Char arrow_glyph(int direction) {
   }
 }
 
+Char head_glyph(int direction, GraphEdgeHead head) {
+  if (head == GraphEdgeHead::CIRCLE) {
+    return Symbols::CIRCLE_WHITE;
+  }
+  if (head == GraphEdgeHead::CROSS) {
+    return Symbols::MULTIPLICATION_SIGN;
+  }
+  return arrow_glyph(direction);
+}
+
 int direction_index(int dx, int dy) {
   if (dx > 0) {
     return 1;
@@ -239,7 +277,7 @@ int direction_index(int dx, int dy) {
 }
 
 void add_edge_cell(std::vector<EdgeCell> &grid, int width, int height, int x, int y, std::uint8_t mask,
-                   Color const &color, bool rounded, Stroke stroke, bool highlighted) {
+                   Color const &color, bool rounded, Stroke stroke, GraphEdgeLine line, bool highlighted) {
   if (x < 0 or y < 0 or x >= width or y >= height) {
     return;
   }
@@ -247,6 +285,7 @@ void add_edge_cell(std::vector<EdgeCell> &grid, int width, int height, int x, in
   if (cell.mask == 0) {
     cell.color = color;
     cell.stroke = stroke;
+    cell.line = line;
     cell.highlighted = highlighted;
     cell.conflict = false;
   } else if (highlighted != cell.highlighted) {
@@ -271,10 +310,10 @@ void add_edge_cell(std::vector<EdgeCell> &grid, int width, int height, int x, in
 
 void rasterize_edge(std::vector<EdgeCell> &grid, int width, int height, GraphSceneEdge const &edge,
                     GraphViewUI::EdgeLook const &look) {
-  if (edge.points.size() < 2) {
+  if (edge.points.size() < 2 or edge.line == GraphEdgeLine::INVISIBLE) {
     return;
   }
-  auto const stroke = text_stroke(look.stroke);
+  auto const stroke = text_stroke(edge.line == GraphEdgeLine::THICK ? Stroke::HEAVY : look.stroke);
   for (auto i = std::size_t { 0 }; i + 1 < edge.points.size(); ++i) {
     auto const &a = edge.points[i];
     auto const &b = edge.points[i + 1];
@@ -297,18 +336,20 @@ void rasterize_edge(std::vector<EdgeCell> &grid, int width, int height, GraphSce
       if (step < length) {
         mask |= dx > 0 ? EAST_BIT : dx < 0 ? WEST_BIT : dy > 0 ? SOUTH_BIT : NORTH_BIT;
       }
-      add_edge_cell(grid, width, height, x, y, mask, look.color, edge.rounded, stroke, look.highlighted);
+      add_edge_cell(grid, width, height, x, y, mask, look.color, edge.rounded, stroke, edge.line, look.highlighted);
     }
   }
-  if (edge.arrow and edge.points.size() >= 2) {
-    auto const &last = edge.points.back();
-    auto const &before = edge.points[edge.points.size() - 2];
-    if (last.x >= 0 and last.y >= 0 and last.x < width and last.y < height) {
-      auto &cell = grid[std::size_t(last.y) * std::size_t(width) + std::size_t(last.x)];
-      cell.arrow = direction_index(last.x - before.x, last.y - before.y);
-      cell.arrow_color = look.color;
+  auto const place_head = [&](Point const &cell_point, Point const &before, GraphEdgeHead head) {
+    if (head == GraphEdgeHead::NONE or cell_point.x < 0 or cell_point.y < 0 or cell_point.x >= width or cell_point.y >= height) {
+      return;
     }
-  }
+    auto &cell = grid[std::size_t(cell_point.y) * std::size_t(width) + std::size_t(cell_point.x)];
+    cell.arrow = direction_index(cell_point.x - before.x, cell_point.y - before.y);
+    cell.head = head;
+    cell.arrow_color = look.color;
+  };
+  place_head(edge.points.back(), edge.points[edge.points.size() - 2], edge.head);
+  place_head(edge.points.front(), edge.points[1], edge.tail);
 }
 
 // Draws one rendered label line, appending the ellipsis cell in its own color
@@ -346,17 +387,72 @@ void paint_edge(Graphics &g, GraphSceneEdge const &edge, GraphViewUI::EdgeLook c
   }
 }
 
+// Paints a node outline after the box is filled: the shapes the text backend
+// can spell in cells replace the square corners with slanted or rounded ones;
+// the sixel delegate draws the true polygons.
+void draw_node_outline(Graphics &g, Rectangle const &bounds, GraphNodeShape shape) {
+  switch (shape) {
+  case GraphNodeShape::ROUNDED:
+  case GraphNodeShape::CIRCLE:
+  case GraphNodeShape::STADIUM:
+  case GraphNodeShape::CYLINDER:
+    g.draw_rounded_rect(bounds);
+    return;
+  default:
+    break;
+  }
+  g.draw_rect(bounds);
+  if (bounds.width < 2 or bounds.height < 2) {
+    return;
+  }
+  auto corner = [&](int x, int y, char32_t glyph) {
+    g.draw_char(Char { glyph }, x, y);
+  };
+  auto const left = bounds.x;
+  auto const right = bounds.x + bounds.width - 1;
+  auto const top = bounds.y;
+  auto const bottom = bounds.y + bounds.height - 1;
+  switch (shape) {
+  case GraphNodeShape::DIAMOND:
+  case GraphNodeShape::HEXAGON:
+    corner(left, top, U'╱');
+    corner(right, top, U'╲');
+    corner(left, bottom, U'╲');
+    corner(right, bottom, U'╱');
+    return;
+  case GraphNodeShape::PARALLELOGRAM:
+    corner(left, top, U'╱');
+    corner(right, bottom, U'╱');
+    return;
+  default:
+    return;
+  }
+}
+
 void paint_node(Graphics &g, GraphSceneNode const &node, GraphViewUI::NodeLook const &look, GraphViewUI::Colors const &colors) {
   g.set_background_color(look.background);
   g.set_foreground_color(look.border);
   g.set_stroke(text_stroke(look.border_stroke));
   g.fill_rect(node.bounds);
-  if (node.rounded) {
-    g.draw_rounded_rect(node.bounds);
-  } else {
-    g.draw_rect(node.bounds);
-  }
+  draw_node_outline(g, node.bounds, node.shape);
   paint_node_label(g, node, false, look.foreground, colors.ellipsis, look.background);
+}
+
+void paint_clusters(Graphics &g, GraphScene const &scene, GraphViewUI::Colors const &colors) {
+  for (auto const &cluster : scene.clusters) {
+    if (cluster.bounds.width < 2 or cluster.bounds.height < 2) {
+      continue;
+    }
+    g.set_foreground_color(colors.cluster_border);
+    g.set_stroke(Stroke::LIGHT);
+    g.draw_rect(cluster.bounds);
+    if (not cluster.label.empty()) {
+      auto const label = elide_label(cluster.label, std::max(0, cluster.bounds.width - 4));
+      g.set_background_color(colors.cluster_background);
+      g.set_foreground_color(colors.cluster_foreground);
+      g.draw_string(label.text, cluster.bounds.x + 2, cluster.bounds.y + 1);
+    }
+  }
 }
 
 void paint_selection(Graphics &g, GraphView const &view, GraphViewUI::Colors const &colors) {
@@ -409,11 +505,7 @@ void paint_hover(Graphics &g, GraphView const &view, GraphViewUI::Colors const &
     g.set_foreground_color(border);
     g.set_stroke(Stroke::LIGHT);
     g.fill_rect(expanded);
-    if (node.rounded) {
-      g.draw_rounded_rect(expanded);
-    } else {
-      g.draw_rect(expanded);
-    }
+    draw_node_outline(g, expanded, node.shape);
     paint_node_label(g, node, true, foreground, selected ? foreground : colors.ellipsis, background);
   } else if (target.kind == GraphView::LabelKind::EDGE and target.index < scene->edges.size()) {
     auto const &edge = scene->edges[target.index];
@@ -422,7 +514,7 @@ void paint_hover(Graphics &g, GraphView const &view, GraphViewUI::Colors const &
     }
     auto const expanded = graph_edge_label_expanded_bounds(edge);
     auto const background = selected ? colors.selection_background : colors.hover_background;
-    auto const color = selected ? colors.selection_foreground : edge.color.value_or(colors.edge);
+    auto const color = selected ? colors.selection_foreground : colors.node_foreground;
     g.set_background_color(background);
     g.fill_rect(expanded);
     for (auto const &line : graph_edge_label_lines(edge, true)) {
@@ -471,8 +563,19 @@ GraphViewUI::Colors GraphViewUI::get_colors(Component const &c) const {
       LookAndFeel::get<std::optional<Color>>(&c, "GraphView.SelectionBackgroundColor").value_or(background);
   auto const selection_foreground =
       LookAndFeel::get<std::optional<Color>>(&c, "GraphView.SelectionForegroundColor").value_or(foreground);
+  auto const cluster_background =
+      LookAndFeel::get<std::optional<Color>>(&c, "GraphView.Cluster.BackgroundColor").value_or(background);
+  auto const cluster_border =
+      LookAndFeel::get<std::optional<Color>>(&c, "GraphView.Cluster.BorderColor").value_or(edge);
+  auto const cluster_foreground =
+      LookAndFeel::get<std::optional<Color>>(&c, "GraphView.Cluster.ForegroundColor").value_or(foreground);
+  auto palette = std::array<std::optional<Color>, 8> { };
+  for (auto i = std::size_t { 0 }; i < palette.size(); ++i) {
+    palette[i] = LookAndFeel::get<std::optional<Color>>(&c, "GraphView.PaletteColor" + std::to_string(i + 1));
+  }
   return { background, foreground, node_border, node_background, node_foreground, edge, edge_overlap, ellipsis,
-           hover_background, hover_border, edge_label_background, selection_background, selection_foreground };
+           hover_background, hover_border, edge_label_background, selection_background, selection_foreground, palette,
+           cluster_background, cluster_border, cluster_foreground };
 }
 
 GraphHighlightStyle GraphViewUI::get_highlight_style(Component const &c) const {
@@ -501,11 +604,24 @@ GraphHighlightStyle GraphViewUI::get_highlight_style(Component const &c) const {
 }
 
 Color GraphViewUI::node_border_color(GraphSceneNode const &node, Colors const &colors) {
-  return node.border_color.value_or(colors.node_border);
+  if (node.border_color) {
+    return *node.border_color;
+  }
+  if (node.palette >= 0) {
+    return colors.palette[std::size_t(node.palette) % colors.palette.size()].value_or(colors.node_border);
+  }
+  return colors.node_border;
 }
 
 Color GraphViewUI::node_background_color(GraphSceneNode const &node, Colors const &colors) {
-  return node.background_color.value_or(colors.node_background);
+  if (node.background_color) {
+    return *node.background_color;
+  }
+  if (node.palette >= 0) {
+    auto const accent = colors.palette[std::size_t(node.palette) % colors.palette.size()].value_or(colors.node_border);
+    return blend(colors.background, accent, 0.15);
+  }
+  return colors.node_background;
 }
 
 Color GraphViewUI::node_foreground_color(GraphSceneNode const &node, Colors const &colors) {
@@ -518,7 +634,8 @@ Color GraphViewUI::edge_color(GraphSceneEdge const &edge, Colors const &colors) 
 
 GraphViewUI::NodeLook GraphViewUI::node_look(GraphView const &view, GraphSceneNode const &node, std::size_t index,
                                               Colors const &colors, GraphHighlightStyle const &highlight) const {
-  auto look = NodeLook { Stroke::LIGHT, node_border_color(node, colors), node_background_color(node, colors),
+  auto const border_stroke = node.palette >= 0 ? Stroke::HEAVY : Stroke::LIGHT;
+  auto look = NodeLook { border_stroke, node_border_color(node, colors), node_background_color(node, colors),
                         node_foreground_color(node, colors) };
   if (view.is_node_highlighted(index)) {
     look.border_stroke = highlight.node_border_stroke;
@@ -535,7 +652,7 @@ GraphViewUI::NodeLook GraphViewUI::node_look(GraphView const &view, GraphSceneNo
 GraphViewUI::EdgeLook GraphViewUI::edge_look(GraphView const &view, GraphSceneEdge const &edge, std::size_t index,
                                               Colors const &colors, GraphHighlightStyle const &highlight) const {
   auto const base_color = edge_color(edge, colors);
-  auto look = EdgeLook { Stroke::LIGHT, base_color, colors.edge_label_background, base_color };
+  auto look = EdgeLook { Stroke::LIGHT, base_color, colors.edge_label_background, colors.node_foreground };
   if (view.get_pending_edge() == GraphView::LabelTarget { GraphView::LabelKind::EDGE, index }) {
     look.stroke = Stroke::HEAVY;
     look.color = colors.hover_border;
@@ -576,24 +693,44 @@ void GraphViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
     }
   }
 
+  for (auto const &cluster : scene->clusters) {
+    if (cluster.bounds.width < 2 or cluster.bounds.height < 2) {
+      continue;
+    }
+    g.set_background_color(colors.cluster_background);
+    g.fill_rect(cluster.bounds);
+  }
+  auto const cell_background = [&](int x, int y) {
+    for (auto const &cluster : scene->clusters) {
+      if (cluster.bounds.width >= 2 and cluster.bounds.height >= 2 and cluster.bounds.contains(x, y)) {
+        return colors.cluster_background;
+      }
+    }
+    return colors.background;
+  };
   g.set_background_color(colors.background);
   for (auto y = 0; y < height; ++y) {
     for (auto x = 0; x < width; ++x) {
       auto const &cell = grid[std::size_t(y) * std::size_t(width) + std::size_t(x)];
       if (cell.arrow >= 0) {
+        g.set_background_color(cell_background(x, y));
         g.set_foreground_color(cell.arrow_color.value_or(cell.color.value_or(colors.edge)));
-        g.draw_char(arrow_glyph(cell.arrow), x, y);
+        g.draw_char(head_glyph(cell.arrow, cell.head), x, y);
         continue;
       }
       if (cell.mask == 0) {
         continue;
       }
+      g.set_background_color(cell_background(x, y));
       g.set_foreground_color(cell.conflict ? colors.edge_overlap : cell.color.value_or(colors.edge));
 
       g.draw_char(edge_glyph(cell), x, y);
     }
   }
 
+  // The cluster borders sit over the edge cells they share a cell with, so an
+  // edge leaving a subgraph reads as crossing its boundary.
+  paint_clusters(g, *scene, colors);
   for (auto i = std::size_t { 0 }; i < scene->edges.size(); ++i) {
     paint_edge(g, scene->edges[i], edge_look(view, scene->edges[i], i, colors, highlight), colors);
   }

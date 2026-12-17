@@ -61,6 +61,9 @@
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/markdown/Outline.h>
+#if defined(TUI_DEMO_MERMAID)
+#include <tui++/mermaid/MermaidPlugin.h>
+#endif
 #include <tui++/terminal/Terminal.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
 #include <tui++/tree/DefaultTreeModel.h>
@@ -152,6 +155,68 @@ auto view = make_component<MarkdownView>();
 view->set_base_path("assets");
 view->set_markdown(source);
 view->select_all();
+```
+
+### Diagrams
+
+A ```mermaid fence is claimed by the mermaid block plugin: the diagram draws
+in place of the code block, and copy still writes the fence's source.
+
+```mermaid
+flowchart TD
+  A[Start] --> B{Is it?}
+  B -->|yes| C[Run]
+  B -->|no| D[Stop]
+  subgraph loop[Retry loop]
+    C -.-> E((Again))
+    E --> B
+  end
+```
+
+```mermaid
+sequenceDiagram
+  participant A as Alice
+  participant B as Bob
+  A->>+B: Hello Bob
+  B-->>-A: Hi Alice
+  Note over A,B: a note
+  alt is well
+    A->>B: good
+  else is sick
+    A->>B: not good
+  end
+```
+
+```mermaid
+gantt
+  title A release plan
+  dateFormat YYYY-MM-DD
+  section Build
+    Core           :a1, 2024-01-01, 10d
+    Plugins        :after a1, 8d
+  section Ship
+    Milestone      : milestone, 2024-01-20, 0d
+    Review         : crit, active, 2024-01-20, 5d
+```
+
+```mermaid
+pie showData
+  title Diagram families
+  "Graph" : 8
+  "Sequence" : 4
+  "Charts" : 7
+```
+
+```mermaid
+mindmap
+  root((mermaid))
+    Graph family
+      flowchart
+      classDiagram
+    Scene family
+      sequenceDiagram
+      gantt
+      pie
 ```
 
 ---
@@ -673,6 +738,9 @@ void build_markdown_content(DemoPage &page, std::shared_ptr<DemoState> const &st
   state->view = view;
   view->set_name("markdown view");
   view->set_base_path(std::move(base_path));
+#if defined(TUI_DEMO_MERMAID)
+  view->add_block_plugin(mermaid::create_mermaid_plugin());
+#endif
 
   auto pane = make_component<ScrollPane>();
   state->pane = pane;

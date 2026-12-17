@@ -302,9 +302,9 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 								  viewport.width + 2 * WINDOW_ROUTE_PADDING,
 								  viewport.height + 2 * WINDOW_ROUTE_PADDING};
 	auto obstacles = std::vector<Rectangle>{};
-	for (auto const &box : placement.nodes) {
+	auto const add_obstacle = [&](Rectangle const &box) {
 		if (not box.intersects(padded)) {
-			continue;
+			return;
 		}
 		auto clipped = box & padded;
 		if (clipped.width > 0 and clipped.height > 0) {
@@ -312,6 +312,20 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 				offset_point(Point{clipped.x, clipped.y}, padded);
 			obstacles.push_back(
 				Rectangle{origin.x, origin.y, clipped.width, clipped.height});
+		}
+	};
+	for (auto const &box : placement.nodes) {
+		add_obstacle(box);
+	}
+	for (auto const &placement_cluster : placement.clusters) {
+		if (placement_cluster.cluster >= graph.get_clusters().size()) {
+			continue;
+		}
+		auto const &cluster = graph.get_clusters()[placement_cluster.cluster];
+		auto const label = cluster.label.empty() ? cluster.id : cluster.label;
+		if (not label.empty()) {
+			add_obstacle(detail::cluster_label_bounds(placement_cluster.bounds,
+													  label));
 		}
 	}
 	auto router = std::optional<EdgeRouter>{};
@@ -365,7 +379,13 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 		}
 		auto scene_edge = GraphSceneEdge{};
 		scene_edge.points = clipped.points;
-		scene_edge.arrow = graph.is_directed() and clipped.reaches_target;
+		auto const default_head =
+			graph.is_directed() ? GraphEdgeHead::ARROW : GraphEdgeHead::NONE;
+		scene_edge.head = clipped.reaches_target
+							  ? edge.head.value_or(default_head)
+							  : GraphEdgeHead::NONE;
+		scene_edge.tail = edge.tail.value_or(GraphEdgeHead::NONE);
+		scene_edge.line = edge.line.value_or(GraphEdgeLine::SOLID);
 		scene_edge.rounded = options.rounded_edges;
 		scene_edge.label = detail::flatten_edge_label(edge.label);
 		scene_edge.label_max_width = options.max_edge_label_width;
@@ -375,6 +395,23 @@ WindowedScene WindowedLayout::layout(Graph const &graph,
 		place_edge_label(scene_edge, result.scene.size);
 		result.scene.edges.push_back(std::move(scene_edge));
 		result.edge_indices.push_back(i);
+	}
+
+	// The placement is caller-supplied, so a stale cluster index is skipped;
+	// a cluster box that intersects the window is translated like a node box.
+	for (auto const &cluster : placement.clusters) {
+		if (cluster.cluster >= graph.get_clusters().size() or
+			not cluster.bounds.intersects(viewport)) {
+			continue;
+		}
+		auto const origin =
+			offset_point(Point{cluster.bounds.x, cluster.bounds.y}, viewport);
+		auto const &model = graph.get_clusters()[cluster.cluster];
+		auto scene_cluster = GraphSceneCluster{};
+		scene_cluster.bounds = Rectangle{origin.x, origin.y, cluster.bounds.width,
+										 cluster.bounds.height};
+		scene_cluster.label = model.label.empty() ? model.id : model.label;
+		result.scene.clusters.push_back(std::move(scene_cluster));
 	}
 
 	return result;

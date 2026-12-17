@@ -161,6 +161,17 @@ void test_resize_weight() {
   relayout(pane);
   layout(pane, 80, 10);
   assert(leading->get_bounds().width == 0);
+
+  // A backend switch rescales the screen units (cells to pixels); a location
+  // set in the new units must not read as a collapsed trailing side.
+  std::shared_ptr<Component> scaled_left;
+  std::shared_ptr<Component> scaled_right;
+  auto scaled = make_split(scaled_left, scaled_right);
+  scaled->set_divider_location(20);
+  layout(scaled, 40, 10);
+  scaled->set_divider_location(200);
+  layout(scaled, 400, 10);
+  assert(scaled->get_left_pane()->get_bounds().width == 200);
 }
 
 void test_one_touch() {

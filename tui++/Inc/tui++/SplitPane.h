@@ -180,6 +180,9 @@ private:
   // The extent and both restores the last layout left: the resize weight
   // compares against the extent, and a collapse remembers where to return.
   int last_extent = -1;
+  // set_divider_location since the last layout: the next layout keeps the
+  // location instead of scaling it against the old extent.
+  bool location_overridden = false;
   int leading_restore = 0;
   int trailing_restore = 0;
   // The pointer's offset inside the divider while it is dragged.

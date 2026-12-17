@@ -1,0 +1,129 @@
+# Mermaid diagrams in MarkdownView
+
+`tui++mermaid` is an extension plugin for `MarkdownView` (see
+`tui++mermaid/PLAN.md`): a fenced code block whose info word is `mermaid` is
+claimed through the generic `markdown::BlockPlugin` API and painted as a
+diagram instead of a code block. A block the parser declines stays a syntax
+highlighted code fence.
+
+Register the plugin once on a `MarkdownView`:
+
+```cpp
+#include <tui++/mermaid/MermaidPlugin.h>
+
+view->add_block_plugin(mermaid::create_mermaid_plugin());
+```
+
+The demo registers it on its Markdown page; open this file there with
+`File > Open` on either backend to see the diagrams below:
+
+```sh
+build/tui++demo/tui++demo.exe [text|sixel] --page markdown
+```
+
+## Examples
+
+```mermaid
+flowchart TD
+  A[Start] --> B{Is it?}
+  B -->|yes| C[Run]
+  B -->|no| D[Stop]
+  subgraph loop[Retry loop]
+    C -.-> E((Again))
+    E --> B
+  end
+```
+
+```mermaid
+sequenceDiagram
+  participant A as Alice
+  participant B as Bob
+  A->>+B: Hello Bob
+  B-->>-A: Hi Alice
+  Note over A,B: a note
+  alt is well
+    A->>B: good
+  else is sick
+    A->>B: not good
+  end
+```
+
+```mermaid
+gantt
+  title A release plan
+  dateFormat YYYY-MM-DD
+  section Build
+    Core           :a1, 2024-01-01, 10d
+    Plugins        :after a1, 8d
+  section Ship
+    Milestone      : milestone, 2024-01-20, 0d
+    Review         : crit, active, 2024-01-20, 5d
+```
+
+```mermaid
+pie showData
+  title Diagram families
+  "Graph" : 8
+  "Sequence" : 4
+  "Charts" : 7
+```
+
+```mermaid
+mindmap
+  root((mermaid))
+    Graph family
+      flowchart
+      classDiagram
+    Scene family
+      sequenceDiagram
+      gantt
+      pie
+```
+
+## Diagram families
+
+Graph-family diagrams (flowchart/graph, class, state, ER, requirement, C4,
+gitGraph, block-beta, architecture-beta) build a `tui::graph::Graph`, lay it
+out with `LayeredLayout` and paint it through `GraphView`. The scene families
+(sequenceDiagram, gantt, timeline, journey, mindmap, pie, quadrantChart,
+xychart-beta, radar-beta, sankey-beta, treemap-beta, kanban, packet-beta) lay
+out a `DiagramScene` and paint it through `DiagramView`. ZenUML is accepted as
+a basic message adapter.
+
+Both views paint through `Graphics` scaled by the text metrics (cells on the
+text backend, pixels on sixel), so one delegate path serves both backends.
+
+## Theme
+
+`DiagramView` reads the accent keys `DiagramView.Box.BorderColor`,
+`DiagramView.Line.Color`, `DiagramView.Grid.Color`, `DiagramView.Axis.Color`,
+`DiagramView.Pie.BorderColor`, `DiagramView.Frame.BorderColor`,
+`DiagramView.Frame.TitleBackgroundColor`, `DiagramView.Lifeline.Color`,
+`DiagramView.Note.BorderColor`, `DiagramView.Note.BackgroundColor`,
+`DiagramView.Activation.BackgroundColor`, `DiagramView.Bar.Color`,
+`DiagramView.Bar.SecondaryColor` and `DiagramView.PaletteColor1..8` (the
+palette for participants, gantt sections, bars and chart fills; palette boxes
+take the palette border with a 15% tinted fill over the document face). Pie
+scenes resolve their slices and legend chips through the categorical
+`GraphView.PaletteColor1..8` instead: slices are the palette color with a 70%
+tint over the document face, the disc ring and slice separators take
+`DiagramView.Pie.BorderColor`, and legend chips are solid palette squares. It
+has no face keys of its own: `MarkdownView` syncs the document face onto the
+child, so an unstyled diagram blends into the document.
+
+Because `MarkdownView` scopes its theme under `MarkdownView`, one stylesheet
+can style the diagrams of one view only; graph-family diagrams resolve the
+core `GraphView.*` block instead, with node colors from
+`GraphView.PaletteColor1..8` (border plus a 15% tinted fill) and subgraph
+boundaries from `GraphView.Cluster.BackgroundColor`, `.BorderColor` and
+`.ForegroundColor`:
+
+```
+MarkdownView {
+    DiagramView {
+        Box {
+            BorderColor: #123456
+        }
+    }
+}
+```

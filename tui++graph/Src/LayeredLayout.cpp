@@ -8,6 +8,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
+#include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +29,348 @@ struct PlacementResult {
 	GraphPlacement placement;
 	std::vector<SizedNode> sized;
 };
+
+struct Item {
+	bool cluster = false;
+	std::size_t index = 0;
+
+	friend bool operator==(Item const &, Item const &) = default;
+};
+
+// The cluster containment derived from the cluster node sets: a cluster whose
+// nodes a strict subset of another's nests inside it, so one node can sit in
+// nested subgraphs and each level gets its own column band.
+struct ClusterTree {
+	std::vector<std::vector<std::size_t>> members;
+	std::vector<std::size_t> parent;
+	std::vector<std::size_t> innermost;
+	std::vector<std::vector<std::size_t>> children;
+	std::vector<std::vector<std::size_t>> direct_nodes;
+	std::vector<std::size_t> root_clusters;
+	std::vector<std::size_t> root_nodes;
+	std::size_t depth = 0;
+};
+
+ClusterTree build_cluster_tree(Graph const &graph, std::size_t node_count) {
+	auto const &clusters = graph.get_clusters();
+	auto const count = clusters.size();
+	auto tree = ClusterTree{};
+	tree.members.resize(count);
+	tree.children.resize(count);
+	tree.direct_nodes.resize(count);
+	for (auto c = std::size_t{0}; c < count; ++c) {
+		for (auto node : clusters[c].nodes) {
+			if (node < node_count and
+				std::find(tree.members[c].begin(), tree.members[c].end(), node) ==
+					tree.members[c].end()) {
+				tree.members[c].push_back(node);
+			}
+		}
+	}
+	auto contains = [&](std::size_t cluster, std::size_t node) {
+		return std::find(tree.members[cluster].begin(),
+						 tree.members[cluster].end(),
+						 node) != tree.members[cluster].end();
+	};
+	tree.parent.assign(count, Graph::npos);
+	for (auto c = std::size_t{0}; c < count; ++c) {
+		// An empty cluster's set is a subset of every cluster; it stays a
+		// root and produces no box.
+		if (tree.members[c].empty()) {
+			continue;
+		}
+		auto best = Graph::npos;
+		for (auto d = std::size_t{0}; d < count; ++d) {
+			if (d == c or tree.members[d].size() <= tree.members[c].size()) {
+				continue;
+			}
+			auto subset = std::all_of(
+				tree.members[c].begin(), tree.members[c].end(),
+				[&](std::size_t node) { return contains(d, node); });
+			if (not subset) {
+				continue;
+			}
+			if (best == Graph::npos or
+				tree.members[d].size() < tree.members[best].size()) {
+				best = d;
+			}
+		}
+		tree.parent[c] = best;
+	}
+	for (auto c = std::size_t{0}; c < count; ++c) {
+		if (tree.parent[c] == Graph::npos) {
+			tree.root_clusters.push_back(c);
+		} else {
+			tree.children[tree.parent[c]].push_back(c);
+		}
+	}
+	tree.innermost.assign(node_count, Graph::npos);
+	for (auto node = std::size_t{0}; node < node_count; ++node) {
+		auto best = Graph::npos;
+		for (auto c = std::size_t{0}; c < count; ++c) {
+			if (not contains(c, node)) {
+				continue;
+			}
+			if (best == Graph::npos or
+				tree.members[c].size() < tree.members[best].size()) {
+				best = c;
+			}
+		}
+		tree.innermost[node] = best;
+		if (best == Graph::npos) {
+			tree.root_nodes.push_back(node);
+		} else {
+			tree.direct_nodes[best].push_back(node);
+		}
+	}
+	for (auto node = std::size_t{0}; node < node_count; ++node) {
+		auto chain = std::size_t{0};
+		for (auto c = tree.innermost[node]; c != Graph::npos;
+			 c = tree.parent[c]) {
+			++chain;
+		}
+		tree.depth = std::max(tree.depth, chain);
+	}
+	return tree;
+}
+
+// The cluster-aware placement: every node and every cluster owns one column
+// band across all layers, so cluster boundaries cannot overlap. Nested
+// clusters recurse into their parent's band.
+PlacementResult compute_clustered_placement(
+	Graph const &graph, LayoutOptions const &options,
+	std::vector<SizedNode> sized, std::vector<std::size_t> ranks,
+	std::vector<std::vector<std::size_t>> const &layers) {
+	auto const n = graph.get_nodes().size();
+	auto const count = graph.get_clusters().size();
+	auto const layer_count = layers.size();
+	constexpr int margin = 2;
+	// A cluster adds a border, a label row and an air cell on each side of its
+	// content; the extra top row keeps edge ports clear of the label.
+	constexpr int cluster_cross_pad = 2;
+	constexpr int cluster_border = 4;
+	constexpr int cluster_top_pad = 4;
+	auto const down = options.flow == FlowDirection::DOWN;
+	auto const cross_size = [&](std::size_t node) {
+		return down ? sized[node].width : sized[node].height;
+	};
+	auto const main_size = [&](std::size_t node) {
+		return down ? sized[node].height : sized[node].width;
+	};
+
+	auto const tree = build_cluster_tree(graph, n);
+	auto container_items = [&](std::optional<std::size_t> container) {
+		auto items = std::vector<Item>{};
+		if (container) {
+			for (auto cluster : tree.children[*container]) {
+				items.push_back({true, cluster});
+			}
+			for (auto node : tree.direct_nodes[*container]) {
+				items.push_back({false, node});
+			}
+		} else {
+			for (auto cluster : tree.root_clusters) {
+				items.push_back({true, cluster});
+			}
+			for (auto node : tree.root_nodes) {
+				items.push_back({false, node});
+			}
+		}
+		return items;
+	};
+	auto item_in = [&](std::optional<std::size_t> container,
+					   std::size_t node) -> std::optional<Item> {
+		auto inner = tree.innermost[node];
+		if (not container) {
+			if (inner == Graph::npos) {
+				return Item{false, node};
+			}
+			auto cluster = inner;
+			while (tree.parent[cluster] != Graph::npos) {
+				cluster = tree.parent[cluster];
+			}
+			return Item{true, cluster};
+		}
+		if (inner == Graph::npos) {
+			return std::nullopt;
+		}
+		auto cluster = inner;
+		while (cluster != Graph::npos and cluster != *container and
+			   tree.parent[cluster] != *container) {
+			cluster = tree.parent[cluster];
+		}
+		if (cluster == *container) {
+			return Item{false, node};
+		}
+		if (cluster == Graph::npos) {
+			return std::nullopt;
+		}
+		return Item{true, cluster};
+	};
+
+	// Every item owns one fixed-width column across all ranks: a node its own
+	// cross size, a cluster the sum of its items' columns plus the border and
+	// air on both sides.
+	std::function<int(Item)> item_width;
+	item_width = [&](Item item) -> int {
+		if (not item.cluster) {
+			return cross_size(item.index);
+		}
+		auto total = 0;
+		auto count = 0;
+		for (auto const &child : container_items(item.index)) {
+			total += item_width(child);
+			++count;
+		}
+		if (count == 0) {
+			return 0;
+		}
+		return total + (count - 1) * options.node_spacing + cluster_border;
+	};
+
+	struct Columns {
+		std::vector<Item> items;
+		std::vector<int> start;
+		std::vector<int> width;
+	};
+	auto layout_columns = [&](std::optional<std::size_t> container) {
+		auto columns = Columns{};
+		for (auto rank = std::size_t{0}; rank < layer_count; ++rank) {
+			for (auto node : layers[rank]) {
+				if (auto item = item_in(container, node)) {
+					if (std::find(columns.items.begin(), columns.items.end(),
+								  *item) == columns.items.end()) {
+						columns.items.push_back(*item);
+					}
+				}
+			}
+		}
+		columns.start.resize(columns.items.size());
+		columns.width.resize(columns.items.size());
+		auto x = 0;
+		for (auto i = std::size_t{0}; i < columns.items.size(); ++i) {
+			columns.width[i] = item_width(columns.items[i]);
+			columns.start[i] = x;
+			x += columns.width[i];
+			if (i + 1 < columns.items.size()) {
+				x += options.node_spacing;
+			}
+		}
+		return columns;
+	};
+
+	auto root_columns = layout_columns(std::nullopt);
+	auto cluster_columns = std::vector<Columns>(count);
+	for (auto c = std::size_t{0}; c < count; ++c) {
+		cluster_columns[c] = layout_columns(c);
+	}
+
+	auto node_cross = std::vector<int>(n, 0);
+	auto cluster_cross = std::vector<int>(count, 0);
+	auto cluster_width = std::vector<int>(count, 0);
+	std::function<void(Columns const &, int)> place_columns =
+		[&](Columns const &columns, int content_x) {
+			for (auto i = std::size_t{0}; i < columns.items.size(); ++i) {
+				auto const &item = columns.items[i];
+				auto const x = content_x + columns.start[i];
+				if (not item.cluster) {
+					node_cross[item.index] =
+						x + (columns.width[i] - cross_size(item.index)) / 2;
+				} else {
+					cluster_cross[item.index] = x;
+					cluster_width[item.index] = columns.width[i];
+					place_columns(cluster_columns[item.index],
+								  x + cluster_cross_pad);
+				}
+			}
+		};
+	place_columns(root_columns, margin);
+
+	auto node_main = std::vector<int>(n, 0);
+	auto cursor = margin + cluster_top_pad * int(tree.depth);
+	for (auto rank = std::size_t{0}; rank < layer_count; ++rank) {
+		auto layer_main = 0;
+		for (auto node : layers[rank]) {
+			layer_main = std::max(layer_main, main_size(node));
+		}
+		for (auto node : layers[rank]) {
+			node_main[node] =
+				cursor + (layer_main - main_size(node)) / 2;
+		}
+		// Every cluster owns rows above and below its member boxes; the gap
+		// keeps neighbours in consecutive layers apart.
+		cursor += layer_main + options.layer_spacing + 4;
+	}
+
+	auto cluster_top = std::vector<int>(count, 0);
+	auto cluster_bottom = std::vector<int>(count, 0);
+	auto cluster_valid = std::vector<bool>(count, false);
+	std::function<void(std::size_t)> measure_cluster =
+		[&](std::size_t c) {
+			auto top = std::numeric_limits<int>::max();
+			auto bottom = std::numeric_limits<int>::min();
+			for (auto node : tree.direct_nodes[c]) {
+				top = std::min(top, node_main[node]);
+				bottom =
+					std::max(bottom, node_main[node] + main_size(node));
+			}
+			for (auto child : tree.children[c]) {
+				measure_cluster(child);
+				if (not cluster_valid[child]) {
+					continue;
+				}
+				top = std::min(top, cluster_top[child]);
+				bottom = std::max(bottom, cluster_bottom[child]);
+			}
+			cluster_valid[c] = top != std::numeric_limits<int>::max();
+			if (cluster_valid[c]) {
+				cluster_top[c] = top - cluster_top_pad;
+				cluster_bottom[c] = bottom + 2;
+			}
+		};
+	for (auto c = std::size_t{0}; c < count; ++c) {
+		if (tree.parent[c] == Graph::npos) {
+			measure_cluster(c);
+		}
+	}
+
+	auto placement = GraphPlacement{};
+	placement.nodes.resize(n);
+	for (auto i = std::size_t{0}; i < n; ++i) {
+		placement.nodes[i] =
+			down ? Rectangle{node_cross[i], node_main[i], sized[i].width,
+							 sized[i].height}
+				 : Rectangle{node_main[i], node_cross[i], sized[i].width,
+							 sized[i].height};
+	}
+	for (auto c = std::size_t{0}; c < count; ++c) {
+		if (not cluster_valid[c]) {
+			continue;
+		}
+		auto bounds =
+			down
+				? Rectangle{cluster_cross[c], cluster_top[c],
+							cluster_width[c],
+							cluster_bottom[c] - cluster_top[c]}
+				: Rectangle{cluster_top[c], cluster_cross[c],
+							cluster_bottom[c] - cluster_top[c],
+							cluster_width[c]};
+		placement.clusters.push_back(GraphClusterPlacement{bounds, c});
+	}
+	auto max_right = 0;
+	auto max_bottom = 0;
+	for (auto const &box : placement.nodes) {
+		max_right = std::max(max_right, box.right());
+		max_bottom = std::max(max_bottom, box.bottom());
+	}
+	for (auto const &cluster : placement.clusters) {
+		max_right = std::max(max_right, cluster.bounds.right());
+		max_bottom = std::max(max_bottom, cluster.bounds.bottom());
+	}
+	placement.size = Dimension{max_right + margin, max_bottom + margin};
+	placement.ranks = std::move(ranks);
+	return {std::move(placement), std::move(sized)};
+}
 
 std::vector<std::vector<std::size_t>>
 order_layers(Graph const &graph, std::vector<std::size_t> const &ranks) {
@@ -123,10 +468,27 @@ PlacementResult compute_placement(Graph const &graph,
 		sized[i].label = std::move(label);
 		sized[i].width = std::max(1, label_width) + 2 * options.node_hpad + 2;
 		sized[i].height = std::max(1, int(lines.size())) + 2;
+		// Shapes whose outline meets a face at its midpoint need odd box
+		// dimensions so a centre cell exists and the port lands on the point.
+		auto const shape = graph.get_nodes()[i].shape;
+		if (shape and (sized[i].width % 2 == 0) and
+			(*shape == GraphNodeShape::DIAMOND or *shape == GraphNodeShape::CIRCLE or
+			 *shape == GraphNodeShape::CYLINDER)) {
+			++sized[i].width;
+		}
+		if (shape and (sized[i].height % 2 == 0) and
+			(*shape == GraphNodeShape::DIAMOND or *shape == GraphNodeShape::CIRCLE or
+			 *shape == GraphNodeShape::STADIUM or *shape == GraphNodeShape::HEXAGON)) {
+			++sized[i].height;
+		}
 	}
 
 	auto ranks = detail::initial_ranks(graph);
 	auto const layers = order_layers(graph, ranks);
+	if (not graph.get_clusters().empty()) {
+		return compute_clustered_placement(graph, options, std::move(sized),
+										   std::move(ranks), layers);
+	}
 	auto const layer_count = layers.size();
 
 	auto boxes = std::vector<Rectangle>(n);
@@ -208,14 +570,14 @@ PlacementResult compute_placement(Graph const &graph,
 
 std::vector<Color> default_graph_palette() {
 	return {
-		Color{uint8_t(0x28), uint8_t(0x69), uint8_t(0x83)},
+		Color{uint8_t(0x5C), uint8_t(0x78), uint8_t(0xE2)},
+		Color{uint8_t(0x98), uint8_t(0x4E), uint8_t(0xA5)},
+		Color{uint8_t(0xAD), uint8_t(0x6E), uint8_t(0x26)},
+		Color{uint8_t(0xA3), uint8_t(0x49), uint8_t(0xAB)},
+		Color{uint8_t(0x3A), uint8_t(0x82), uint8_t(0xB7)},
 		Color{uint8_t(0x3F), uint8_t(0x7F), uint8_t(0x5F)},
-		Color{uint8_t(0x96), uint8_t(0x5D), uint8_t(0x0D)},
 		Color{uint8_t(0x9C), uint8_t(0x4A), uint8_t(0x63)},
-		Color{uint8_t(0x7A), uint8_t(0x5C), uint8_t(0x9E)},
 		Color{uint8_t(0x3A), uint8_t(0x72), uint8_t(0x7B)},
-		Color{uint8_t(0xB4), uint8_t(0x63), uint8_t(0x7A)},
-		Color{uint8_t(0x56), uint8_t(0x94), uint8_t(0x9F)},
 	};
 }
 
@@ -240,8 +602,17 @@ GraphScene LayeredLayout::layout(Graph const &graph,
 	auto const &boxes = result.placement.nodes;
 	auto const &ranks = result.placement.ranks;
 	auto const &sized = result.sized;
+	auto obstacles = boxes;
+	for (auto const &placement_cluster : result.placement.clusters) {
+		auto const &cluster = graph.get_clusters()[placement_cluster.cluster];
+		auto const label = cluster.label.empty() ? cluster.id : cluster.label;
+		if (not label.empty()) {
+			obstacles.push_back(detail::cluster_label_bounds(
+				placement_cluster.bounds, label));
+		}
+	}
 	auto router = EdgeRouter(result.placement.size.width,
-							 result.placement.size.height, boxes);
+							 result.placement.size.height, obstacles);
 
 	auto const &edges = graph.get_edges();
 	auto starts = std::vector<Point>(edges.size());
@@ -275,7 +646,17 @@ GraphScene LayeredLayout::layout(Graph const &graph,
 		scene.nodes.push_back(detail::make_scene_node(
 			graph, options, i, boxes[i], sized[i].label));
 	}
+	for (auto const &placement_cluster : result.placement.clusters) {
+		auto const &cluster = graph.get_clusters()[placement_cluster.cluster];
+		auto scene_cluster = GraphSceneCluster{};
+		scene_cluster.bounds = placement_cluster.bounds;
+		scene_cluster.label =
+			cluster.label.empty() ? cluster.id : cluster.label;
+		scene.clusters.push_back(std::move(scene_cluster));
+	}
 
+	auto const default_head =
+		graph.is_directed() ? GraphEdgeHead::ARROW : GraphEdgeHead::NONE;
 	for (auto i = std::size_t{0}; i < edges.size(); ++i) {
 		auto const &edge = edges[i];
 		if (edge.from >= n or edge.to >= n) {
@@ -283,7 +664,9 @@ GraphScene LayeredLayout::layout(Graph const &graph,
 		}
 		auto scene_edge = GraphSceneEdge{};
 		scene_edge.points = routes[i];
-		scene_edge.arrow = graph.is_directed();
+		scene_edge.head = edge.head.value_or(default_head);
+		scene_edge.tail = edge.tail.value_or(GraphEdgeHead::NONE);
+		scene_edge.line = edge.line.value_or(GraphEdgeLine::SOLID);
 		scene_edge.rounded = options.rounded_edges;
 		scene_edge.label = detail::flatten_edge_label(edge.label);
 		scene_edge.label_max_width = options.max_edge_label_width;
@@ -321,6 +704,10 @@ GraphScene LayeredLayout::layout(Graph const &graph,
 	for (auto const &node : scene.nodes) {
 		right = std::max(right, node.bounds.right());
 		bottom = std::max(bottom, node.bounds.bottom());
+	}
+	for (auto const &cluster : scene.clusters) {
+		right = std::max(right, cluster.bounds.right());
+		bottom = std::max(bottom, cluster.bounds.bottom());
 	}
 	for (auto const &edge : scene.edges) {
 		for (auto const &point : edge.points) {

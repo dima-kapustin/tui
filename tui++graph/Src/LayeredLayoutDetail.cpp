@@ -27,6 +27,22 @@ struct Endpoint {
 	int key = 0;
 };
 
+struct SideSpan {
+	int first = 0;
+	int last = 0;
+};
+
+SideSpan side_span(Rectangle const &box, Face face) {
+	auto const horizontal = face == FACE_NORTH or face == FACE_SOUTH;
+	auto const size = horizontal ? box.width : box.height;
+	auto const start = horizontal ? box.x : box.y;
+	auto const mid = start + size / 2;
+	if (size < 3) {
+		return {mid, mid};
+	}
+	return {start + 1, start + size - 2};
+}
+
 Color node_color(Graph const &graph, LayoutOptions const &options,
 				 std::size_t index) {
 	auto const &node = graph.get_nodes()[index];
@@ -248,24 +264,14 @@ void assign_ports(Graph const &graph, LayoutOptions const &options,
 								 }
 								 return a.source > b.source;
 							 });
+			auto const span = side_span(box, Face(face));
 			auto const horizontal = is_horizontal_face(Face(face));
-			auto const slots = horizontal ? std::max(1, box.width - 2)
-										  : std::max(1, box.height - 2);
+			auto const size = horizontal ? box.width : box.height;
+			auto const origin = horizontal ? box.x : box.y;
 			for (auto i = std::size_t{0}; i < list.size(); ++i) {
-				auto slot = 0;
-				if (list.size() <= std::size_t(slots)) {
-					slot = int(i * std::size_t(slots) / list.size());
-				} else {
-					slot = int(i % std::size_t(slots));
-				}
-				auto coordinate = 0;
-				if (horizontal) {
-					coordinate =
-						slots == 1 ? box.x + box.width / 2 : box.x + 1 + slot;
-				} else {
-					coordinate =
-						slots == 1 ? box.y + box.height / 2 : box.y + 1 + slot;
-				}
+				auto const offset = size * int(i + 1) / int(list.size() + 1);
+				auto const coordinate =
+					std::clamp(origin + offset, span.first, span.last);
 				auto point = Point{};
 				switch (Face(face)) {
 				case FACE_NORTH:
@@ -289,6 +295,12 @@ void assign_ports(Graph const &graph, LayoutOptions const &options,
 			}
 		}
 	}
+}
+
+Rectangle cluster_label_bounds(Rectangle const &bounds, std::string_view label) {
+	auto const width = graph_label_width(label, std::max(0, bounds.width - 4));
+	return Rectangle{bounds.x + 1, bounds.y + 1,
+					 std::min(std::max(1, bounds.width - 2), width + 3), 1};
 }
 
 std::vector<Point> self_loop_route(Rectangle const &box) {
@@ -315,7 +327,7 @@ GraphSceneNode make_scene_node(Graph const &graph, LayoutOptions const &options,
 	scene_node.bounds = bounds;
 	scene_node.label = label;
 	scene_node.label_max_width = options.max_node_label_width;
-	scene_node.rounded = shape == NodeShape::ROUNDED;
+	scene_node.shape = shape;
 	scene_node.border_color = color;
 	scene_node.foreground_color = color;
 	return scene_node;

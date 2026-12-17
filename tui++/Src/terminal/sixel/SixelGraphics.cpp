@@ -263,6 +263,42 @@ void SixelGraphics::draw_rounded_rect(int x, int y, int width, int height) {
   }
 }
 
+void SixelGraphics::fill_rounded_rect(int x, int y, int width, int height) {
+  if (width <= 0 or height <= 0) {
+    return;
+  }
+  if (auto color = get_fill_color()) {
+    auto const left = x + this->dx;
+    auto const top = y + this->dy;
+    log_graphics_ln("SixelGraphics::fill_rounded_rect (" << left << ", " << top << " " << width << 'x' << height << ") color=" << color_hex(*color));
+    auto const radius = std::min({ std::max(this->font.get_size() / 2, 2), width / 2, height / 2 });
+    auto fill = [&](int fx, int fy, int fw, int fh) {
+      if (fw > 0 and fh > 0) {
+        this->screen.fill_pixels(Rectangle { fx, fy, fw, fh } & this->clip, *color);
+      }
+    };
+    fill(left + radius, top, width - 2 * radius, height);
+    fill(left, top + radius, width, height - 2 * radius);
+    auto disc = [&](int cx, int cy, int sx, int sy) {
+      for (auto dy = 0; dy < radius; ++dy) {
+        for (auto dx = 0; dx < radius; ++dx) {
+          auto px = cx + (sx < 0 ? -1 - dx : dx);
+          auto py = cy + (sy < 0 ? -1 - dy : dy);
+          auto ox = double(px) + 0.5 - double(cx);
+          auto oy = double(py) + 0.5 - double(cy);
+          if (ox * ox + oy * oy <= double(radius) * double(radius)) {
+            this->screen.fill_pixels(Rectangle { px, py, 1, 1 } & this->clip, *color);
+          }
+        }
+      }
+    };
+    disc(left + radius, top + radius, -1, -1);
+    disc(left + width - radius, top + radius, 1, -1);
+    disc(left + radius, top + height - radius, -1, 1);
+    disc(left + width - radius, top + height - radius, 1, 1);
+  }
+}
+
 void SixelGraphics::draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes) {
   log_graphics_ln("SixelGraphics::draw_string \"" << str << "\" at (" << x << ", " << y << ")");
   auto cx = x;

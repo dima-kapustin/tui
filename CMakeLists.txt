@@ -8,6 +8,21 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/TuiCommon.cmake)
 
 add_subdirectory(tui++)
 add_subdirectory(tui++tests)
+
+# The graph drawing extension: model, layout, edge routing and the viewer app.
+option(TUI_ENABLE_GRAPH "Build the tui++graph extension" ON)
+if(TUI_ENABLE_GRAPH)
+    add_subdirectory(tui++graph)
+endif()
+
+# The mermaid block plugin for MarkdownView (parses mermaid fences into graph
+# scenes and diagram scenes; depends on tui++graph). Added before the demo so
+# the demo's page can link it when it is on.
+option(TUI_ENABLE_MERMAID "Build the tui++mermaid block plugin" ON)
+if(TUI_ENABLE_MERMAID AND TUI_ENABLE_GRAPH)
+    add_subdirectory(tui++mermaid)
+endif()
+
 add_subdirectory(tui++demo)
 add_subdirectory(tui++perf)
 if(NOT TUI_ENABLE_VIDEO)
@@ -26,9 +41,3 @@ if(TUI_ENABLE_CHAT AND TUI_ENABLE_AUDIO)
     add_subdirectory(tui++chat)
 endif()
 add_subdirectory(tui++themes)
-
-# The graph drawing extension: model, layout, edge routing and the viewer app.
-option(TUI_ENABLE_GRAPH "Build the tui++graph extension" ON)
-if(TUI_ENABLE_GRAPH)
-    add_subdirectory(tui++graph)
-endif()

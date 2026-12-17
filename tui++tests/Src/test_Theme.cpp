@@ -524,6 +524,9 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("GraphView.Node.BorderColor"));
   assert(theme->get<std::optional<Color>>("GraphView.Node.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("GraphView.Node.ForegroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Cluster.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Cluster.BorderColor"));
+  assert(theme->get<std::optional<Color>>("GraphView.Cluster.ForegroundColor"));
   assert(theme->get<std::optional<Color>>("GraphView.Edge.Color"));
   assert(theme->get<std::optional<Color>>("GraphView.Edge.OverlapColor"));
   assert(theme->get<std::optional<Color>>("GraphView.Edge.LabelBackgroundColor"));
@@ -543,6 +546,21 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("GraphView.Highlight.DimColor"));
   assert(theme->get<std::optional<Color>>("GraphView.PaletteColor1"));
   assert(theme->get<std::optional<Color>>("GraphView.PaletteColor8"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Box.BorderColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Line.Color"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Grid.Color"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Axis.Color"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Pie.BorderColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Frame.BorderColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Frame.TitleBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Lifeline.Color"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Note.BorderColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Note.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Activation.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Bar.Color"));
+  assert(theme->get<std::optional<Color>>("DiagramView.Bar.SecondaryColor"));
+  assert(theme->get<std::optional<Color>>("DiagramView.PaletteColor1"));
+  assert(theme->get<std::optional<Color>>("DiagramView.PaletteColor8"));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -637,6 +655,9 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("GraphView.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("GraphView.EllipsisColor"));
     assert(theme->get<std::optional<Color>>("GraphView.Node.BorderColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.Cluster.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.Cluster.BorderColor"));
+    assert(theme->get<std::optional<Color>>("GraphView.Cluster.ForegroundColor"));
     assert(theme->get<std::optional<Color>>("GraphView.Edge.Color"));
     assert(theme->get<std::optional<Color>>("GraphView.Hover.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("GraphView.SelectionBackgroundColor"));
@@ -648,6 +669,15 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("GraphView.Highlight.DimColor"));
     assert(not theme->get<bool>("GraphView.Highlight.DimUnhighlighted"));
     assert(theme->get<std::optional<Color>>("GraphView.PaletteColor1"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Box.BorderColor"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Line.Color"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Grid.Color"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Axis.Color"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Pie.BorderColor"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Note.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Activation.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("DiagramView.Bar.Color"));
+    assert(theme->get<std::optional<Color>>("DiagramView.PaletteColor1"));
     assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
     auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -753,6 +783,9 @@ void test_theme_palette_matches_across_backends() {
       "GraphView.Node.BorderColor",
       "GraphView.Node.BackgroundColor",
       "GraphView.Node.ForegroundColor",
+      "GraphView.Cluster.BackgroundColor",
+      "GraphView.Cluster.BorderColor",
+      "GraphView.Cluster.ForegroundColor",
       "GraphView.Edge.Color",
       "GraphView.Edge.OverlapColor",
       "GraphView.Edge.LabelBackgroundColor",
@@ -775,6 +808,27 @@ void test_theme_palette_matches_across_backends() {
       "GraphView.PaletteColor6",
       "GraphView.PaletteColor7",
       "GraphView.PaletteColor8",
+      "DiagramView.Box.BorderColor",
+      "DiagramView.Line.Color",
+      "DiagramView.Grid.Color",
+      "DiagramView.Axis.Color",
+      "DiagramView.Pie.BorderColor",
+      "DiagramView.Frame.BorderColor",
+      "DiagramView.Frame.TitleBackgroundColor",
+      "DiagramView.Lifeline.Color",
+      "DiagramView.Note.BorderColor",
+      "DiagramView.Note.BackgroundColor",
+      "DiagramView.Activation.BackgroundColor",
+      "DiagramView.Bar.Color",
+      "DiagramView.Bar.SecondaryColor",
+      "DiagramView.PaletteColor1",
+      "DiagramView.PaletteColor2",
+      "DiagramView.PaletteColor3",
+      "DiagramView.PaletteColor4",
+      "DiagramView.PaletteColor5",
+      "DiagramView.PaletteColor6",
+      "DiagramView.PaletteColor7",
+      "DiagramView.PaletteColor8",
       "ScrollBar.BackgroundColor",
       "Viewport.BackgroundColor",
   };

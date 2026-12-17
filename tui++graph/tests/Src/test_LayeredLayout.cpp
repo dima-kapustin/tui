@@ -71,7 +71,9 @@ void test_LayeredLayout() {
   CHECK((scene.nodes[1].bounds & scene.nodes[2].bounds).empty());
   for (auto const &edge : scene.edges) {
     CHECK(orthogonal(edge.points));
-    CHECK(edge.arrow);
+    CHECK((edge.head == GraphEdgeHead::ARROW));
+    CHECK((edge.tail == GraphEdgeHead::NONE));
+    CHECK((edge.line == GraphEdgeLine::SOLID));
     CHECK(edge.color.has_value());
     CHECK(not graph_edge_label_truncated(edge));
   }
@@ -100,7 +102,7 @@ void test_LayeredLayout() {
   CHECK(graph_node_label_truncated(node));
   CHECK((elide_label(node.label, 4).text == "alp"));
   CHECK((node.bounds.width == 4 + 2 * capped.node_hpad + 2));
-  CHECK(node.rounded);
+  CHECK((node.shape == GraphNodeShape::ROUNDED));
   CHECK(graph_node_expanded_bounds(node).width > node.bounds.width);
   auto const &edge = capped_scene.edges[0];
   CHECK((edge.label == "first"));
@@ -117,16 +119,16 @@ void test_LayeredLayout() {
   auto q = override_graph.add_node("q", "q");
   override_graph.get_nodes()[q].shape = NodeShape::ROUNDED;
   auto override_scene = layout.layout(override_graph, LayoutOptions { });
-  CHECK(not override_scene.nodes[p].rounded);
-  CHECK(override_scene.nodes[q].rounded);
+  CHECK((override_scene.nodes[p].shape == GraphNodeShape::SQUARE));
+  CHECK((override_scene.nodes[q].shape == GraphNodeShape::ROUNDED));
 
   // Clearing the per-node shape falls back to the global node shape.
   override_graph.get_nodes()[q].shape.reset();
   auto cleared_options = LayoutOptions { };
   cleared_options.rounded_nodes = true;
   auto cleared_scene = layout.layout(override_graph, cleared_options);
-  CHECK(cleared_scene.nodes[p].rounded);
-  CHECK(cleared_scene.nodes[q].rounded);
+  CHECK((cleared_scene.nodes[p].shape == GraphNodeShape::ROUNDED));
+  CHECK((cleared_scene.nodes[q].shape == GraphNodeShape::ROUNDED));
 
   // Cycles and self-loops still produce complete routes.
   auto cyclic = Graph { true };
@@ -168,4 +170,58 @@ void test_LayeredLayout() {
 
   auto empty_scene = layout.layout(Graph { true }, LayoutOptions { });
   CHECK(empty_scene.nodes.empty());
+
+  // Shapes, end markers and line styles travel from the model to the scene.
+  auto styled = Graph { true };
+  auto s = styled.add_node("s", "s");
+  auto t = styled.add_node("t", "t");
+  styled.get_nodes()[s].shape = NodeShape::DIAMOND;
+  auto styled_edge = styled.add_edge(s, t, "dashed");
+  styled.get_edges()[styled_edge].head = GraphEdgeHead::CIRCLE;
+  styled.get_edges()[styled_edge].tail = GraphEdgeHead::CROSS;
+  styled.get_edges()[styled_edge].line = GraphEdgeLine::DASHED;
+  auto styled_scene = layout.layout(styled, LayoutOptions { });
+  CHECK((styled_scene.nodes[0].shape == GraphNodeShape::DIAMOND));
+  CHECK((styled_scene.edges[0].head == GraphEdgeHead::CIRCLE));
+  CHECK((styled_scene.edges[0].tail == GraphEdgeHead::CROSS));
+  CHECK((styled_scene.edges[0].line == GraphEdgeLine::DASHED));
+
+  // A cluster encloses its member boxes and a nested cluster encloses theirs
+  // without overlapping its sibling nodes.
+  auto contains_box = [](Rectangle const &outer, Rectangle const &inner) {
+    return inner.x >= outer.x and inner.y >= outer.y and inner.right() <= outer.right() and
+           inner.bottom() <= outer.bottom();
+  };
+  auto grouped = Graph { true };
+  auto g1 = grouped.add_node("g1", "one");
+  auto g2 = grouped.add_node("g2", "two");
+  auto outside = grouped.add_node("outside", "out");
+  auto inner = grouped.add_cluster("inner", "Inner");
+  auto outer = grouped.add_cluster("outer", "Outer");
+  auto empty = grouped.add_cluster("empty", "Empty");
+  (void)empty;
+  grouped.get_clusters()[inner].nodes = { g1, g2 };
+  grouped.get_clusters()[outer].nodes = { g1, g2, outside };
+  grouped.add_edge(g1, g2);
+  grouped.add_edge(g2, outside);
+  auto grouped_scene = layout.layout(grouped, LayoutOptions { });
+  CHECK(grouped_scene.clusters.size() == 2);
+  CHECK((grouped_scene.clusters[0].label == "Inner"));
+  CHECK((grouped_scene.clusters[1].label == "Outer"));
+  auto const &inner_box = grouped_scene.clusters[0].bounds;
+  auto const &outer_box = grouped_scene.clusters[1].bounds;
+  CHECK(contains_box(inner_box, grouped_scene.nodes[g1].bounds));
+  CHECK(contains_box(inner_box, grouped_scene.nodes[g2].bounds));
+  CHECK(contains_box(outer_box, inner_box));
+  CHECK(contains_box(outer_box, grouped_scene.nodes[outside].bounds));
+  CHECK((inner_box & grouped_scene.nodes[outside].bounds).empty());
+  CHECK(inner_box.x >= 0 and inner_box.y >= 0);
+  CHECK(outer_box.right() <= grouped_scene.size.width and outer_box.bottom() <= grouped_scene.size.height);
+
+  // The same clustering places a right-flow graph along the same rules.
+  auto right_grouped = layout.layout(grouped, right_options);
+  CHECK(right_grouped.clusters.size() == 2);
+  CHECK(contains_box(right_grouped.clusters[0].bounds, right_grouped.nodes[g1].bounds));
+  CHECK(contains_box(right_grouped.clusters[1].bounds, right_grouped.clusters[0].bounds));
+  CHECK((right_grouped.clusters[0].bounds & right_grouped.nodes[outside].bounds).empty());
 }

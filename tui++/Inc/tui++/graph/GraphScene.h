@@ -13,27 +13,68 @@
 
 namespace tui {
 
+// The outline a node box is painted with; the graph model's NodeShape is this
+// enum, so a model shape reaches the delegates without conversion.
+enum class GraphNodeShape {
+  SQUARE,
+  ROUNDED,
+  DIAMOND,
+  CIRCLE,
+  HEXAGON,
+  CYLINDER,
+  PARALLELOGRAM,
+  STADIUM,
+};
+
+// The marker at one end of an edge route. NONE leaves the end plain.
+enum class GraphEdgeHead {
+  NONE,
+  ARROW,
+  CIRCLE,
+  CROSS,
+};
+
+// The line an edge route is drawn with. INVISIBLE keeps the route for layout
+// and labels but paints no stroke.
+enum class GraphEdgeLine {
+  SOLID,
+  DASHED,
+  DOTTED,
+  THICK,
+  INVISIBLE,
+};
+
 // A node box and its label in grid units (one unit is one text cell).
 //
 //   - `label` holds the full text; `label_max_width` caps the displayed width
 //     in cells (0 means no cap). A shortened line ends with GRAPH_LABEL_ELLIPSIS.
+//   - `shape` picks the outline the delegate paints; the label box is the
+//     bounds inset by one cell on every shape.
 struct GraphSceneNode {
   Rectangle bounds;
   std::string label;
   int label_max_width = 0;
-  bool rounded = false;
+  GraphNodeShape shape = GraphNodeShape::SQUARE;
   std::optional<Color> border_color;
   std::optional<Color> background_color;
   std::optional<Color> foreground_color;
+  // Palette index into GraphView.PaletteColor<N> (wrapping by the delegate's
+  // palette size); a node with an index takes a palette border and a tinted
+  // background unless an explicit color overrides it. -1 uses the theme
+  // node colors.
+  int palette = -1;
 };
 
 // One orthogonal edge route in grid units: `points` are the cell coordinates
 // of the route, the first cell outside the source box and the last outside
 // the target box. A label sits on a pill around `label_position` (the text's
 // top-left cell); the pill adds GRAPH_EDGE_LABEL_PADDING cells on each side.
+// `head` marks the target end and `tail` the source end.
 struct GraphSceneEdge {
   std::vector<Point> points;
-  bool arrow = true;
+  GraphEdgeHead head = GraphEdgeHead::ARROW;
+  GraphEdgeHead tail = GraphEdgeHead::NONE;
+  GraphEdgeLine line = GraphEdgeLine::SOLID;
   bool rounded = false;
   std::optional<Color> color;
   std::string label;
@@ -45,9 +86,18 @@ struct GraphSceneEdge {
   std::optional<std::size_t> target_node;
 };
 
+// A named boundary around a group of nodes (a subgraph). The bounds enclose
+// the member boxes; the label sits on the top border row, starting two cells
+// in from the left edge. The delegates paint it in the view's edge color.
+struct GraphSceneCluster {
+  Rectangle bounds;
+  std::string label;
+};
+
 struct GraphScene {
   std::vector<GraphSceneNode> nodes;
   std::vector<GraphSceneEdge> edges;
+  std::vector<GraphSceneCluster> clusters;
   Dimension size;
   // Whether edges run from source_node to target_node; an undirected scene is
   // traversable in both directions.

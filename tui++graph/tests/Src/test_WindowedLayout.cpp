@@ -113,9 +113,9 @@ void test_WindowedLayout() {
 	CHECK((middle.scene.edges[1].source_node == std::size_t{0}));
 	CHECK(not middle.scene.edges[1].target_node.has_value());
 	CHECK(routes_orthogonal_inside(middle));
-	CHECK(middle.scene.edges[0].arrow);
+	CHECK((middle.scene.edges[0].head == GraphEdgeHead::ARROW));
 	CHECK(middle.scene.edges[0].points.front().y == 0);
-	CHECK(not middle.scene.edges[1].arrow);
+	CHECK((middle.scene.edges[1].head == GraphEdgeHead::NONE));
 	for (auto const &edge : middle.scene.edges) {
 		CHECK(edge.label_max_width == options.max_edge_label_width);
 	}
@@ -158,7 +158,9 @@ void test_WindowedLayout() {
 	CHECK(labelled_window.scene.edges[0].label_max_width == 3);
 	CHECK((labelled_window.scene.edges[0].source_node == std::size_t{0}));
 	CHECK((labelled_window.scene.edges[0].target_node == std::size_t{1}));
-	auto const tight_viewport = Rectangle{0, 5, 4, 3};
+	auto const centre_x = labelled_placement.nodes[l0].x +
+						  labelled_placement.nodes[l0].width / 2;
+	auto const tight_viewport = Rectangle{centre_x - 2, 5, 4, 3};
 	auto const tight_window = windowed.layout(labelled, labelled_placement,
 											  labelled_options, tight_viewport);
 	CHECK((tight_window.scene.size == Dimension{4, 3}));
@@ -247,4 +249,34 @@ void test_WindowedLayout() {
 		CHECK((bounds.width == box.width));
 		CHECK((bounds.height == box.height));
 	}
+
+	// A cluster box that intersects the viewport comes along translated; one
+	// that lies outside the window is dropped.
+	auto grouped = Graph{true};
+	auto g0 = grouped.add_node("g0", "one");
+	auto g1 = grouped.add_node("g1", "two");
+	grouped.add_edge(g0, g1);
+	auto group = grouped.add_cluster("group", "Group");
+	grouped.get_clusters()[group].nodes = {g0, g1};
+	auto const grouped_placement = layout.place(grouped, options);
+	CHECK(grouped_placement.clusters.size() == 1);
+	auto const &cluster_box = grouped_placement.clusters[0].bounds;
+	auto const cluster_viewport =
+		Rectangle{cluster_box.x, cluster_box.y, cluster_box.width,
+				  cluster_box.height};
+	auto const cluster_window =
+		windowed.layout(grouped, grouped_placement, options, cluster_viewport);
+	CHECK(cluster_window.scene.clusters.size() == 1);
+	CHECK((cluster_window.scene.clusters[0].label == "Group"));
+	CHECK((cluster_window.scene.clusters[0].bounds.x == 0));
+	CHECK((cluster_window.scene.clusters[0].bounds.y == 0));
+	CHECK((cluster_window.scene.clusters[0].bounds.width == cluster_box.width));
+	CHECK(
+		(cluster_window.scene.clusters[0].bounds.height == cluster_box.height));
+	auto const far_viewport =
+		Rectangle{cluster_box.x + cluster_box.width + 20,
+				  cluster_box.y + cluster_box.height + 20, 4, 4};
+	auto const far_window =
+		windowed.layout(grouped, grouped_placement, options, far_viewport);
+	CHECK(far_window.scene.clusters.empty());
 }

@@ -41,6 +41,9 @@ void assign_ports(Graph const &graph, LayoutOptions const &options,
 				  std::vector<std::size_t> const &ranks,
 				  std::vector<Rectangle> const &boxes,
 				  std::vector<Point> &starts, std::vector<Point> &ends);
+// The label cells painted inside a cluster's top border; edge routing keeps
+// clear of them so a route never disappears under the title.
+Rectangle cluster_label_bounds(Rectangle const &bounds, std::string_view label);
 std::vector<Point> self_loop_route(Rectangle const &box);
 
 GraphSceneNode make_scene_node(Graph const &graph, LayoutOptions const &options,

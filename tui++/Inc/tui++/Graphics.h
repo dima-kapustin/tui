@@ -43,6 +43,14 @@ public:
   void draw_rounded_rect(Rectangle const &rect) {
     draw_rounded_rect(rect.x, rect.y, rect.width, rect.height);
   }
+  // Fills the interior of a rounded rectangle; a backend without pixel
+  // corners fills the plain rectangle.
+  virtual void fill_rounded_rect(int x, int y, int width, int height) {
+    fill_rect(x, y, width, height);
+  }
+  void fill_rounded_rect(Rectangle const &rect) {
+    fill_rounded_rect(rect.x, rect.y, rect.width, rect.height);
+  }
 
   virtual void draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) = 0;
 

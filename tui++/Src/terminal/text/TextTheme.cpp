@@ -602,7 +602,7 @@ void TextTheme::init_component_defaults() {
   put("GraphView.Node.BorderColor", textText.value_or(BLACK_COLOR));
   put("GraphView.Node.BackgroundColor", window.value_or(Color { 255, 255, 255 }));
   put("GraphView.Node.ForegroundColor", textText.value_or(BLACK_COLOR));
-  put("GraphView.Edge.Color", textText.value_or(BLACK_COLOR));
+  put("GraphView.Edge.Color", Color { 0xC9, 0xC9, 0xCA });
   put("GraphView.Edge.OverlapColor", GRAY_COLOR);
   put("GraphView.Edge.LabelBackgroundColor", window.value_or(Color { 255, 255, 255 }));
   put("GraphView.EllipsisColor", Color { 0x9A, 0x67, 0x00 });
@@ -620,12 +620,42 @@ void TextTheme::init_component_defaults() {
   put("GraphView.Highlight.Edge.LabelForegroundColor", std::optional<Color> { });
   put("GraphView.Highlight.DimUnhighlighted", false);
   put("GraphView.Highlight.DimColor", GRAY_COLOR);
+  put("GraphView.Cluster.BackgroundColor", Color { 0xEB, 0xEB, 0xEC });
+  put("GraphView.Cluster.BorderColor", Color { 0xDF, 0xDF, 0xE0 });
+  put("GraphView.Cluster.ForegroundColor", textText.value_or(BLACK_COLOR));
   constexpr Color graph_palette[] = {
-      Color { 0x28, 0x69, 0x83 }, Color { 0x3F, 0x7F, 0x5F }, Color { 0x96, 0x5D, 0x0D }, Color { 0x9C, 0x4A, 0x63 },
-      Color { 0x7A, 0x5C, 0x9E }, Color { 0x3A, 0x72, 0x7B }, Color { 0xB4, 0x63, 0x7A }, Color { 0x56, 0x94, 0x9F },
+      Color { 0x5C, 0x78, 0xE2 }, Color { 0x98, 0x4E, 0xA5 }, Color { 0xAD, 0x6E, 0x26 }, Color { 0xA3, 0x49, 0xAB },
+      Color { 0x3A, 0x82, 0xB7 }, Color { 0x3F, 0x7F, 0x5F }, Color { 0x9C, 0x4A, 0x63 }, Color { 0x3A, 0x72, 0x7B },
   };
   for (auto i = 0; i < int(std::size(graph_palette)); ++i) {
     put("GraphView.PaletteColor" + std::to_string(i + 1), graph_palette[i]);
+  }
+
+  // The mermaid diagram scenes (the tui++mermaid plugin's DiagramView): boxes,
+  // connectors, frames, notes, bars and the chart palette. The scene paints
+  // on the face of the document it is embedded in, so its colors fall back to
+  // the view's own face rather than naming a BackgroundColor/ForegroundColor.
+  put("DiagramView.Box.BorderColor", textText.value_or(BLACK_COLOR));
+  put("DiagramView.Line.Color", textText.value_or(BLACK_COLOR));
+  put("DiagramView.Frame.BorderColor", Color { 0xB0, 0xB0, 0xB0 });
+  put("DiagramView.Frame.TitleBackgroundColor", Color { 0xEC, 0xEC, 0xEC });
+  put("DiagramView.Lifeline.Color", Color { 0x9A, 0x9A, 0x9A });
+  put("DiagramView.Note.BorderColor", Color { 0xD8, 0xD8, 0xD8 });
+  put("DiagramView.Note.BackgroundColor", Color { 0xE8, 0xE8, 0xE8 });
+  put("DiagramView.Activation.BackgroundColor", Color { 0xE6, 0xE6, 0xE6 });
+  put("DiagramView.Bar.Color", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("DiagramView.Bar.SecondaryColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("DiagramView.Grid.Color", Color { 0x32, 0x32, 0x32 });
+  put("DiagramView.Axis.Color", Color { 0x55, 0x56, 0x59 });
+  put("DiagramView.Pie.BorderColor", Color { 0xC9, 0xC9, 0xCA });
+  // The diagram palette: the border color of each participant or bar, with
+  // palette fills derived as a light tint of the document face.
+  constexpr Color diagram_palette[] = {
+      Color { 0x98, 0x4E, 0xA5 }, Color { 0x5C, 0x78, 0xE2 }, Color { 0xD5, 0xB1, 0x20 }, Color { 0xE8, 0xA1, 0x5C },
+      Color { 0xD9, 0x6C, 0x7C }, Color { 0x5F, 0xB3, 0xC4 }, Color { 0x9B, 0x7A, 0xD0 }, Color { 0xC9, 0xA2, 0x4D },
+  };
+  for (auto i = 0; i < int(std::size(diagram_palette)); ++i) {
+    put("DiagramView.PaletteColor" + std::to_string(i + 1), diagram_palette[i]);
   }
 
 //  put( { { "MenuItem.border", margin_border } });

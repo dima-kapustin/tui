@@ -72,7 +72,7 @@ GraphScene make_traversal_scene(bool directed = true) {
     edge.source_node = from;
     edge.target_node = to;
     edge.label = std::move(label);
-    edge.arrow = scene.directed;
+    edge.head = scene.directed ? GraphEdgeHead::ARROW : GraphEdgeHead::NONE;
     scene.edges.push_back(std::move(edge));
   };
   add_edge(0, 1, { { 8, 2 }, { 9, 2 }, { 10, 2 }, { 11, 2 } }, "first");
@@ -104,33 +104,33 @@ GraphScene make_highlight_scene() {
   auto round = GraphSceneNode { };
   round.bounds = { 20, 7, 8, 3 };
   round.label = "round";
-  round.rounded = true;
+  round.shape = GraphNodeShape::ROUNDED;
   round.border_color = Color { 40, 160, 90 };
   round.foreground_color = Color { 40, 160, 90 };
   scene.nodes.push_back(round);
 
   auto horizontal = GraphSceneEdge { };
   horizontal.points = { { 9, 2 }, { 10, 2 }, { 11, 2 }, { 12, 2 }, { 13, 2 } };
-  horizontal.arrow = true;
+  horizontal.head = GraphEdgeHead::ARROW;
   horizontal.color = Color { 0, 180, 180 };
   scene.edges.push_back(horizontal);
 
   auto vertical = GraphSceneEdge { };
   vertical.points = { { 11, 0 }, { 11, 1 }, { 11, 2 }, { 11, 3 }, { 11, 4 } };
-  vertical.arrow = false;
+  vertical.head = GraphEdgeHead::NONE;
   vertical.color = Color { 220, 60, 60 };
   scene.edges.push_back(vertical);
 
   auto rounded = GraphSceneEdge { };
   rounded.points = { { 2, 5 }, { 3, 5 }, { 3, 6 } };
-  rounded.arrow = false;
+  rounded.head = GraphEdgeHead::NONE;
   rounded.rounded = true;
   rounded.color = Color { 40, 200, 80 };
   scene.edges.push_back(rounded);
 
   auto labelled = GraphSceneEdge { };
   labelled.points = { { 22, 4 }, { 23, 4 }, { 24, 4 } };
-  labelled.arrow = false;
+  labelled.head = GraphEdgeHead::NONE;
   labelled.color = Color { 200, 180, 60 };
   labelled.label = "hi";
   labelled.label_position = { 23, 4 };
@@ -153,25 +153,25 @@ GraphScene make_scene() {
   auto rounded = GraphSceneNode { };
   rounded.bounds = { 22, 1, 8, 3 };
   rounded.label = "ok";
-  rounded.rounded = true;
+  rounded.shape = GraphNodeShape::ROUNDED;
   scene.nodes.push_back(rounded);
 
   auto down = GraphSceneEdge { };
   down.points = { { 11, 4 }, { 11, 5 }, { 11, 6 } };
-  down.arrow = true;
+  down.head = GraphEdgeHead::ARROW;
   down.color = Color { 220, 60, 60 };
   scene.edges.push_back(down);
 
   auto corner = GraphSceneEdge { };
   corner.points = { { 3, 7 }, { 4, 7 }, { 4, 8 } };
-  corner.arrow = true;
+  corner.head = GraphEdgeHead::ARROW;
   corner.rounded = true;
   corner.color = Color { 220, 140, 40 };
   scene.edges.push_back(corner);
 
   auto labelled = GraphSceneEdge { };
   labelled.points = { { 10, 10 }, { 11, 10 }, { 12, 10 } };
-  labelled.arrow = true;
+  labelled.head = GraphEdgeHead::ARROW;
   labelled.color = Color { 80, 120, 230 };
   labelled.label = "very long edge label";
   labelled.label_position = { 12, 10 };

@@ -163,6 +163,17 @@ bool is_javascript(std::string const &uri) {
   return true;
 }
 
+// Identifies one parsed fence source: StreamParser reuses a tail block's
+// address when later lines extend it, so the plugin content cache compares
+// this fingerprint beside the block pointer.
+std::size_t block_fingerprint(markdown::Block const &block) {
+  auto hash = std::hash<std::string_view> { }(block.info);
+  for (auto const &line : block.code_lines) {
+    hash ^= std::hash<std::string_view> { }(line) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+  }
+  return hash;
+}
+
 // One table cell: the styled spans the renderer paints, their flattened text
 // and the column's alignment.
 struct MarkdownCell {
@@ -222,6 +233,7 @@ struct MarkdownViewLayout {
   void details(markdown::Block const &block, int left, int width, StyleContext const &style);
   void busy(markdown::Block const &block, int left, int width, StyleContext const &style);
   void code(markdown::Block const &block, int left, int width, StyleContext const &style);
+  void plugin_block(markdown::Block const &block, std::shared_ptr<markdown::BlockContent const> const &content, int left, int width, StyleContext const &style);
   void table_block(markdown::Block const &block, int left, int width, StyleContext const &style);
   void image_block(markdown::Block const &block, int left, int width, StyleContext const &style);
 };
@@ -310,6 +322,10 @@ int MarkdownViewLayout::preferred_width(markdown::Block const &block) const {
       return max_line_width(block.spans, heading ? *heading : this->metrics);
     }
     case markdown::Block::Kind::CODE: {
+      if (this->view.find_block_plugin(block)) {
+        // A plugin block wants the whole column, like a table or an image.
+        return fill_width;
+      }
       auto width = 0;
       for (auto const &line : block.code_lines) {
         width = std::max(width, this->metrics.get_width(code_text(line)));
@@ -431,7 +447,11 @@ void MarkdownViewLayout::block(markdown::Block const &block, int left, int width
       return;
     }
     case markdown::Block::Kind::CODE:
-      code(block, left, width, inner);
+      if (auto content = this->view.find_block_plugin(block)) {
+        plugin_block(block, content, left, width, inner);
+      } else {
+        code(block, left, width, inner);
+      }
       return;
     case markdown::Block::Kind::QUOTE:
       quote(block, left, width, inner);
@@ -723,6 +743,24 @@ void MarkdownViewLayout::code(markdown::Block const &block, int left, int width,
   }
   this->records.push_back(std::move(record));
   this->y += height;
+}
+
+void MarkdownViewLayout::plugin_block(markdown::Block const &block, std::shared_ptr<markdown::BlockContent const> const &content, int left, int width, StyleContext const &style) {
+  auto size = content->get_preferred_size(std::max(1, width));
+  auto placed_width = std::clamp(size.width, 1, std::max(1, width));
+  auto placed_height = std::max(1, size.height);
+  auto record = MarkdownView::BlockLayout {
+      &block, MarkdownView::BlockLayout::Kind::PLUGIN, this->y, placed_height,
+      left, left, std::max(1, width), placed_width, 0, { } };
+  record.quote = style.quote;
+  if (style.style_class) {
+    record.style_class = *style.style_class;
+  }
+  if (style.callout) {
+    record.callout = *style.callout;
+  }
+  this->records.push_back(std::move(record));
+  this->y += placed_height;
 }
 
 void MarkdownViewLayout::table_block(markdown::Block const &block, int left, int width, StyleContext const &style) {
@@ -1593,9 +1631,13 @@ void MarkdownView::init() {
 
 void MarkdownView::update_ui() {
   base::update_ui();
-  for (auto const &entry : this->window_tables) {
-    entry.second->set_background_color(get_background_color());
-  }
+  auto sync = [this](auto const &children) {
+    for (auto const &entry : children) {
+      entry.second->set_background_color(get_background_color());
+    }
+  };
+  sync(this->window_tables);
+  sync(this->window_plugins);
   this->layout_valid = false;
   this->layout_width = -1;
   this->window_valid = false;
@@ -1612,7 +1654,9 @@ void MarkdownView::set_markdown(std::string markdown) {
   this->auto_scroll_active = false;
   set_hovered_link({ });
   clear_window_tables();
+  clear_window_plugins();
   clear_window_busy();
+  this->plugin_content.clear();
   this->pending_loads.clear();
   this->selection_anchor = { };
   this->selection_caret = { };
@@ -1734,6 +1778,54 @@ void MarkdownView::replace_markdown_tail(std::string_view markdown) {
     this->measured_revision = this->stream.get_revision();
   }
   fire_event<ChangeEvent>(shared_from_this());
+}
+
+void MarkdownView::add_block_plugin(std::shared_ptr<markdown::BlockPlugin> plugin) {
+  if (not plugin or std::find(this->block_plugins.begin(), this->block_plugins.end(), plugin) != this->block_plugins.end()) {
+    return;
+  }
+  this->block_plugins.push_back(std::move(plugin));
+  reload_block_plugins();
+}
+
+void MarkdownView::remove_block_plugin(markdown::BlockPlugin const *plugin) {
+  auto found = std::find_if(this->block_plugins.begin(), this->block_plugins.end(), [plugin](auto const &entry) {
+    return entry.get() == plugin;
+  });
+  if (found == this->block_plugins.end()) {
+    return;
+  }
+  this->block_plugins.erase(found);
+  reload_block_plugins();
+}
+
+void MarkdownView::reload_block_plugins() {
+  clear_window_plugins();
+  this->plugin_content.clear();
+  this->layout_valid = false;
+  this->layout_width = -1;
+  this->window_valid = false;
+  revalidate();
+  repaint();
+}
+
+std::shared_ptr<markdown::BlockContent const> MarkdownView::find_block_plugin(markdown::Block const &block) const {
+  if (block.kind != markdown::Block::Kind::CODE or this->block_plugins.empty()) {
+    return { };
+  }
+  auto fingerprint = block_fingerprint(block);
+  if (auto found = this->plugin_content.find(&block); found != this->plugin_content.end() and found->second.fingerprint == fingerprint) {
+    return found->second.content;
+  }
+  auto content = std::shared_ptr<markdown::BlockContent const> { };
+  for (auto const &plugin : this->block_plugins) {
+    if (plugin->handles(block)) {
+      content = plugin->parse(block);
+      break;
+    }
+  }
+  this->plugin_content.insert_or_assign(&block, PluginContent { fingerprint, content });
+  return content;
 }
 
 void MarkdownView::set_base_path(std::string base_path) {
@@ -2217,10 +2309,22 @@ void MarkdownView::truncate_measure(std::size_t first_block) {
   if (first_block >= this->block_ranges.size()) {
     return;
   }
-  // A table child belongs to the records being dropped: the re-parse may
-  // destroy or reuse its block object, so it cannot survive the truncation.
+  // A table or plugin child belongs to the records being dropped: the
+  // re-parse may destroy or reuse its block object, so it cannot survive the
+  // truncation, and a plugin block's parsed content is dropped with it.
   for (auto index = this->block_ranges[first_block].record_begin; index < this->block_layouts.size(); ++index) {
     auto const &record = this->block_layouts[index];
+    if (record.kind == BlockLayout::Kind::PLUGIN) {
+      this->plugin_content.erase(record.source);
+      if (auto found = this->window_plugins.find(record.source); found != this->window_plugins.end()) {
+        if (found->second->is_focus_owner()) {
+          request_focus(FocusEvent::Cause::ACTIVATION);
+        }
+        remove(found->second);
+        this->window_plugins.erase(found);
+      }
+      continue;
+    }
     if (record.kind != BlockLayout::Kind::TABLE) {
       continue;
     }
@@ -2278,14 +2382,11 @@ void MarkdownView::refresh_view_size() {
 }
 
 void MarkdownView::clear_window_tables() {
-  for (auto &entry : this->window_tables) {
-    auto &table = entry.second;
-    if (table->is_focus_owner()) {
-      request_focus(FocusEvent::Cause::ACTIVATION);
-    }
-    remove(table);
-  }
-  this->window_tables.clear();
+  clear_window_children(this->window_tables);
+}
+
+void MarkdownView::clear_window_plugins() {
+  clear_window_children(this->window_plugins);
 }
 
 void MarkdownView::remove_busy_child(markdown::Block const *block) {
@@ -2348,7 +2449,8 @@ void MarkdownView::materialize_record(BlockLayout const &record, int top, int bo
       }
       return;
     }
-    case BlockLayout::Kind::CODE: {
+    case BlockLayout::Kind::CODE:
+    case BlockLayout::Kind::PLUGIN: {
       auto count = std::max<size_t>(1, record.source->code_lines.size());
       auto code_first = top > record.y ? size_t((top - record.y) / step) : 0;
       auto code_last = bottom > record.y ? size_t((bottom - record.y + step - 1) / step) : 0;
@@ -2357,7 +2459,11 @@ void MarkdownView::materialize_record(BlockLayout const &record, int top, int bo
       // window still decide the state the visible ones start in, so the scan
       // runs from the block's first line and only the visible lines keep
       // their tokens. An unknown or empty info string leaves the code plain.
-      auto highlighter = syntax::find(record.source->info);
+      // A PLUGIN record reaches this branch only from the copy path (the
+      // window paints its child view): it writes the fence's source unhighlighted.
+      auto highlighter = record.kind == BlockLayout::Kind::CODE
+          ? syntax::find(record.source->info)
+          : std::shared_ptr<syntax::Highlighter const> { };
       auto state = syntax::LineState { 0 };
       auto tokens = std::vector<syntax::Token> { };
       for (auto code_index = size_t { 0 }; code_index < code_last; ++code_index) {
@@ -2480,6 +2586,8 @@ void MarkdownView::render_window() {
 
   auto needed_tables = std::unordered_set<markdown::Block const *> { };
   auto table_records = std::vector<BlockLayout const *> { };
+  auto needed_plugins = std::unordered_set<markdown::Block const *> { };
+  auto plugin_records = std::vector<BlockLayout const *> { };
   auto needed_busy = std::unordered_set<markdown::Block const *> { };
   auto busy_records = std::vector<BlockLayout const *> { };
 
@@ -2503,6 +2611,9 @@ void MarkdownView::render_window() {
       } else if (record.kind == BlockLayout::Kind::TABLE) {
         needed_tables.insert(record.source);
         table_records.push_back(&record);
+      } else if (record.kind == BlockLayout::Kind::PLUGIN) {
+        needed_plugins.insert(record.source);
+        plugin_records.push_back(&record);
       } else if (record.kind == BlockLayout::Kind::IMAGE) {
         this->images.push_back(ImagePlacement {
             load_image(record.source->image_path), { record.left, record.y, record.placed_width, record.height }, record.source->image_alt });
@@ -2549,6 +2660,38 @@ void MarkdownView::render_window() {
     }
     remove(it->second);
     it = this->window_tables.erase(it);
+  }
+
+  // A plugin child paints its block's content; the view owns the child and
+  // hands it the document's face so an unstyled diagram blends in.
+  for (auto const *record : plugin_records) {
+    auto found = this->window_plugins.find(record->source);
+    if (found == this->window_plugins.end()) {
+      auto content = find_block_plugin(*record->source);
+      auto plugin_view = content ? content->create_view() : std::shared_ptr<Component> { };
+      if (not plugin_view) {
+        continue;
+      }
+      plugin_view->set_background_color(get_background_color());
+      plugin_view->set_bounds(record->left, record->y, record->placed_width, record->height);
+      add(plugin_view);
+      this->window_plugins.emplace(record->source, std::move(plugin_view));
+    } else {
+      auto &plugin_view = found->second;
+      plugin_view->set_background_color(get_background_color());
+      plugin_view->set_bounds(record->left, record->y, record->placed_width, record->height);
+    }
+  }
+  for (auto it = this->window_plugins.begin(); it != this->window_plugins.end();) {
+    if (needed_plugins.contains(it->first)) {
+      ++it;
+      continue;
+    }
+    if (it->second->is_focus_owner()) {
+      request_focus(FocusEvent::Cause::ACTIVATION);
+    }
+    remove(it->second);
+    it = this->window_plugins.erase(it);
   }
 
   auto busy_foreground = [this](std::string const &style_class) -> std::optional<Color> {

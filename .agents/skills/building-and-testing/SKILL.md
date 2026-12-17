@@ -125,6 +125,10 @@ stay true.
   toolchain's `bin` first.
 - CMake reads a toolchain file only at the first configure of a build directory. After changing compiler
   settings or the environment, use a fresh build directory (or wipe the old one).
+- **A running tui++ app blocks its own relink.** On Windows the linker fails with `cannot open output
+  file ...: Permission denied` while `tui++demo.exe`, `tui++themes.exe` or another tui++ executable is
+  still running. Stop (kill) the obstructing app (`taskkill //F //IM tui++demo.exe`) and finish the
+  build - do not leave the build incomplete or ask the user to close it.
 
 ## Clangd
 

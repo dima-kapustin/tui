@@ -59,6 +59,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     tui++
 )
 
+# The markdown page draws mermaid fences through the tui++mermaid block plugin
+# when the super-build carries it; without it the fences stay code blocks.
+if(TARGET tui++mermaid)
+    target_link_libraries(${PROJECT_NAME} PRIVATE tui++mermaid)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE TUI_DEMO_MERMAID=1)
+endif()
+
 # The FFmpeg DLLs need their own codec/support DLLs, and Windows resolves the
 # whole tree before main() runs. Copy that closure beside the exe so a build
 # tree started from Explorer works without the UCRT64 bin on PATH.

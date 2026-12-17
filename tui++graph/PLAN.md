@@ -17,9 +17,9 @@ tui++graph/
   CMakeLists.txt
   PLAN.md
   Inc/tui++/graph/
-    Graph.h          directed/undirected graph, nodes, edges, shape/colour attributes
+    Graph.h          directed/undirected graph, nodes, edges, shape/colour/marker/line attributes, clusters
     GraphLayout.h    LayoutOptions, FlowDirection, EdgeColorMode, default palette
-    GraphPlacement.h placement-only result: node boxes, canvas size, node ranks
+    GraphPlacement.h placement-only result: node boxes, cluster bounds, canvas size, node ranks
     LayeredLayout.h  Sugiyama-shaped layout producing GraphPlacement and GraphScene
     WindowedLayout.h viewport-sized Scene and node/edge index mappings
     WindowedGraphView.h scrollable viewport component with its scroll bars
@@ -55,7 +55,6 @@ tui++graph/
   optional rounded corner glyphs. The sixel delegate maps the same grid through
   the screen's cell metrics, drawing crisp pixel boxes, lines, rounded corner
   arcs, arrowheads and scaled glyph labels.
-- Node boxes are square or rounded (`NodeShape`, per node or layout default).
 - Shortened node and edge labels reserve one cell for `»`
   (`GraphView.EllipsisColor`). Hovering a shortened item expands the full label
   in place as an overlay (`GraphView.Hover.BackgroundColor` / `BorderColor`),
@@ -98,6 +97,20 @@ tui++graph/
   self-loops included). `LayeredLayout::place` stops after node placement;
   `WindowedLayout` slices that placement into a viewport-sized scene with a
   padded local router for nearby edges and clipped elbow routes for long ones.
+- Node shapes are `NodeShape` (the core `GraphNodeShape` the scene carries):
+  square, rounded, diamond, circle, hexagon, cylinder, parallelogram and
+  stadium, per node or the layout default (`rounded_nodes`). The text delegate
+  spells them with slanted or rounded corner glyphs; the sixel delegate
+  rasterises the true outlines. Edge ends carry a `GraphEdgeHead` (none, arrow,
+  circle, cross) and the route a `GraphEdgeLine` (solid, dashed, dotted, thick,
+  invisible); unset model values take the layout defaults (directed graphs put
+  an arrow at the target). Text paints straight dashed runs with dash glyphs,
+  sixel draws dash segments.
+- A `Cluster` groups nodes under a label. The layout nests a cluster whose
+  nodes are a strict subset of another's, gives every node and cluster one
+  column band across all layers (so cluster boundaries never overlap) and
+  encloses the member boxes with a border and a title row; `GraphScene`
+  carries the cluster boxes and both delegates paint the border and label.
 
 ## App
 
@@ -114,7 +127,9 @@ node shape, edge corners, flow direction, edge colour mode and highlighting
 (sample path, node border stroke, edge line stroke, dim others); the status
 bar shows counts and the current label settings. Theme palette keys
 `GraphView.PaletteColor1..8` colour nodes and (in source/target mode) edges;
-`GraphView.Highlight.*` keys style the highlighted path.
+`GraphView.Cluster.BackgroundColor`, `.BorderColor` and `.ForegroundColor`
+style subgraph boundaries; `GraphView.Highlight.*` keys style the highlighted
+path.
 
 ## Tests and verification
 
@@ -124,7 +139,8 @@ bar shows counts and the current label settings. Theme palette keys
   borders, heavy edges, shared junctions, rounded strokes, colours, dimming and
   style overrides. `test_Theme` checks the `GraphView.*` and
   `GraphView.Highlight.*` keys in every theme file.
-- `tui++graph-tests` covers the model, DOT parser, router and layout.
+- `tui++graph-tests` covers the model, DOT parser, router, layout, shapes,
+  edge markers/line styles and nested clusters.
 - `./build.sh` builds and runs both packs. Visual checks run the app on `text`
   and `sixel`; the sixel stream is checked with the terminal or a probe
   sampling `SixelScreen::debug_pixels()`.

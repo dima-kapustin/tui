@@ -697,6 +697,11 @@ GraphView {
         BackgroundColor: Canvas
         ForegroundColor: Ink
     }
+    Cluster {
+        BackgroundColor: Overlay
+        BorderColor: Muted
+        ForegroundColor: Ink
+    }
     Edge {
         Color: Subtle
         OverlapColor: Muted
@@ -743,4 +748,51 @@ ScrollBar {
 // view and the rows beside it read as one surface.
 Viewport {
     BackgroundColor: Surface
+}
+
+// The mermaid diagram scenes (tui++mermaid): boxes, connectors, frames, notes,
+// bars and the chart palette. The scene paints on the document's face, so these
+// keys name only accents; backgrounds and foregrounds follow the document.
+DiagramView {
+    Box {
+        BorderColor: Foam
+    }
+    Line {
+        Color: Subtle
+    }
+    Grid {
+        Color: Subtle
+    }
+    Axis {
+        Color: Muted
+    }
+    Pie {
+        BorderColor: Muted
+    }
+    Frame {
+        BorderColor: Muted
+        TitleBackgroundColor: Overlay
+    }
+    Activation {
+        BackgroundColor: Overlay
+    }
+    Lifeline {
+        Color: Muted
+    }
+    Note {
+        BorderColor: Muted
+        BackgroundColor: Overlay
+    }
+    Bar {
+        Color: Pine
+        SecondaryColor: Muted
+    }
+    PaletteColor1: Pine
+    PaletteColor2: Leaf
+    PaletteColor3: GoldDeep
+    PaletteColor4: LoveDeep
+    PaletteColor5: RoseDeep
+    PaletteColor6: FoamDeep
+    PaletteColor7: IrisDeep
+    PaletteColor8: Subtle
 }

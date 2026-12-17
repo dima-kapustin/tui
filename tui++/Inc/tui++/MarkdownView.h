@@ -8,6 +8,7 @@
 #include <tui++/Rectangle.h>
 #include <tui++/Scrollable.h>
 #include <tui++/event/ChangeEvent.h>
+#include <tui++/markdown/BlockPlugin.h>
 #include <tui++/markdown/Markdown.h>
 #include <tui++/markdown/Outline.h>
 #include <tui++/syntax/Syntax.h>
@@ -91,6 +92,11 @@ public:
 //   - A fenced code block's info word selects a lexer (cpp, js, json, sh); its
 //     tokens take Syntax.<kind>.* from the theme, and an unknown or empty word
 //     paints plain code.
+//   - A registered markdown::BlockPlugin may claim a fence by its info word
+//     (add_block_plugin): the parsed markdown::BlockContent is measured in the
+//     layout and its child view is added to the render window like a table
+//     child, painted by the plugin's own component. A fence no plugin parses
+//     stays a code block; copy still writes the fence's source.
 //   - A drag or a Shift+arrow selects text; Ctrl+Insert and Ctrl+C (as a key
 //     press or the typed 0x03 character where the terminal delivers it) copy
 //     the selection and Ctrl+A selects the whole document. Copy renders the
@@ -297,6 +303,14 @@ public:
     return this->osc8_links;
   }
 
+  // Registers a plugin for fenced blocks; the first registered plugin that
+  // handles a block owns it. A plugin that parses a block replaces the code
+  // fence with its content and child view, and the layout is re-measured;
+  // blocks no plugin claims stay highlighted code. The view shares ownership
+  // of the plugin.
+  void add_block_plugin(std::shared_ptr<markdown::BlockPlugin> plugin);
+  void remove_block_plugin(markdown::BlockPlugin const *plugin);
+
   std::string to_string() const override;
 
   // ---- Scrollable ------------------------------------------------------
@@ -368,7 +382,7 @@ private:
   // materialized into lines, hits, images and table children. A TITLE record
   // carries the generated callout title in `title` and has no source spans.
   struct BlockLayout {
-    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE, TITLE, BUSY };
+    enum class Kind { TEXT, CODE, RULE, TABLE, IMAGE, TITLE, BUSY, PLUGIN };
 
     markdown::Block const *source = nullptr;
     Kind kind = Kind::TEXT;
@@ -486,6 +500,15 @@ private:
   // Builds the Table for one TABLE block. It is not added to the view; the
   // caller measures it or adds it to the render window.
   std::shared_ptr<Table> make_table(markdown::Block const &block);
+  // The plugin content for one fenced block, or null when no registered
+  // plugin handles it, it does not parse, or its content cannot create a
+  // view. The result is cached per block and keyed by the block's source, so a
+  // stream re-parse of the tail re-parses it.
+  std::shared_ptr<markdown::BlockContent const> find_block_plugin(markdown::Block const &block) const;
+  void clear_window_plugins();
+  // Drops the plugin content cache and the window's plugin children after a
+  // plugin list or the document changed while the blocks stay the same.
+  void reload_block_plugins();
   std::string resolve_image_path(std::string const &source) const;
   std::shared_ptr<Image> load_image(std::string const &source);
 
@@ -513,6 +536,18 @@ private:
   // children outside the window are removed.
   void render_window();
   void clear_window_tables();
+  // Removes every child of one render-window map (tables or plugin views),
+  // handing focus back to the view first, and empties the map.
+  template<typename Child>
+  void clear_window_children(std::unordered_map<markdown::Block const *, std::shared_ptr<Child>> &children) {
+    for (auto &entry : children) {
+      if (entry.second->is_focus_owner()) {
+        request_focus(FocusEvent::Cause::ACTIVATION);
+      }
+      remove(entry.second);
+    }
+    children.clear();
+  }
   bool window_covers(int position, int page) const;
 
   std::shared_ptr<Viewport> get_viewport() const;
@@ -554,6 +589,18 @@ private:
   std::vector<ImagePlacement> images;
   std::unordered_map<markdown::Block const *, std::shared_ptr<Table>> window_tables;
   std::unordered_map<std::string, std::shared_ptr<Image>> image_cache;
+
+  // The block plugins in claim order, the parsed content per block (its
+  // fingerprint guards a stream re-parse that reuses the block's address) and
+  // the plugin child views of the current render window, which exist only
+  // while the PLUGIN record is materialized, like Table children.
+  std::vector<std::shared_ptr<markdown::BlockPlugin>> block_plugins;
+  struct PluginContent {
+    std::size_t fingerprint = 0;
+    std::shared_ptr<markdown::BlockContent const> content;
+  };
+  mutable std::unordered_map<markdown::Block const *, PluginContent> plugin_content;
+  std::unordered_map<markdown::Block const *, std::shared_ptr<Component>> window_plugins;
 
   std::shared_ptr<MarkdownViewKeyForwarder> key_forwarder;
 
