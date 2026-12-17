@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <numbers>
+#include <utility>
 
 namespace tui::mermaid::detail {
 
@@ -9,11 +12,14 @@ namespace {
 
 struct MindNode {
   std::string text;
-  DiagramBoxShape shape = DiagramBoxShape::RECT;
+  DiagramBoxShape shape = DiagramBoxShape::ROUNDED;
   int depth = 0;
+  int width = 0;
+  int height = 2;
   int x = 0;
   int y = 0;
-  int width = 0;
+  int palette = 0;
+  double angle = 0.0;
   std::vector<std::size_t> children;
 };
 
@@ -55,7 +61,7 @@ DiagramBoxShape mindmap_label(std::string_view raw, std::string &text) {
     return pair.shape;
   }
   text = render_label(value);
-  return DiagramBoxShape::RECT;
+  return DiagramBoxShape::ROUNDED;
 }
 
 } // namespace
@@ -102,73 +108,102 @@ std::optional<DiagramScene> parse_mindmap(Source const &source) {
     return std::nullopt;
   }
   auto const root = std::size_t { 0 };
+  // Node sizes in cells: rounded boxes hold one line of text between a
+  // two-cell horizontal margin; a circle is square in pixels, and one row is
+  // two cells wide.
   for (auto &node : nodes) {
-    node.width = std::max(4, graph_label_width(node.text, 0) + 4);
+    auto const glyphs = std::max(1, graph_label_width(node.text, 0));
+    if (node.shape == DiagramBoxShape::CIRCLE) {
+      node.height = std::max(2, int(std::ceil(double(glyphs) * 0.7)));
+      node.width = 2 * node.height;
+    } else {
+      node.width = std::max(4, glyphs + 4);
+      node.height = 2;
+    }
   }
-  auto max_depth = 0;
-  for (auto const &node : nodes) {
-    max_depth = std::max(max_depth, node.depth);
-  }
-  auto level_width = std::vector<int>(std::size_t(max_depth + 1), 0);
-  for (auto const &node : nodes) {
-    level_width[std::size_t(node.depth)] = std::max(level_width[std::size_t(node.depth)], node.width);
-  }
-  auto level_x = std::vector<int>(level_width.size(), 0);
-  for (auto depth = 1; depth < int(level_x.size()); ++depth) {
-    level_x[std::size_t(depth)] = level_x[std::size_t(depth - 1)] + level_width[std::size_t(depth - 1)] + 4;
-  }
-  auto cursor = 0;
-  auto work = std::vector<std::pair<std::size_t, bool>> { { root, false } };
-  while (not work.empty()) {
-    auto const [index, expanded] = work.back();
-    work.pop_back();
+  // Radial layout: rings around the root, one per depth, with angles fanned
+  // around the parent's direction. A ring radius is measured in rows and
+  // doubled horizontally so the rings stay round on the 1:2 cell.
+  constexpr double FAN = 50.0 * std::numbers::pi / 180.0;
+  auto const ring_radius = [](int depth) { return 6.5 + double(depth - 1) * 6.0; };
+  nodes[root].x = 0;
+  nodes[root].y = 0;
+  nodes[root].palette = 0;
+  auto const origin_x = double(nodes[root].width) / 2.0;
+  auto const origin_y = double(nodes[root].height) / 2.0;
+  auto const place = [&](std::size_t index, double angle) {
     auto &node = nodes[index];
-    node.x = level_x[std::size_t(node.depth)];
-    if (node.children.empty()) {
-      node.y = cursor;
-      cursor += 4;
-      continue;
+    node.angle = angle;
+    auto const radius = ring_radius(node.depth);
+    node.x = int(std::lround(origin_x + 2.0 * radius * std::cos(angle) - double(node.width) / 2.0));
+    node.y = int(std::lround(origin_y + radius * std::sin(angle) - double(node.height) / 2.0));
+  };
+  auto const branches = nodes[root].children.size();
+  auto work = std::vector<std::size_t> { };
+  for (auto k = std::size_t { 0 }; k < branches; ++k) {
+    auto const child = nodes[root].children[k];
+    nodes[child].palette = int((k + 1) % 8);
+    place(child, std::numbers::pi / 2.0 + 2.0 * std::numbers::pi * double(k) / double(branches));
+    work.push_back(child);
+  }
+  while (not work.empty()) {
+    auto const index = work.back();
+    work.pop_back();
+    auto const &node = nodes[index];
+    auto const count = int(node.children.size());
+    for (auto i = 0; i < count; ++i) {
+      auto const child = node.children[std::size_t(i)];
+      nodes[child].palette = node.palette;
+      place(child, node.angle + (double(i) - double(count - 1) / 2.0) * FAN);
+      work.push_back(child);
     }
-    if (not expanded) {
-      work.push_back({ index, true });
-      for (auto it = node.children.rbegin(); it != node.children.rend(); ++it) {
-        work.push_back({ *it, false });
-      }
-      continue;
-    }
-    node.y = (nodes[node.children.front()].y + nodes[node.children.back()].y) / 2;
   }
 
-  auto scene = DiagramScene { };
-  auto const top = source.title.empty() ? 0 : 1;
-  if (not source.title.empty()) {
-    scene.labels.push_back(DiagramLabel { { 0, 0 }, source.title, true, std::nullopt });
+  auto min_x = nodes[root].x;
+  auto min_y = nodes[root].y;
+  auto max_x = nodes[root].x + nodes[root].width;
+  auto max_y = nodes[root].y + nodes[root].height;
+  for (auto const &node : nodes) {
+    min_x = std::min(min_x, node.x);
+    min_y = std::min(min_y, node.y);
+    max_x = std::max(max_x, node.x + node.width);
+    max_y = std::max(max_y, node.y + node.height);
   }
-  auto max_right = 0;
-  auto max_bottom = 0;
+  auto const title_rows = source.title.empty() ? 0 : 2;
+  auto const shift_x = 1 - min_x;
+  auto const shift_y = 1 + title_rows - min_y;
+  auto const width = max_x - min_x + 2;
+  auto scene = DiagramScene { };
+  scene.palette = DiagramPalette::GRAPH;
+  if (not source.title.empty()) {
+    scene.labels.push_back(DiagramLabel { { 0, 0 }, source.title, false, std::nullopt, 1.15, width, 2 });
+  }
   for (auto const &node : nodes) {
     auto box = DiagramBox { };
-    box.bounds = { node.x, top + node.y, node.width, 3 };
+    box.bounds = { node.x + shift_x, node.y + shift_y, node.width, node.height };
     box.shape = node.shape;
     box.text = node.text;
+    box.palette = node.palette;
+    box.border_stroke = Stroke::HEAVY;
     scene.boxes.push_back(std::move(box));
-    max_right = std::max(max_right, node.x + node.width);
-    max_bottom = std::max(max_bottom, top + node.y + 3);
-    for (auto child_index : node.children) {
+  }
+  auto const center_of = [&](MindNode const &node) {
+    return Point { int(std::lround(node.x + shift_x + double(node.width) / 2.0)),
+                   int(std::lround(node.y + shift_y + double(node.height) / 2.0)) };
+  };
+  // Connectors run between box centres; the boxes paint after them and clip
+  // the line at their border.
+  for (auto const &node : nodes) {
+    for (auto const child_index : node.children) {
       auto const &child = nodes[child_index];
-      auto const from = Point { node.x + node.width - 1, top + node.y + 1 };
-      auto const to = Point { child.x, top + child.y + 1 };
-      auto const elbow = (from.x + to.x) / 2;
       auto line = DiagramLine { };
-      if (elbow > from.x and elbow < to.x) {
-        line.points = { from, { elbow, from.y }, { elbow, to.y }, { to } };
-      } else {
-        line.points = { from, { from.x, to.y }, { to } };
-      }
+      line.points = { center_of(node), center_of(child) };
+      line.palette = child.palette;
+      line.curved = true;
       scene.lines.push_back(std::move(line));
     }
   }
-  scene.size = { max_right + 1, max_bottom + 1 };
+  scene.size = { width, max_y - min_y + 2 + title_rows };
   return scene;
 }
 

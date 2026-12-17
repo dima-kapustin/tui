@@ -69,6 +69,11 @@ struct DiagramLine {
   bool lifeline = false;
   // Gantt grid lines use the grid color.
   bool grid = false;
+  // Palette index into the scene palette when no explicit color is set.
+  int palette = -1;
+  // A two-point connector bows into a gentle curve instead of a straight
+  // segment; drawn underneath the boxes, which clip it at their borders.
+  bool curved = false;
 };
 
 // A filled cell rectangle: bars, chart rasters and highlight bands. palette

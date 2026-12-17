@@ -637,8 +637,8 @@ void TextTheme::init_component_defaults() {
   // the view's own face rather than naming a BackgroundColor/ForegroundColor.
   put("DiagramView.Box.BorderColor", textText.value_or(BLACK_COLOR));
   put("DiagramView.Line.Color", textText.value_or(BLACK_COLOR));
-  put("DiagramView.Frame.BorderColor", Color { 0xB0, 0xB0, 0xB0 });
-  put("DiagramView.Frame.TitleBackgroundColor", Color { 0xEC, 0xEC, 0xEC });
+  put("DiagramView.Frame.BorderColor", Color { 0xC9, 0xC9, 0xCA });
+  put("DiagramView.Frame.TitleBackgroundColor", Color { 0xEB, 0xEB, 0xEC });
   put("DiagramView.Lifeline.Color", Color { 0x9A, 0x9A, 0x9A });
   put("DiagramView.Note.BorderColor", Color { 0xD8, 0xD8, 0xD8 });
   put("DiagramView.Note.BackgroundColor", Color { 0xE8, 0xE8, 0xE8 });

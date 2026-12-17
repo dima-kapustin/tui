@@ -390,8 +390,27 @@ gantt
   // ---- mindmap ----
   auto mindmap = scene_of("mindmap\n  root((mindmap))\n    Origins\n      Long history\n    Research\n");
   CHECK(mindmap->boxes.size() == 4);
+  CHECK((mindmap->palette == DiagramPalette::GRAPH));
   CHECK((mindmap->boxes[0].shape == DiagramBoxShape::CIRCLE));
-  CHECK(not mindmap->lines.empty());
+  CHECK((mindmap->boxes[0].palette == 0));
+  CHECK((mindmap->boxes[1].shape == DiagramBoxShape::ROUNDED));
+  CHECK((mindmap->boxes[1].palette == 1 and mindmap->boxes[2].palette == 1));
+  CHECK(mindmap->boxes[3].palette == 2);
+  CHECK(mindmap->lines.size() == 3);
+  auto connected = true;
+  for (auto const &line : mindmap->lines) {
+    connected = connected and line.curved and line.palette >= 0 and line.points.size() == 2;
+  }
+  CHECK(connected);
+  auto disjoint = true;
+  for (auto i = std::size_t { 0 }; i < mindmap->boxes.size(); ++i) {
+    for (auto j = i + 1; j < mindmap->boxes.size(); ++j) {
+      auto const a = mindmap->boxes[i].bounds;
+      auto const b = mindmap->boxes[j].bounds;
+      disjoint = disjoint and (a & b).empty();
+    }
+  }
+  CHECK(disjoint);
 
   // ---- pie ----
   auto pie = scene_of("pie showData\n  title Key elements\n  \"Dogs\" : 386\n  \"Cats\" : 85\n");

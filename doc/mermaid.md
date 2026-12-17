@@ -88,7 +88,9 @@ out with `LayeredLayout` and paint it through `GraphView`. The scene families
 (sequenceDiagram, gantt, timeline, journey, mindmap, pie, quadrantChart,
 xychart-beta, radar-beta, sankey-beta, treemap-beta, kanban, packet-beta) lay
 out a `DiagramScene` and paint it through `DiagramView`. ZenUML is accepted as
-a basic message adapter.
+a basic message adapter. Mindmap lays its tree out radially around a circled
+root, with rounded boxes coloured per top-level branch and curved connectors;
+sequence frames sit under a chamfered title tab in the frame's top-left corner.
 
 Both views paint through `Graphics` scaled by the text metrics (cells on the
 text backend, pixels on sixel), so one delegate path serves both backends.
@@ -104,12 +106,14 @@ text backend, pixels on sixel), so one delegate path serves both backends.
 `DiagramView.Bar.SecondaryColor` and `DiagramView.PaletteColor1..8` (the
 palette for participants, gantt sections, bars and chart fills; palette boxes
 take the palette border with a 15% tinted fill over the document face). Pie
-scenes resolve their slices and legend chips through the categorical
-`GraphView.PaletteColor1..8` instead: slices are the palette color with a 70%
-tint over the document face, the disc ring and slice separators take
-`DiagramView.Pie.BorderColor`, and legend chips are solid palette squares. It
-has no face keys of its own: `MarkdownView` syncs the document face onto the
-child, so an unstyled diagram blends into the document.
+and mindmap scenes resolve their palette through the categorical
+`GraphView.PaletteColor1..8` instead: pie slices are the palette color with a
+70% tint over the document face, the disc ring and slice separators take
+`DiagramView.Pie.BorderColor`, and legend chips are solid palette squares;
+mindmap colours the root and each top-level branch sequentially from the
+first palette color for its box borders, 15%-tinted fills and curved
+connectors. It has no face keys of its own: `MarkdownView` syncs the document
+face onto the child, so an unstyled diagram blends into the document.
 
 Because `MarkdownView` scopes its theme under `MarkdownView`, one stylesheet
 can style the diagrams of one view only; graph-family diagrams resolve the

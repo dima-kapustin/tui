@@ -49,7 +49,9 @@ tui++mermaid/
   on sixel), so one paint path serves both backends: boxes (rect, rounded,
   diamond, circle, hexagon, cylinder, parallelogram, stadium, note, frame),
   connectors with end markers and line styles, filled bars/rasters, pie discs
-  (70%-tinted palette wedges, a border ring and radial separators) and labels.
+  (70%-tinted palette wedges, a border ring and radial separators), pixel
+  ellipses for circle boxes, chamfered frame-title tabs, curved and slanted
+  connectors, and labels.
 - `MarkdownView` measures a plugin block in backend units (cells times the cell
   metrics) and hosts `create_view()` as a windowed child like a table; copy of a
   selection covering a plugin block writes the fence's source.
@@ -85,14 +87,16 @@ tui++mermaid/
   arrows (`->>`, `-->>`, `->`, `-->`, `-x`, `--)` and variants), `+`/`-`
   activations, `activate`/`deactivate`, notes (over/left/right), frames
   (`loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`/`option`, `break`,
-  `rect rgb(...)`, `box`), self messages, `destroy`. `zenuml` is accepted as a
+  `rect rgb(...)`, `box`), self messages, `destroy`. Frame kinds draw on a
+  chamfered tab in the frame's top-left corner. `zenuml` is accepted as a
   basic message adapter.
 - `gantt`: dateFormat/axisFormat, sections, tasks with id/tags/dates/durations
   and `after` dependencies, milestones, done/active/crit tags.
-- `timeline`, `journey`, `mindmap` (indentation tree with shapes), `pie`
-  (title, percentage labels inside the slices, legend with `Name [value]`
-  under `showData`), `quadrantChart`, `xychart-beta`, `radar-beta`,
-  `sankey-beta`, `treemap-beta`, `kanban`, `packet-beta`.
+- `timeline`, `journey`, `mindmap` (radial layout around a circled root:
+  rounded boxes on rings, sequential branch palettes and curved connectors),
+  `pie` (title, percentage labels inside the slices, legend with
+  `Name [value]` under `showData`), `quadrantChart`, `xychart-beta`,
+  `radar-beta`, `sankey-beta`, `treemap-beta`, `kanban`, `packet-beta`.
 
 ## Theme
 
@@ -106,10 +110,12 @@ tui++mermaid/
   `DiagramView.PaletteColor1..8`. The palette colors outlines, labels and chart
   fills; a palette box takes its border color with a 15% tinted fill over the
   document face, and solid boxes fill with the palette color itself (gantt
-  active and critical bars). Pie scenes (`DiagramPalette::GRAPH`) resolve their
-  slices and inset legend chips through the categorical
-  `GraphView.PaletteColor1..8`; slices take a 70% tint over the face and the
-  ring and separators take `DiagramView.Pie.BorderColor`. The keys have
+  active and critical bars). Pie and mindmap scenes (`DiagramPalette::GRAPH`)
+  resolve their palette through the categorical `GraphView.PaletteColor1..8`;
+  pie slices take a 70% tint over the face, the ring and separators take
+  `DiagramView.Pie.BorderColor`, and legend chips are inset solid squares;
+  mindmap colours the root and each top-level branch sequentially for box
+  borders, 15%-tinted fills and connectors. The keys have
   built-in defaults in `TextTheme::init_component_defaults`, blocks in all four
   `.tui/laf/{text,sixel}/{light,dark}.tui` files and checks in `test_Theme`.
   The component has no face keys of its own: `MarkdownView` syncs the
