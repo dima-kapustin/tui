@@ -211,46 +211,18 @@ Color blend(Color const &base, Color const &accent, double amount) {
 constexpr double PALETTE_TINT = 0.15;
 constexpr double PIE_TINT = 0.70;
 
-// The first and last pixel column of row y inside the ellipse centred at
-// (cx, cy) with radii (rx, ry); left > right when the row misses.
-std::pair<int, int> ellipse_span(double cx, double cy, double rx, double ry, int y) {
-  if (rx <= 0.0 or ry <= 0.0) {
-    return { 1, 0 };
-  }
-  auto const v = (double(y) + 0.5 - cy) / ry;
-  if (std::abs(v) >= 1.0) {
-    return { 1, 0 };
-  }
-  auto const half = std::sqrt(1.0 - v * v) * rx;
-  return { int(std::ceil(cx - half - 0.5)), int(std::floor(cx + half - 0.5)) };
-}
-
-// A straight pixel line of `thickness` between two points, drawn as one-pixel
-// fill runs along the dominant axis; at Scale 1x1 the runs land on cells.
-void paint_segment(Graphics &g, double x0, double y0, double x1, double y1, Color const &color, int thickness) {
-  auto const horizontal = std::abs(x1 - x0) >= std::abs(y1 - y0);
-  auto const steps = int(std::ceil(horizontal ? std::abs(x1 - x0) : std::abs(y1 - y0)));
-  if (steps <= 0) {
-    return;
-  }
-  g.set_background_color(color);
+// A straight line through two points; the pixel backend anti-aliases it.
+void paint_segment(Graphics &g, double x0, double y0, double x1, double y1, Color const &color) {
+  auto const points = std::array<PointF, 2> { PointF { x0, y0 }, PointF { x1, y1 } };
   g.set_foreground_color(color);
-  for (auto i = 0; i <= steps; ++i) {
-    auto const t = double(i) / double(steps);
-    auto const x = int(std::floor(x0 + (x1 - x0) * t));
-    auto const y = int(std::floor(y0 + (y1 - y0) * t));
-    if (horizontal) {
-      g.fill_rect(x, y - thickness / 2, 1, thickness);
-    } else {
-      g.fill_rect(x - thickness / 2, y, thickness, 1);
-    }
-  }
+  g.set_background_color(color);
+  g.draw_polyline(points, false);
 }
 
 // A quadratic bow between two points: the control point sits at the midpoint
 // pushed perpendicular to the chord, so the curve leaves and meets the chord
 // at an angle and returns to it at the endpoints.
-void paint_curve(Graphics &g, double x0, double y0, double x1, double y1, Color const &color, int thickness) {
+void paint_curve(Graphics &g, double x0, double y0, double x1, double y1, Color const &color) {
   auto const dx = x1 - x0;
   auto const dy = y1 - y0;
   auto const length = std::hypot(dx, dy);
@@ -260,36 +232,32 @@ void paint_curve(Graphics &g, double x0, double y0, double x1, double y1, Color 
   constexpr double BOW = 0.05;
   auto const control_x = (x0 + x1) / 2.0 - dy * BOW;
   auto const control_y = (y0 + y1) / 2.0 + dx * BOW;
-  auto const steps = std::max(2, int(std::ceil(length)));
-  g.set_background_color(color);
-  g.set_foreground_color(color);
+  auto const steps = std::max(8, int(std::ceil(length)));
+  auto points = std::vector<PointF> { };
+  points.reserve(std::size_t(steps + 1));
   for (auto i = 0; i <= steps; ++i) {
     auto const t = double(i) / double(steps);
     auto const u = 1.0 - t;
-    auto const px = u * u * x0 + 2.0 * u * t * control_x + t * t * x1;
-    auto const py = u * u * y0 + 2.0 * u * t * control_y + t * t * y1;
-    g.fill_rect(int(std::floor(px)) - thickness / 2, int(std::floor(py)) - thickness / 2, thickness, thickness);
+    points.push_back({ u * u * x0 + 2.0 * u * t * control_x + t * t * x1,
+                       u * u * y0 + 2.0 * u * t * control_y + t * t * y1 });
   }
+  g.set_foreground_color(color);
+  g.set_background_color(color);
+  g.draw_polyline(points, false);
 }
 
 // A filled ellipse with a ring border, used for pixel-mode circle boxes.
 void paint_circle(Graphics &g, Rectangle const &rect, Color const &fill, Color const &border, int thickness) {
-  auto const cx = double(rect.x) + double(rect.width) / 2.0;
-  auto const cy = double(rect.y) + double(rect.height) / 2.0;
-  auto const rx = double(rect.width) / 2.0;
-  auto const ry = double(rect.height) / 2.0;
-  auto const fill_ellipse = [&](double erx, double ery, Color const &color) {
-    g.set_background_color(color);
-    g.set_foreground_color(color);
-    for (auto y = int(std::floor(cy - ery)); y < int(std::ceil(cy + ery)); ++y) {
-      auto const [left, right] = ellipse_span(cx, cy, erx, ery, y);
-      if (left <= right) {
-        g.fill_rect(left, y, right - left + 1, 1);
-      }
-    }
-  };
-  fill_ellipse(rx, ry, border);
-  fill_ellipse(rx - thickness, ry - thickness, fill);
+  auto const cx = double(rect.x) + double(rect.width - 1) / 2.0;
+  auto const cy = double(rect.y) + double(rect.height - 1) / 2.0;
+  auto const rx = double(std::max(1, rect.width - 1)) / 2.0;
+  auto const ry = double(std::max(1, rect.height - 1)) / 2.0;
+  g.set_background_color(border);
+  g.set_foreground_color(border);
+  g.fill_ellipse({ cx, cy }, rx, ry);
+  g.set_background_color(fill);
+  g.set_foreground_color(fill);
+  g.fill_ellipse({ cx, cy }, rx - thickness, ry - thickness);
 }
 
 // Fills a rectangle whose bottom-right corner is cut off at 45 degrees.
@@ -297,15 +265,17 @@ void fill_frame_tab(Graphics &g, Rectangle const &rect, int cut, Color const &co
   if (rect.width <= 0 or rect.height <= 0) {
     return;
   }
+  auto const chamfer = double(std::min(cut, std::min(rect.width, rect.height)));
+  auto const left = double(rect.x);
+  auto const right = double(rect.x + rect.width);
+  auto const top = double(rect.y);
+  auto const bottom = double(rect.y + rect.height);
+  auto const points = std::array<PointF, 5> { PointF { left, top }, PointF { right, top },
+                                             PointF { right, bottom - chamfer }, PointF { right - chamfer, bottom },
+                                             PointF { left, bottom } };
   g.set_background_color(color);
   g.set_foreground_color(color);
-  for (auto y = rect.y; y < rect.y + rect.height; ++y) {
-    auto const remaining = rect.y + rect.height - y;
-    auto const width = remaining <= cut ? rect.width - (cut - remaining) : rect.width;
-    if (width > 0) {
-      g.fill_rect(rect.x, y, width, 1);
-    }
-  }
+  g.fill_polygon(points);
 }
 
 // The frame title tab in pixel mode: the chip sits in the frame's top-left
@@ -320,29 +290,43 @@ void paint_frame_tab(Graphics &g, Rectangle const &rect, Color const &fill, Colo
 // A diamond on the pixel backend: the bounding rectangle stays transparent, so
 // the outline and its fill follow the four sloping sides.
 void paint_diamond(Graphics &g, Rectangle const &box, Color const &fill, Color const &border, int thickness) {
-  auto const cx = double(box.x) + double(box.width) / 2.0;
-  auto const cy = double(box.y) + double(box.height) / 2.0;
+  auto const cx = double(box.x) + double(box.width - 1) / 2.0;
+  auto const cy = double(box.y) + double(box.height - 1) / 2.0;
   auto const fill_diamond = [&](double half_width, double half_height, Color const &color) {
     if (half_width <= 0.0 or half_height <= 0.0) {
       return;
     }
+    auto const points = std::array<PointF, 4> { PointF { cx, cy - half_height }, PointF { cx + half_width, cy },
+                                               PointF { cx, cy + half_height }, PointF { cx - half_width, cy } };
     g.set_background_color(color);
     g.set_foreground_color(color);
-    for (auto y = box.y; y < box.bottom(); ++y) {
-      auto const dy = std::abs(double(y) + 0.5 - cy);
-      if (dy >= half_height) {
-        continue;
-      }
-      auto const dx = half_width * (1.0 - dy / half_height);
-      auto const left = int(std::ceil(cx - dx - 0.5));
-      auto const right = int(std::floor(cx + dx - 0.5));
-      if (right >= left) {
-        g.fill_rect(left, y, right - left + 1, 1);
-      }
-    }
+    g.fill_polygon(points);
   };
-  fill_diamond(double(box.width) / 2.0, double(box.height) / 2.0, border);
-  fill_diamond(double(box.width) / 2.0 - thickness, double(box.height) / 2.0 - thickness, fill);
+  fill_diamond(double(std::max(1, box.width - 1)) / 2.0, double(std::max(1, box.height - 1)) / 2.0, border);
+  fill_diamond(double(std::max(1, box.width - 1)) / 2.0 - thickness, double(std::max(1, box.height - 1)) / 2.0 - thickness, fill);
+}
+
+// The straight-edged box outlines as pixel-centre points; empty for shapes the
+// delegate draws as glyphs or as an ellipse.
+std::vector<PointF> box_polygon(Rectangle const &rect, DiagramBoxShape shape) {
+  auto const left = double(rect.x);
+  auto const top = double(rect.y);
+  auto const right = double(rect.x + rect.width - 1);
+  auto const bottom = double(rect.y + rect.height - 1);
+  auto const mid_y = (top + bottom) / 2.0;
+  switch (shape) {
+  case DiagramBoxShape::HEXAGON: {
+    auto const inset = double(std::min(rect.width / 3, rect.height / 2));
+    return { { left + inset, top }, { right - inset, top }, { right, mid_y },
+             { right - inset, bottom }, { left + inset, bottom }, { left, mid_y } };
+  }
+  case DiagramBoxShape::PARALLELOGRAM: {
+    auto const slant = double(std::min(rect.width / 4, rect.height));
+    return { { left + slant, top }, { right, top }, { right - slant, bottom }, { left, bottom } };
+  }
+  default:
+    return { };
+  }
 }
 
 void paint_box(Graphics &g, DiagramBox const &box, Colors const &colors, Scale const &s) {
@@ -395,7 +379,9 @@ void paint_box(Graphics &g, DiagramBox const &box, Colors const &colors, Scale c
   }
   auto const pixel_diamond = pixel and box.shape == DiagramBoxShape::DIAMOND and not frame;
   auto const pixel_circle = pixel and box.shape == DiagramBoxShape::CIRCLE and not frame;
-  if (not frame and not pixel_diamond and not pixel_circle) {
+  auto const pixel_polygon = pixel and not frame and
+      (box.shape == DiagramBoxShape::HEXAGON or box.shape == DiagramBoxShape::PARALLELOGRAM);
+  if (not frame and not pixel_diamond and not pixel_circle and not pixel_polygon) {
     g.set_background_color(fill);
     g.set_foreground_color(fill);
     if (rounded) {
@@ -417,6 +403,10 @@ void paint_box(Graphics &g, DiagramBox const &box, Colors const &colors, Scale c
   } else if (pixel_circle) {
     auto const thickness = box.border_stroke == Stroke::HEAVY or box.border_stroke == Stroke::BOLD ? 2 : 1;
     paint_circle(g, scale_rect(box.bounds, s), fill, border, thickness);
+  } else if (pixel_polygon) {
+    auto const points = box_polygon(scale_rect(box.bounds, s), box.shape);
+    g.fill_polygon(points);
+    g.draw_polyline(points, true);
   } else if (not (cell_mode and rounded and box.bounds.height < 2)) {
     // One text row holds the fill and the label; a border glyph would overwrite the label.
     draw_box_outline(g, box, s);
@@ -491,20 +481,15 @@ void draw_marker(Graphics &g, Point const &at, Point const &before, GraphEdgeHea
     auto const centre = Point { at.x * s.cell_width + s.cell_width / 2, at.y * s.cell_height + s.cell_height / 2 };
     auto const reach = at_edge ? (direction.x != 0 ? s.cell_width : s.cell_height) / 2 : 0;
     auto const tip = Point { centre.x + direction.x * reach, centre.y + direction.y * reach };
-    auto const length = std::max(4, (direction.x != 0 ? s.cell_width : s.cell_height) / 2);
-    auto const half = std::max(2, length / 2);
+    auto const length = double(std::max(4, (direction.x != 0 ? s.cell_width : s.cell_height) / 2));
+    auto const half = double(std::max(2, int(length / 2)));
+    auto const tip_point = PointF { double(tip.x), double(tip.y) };
+    auto const base = PointF { tip_point.x - double(direction.x) * length, tip_point.y - double(direction.y) * length };
+    auto const perpendicular = PointF { -double(direction.y) * half, double(direction.x) * half };
     g.set_foreground_color(color);
     g.set_background_color(color);
-    for (auto step = 0; step <= length; ++step) {
-      auto const x = tip.x - direction.x * step;
-      auto const y = tip.y - direction.y * step;
-      auto const span = half * step / length;
-      if (direction.x != 0) {
-        g.fill_rect(x, y - span, 1, 2 * span + 1);
-      } else {
-        g.fill_rect(x - span, y, 2 * span + 1, 1);
-      }
-    }
+    g.fill_triangle(tip_point, { base.x + perpendicular.x, base.y + perpendicular.y },
+                    { base.x - perpendicular.x, base.y - perpendicular.y });
     return;
   }
   g.set_foreground_color(color);
@@ -531,7 +516,6 @@ void paint_line(Graphics &g, DiagramLine const &line, Colors const &colors, Scal
   // cell whose centre is half a cell in from its origin.
   auto const cell_x = [&](int x) { return x * s.cell_width + s.cell_width / 2; };
   auto const cell_y = [&](int y) { return y * s.cell_height + s.cell_height / 2; };
-  auto const thickness = std::max(1, s.cell_width / 8);
   auto draw_run = [&](bool horizontal, int from, int to, int fixed, int trim_from, int trim_to) {
     auto const start = (horizontal ? cell_x(from) : cell_y(from)) + trim_from;
     auto const finish = (horizontal ? cell_x(to) : cell_y(to)) - trim_to;
@@ -576,7 +560,7 @@ void paint_line(Graphics &g, DiagramLine const &line, Colors const &colors, Scal
     auto const &a = line.points[i];
     auto const &b = line.points[i + 1];
     if (line.curved) {
-      paint_curve(g, cell_x(a.x), cell_y(a.y), cell_x(b.x), cell_y(b.y), color, thickness);
+      paint_curve(g, cell_x(a.x), cell_y(a.y), cell_x(b.x), cell_y(b.y), color);
     } else if (a.y == b.y) {
       auto trim_from = 0;
       auto trim_to = 0;
@@ -600,7 +584,7 @@ void paint_line(Graphics &g, DiagramLine const &line, Colors const &colors, Scal
       }
       draw_run(false, std::min(a.y, b.y), std::max(a.y, b.y), a.x, trim_from, trim_to);
     } else {
-      paint_segment(g, cell_x(a.x), cell_y(a.y), cell_x(b.x), cell_y(b.y), color, thickness);
+      paint_segment(g, cell_x(a.x), cell_y(a.y), cell_x(b.x), cell_y(b.y), color);
     }
   }
   draw_marker(g, line.points.back(), line.points[line.points.size() - 2], line.head, color, s, line.head_at_edge);
@@ -689,64 +673,55 @@ void paint_pie(Graphics &g, DiagramPie const &pie, Colors const &colors, Scale c
     cumulative += std::max(0.0, slice.fraction) / total;
     bounds.push_back(cumulative * 2.0 * std::numbers::pi);
   }
-  auto const slice_at = [&](double u, double v) {
-    auto angle = std::atan2(u, -v);
-    if (angle < 0.0) {
-      angle += 2.0 * std::numbers::pi;
-    }
-    for (auto i = std::size_t { 0 }; i < bounds.size(); ++i) {
-      if (angle <= bounds[i]) {
-        return i;
-      }
-    }
-    return bounds.size() - 1;
-  };
+
   auto const slice_color = [&](std::size_t index) {
     auto const palette = std::size_t(std::clamp(pie.slices[index].palette, 0, int(colors.palette.size()) - 1));
     auto const accent = colors.palette[palette].value_or(colors.palette[0].value_or(colors.foreground));
     return blend(colors.background, accent, PIE_TINT);
   };
-  auto const fill_row = [&](int x, int y, int length, Color const &color) {
-    g.set_background_color(color);
-    g.set_foreground_color(color);
-    g.fill_rect(x, y, length, 1);
+  auto const point_at = [&](double angle) {
+    return PointF { cx + rx * std::sin(angle), cy - ry * std::cos(angle) };
   };
-  auto const top = int(std::floor(cy - ry));
-  auto const bottom = int(std::ceil(cy + ry));
-  auto const inner_rx = rx - thickness;
-  auto const inner_ry = ry - thickness;
-  for (auto y = top; y < bottom; ++y) {
-    auto const [left, right] = ellipse_span(cx, cy, rx, ry, y);
-    if (left > right) {
-      continue;
-    }
-    fill_row(left, y, right - left + 1, border);
-    auto const [inner_left, inner_right] = ellipse_span(cx, cy, inner_rx, inner_ry, y);
-    if (inner_left > inner_right) {
-      continue;
-    }
-    auto const iv = (double(y) + 0.5 - cy) / inner_ry;
-    auto run_start = inner_left;
-    auto run_slice = slice_at((double(inner_left) + 0.5 - cx) / inner_rx, iv);
-    for (auto x = inner_left + 1; x <= inner_right; ++x) {
-      auto const index = slice_at((double(x) + 0.5 - cx) / inner_rx, iv);
-      if (index != run_slice) {
-        fill_row(run_start, y, x - run_start, slice_color(run_slice));
-        run_start = x;
-        run_slice = index;
+  auto previous_angle = 0.0;
+  for (auto i = std::size_t { 0 }; i < pie.slices.size(); ++i) {
+    auto const end = bounds[i];
+    auto const span = end - previous_angle;
+    if (span > 0.0) {
+      auto const steps = std::max(2, int(std::ceil(std::max(rx, ry) * span)));
+      auto polygon = std::vector<PointF> { };
+      polygon.reserve(std::size_t(steps + 2));
+      polygon.push_back({ cx, cy });
+      for (auto step = 0; step <= steps; ++step) {
+        polygon.push_back(point_at(previous_angle + span * double(step) / double(steps)));
       }
+      auto const color = slice_color(i);
+      g.set_background_color(color);
+      g.set_foreground_color(color);
+      g.fill_polygon(polygon);
     }
-    fill_row(run_start, y, inner_right - run_start + 1, slice_color(run_slice));
+    previous_angle = end;
   }
-  // Separators run from the centre to the ring on every slice boundary,
-  // including the 12 o'clock seam between the last and the first slice.
-  auto const draw_separator = [&](double angle) {
-    paint_segment(g, cx, cy, cx + rx * std::sin(angle), cy - ry * std::cos(angle), border, thickness);
+  // The ring and separators sit over the filled wedges; the ring is inset by
+  // half its stroke so its outer edge follows the disc, and every separator
+  // runs from the centre to the ring, including the 12 o'clock seam.
+  auto const ring_stroke = thickness > 1 ? Stroke::HEAVY : Stroke::LIGHT;
+  auto const ring_width = ring_stroke == Stroke::HEAVY ? 2.0 : 1.0;
+  auto const previous_stroke = g.get_stroke();
+  g.set_stroke(ring_stroke);
+  g.set_foreground_color(border);
+  g.set_background_color(std::nullopt);
+  g.draw_ellipse({ cx, cy }, std::max(0.0, rx - ring_width / 2.0), std::max(0.0, ry - ring_width / 2.0));
+
+  auto draw_separator = [&](double angle) {
+    auto const edge = point_at(angle);
+    auto const line = std::array<PointF, 2> { PointF { cx, cy }, edge };
+    g.draw_polyline(line, false);
   };
   draw_separator(0.0);
   for (auto i = std::size_t { 0 }; i + 1 < bounds.size(); ++i) {
     draw_separator(bounds[i]);
   }
+  g.set_stroke(previous_stroke);
 }
 
 class DiagramViewUI final: public laf::ComponentUI {

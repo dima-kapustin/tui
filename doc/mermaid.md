@@ -99,6 +99,10 @@ frames sit under a chamfered title tab in the frame's top-left corner.
 
 Both views paint through `Graphics` scaled by the text metrics (cells on the
 text backend, pixels on sixel), so one delegate path serves both backends.
+On sixel the primitives anti-alias: lines, curves, ellipses, polygon fills,
+triangles and rounded rectangles go through the coverage rasterizer, and
+subgraph bounds include the edge-label pills they own so a label sits inside
+the border rather than on it. Text keeps its cell-grid approximations.
 
 ## Theme
 

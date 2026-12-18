@@ -1036,13 +1036,28 @@ DagreOutput dagre_layout(Graph const &graph, LayoutOptions const &options,
     double right = 0.0;
     double bottom = 0.0;
   };
+  auto owned_by_cluster = [&](int owner, std::size_t c) {
+    for (auto p = owner; p >= 0;
+         p = cluster_meta[std::size_t(p)].parent) {
+      if (std::size_t(p) == c) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // Bounds include the dummies the cluster owns (edge bends and label pills),
+  // so a label assigned to the cluster sits inside its border instead of on
+  // it.
   auto cluster_rect = [&](std::size_t c) -> std::optional<ContinuousRect> {
     auto rect = std::optional<ContinuousRect>{ };
-    for (auto node : clusters[c].nodes) {
-      if (node >= n) {
+    for (auto i = std::size_t{0}; i < nodes.size(); ++i) {
+      auto const &placed = nodes[i];
+      auto const included = placed.dummy
+          ? owned_by_cluster(placed.owner, c)
+          : (placed.real < n and in_cluster(c, placed.real));
+      if (not included) {
         continue;
       }
-      auto const &placed = nodes[node];
       auto const left = placed.x - double(placed.width) / 2.0;
       auto const top = placed.y - double(placed.height) / 2.0;
       auto const right = placed.x + double(placed.width) / 2.0;

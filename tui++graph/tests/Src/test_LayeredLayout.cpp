@@ -232,4 +232,22 @@ void test_LayeredLayout() {
   CHECK((right_grouped.clusters[0].bounds & right_grouped.nodes[outside].bounds).empty());
   CHECK((center_y(right_grouped.nodes[g1].bounds) == center_y(right_grouped.nodes[g2].bounds)));
   CHECK((center_y(right_grouped.nodes[g1].bounds) == center_y(right_grouped.nodes[outside].bounds)));
+
+  // An edge label assigned to a cluster keeps its pill inside the cluster
+  // border, because the cluster encloses the label dummy it owns.
+  auto labeled_group = Graph { true };
+  auto decision = labeled_group.add_node("decision", "decision");
+  auto inside = labeled_group.add_node("inside", "inside");
+  auto outside_node = labeled_group.add_node("outside", "outside");
+  auto group = labeled_group.add_cluster("group", "Group");
+  labeled_group.get_clusters()[group].nodes = { decision, inside };
+  labeled_group.add_edge(decision, inside, "in");
+  labeled_group.add_edge(decision, outside_node, "out");
+  auto labeled_scene = layout.layout(labeled_group, LayoutOptions { });
+  CHECK(labeled_scene.clusters.size() == 1);
+  auto const &cluster = labeled_scene.clusters[0].bounds;
+  auto const &out_edge = labeled_scene.edges[1];
+  auto const pill = graph_edge_label_bounds(out_edge);
+  CHECK(pill.x > cluster.x and pill.right() < cluster.right());
+  CHECK(pill.y > cluster.y and pill.bottom() < cluster.bottom());
 }

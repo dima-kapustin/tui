@@ -8,9 +8,15 @@
 #include <tui++/terminal/text/TextGraphics.h>
 #include <tui++/terminal/text/TextImageEncoder.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdlib>
+#include <numbers>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace tui {
 
@@ -237,6 +243,117 @@ void TextGraphics::draw_rounded_rect(int x, int y, int width, int height) {
   chars.bottom_right = ROUNDED_LIGHT_BOX.bottom_right;
   chars.bottom_left = ROUNDED_LIGHT_BOX.bottom_left;
   draw_rect(x, y, width, height, chars);
+}
+
+void TextGraphics::draw_polyline(std::span<PointF const> points, bool closed) {
+  auto const color = this->foreground_color ? this->foreground_color : this->background_color;
+  if (not color or points.empty()) {
+    return;
+  }
+  auto plot = [&](double x, double y) {
+    auto const cx = int(std::floor(x)) + this->dx;
+    auto const cy = int(std::floor(y)) + this->dy;
+    if (this->clip.contains(cx, cy)) {
+      this->screen.draw_char(' ', cx, cy, *color, *color, this->attributes, this->hyperlink);
+    }
+  };
+  auto segment = [&](PointF const &a, PointF const &b) {
+    auto const steps = std::max(1, int(std::ceil(std::max(std::abs(b.x - a.x), std::abs(b.y - a.y)))));
+    for (int i = 0; i <= steps; ++i) {
+      auto const t = double(i) / double(steps);
+      plot(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+    }
+  };
+  for (auto i = std::size_t { 0 }; i + 1 < points.size(); ++i) {
+    segment(points[i], points[i + 1]);
+  }
+  if (closed and points.size() > 2) {
+    segment(points.back(), points.front());
+  }
+}
+
+void TextGraphics::draw_ellipse(PointF center, double rx, double ry) {
+  if (rx <= 0.0 or ry <= 0.0) {
+    return;
+  }
+  auto const steps = std::max(12, int(std::ceil(2.0 * std::numbers::pi * std::max(rx, ry) * 1.5)));
+  auto points = std::vector<PointF> { };
+  points.reserve(std::size_t(steps));
+  for (auto step = 0; step < steps; ++step) {
+    auto const angle = 2.0 * std::numbers::pi * double(step) / double(steps);
+    points.push_back({ center.x + rx * std::cos(angle), center.y + ry * std::sin(angle) });
+  }
+  draw_polyline(points, true);
+}
+
+void TextGraphics::fill_triangle(PointF a, PointF b, PointF c) {
+  auto const points = std::array<PointF, 3> { a, b, c };
+  fill_polygon(points);
+}
+
+void TextGraphics::fill_ellipse(PointF center, double rx, double ry) {
+  auto const color = this->background_color ? this->background_color : this->foreground_color;
+  if (not color or rx <= 0.0 or ry <= 0.0) {
+    return;
+  }
+  auto fill_cell = [&](int x, int y) {
+    auto const cx = x + this->dx;
+    auto const cy = y + this->dy;
+    if (this->clip.contains(cx, cy)) {
+      this->screen.draw_char(' ', cx, cy, *color, *color, this->attributes, this->hyperlink);
+    }
+  };
+  for (auto y = int(std::floor(center.y - ry)); y <= int(std::ceil(center.y + ry)); ++y) {
+    auto const v = (double(y) + 0.5 - center.y) / ry;
+    if (std::abs(v) >= 1.0) {
+      continue;
+    }
+    auto const half = rx * std::sqrt(1.0 - v * v);
+    auto const left = int(std::ceil(center.x - half - 0.5));
+    auto const right = int(std::floor(center.x + half - 0.5));
+    for (auto x = left; x <= right; ++x) {
+      fill_cell(x, y);
+    }
+  }
+}
+
+void TextGraphics::fill_polygon(std::span<PointF const> points) {
+  auto const color = this->background_color ? this->background_color : this->foreground_color;
+  if (not color or points.size() < 3) {
+    return;
+  }
+  auto fill_cell = [&](int x, int y) {
+    auto const cx = x + this->dx;
+    auto const cy = y + this->dy;
+    if (this->clip.contains(cx, cy)) {
+      this->screen.draw_char(' ', cx, cy, *color, *color, this->attributes, this->hyperlink);
+    }
+  };
+  auto min_y = points.front().y;
+  auto max_y = points.front().y;
+  for (auto const &point : points) {
+    min_y = std::min(min_y, point.y);
+    max_y = std::max(max_y, point.y);
+  }
+  for (auto y = int(std::floor(min_y)); y <= int(std::ceil(max_y)); ++y) {
+    auto const py = double(y) + 0.5;
+    auto crossings = std::vector<double> { };
+    for (auto i = std::size_t { 0 }, j = points.size() - 1; i < points.size(); j = i++) {
+      auto const &a = points[j];
+      auto const &b = points[i];
+      if ((a.y <= py) != (b.y <= py)) {
+        crossings.push_back(a.x + (b.x - a.x) * (py - a.y) / (b.y - a.y));
+      }
+    }
+    std::sort(crossings.begin(), crossings.end());
+    for (auto k = std::size_t { 0 }; k + 1 < crossings.size(); k += 2) {
+      auto const left = int(std::ceil(crossings[k] - 0.5));
+      auto const right = int(std::ceil(crossings[k + 1] - 0.5));
+      for (auto x = left; x < right; ++x) {
+        fill_cell(x, y);
+      }
+    }
+  }
 }
 
 void TextGraphics::draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes) {

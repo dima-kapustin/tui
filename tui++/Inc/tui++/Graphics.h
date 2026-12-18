@@ -3,11 +3,13 @@
 #include <tui++/Font.h>
 #include <tui++/Color.h>
 #include <tui++/Stroke.h>
+#include <tui++/Point.h>
 #include <tui++/Rectangle.h>
 #include <tui++/Attributes.h>
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace tui {
@@ -50,6 +52,47 @@ public:
   }
   void fill_rounded_rect(Rectangle const &rect) {
     fill_rounded_rect(rect.x, rect.y, rect.width, rect.height);
+  }
+
+  // Strokes an open or closed polyline through `points` in the backend's
+  // units with the current stroke and line color. Stroke::DASHED draws solid,
+  // like the rectangle primitives; callers that need a dash pattern split the
+  // path into dash polylines. A backend without pixels inherits this no-op.
+  virtual void draw_polyline(std::span<PointF const> points, bool closed) {
+    (void)points;
+    (void)closed;
+  }
+
+  // Strokes the ellipse centred at `center` with radii `rx`, `ry` in the
+  // backend's units with the current stroke and line color, under the same
+  // stroke rules as draw_polyline. A backend without pixels inherits this
+  // no-op.
+  virtual void draw_ellipse(PointF center, double rx, double ry) {
+    (void)center;
+    (void)rx;
+    (void)ry;
+  }
+
+  // Fills the triangle with the fill color (the background color when set,
+  // otherwise the foreground). A backend without pixels inherits this no-op.
+  virtual void fill_triangle(PointF a, PointF b, PointF c) {
+    (void)a;
+    (void)b;
+    (void)c;
+  }
+
+  // Fills the ellipse centred at `center` with radii `rx`, `ry` with the fill
+  // color. A backend without pixels inherits this no-op.
+  virtual void fill_ellipse(PointF center, double rx, double ry) {
+    (void)center;
+    (void)rx;
+    (void)ry;
+  }
+
+  // Fills the polygon through `points` with the fill color. A backend without
+  // pixels inherits this no-op.
+  virtual void fill_polygon(std::span<PointF const> points) {
+    (void)points;
   }
 
   virtual void draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) = 0;

@@ -63,6 +63,16 @@ public:
 
   virtual void fill_rounded_rect(int x, int y, int width, int height) override;
 
+  virtual void draw_polyline(std::span<PointF const> points, bool closed) override;
+
+  virtual void draw_ellipse(PointF center, double rx, double ry) override;
+
+  virtual void fill_triangle(PointF a, PointF b, PointF c) override;
+
+  virtual void fill_ellipse(PointF center, double rx, double ry) override;
+
+  virtual void fill_polygon(std::span<PointF const> points) override;
+
   virtual void draw_string(std::string_view str, int x, int y, std::optional<Attributes> const &attributes = std::nullopt) override;
 
   virtual void draw_vline(int x, int y, int length, std::optional<Attributes> const &attributes = std::nullopt) override;

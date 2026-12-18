@@ -30,6 +30,7 @@ void test_Palette();
 void test_CellValue();
 void test_SixelFont();
 void test_SixelEncoder();
+void test_SixelGraphics();
 void test_Menu();
 void test_MenuKeyboard();
 void test_MenuSubmenu();
@@ -149,6 +150,7 @@ int main(int argc, char *argv[]) {
   test_CellValue();
   test_SixelFont();
   test_SixelEncoder();
+  test_SixelGraphics();
   test_Menu();
   test_MenuKeyboard();
   test_MenuSubmenu();

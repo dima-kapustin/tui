@@ -49,10 +49,12 @@ tui++mermaid/
   on sixel), so one paint path serves both backends: boxes (rect, rounded,
   diamond, circle, hexagon, cylinder, parallelogram, stadium, note, frame,
   activation), connectors with end markers and line styles, filled bars/rasters,
-  pie discs
-  (70%-tinted palette wedges, a border ring and radial separators), pixel
-  ellipses for circle boxes, chamfered frame-title tabs, curved and slanted
-  connectors, and labels.
+  pie discs (70%-tinted palette wedges, a border ring and radial separators),
+  chamfered frame-title tabs, curved and slanted connectors, and labels. Pixel
+  mode uses the anti-aliased `Graphics` primitives: `fill_ellipse` /
+  `draw_ellipse` for circles and pie rings, `fill_polygon` / `draw_polyline`
+  for diamonds, hexagons, parallelograms, wedges, frame tabs, curves and
+  slanted connectors, and `fill_triangle` for arrowheads.
 - `MarkdownView` measures a plugin block in backend units (cells times the cell
   metrics) and hosts `create_view()` as a windowed child like a table; copy of a
   selection covering a plugin block writes the fence's source.
@@ -67,12 +69,12 @@ tui++mermaid/
   `linkStyle`, `%%` comments, `%%{init}%%` directives, frontmatter, directions
   TD/TB/LR/RL/BT. The layered layout follows Mermaid's dagre pipeline: label
   dummies, clusters owning their touching dummy chains in contiguous ordering
-  blocks, Brandes-Kopf compaction and member-box cluster bounds with a centred
-  title. Connectors follow a D3 `curveBasis` spline through their route
-  waypoints (`curved_edges`; two-point routes stay straight) with arrowheads
-  at the node outline, approximated on the cell grid with rounded corner
-  glyphs. Circle nodes are two cells wide per row so the pixel outline stays
-  round.
+  blocks, Brandes-Kopf compaction and cluster bounds enclosing members and
+  cluster-owned dummies (edge bends and label pills) with a centred title.
+  Connectors follow a D3 `curveBasis` spline through their route waypoints
+  (`curved_edges`; two-point routes stay straight) with arrowheads at the node
+  outline, approximated on the cell grid with rounded corner glyphs. Circle
+  nodes are two cells wide per row so the pixel outline stays round.
 - `classDiagram`: classes with members and `<<annotations>>`, namespaces,
   relationship connectors (`<|--`, `--|>`, `*--`, `o--`, `-->`, `..>`, ...)
   with labels; `classDef` / `cssClass` / `style`.
@@ -156,5 +158,7 @@ tui++mermaid/
 - `tui++tests/Src/test_MarkdownPlugin.cpp` covers the generic block-plugin API
   with a fake plugin (sizing, child windowing on scroll, copy, cache
   invalidation on a stream re-parse, decline and removal).
+- `tui++tests/Src/test_SixelGraphics.cpp` covers the anti-aliased `Graphics`
+  primitives used by the sixel delegate on an off-screen `SixelScreen`.
 - `./build.sh` builds and runs the packs. Visual checks run
   `tui++demo --page markdown` on `text` and `sixel`.

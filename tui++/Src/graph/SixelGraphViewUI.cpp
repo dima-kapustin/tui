@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <numbers>
 #include <optional>
 #include <vector>
@@ -48,129 +47,130 @@ void set_solid(Graphics &g, Color const &color) {
   g.set_stroke(Stroke::LIGHT);
 }
 
-int line_width(Stroke stroke) {
-  return stroke == Stroke::HEAVY or stroke == Stroke::BOLD ? 2 : 1;
+PointF lerp(PointF const &a, PointF const &b, double t) {
+  return { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t };
 }
 
-// Fills pixels with the line color: fill_rect picks the background when one is
-// set, and node outlines run while the node fill owns the background.
-void fill_line_pixels(Graphics &g, int x, int y, int width, int height) {
-  auto const background = g.get_background_color();
-  g.set_background_color(g.get_foreground_color());
-  g.fill_rect(x, y, width, height);
-  g.set_background_color(background);
-}
-
-void draw_pixel_line(Graphics &g, Point const &a, Point const &b, int thickness) {
-  auto const steps = std::max(std::abs(b.x - a.x), std::abs(b.y - a.y));
-  if (steps == 0) {
-    fill_line_pixels(g, a.x - thickness / 2, a.y - thickness / 2, thickness, thickness);
-    return;
-  }
-  for (auto step = 0; step <= steps; ++step) {
-    auto const x = a.x + (b.x - a.x) * step / steps;
-    auto const y = a.y + (b.y - a.y) * step / steps;
-    fill_line_pixels(g, x - thickness / 2, y - thickness / 2, thickness, thickness);
-  }
-}
-
-void draw_pixel_arc(Graphics &g, double cx, double cy, double rx, double ry, double start, double finish, int thickness) {
-  auto const steps = std::max(8, int(std::ceil((std::abs(rx) + std::abs(ry)) * std::abs(finish - start) / 2.0)));
+std::vector<PointF> arc_points(double cx, double cy, double rx, double ry, double start, double finish) {
+  auto const steps = std::max(8, int(std::ceil((std::abs(rx) + std::abs(ry)) * std::abs(finish - start))));
+  auto points = std::vector<PointF> { };
+  points.reserve(std::size_t(steps + 1));
   for (auto step = 0; step <= steps; ++step) {
     auto const angle = start + (finish - start) * double(step) / double(steps);
-    auto const x = int(std::lround(cx + rx * std::cos(angle)));
-    auto const y = int(std::lround(cy + ry * std::sin(angle)));
-    fill_line_pixels(g, x - thickness / 2, y - thickness / 2, thickness, thickness);
+    points.push_back({ cx + rx * std::cos(angle), cy + ry * std::sin(angle) });
   }
+  return points;
 }
 
-void draw_pixel_ellipse(Graphics &g, double cx, double cy, double rx, double ry, int thickness) {
-  draw_pixel_arc(g, cx, cy, rx, ry, 0.0, 2.0 * std::numbers::pi, thickness);
-}
+struct NodeBox {
+  double left;
+  double top;
+  double right;
+  double bottom;
+  double cx;
+  double cy;
+  double rx;
+  double ry;
+};
 
-// Draws the node outline in pixels: the true shapes a cell grid can only
-// approximate, so the sixel outlines follow the geometry.
-void draw_node_shape(Graphics &g, Rectangle const &box, GraphNodeShape shape, int thickness) {
+NodeBox node_box(Rectangle const &box) {
   auto const left = box.x;
   auto const top = box.y;
   auto const right = box.right() - 1;
   auto const bottom = box.bottom() - 1;
-  auto const cx = double(left) + double(box.width - 1) / 2.0;
-  auto const cy = double(top) + double(box.height - 1) / 2.0;
-  auto const rx = double(std::max(1, box.width - 1)) / 2.0;
-  auto const ry = double(std::max(1, box.height - 1)) / 2.0;
+  return { double(left), double(top), double(right), double(bottom),
+           double(left) + double(box.width - 1) / 2.0,
+           double(top) + double(box.height - 1) / 2.0,
+           double(std::max(1, box.width - 1)) / 2.0,
+           double(std::max(1, box.height - 1)) / 2.0 };
+}
+
+struct CylinderBox {
+  double cx;
+  double rx;
+  double cap_ry;
+  double body_top;
+  double body_bottom;
+};
+
+CylinderBox cylinder_box(Rectangle const &box) {
+  auto const b = node_box(box);
+  auto const cap_ry = double(std::max(2, box.height / 4)) / 2.0;
+  return { b.cx, b.rx, cap_ry, b.top + cap_ry, b.bottom - cap_ry };
+}
+
+// The straight-edged node outlines as pixel-centre points; empty for shapes
+// the graphics backend draws through its own rectangle or ellipse primitives.
+std::vector<PointF> node_polygon(Rectangle const &box, GraphNodeShape shape) {
+  auto const b = node_box(box);
+  switch (shape) {
+  case GraphNodeShape::STADIUM: {
+    auto const radius = std::min(double(box.width) / 2.0, double(box.height) / 2.0);
+    auto const inner = std::max(0.0, b.rx - radius);
+    auto points = arc_points(b.cx - inner, b.cy, radius, radius, 1.5 * std::numbers::pi, 0.5 * std::numbers::pi);
+    auto other = arc_points(b.cx + inner, b.cy, radius, radius, 0.5 * std::numbers::pi, -0.5 * std::numbers::pi);
+    points.insert(points.end(), other.begin(), other.end());
+    return points;
+  }
+  case GraphNodeShape::DIAMOND:
+    return { { b.cx, b.top }, { b.right, b.cy }, { b.cx, b.bottom }, { b.left, b.cy } };
+  case GraphNodeShape::HEXAGON: {
+    auto const inset = double(std::min(box.width / 3, box.height / 2));
+    auto const mid_y = double(box.y) + double(box.height) / 2.0;
+    return { { b.left + inset, b.top }, { b.right - inset, b.top }, { b.right, mid_y },
+             { b.right - inset, b.bottom }, { b.left + inset, b.bottom }, { b.left, mid_y } };
+  }
+  case GraphNodeShape::PARALLELOGRAM: {
+    auto const slant = double(std::min(box.width / 4, box.height));
+    return { { b.left + slant, b.top }, { b.right, b.top }, { b.right - slant, b.bottom }, { b.left, b.bottom } };
+  }
+  default:
+    return { };
+  }
+}
+
+// Draws the node outline in pixels: the true shapes a cell grid can only
+// approximate, so the sixel outlines follow the geometry.
+void draw_node_shape(Graphics &g, Rectangle const &box, GraphNodeShape shape) {
+  auto const b = node_box(box);
   switch (shape) {
   case GraphNodeShape::ROUNDED:
     g.draw_rounded_rect(box);
     return;
   case GraphNodeShape::CIRCLE:
-    draw_pixel_ellipse(g, cx, cy, rx, ry, thickness);
+    g.draw_ellipse({ b.cx, b.cy }, b.rx, b.ry);
     return;
-  case GraphNodeShape::STADIUM: {
-    auto const radius = std::min(double(box.width) / 2.0, double(box.height) / 2.0);
-    auto const inner = std::max(0.0, rx - radius);
-    draw_pixel_arc(g, cx - inner, cy, radius, radius, std::numbers::pi / 2.0, 3.0 * std::numbers::pi / 2.0, thickness);
-    draw_pixel_arc(g, cx + inner, cy, radius, radius, -std::numbers::pi / 2.0, std::numbers::pi / 2.0, thickness);
-    if (inner > 0.0) {
-      auto const span = int(std::lround(inner));
-      draw_pixel_line(g, { int(std::lround(cx)) - span, top }, { int(std::lround(cx)) + span, top }, thickness);
-      draw_pixel_line(g, { int(std::lround(cx)) - span, bottom }, { int(std::lround(cx)) + span, bottom }, thickness);
+  case GraphNodeShape::CYLINDER: {
+    auto const c = cylinder_box(box);
+    g.draw_ellipse({ c.cx, c.body_top }, c.rx, c.cap_ry);
+    auto path = std::vector<PointF> { { b.left, c.body_top }, { b.left, c.body_bottom } };
+    auto arc = arc_points(c.cx, c.body_bottom, c.rx, c.cap_ry, std::numbers::pi, 0.0);
+    path.insert(path.end(), arc.begin(), arc.end());
+    path.push_back({ b.right, c.body_top });
+    g.draw_polyline(path, false);
+    return;
+  }
+  default: {
+    auto const polygon = node_polygon(box, shape);
+    if (polygon.empty()) {
+      g.draw_rect(box);
+    } else {
+      g.draw_polyline(polygon, true);
     }
     return;
   }
-  case GraphNodeShape::CYLINDER: {
-    auto const cap = double(std::max(2, box.height / 4));
-    auto const cap_ry = cap / 2.0;
-    auto const body_top = double(top) + cap_ry;
-    auto const body_bottom = double(bottom) - cap_ry;
-    draw_pixel_ellipse(g, cx, body_top, rx, cap_ry, thickness);
-    draw_pixel_arc(g, cx, body_bottom, rx, cap_ry, 0.0, std::numbers::pi, thickness);
-    draw_pixel_line(g, { left, int(std::lround(body_top)) }, { left, int(std::lround(body_bottom)) }, thickness);
-    draw_pixel_line(g, { right, int(std::lround(body_top)) }, { right, int(std::lround(body_bottom)) }, thickness);
-    return;
-  }
-  case GraphNodeShape::DIAMOND: {
-    auto const mid_x = left + box.width / 2;
-    auto const mid_y = top + box.height / 2;
-    draw_pixel_line(g, { mid_x, top }, { right, mid_y }, thickness);
-    draw_pixel_line(g, { right, mid_y }, { mid_x, bottom }, thickness);
-    draw_pixel_line(g, { mid_x, bottom }, { left, mid_y }, thickness);
-    draw_pixel_line(g, { left, mid_y }, { mid_x, top }, thickness);
-    return;
-  }
-  case GraphNodeShape::HEXAGON: {
-    auto const inset = std::min(box.width / 3, box.height / 2);
-    auto const mid_y = top + box.height / 2;
-    draw_pixel_line(g, { left + inset, top }, { right - inset, top }, thickness);
-    draw_pixel_line(g, { right - inset, top }, { right, mid_y }, thickness);
-    draw_pixel_line(g, { right, mid_y }, { right - inset, bottom }, thickness);
-    draw_pixel_line(g, { right - inset, bottom }, { left + inset, bottom }, thickness);
-    draw_pixel_line(g, { left + inset, bottom }, { left, mid_y }, thickness);
-    draw_pixel_line(g, { left, mid_y }, { left + inset, top }, thickness);
-    return;
-  }
-  case GraphNodeShape::PARALLELOGRAM: {
-    auto const slant = std::min(box.width / 4, box.height);
-    draw_pixel_line(g, { left + slant, top }, { right, top }, thickness);
-    draw_pixel_line(g, { right, top }, { right - slant, bottom }, thickness);
-    draw_pixel_line(g, { right - slant, bottom }, { left, bottom }, thickness);
-    draw_pixel_line(g, { left, bottom }, { left + slant, top }, thickness);
-    return;
-  }
-  default:
-    g.draw_rect(box);
-    return;
   }
 }
 
-bool point_in_polygon(std::array<Point, 6> const &points, std::size_t count, double x, double y) {
+bool point_in_polygon(std::span<PointF const> points, double x, double y) {
+  if (points.size() < 3) {
+    return false;
+  }
   auto inside = false;
-  for (auto i = std::size_t { 0 }, j = count - 1; i < count; j = i++) {
-    auto const xi = double(points[i].x);
-    auto const yi = double(points[i].y);
-    auto const xj = double(points[j].x);
-    auto const yj = double(points[j].y);
-    if ((yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
+  for (auto i = std::size_t { 0 }, j = points.size() - 1; i < points.size(); j = i++) {
+    auto const &a = points[i];
+    auto const &b = points[j];
+    if ((a.y > y) != (b.y > y) and x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) {
       inside = not inside;
     }
   }
@@ -191,11 +191,8 @@ bool inside_node_shape(Rectangle const &box, GraphNodeShape shape, int x, int y)
   switch (shape) {
   case GraphNodeShape::CIRCLE:
     return ((px - cx) / rx) * ((px - cx) / rx) + ((py - cy) / ry) * ((py - cy) / ry) <= 1.0;
-  case GraphNodeShape::DIAMOND: {
-    auto const mid_x = double(left) + double(box.width) / 2.0;
-    auto const mid_y = double(top) + double(box.height) / 2.0;
-    return std::abs(px - mid_x) / (double(box.width) / 2.0) + std::abs(py - mid_y) / (double(box.height) / 2.0) <= 1.0;
-  }
+  case GraphNodeShape::DIAMOND:
+    return std::abs(px - cx) / rx + std::abs(py - cy) / ry <= 1.0;
   case GraphNodeShape::STADIUM: {
     auto const radius = std::min(double(box.width), double(box.height)) / 2.0;
     auto const inner = std::max(0.0, rx - radius);
@@ -205,18 +202,18 @@ bool inside_node_shape(Rectangle const &box, GraphNodeShape shape, int x, int y)
   }
   case GraphNodeShape::HEXAGON: {
     auto const inset = double(std::min(box.width / 3, box.height / 2));
-    auto const mid_y = double(top) + double(box.height) / 2.0;
-    auto const points = std::array<Point, 6> { Point { left + int(inset), top }, Point { right - int(inset), top },
-                                              Point { right, int(mid_y) }, Point { right - int(inset), bottom },
-                                              Point { left + int(inset), bottom }, Point { left, int(mid_y) } };
-    return point_in_polygon(points, points.size(), px, py);
+    auto const mid_y = double(box.y) + double(box.height) / 2.0;
+    auto const points = std::array<PointF, 6> { PointF { double(left) + inset, double(top) },
+                                               PointF { double(right) - inset, double(top) }, PointF { double(right), mid_y },
+                                               PointF { double(right) - inset, double(bottom) }, PointF { double(left) + inset, double(bottom) },
+                                               PointF { double(left), mid_y } };
+    return point_in_polygon(points, px, py);
   }
   case GraphNodeShape::PARALLELOGRAM: {
     auto const slant = double(std::min(box.width / 4, box.height));
-    auto const points = std::array<Point, 6> { Point { left + int(slant), top }, Point { right, top },
-                                              Point { right - int(slant), bottom }, Point { left, bottom },
-                                              Point { }, Point { } };
-    return point_in_polygon(points, 4, px, py);
+    auto const points = std::array<PointF, 4> { PointF { double(left) + slant, double(top) }, PointF { double(right), double(top) },
+                                               PointF { double(right) - slant, double(bottom) }, PointF { double(left), double(bottom) } };
+    return point_in_polygon(points, px, py);
   }
   case GraphNodeShape::CYLINDER: {
     auto const cap = double(std::max(2, box.height / 4));
@@ -239,28 +236,35 @@ bool inside_node_shape(Rectangle const &box, GraphNodeShape shape, int x, int y)
   }
 }
 
-// Fills the pixels inside the drawn outline row by row, so a diamond or a
-// circle leaves the backdrop visible outside its silhouette.
+// Fills the outline's silhouette, so a diamond or a circle leaves the backdrop
+// visible outside its shape.
 void fill_node_shape(Graphics &g, Rectangle const &box, GraphNodeShape shape, Color const &color) {
   set_solid(g, color);
-  if (shape == GraphNodeShape::SQUARE) {
-    g.fill_rect(box);
+  auto const b = node_box(box);
+  switch (shape) {
+  case GraphNodeShape::ROUNDED:
+    g.fill_rounded_rect(box);
+    return;
+  case GraphNodeShape::CIRCLE:
+    g.fill_ellipse({ b.cx, b.cy }, b.rx, b.ry);
+    return;
+  case GraphNodeShape::CYLINDER: {
+    auto const c = cylinder_box(box);
+    auto points = arc_points(c.cx, c.body_top, c.rx, c.cap_ry, std::numbers::pi, 2.0 * std::numbers::pi);
+    auto bottom = arc_points(c.cx, c.body_bottom, c.rx, c.cap_ry, 0.0, std::numbers::pi);
+    points.insert(points.end(), bottom.begin(), bottom.end());
+    g.fill_polygon(points);
     return;
   }
-  for (auto y = box.y; y < box.bottom(); ++y) {
-    auto first = box.right();
-    auto last = box.x - 1;
-    for (auto x = box.x; x < box.right(); ++x) {
-      if (inside_node_shape(box, shape, x, y)) {
-        if (first == box.right()) {
-          first = x;
-        }
-        last = x;
-      }
+  default: {
+    auto const polygon = node_polygon(box, shape);
+    if (polygon.empty()) {
+      g.fill_rect(box);
+    } else {
+      g.fill_polygon(polygon);
     }
-    if (first <= last) {
-      g.fill_rect(first, y, last - first + 1, 1);
-    }
+    return;
+  }
   }
 }
 
@@ -295,11 +299,7 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
   if (edge.points.size() < 2 or edge.line == GraphEdgeLine::INVISIBLE) {
     return;
   }
-  struct CurvePoint {
-    double x = 0.0;
-    double y = 0.0;
-  };
-  auto points = std::vector<CurvePoint> { };
+  auto points = std::vector<PointF> { };
   points.reserve(edge.points.size());
   for (auto const &cell : edge.points) {
     auto const center = center_of(cell, p);
@@ -320,8 +320,8 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
   set_solid(g, color);
   g.set_stroke(line_stroke);
 
-  auto const boundary_point = [&](CurvePoint const &point, CurvePoint const &direction,
-                                  std::optional<std::size_t> node_index) -> CurvePoint {
+  auto const boundary_point = [&](PointF const &point, PointF const &direction,
+                                  std::optional<std::size_t> node_index) -> PointF {
     if (not node_index or *node_index >= scene.nodes.size()) {
       return point;
     }
@@ -356,8 +356,8 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
     points.back() = boundary_point(tip, { tip.x - previous.x, tip.y - previous.y }, edge.target_node);
   }
 
-  auto samples = std::vector<CurvePoint> { };
-  auto add_line = [&](CurvePoint const &to) {
+  auto samples = std::vector<PointF> { };
+  auto add_line = [&](PointF const &to) {
     auto const from = samples.back();
     auto const length = std::hypot(to.x - from.x, to.y - from.y);
     if (length <= 0.0) {
@@ -369,7 +369,7 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
       samples.push_back({ from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t });
     }
   };
-  auto add_cubic = [&](CurvePoint const &c1, CurvePoint const &c2, CurvePoint const &end) {
+  auto add_cubic = [&](PointF const &c1, PointF const &c2, PointF const &end) {
     auto const from = samples.back();
     auto const length = std::hypot(c1.x - from.x, c1.y - from.y) + std::hypot(c2.x - c1.x, c2.y - c1.y) +
                         std::hypot(end.x - c2.x, end.y - c2.y);
@@ -394,21 +394,21 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
       auto const &previous = points[i - 1];
       auto const &current = points[i];
       auto const &next = points[i + 1];
-      auto const c1 = CurvePoint { (2.0 * previous.x + current.x) / 3.0,
+      auto const c1 = PointF { (2.0 * previous.x + current.x) / 3.0,
                                    (2.0 * previous.y + current.y) / 3.0 };
-      auto const c2 = CurvePoint { (previous.x + 2.0 * current.x) / 3.0,
+      auto const c2 = PointF { (previous.x + 2.0 * current.x) / 3.0,
                                    (previous.y + 2.0 * current.y) / 3.0 };
-      auto const finish = CurvePoint { (previous.x + 4.0 * current.x + next.x) / 6.0,
+      auto const finish = PointF { (previous.x + 4.0 * current.x + next.x) / 6.0,
                                        (previous.y + 4.0 * current.y + next.y) / 6.0 };
       add_cubic(c1, c2, finish);
     }
     auto const &previous = points[points.size() - 2];
     auto const &current = points[points.size() - 1];
-    auto const c1 = CurvePoint { (2.0 * previous.x + current.x) / 3.0,
+    auto const c1 = PointF { (2.0 * previous.x + current.x) / 3.0,
                                  (2.0 * previous.y + current.y) / 3.0 };
-    auto const c2 = CurvePoint { (previous.x + 2.0 * current.x) / 3.0,
+    auto const c2 = PointF { (previous.x + 2.0 * current.x) / 3.0,
                                  (previous.y + 2.0 * current.y) / 3.0 };
-    auto const finish = CurvePoint { (previous.x + 5.0 * current.x) / 6.0,
+    auto const finish = PointF { (previous.x + 5.0 * current.x) / 6.0,
                                      (previous.y + 5.0 * current.y) / 6.0 };
     add_cubic(c1, c2, finish);
     add_line(current);
@@ -418,59 +418,53 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
     }
   }
 
-  auto const thickness = line_width(line_stroke);
-  auto const double_line = line_stroke == Stroke::DOUBLE;
-  auto const draw_dot = [&](CurvePoint const &point, CurvePoint const &tangent) {
-    if (double_line) {
-      auto const length = std::hypot(tangent.x, tangent.y);
-      auto const nx = length > 0.0 ? -tangent.y / length : 0.0;
-      auto const ny = length > 0.0 ? tangent.x / length : 0.0;
-      fill_line_pixels(g, int(std::lround(point.x + nx)), int(std::lround(point.y + ny)), 1, 1);
-      fill_line_pixels(g, int(std::lround(point.x - nx)), int(std::lround(point.y - ny)), 1, 1);
-      return;
-    }
-    fill_line_pixels(g, int(std::lround(point.x)) - thickness / 2, int(std::lround(point.y)) - thickness / 2,
-                     thickness, thickness);
-  };
-  auto previous = CurvePoint { };
-  auto distance = 0.0;
-  for (auto i = std::size_t { 0 }; i < samples.size(); ++i) {
-    auto const &point = samples[i];
-    if (i > 0) {
-      distance += std::hypot(point.x - previous.x, point.y - previous.y);
-    }
-    if (not dashed or std::fmod(distance, dash + gap) < dash) {
-      auto const &before = samples[i > 0 ? i - 1 : i];
-      auto const &after = samples[i + 1 < samples.size() ? i + 1 : i];
-      draw_dot(point, CurvePoint { after.x - before.x, after.y - before.y });
-    }
-    previous = point;
+  auto arc = std::vector<double>(samples.size(), 0.0);
+  for (auto i = std::size_t { 1 }; i < samples.size(); ++i) {
+    arc[i] = arc[i - 1] + std::hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
   }
-
-  auto const fill_pixel = [&](int x, int y) {
-    fill_line_pixels(g, x, y, 1, 1);
-  };
-  auto const fill_triangle = [&](CurvePoint const &a, CurvePoint const &b, CurvePoint const &c) {
-    auto const min_x = int(std::floor(std::min({ a.x, b.x, c.x })));
-    auto const max_x = int(std::ceil(std::max({ a.x, b.x, c.x })));
-    auto const min_y = int(std::floor(std::min({ a.y, b.y, c.y })));
-    auto const max_y = int(std::ceil(std::max({ a.y, b.y, c.y })));
-    auto const edge = [](CurvePoint const &p1, CurvePoint const &p2, double x, double y) {
-      return (p2.x - p1.x) * (y - p1.y) - (p2.y - p1.y) * (x - p1.x);
+  if (not dashed) {
+    g.draw_polyline(samples, false);
+  } else {
+    auto piece = std::vector<PointF> { };
+    auto flush = [&] {
+      if (piece.size() >= 2) {
+        g.draw_polyline(piece, false);
+      }
+      piece.clear();
     };
-    for (auto y = min_y; y <= max_y; ++y) {
-      for (auto x = min_x; x <= max_x; ++x) {
-        auto const e0 = edge(a, b, double(x), double(y));
-        auto const e1 = edge(b, c, double(x), double(y));
-        auto const e2 = edge(c, a, double(x), double(y));
-        auto const has_negative = e0 < -1e-9 or e1 < -1e-9 or e2 < -1e-9;
-        auto const has_positive = e0 > 1e-9 or e1 > 1e-9 or e2 > 1e-9;
-        if (not(has_negative and has_positive)) {
-          fill_pixel(x, y);
+    for (auto i = std::size_t { 1 }; i < samples.size(); ++i) {
+      auto const length = arc[i] - arc[i - 1];
+      if (length <= 0.0) {
+        continue;
+      }
+      auto const &a = samples[i - 1];
+      auto const &b = samples[i];
+      auto const period = double(dash + gap);
+      auto position = arc[i - 1];
+      while (position < arc[i] - 1e-9) {
+        auto const phase = std::fmod(position, period);
+        auto const on = phase < double(dash) - 1e-9;
+        auto const boundary = position + (on ? double(dash) - phase : period - phase);
+        auto const stop = std::min(arc[i], boundary);
+        if (on and stop > position) {
+          auto const start = lerp(a, b, (position - arc[i - 1]) / length);
+          auto const finish = lerp(a, b, (stop - arc[i - 1]) / length);
+          if (piece.empty() or piece.back().x != start.x or piece.back().y != start.y) {
+            piece.push_back(start);
+          }
+          piece.push_back(finish);
+        } else {
+          flush();
         }
+        if (boundary <= position + 1e-9) {
+          break;
+        }
+        position = stop;
       }
     }
-  };
+    flush();
+  }
+
   auto const draw_head = [&](bool at_end, GraphEdgeHead head, std::optional<std::size_t> node_index) {
     if (head == GraphEdgeHead::NONE) {
       return;
@@ -478,9 +472,10 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
     if (samples.size() < 2) {
       return;
     }
+    g.set_stroke(Stroke::LIGHT);
     auto const tip_point = at_end ? samples.back() : samples.front();
     auto const neighbor = at_end ? samples[samples.size() - 2] : samples[1];
-    auto tangent = CurvePoint { tip_point.x - neighbor.x, tip_point.y - neighbor.y };
+    auto tangent = PointF { tip_point.x - neighbor.x, tip_point.y - neighbor.y };
     auto const tangent_length = std::hypot(tangent.x, tangent.y);
     if (tangent_length <= 0.0) {
       return;
@@ -491,28 +486,26 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
     auto const length = std::max(8.0, double(p.cell_width) * 0.75);
     if (head == GraphEdgeHead::CIRCLE) {
       auto const radius = std::max(2.0, length / 2.0);
-      for (auto angle_step = 0; angle_step < 48; ++angle_step) {
-        auto const angle = 2.0 * std::numbers::pi * double(angle_step) / 48.0;
-        fill_pixel(int(std::lround(tip.x + radius * std::cos(angle))),
-                   int(std::lround(tip.y + radius * std::sin(angle))));
-      }
+      g.draw_ellipse(tip, radius, radius);
       return;
     }
     if (head == GraphEdgeHead::CROSS) {
-      auto const half = std::max(2, int(length / 2));
-      for (auto step = -half; step <= half; ++step) {
-        fill_pixel(int(std::lround(tip.x + tangent.x * step - tangent.y * step)),
-                   int(std::lround(tip.y + tangent.y * step + tangent.x * step)));
-        fill_pixel(int(std::lround(tip.x + tangent.x * step + tangent.y * step)),
-                   int(std::lround(tip.y + tangent.y * step - tangent.x * step)));
-      }
+      auto const half = std::max(2.0, length / 2.0);
+      auto const d1 = PointF { tangent.x - tangent.y, tangent.y + tangent.x };
+      auto const d2 = PointF { tangent.x + tangent.y, tangent.y - tangent.x };
+      auto const line1 = std::array<PointF, 2> { PointF { tip.x - half * d1.x, tip.y - half * d1.y },
+                                                PointF { tip.x + half * d1.x, tip.y + half * d1.y } };
+      auto const line2 = std::array<PointF, 2> { PointF { tip.x - half * d2.x, tip.y - half * d2.y },
+                                                PointF { tip.x + half * d2.x, tip.y + half * d2.y } };
+      g.draw_polyline(line1, false);
+      g.draw_polyline(line2, false);
       return;
     }
-    auto const base = CurvePoint { tip.x - tangent.x * length, tip.y - tangent.y * length };
-    auto const perpendicular = CurvePoint { -tangent.y, tangent.x };
+    auto const base = PointF { tip.x - tangent.x * length, tip.y - tangent.y * length };
+    auto const perpendicular = PointF { -tangent.y, tangent.x };
     auto const half = length * 0.5;
-    fill_triangle(tip, { base.x + perpendicular.x * half, base.y + perpendicular.y * half },
-                  { base.x - perpendicular.x * half, base.y - perpendicular.y * half });
+    g.fill_triangle(tip, { base.x + perpendicular.x * half, base.y + perpendicular.y * half },
+                    { base.x - perpendicular.x * half, base.y - perpendicular.y * half });
   };
   draw_head(true, edge.head, edge.target_node);
   draw_head(false, edge.tail, edge.source_node);
@@ -645,7 +638,7 @@ void SixelGraphViewUI::paint(Graphics &g, std::shared_ptr<const Component> const
     g.set_foreground_color(look.border);
     g.set_background_color(look.background);
     g.set_stroke(look.border_stroke);
-    draw_node_shape(g, box, node.shape, line_width(look.border_stroke));
+    draw_node_shape(g, box, node.shape);
     paint_node_label(g, node, false, look.foreground, colors.ellipsis, look.background, p);
   }
 
@@ -682,7 +675,7 @@ void SixelGraphViewUI::paint(Graphics &g, std::shared_ptr<const Component> const
     g.set_foreground_color(border);
     g.set_background_color(background);
     g.set_stroke(Stroke::LIGHT);
-    draw_node_shape(g, box, node.shape, 1);
+    draw_node_shape(g, box, node.shape);
     paint_node_label(g, node, true, foreground, selected ? foreground : colors.ellipsis, background, p);
   } else if (target.kind == GraphView::LabelKind::EDGE and target.index < scene->edges.size()) {
     auto const &edge = scene->edges[target.index];

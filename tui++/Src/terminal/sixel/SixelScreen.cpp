@@ -74,6 +74,16 @@ SixelScreen::SixelScreen(bool display_taken_over) {
   resize_buffer();
 }
 
+SixelScreen::SixelScreen(Dimension cell_size, Dimension size) {
+  this->buffer_reset = true;
+  this->cell_width = std::max(4, cell_size.width);
+  this->cell_height = std::max(4, cell_size.height);
+  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>(Dimension { this->cell_width, this->cell_height });
+  this->default_background = this->look_and_feel->get_theme()->get<std::optional<Color>>("Screen.BackgroundColor");
+  this->size = { std::max(1, size.width), std::max(1, size.height) };
+  resize_buffer();
+}
+
 void SixelScreen::theme_changed() {
   if (not this->default_background_from_terminal) {
     this->default_background = laf::LookAndFeel::get<std::optional<Color>>("Screen.BackgroundColor");

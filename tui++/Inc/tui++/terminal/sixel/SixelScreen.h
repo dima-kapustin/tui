@@ -145,6 +145,11 @@ private:
 public:
   SixelScreen(bool display_taken_over = false);
 
+  // Builds an off-screen screen of `size` pixels with the given `cell_size`
+  // and theme, without querying the terminal (for probes and tests driving
+  // Graphics directly).
+  SixelScreen(Dimension cell_size, Dimension size);
+
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) override;
 
   virtual std::unique_ptr<Graphics> get_graphics() override;
