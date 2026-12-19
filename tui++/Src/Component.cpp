@@ -171,7 +171,11 @@ void Component::paint_background(Graphics &g, Rectangle const &area) const {
   }
   if (this->is_opaque()) {
     g.set_background_color(this->get_background_color());
-    g.fill_rect(area);
+    if (this->corner_radius > 0) {
+      g.fill_rounded_rect(area);
+    } else {
+      g.fill_rect(area);
+    }
   }
   if (auto const &image = this->background_image.value()) {
     auto const target = fit_image(*image, area, this->background_image_scale.value(), screen.get_unit_aspect_ratio());

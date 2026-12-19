@@ -94,6 +94,11 @@ protected:
   // lets add() use shared_from_this safely.
   void init() override;
 
+  // The bars are the pane's own controls: a reported cell whose centre lands
+  // on a bar targets the bar, not a deeper component inside the viewport the
+  // cell also overlaps at its pixel edge.
+  virtual MouseHit find_mouse_event_target(Rectangle const &cell) const override;
+
 private:
   // The layout entry point (invoked by ScrollPaneLayout::layout).
   void layout_pane();

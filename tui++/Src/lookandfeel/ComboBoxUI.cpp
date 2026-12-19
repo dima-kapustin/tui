@@ -16,6 +16,7 @@ void ComboBoxUI::install_ui(std::shared_ptr<Component> const &c) {
   // The combo's own face; the editor and the drop-down button install their
   // own "<prefix>.BackgroundColor"/"<prefix>.ForegroundColor" values.
   LookAndFeel::install_colors(c.get(), "ComboBox.BackgroundColor", "ComboBox.ForegroundColor");
+  LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "ComboBox.CornerRadius", 0));
 }
 
 void ComboBoxUI::uninstall_ui(std::shared_ptr<Component> const &c) {
@@ -33,7 +34,11 @@ void ComboBoxUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   auto foreground = c->get_foreground_color().value_or(Color { 0, 0, 0 });
   g.set_background_color(background);
   g.set_foreground_color(foreground);
-  g.fill_rect(0, 0, c->get_width(), c->get_height());
+  if (combo.get_corner_radius() > 0) {
+    g.fill_rounded_rect(0, 0, c->get_width(), c->get_height());
+  } else {
+    g.fill_rect(0, 0, c->get_width(), c->get_height());
+  }
 
   auto x0 = insets.left + margin.left;
   auto y0 = insets.top + margin.top;

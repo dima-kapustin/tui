@@ -49,6 +49,7 @@ protected:
     auto const prefix = std::string(get_property_prefix());
     LookAndFeel::install_colors(this->popup_menu, prefix + ".BackgroundColor", prefix + ".ForegroundColor");
     LookAndFeel::install_border(this->popup_menu, prefix + ".Border");
+    LookAndFeel::install(this->popup_menu, "CornerRadius", LookAndFeel::get<int>(this->popup_menu, prefix + ".CornerRadius", 0));
   }
 };
 

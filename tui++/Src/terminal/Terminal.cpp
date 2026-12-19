@@ -920,10 +920,12 @@ void Terminal::set_type(std::string_view type) {
       }
     }
 
-    // The screen owns the pending timer entries, but the widgets that started
-    // their timers (a caret blink) outlive the swap. Carry the entries across,
-    // or the timers stay running with nothing to fire them.
+    // The screen owns the pending timer entries and the window stack, but the
+    // widgets that started their timers and the showing windows outlive the
+    // swap. Carry both across, or the timers stay running with nothing to fire
+    // them and the windows are never painted or hit-tested on the new screen.
     auto timers = std::move(screen.timers);
+    auto windows = std::move(screen.windows);
 
     screen.~Screen();
 
@@ -934,6 +936,7 @@ void Terminal::set_type(std::string_view type) {
     }
 
     screen.timers = std::move(timers);
+    screen.adopt_windows(std::move(windows));
     this->type = type;
   }
 }

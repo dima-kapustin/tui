@@ -110,6 +110,12 @@ private:
   void show_window(const std::shared_ptr<Window> &window);
   void hide_window(const std::shared_ptr<Window> &window);
 
+  // Takes the showing windows of the screen this one replaces (see
+  // Terminal::set_type): the new screen never saw their show() calls, so it
+  // puts them in its stack and drops the pointer state the old screen's
+  // listeners carried. The caller repaints afterwards.
+  void adopt_windows(std::list<std::shared_ptr<Window>> windows);
+
   void to_front(const std::shared_ptr<Window> &window);
 
   void focus(const std::shared_ptr<Window> &gained, const std::shared_ptr<Window> &lost);

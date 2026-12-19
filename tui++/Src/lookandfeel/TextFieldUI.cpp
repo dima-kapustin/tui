@@ -17,6 +17,8 @@ void TextFieldUI::install_ui(std::shared_ptr<Component> const &c) {
   // set_foreground_color.
   c->set_opaque(true);
   LookAndFeel::install_colors(c.get(), "TextField.BackgroundColor", "TextField.ForegroundColor");
+  LookAndFeel::install_border(c.get(), "TextField.Border");
+  LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "TextField.CornerRadius", 0));
 }
 
 void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
@@ -32,7 +34,11 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
 
   g.set_background_color(background);
   g.set_foreground_color(foreground);
-  g.fill_rect(0, 0, c->get_width(), c->get_height());
+  if (field.get_corner_radius() > 0) {
+    g.fill_rounded_rect(0, 0, c->get_width(), c->get_height());
+  } else {
+    g.fill_rect(0, 0, c->get_width(), c->get_height());
+  }
 
   auto width = field.content_width();
   if (width <= 0) {

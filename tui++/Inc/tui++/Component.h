@@ -137,6 +137,11 @@ protected:
   Property<bool> focus_cycle_root { this, "FocusCycleRoot", false };
   Property<bool> opaque { this, "Opaque" };
 
+  // The theme's "<Prefix>.CornerRadius": a positive value rounds the
+  // component's background fill with the backend's corner radius (half the
+  // font size on the pixel screen), 0 keeps square corners.
+  Property<int> corner_radius { this, "CornerRadius" };
+
   // Focus traversal keys (Tab/Shift+Tab) are enabled on every component by
   // default; components that use the keys for themselves -- the text area
   // inserts a tab character -- switch them off.
@@ -582,6 +587,10 @@ public:
     } else {
       return {};
     }
+  }
+
+  int get_corner_radius() const {
+    return this->corner_radius;
   }
 
   std::shared_ptr<Component> get_parent() const {

@@ -231,6 +231,24 @@ public:
 protected:
   Theme() = default;
 
+  // Marks every Color stored so far as this theme's resource: a built-in
+  // default must be replaced on a theme switch the way a file-loaded color
+  // is (see LookAndFeel::install_colors).
+  void adopt_colors() {
+    auto adopt = [this](Color &color) {
+      color.theme = this;
+    };
+    for (auto &&entry : this->properties) {
+      if (auto *color = std::any_cast<Color>(&entry.second)) {
+        adopt(*color);
+      } else if (auto *optional = std::any_cast<std::optional<Color>>(&entry.second)) {
+        if (*optional) {
+          adopt(**optional);
+        }
+      }
+    }
+  }
+
   // Parses one file value into the typed theme value it represents. A value
   // that names a declaration is replaced by the declared value.
   void set_from_text(std::string key, std::string_view value, Symbols const &symbols);

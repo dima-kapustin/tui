@@ -53,9 +53,10 @@ public:
   // Called after the theme was loaded into the look-and-feel.
   void apply_theme(std::string name);
 
-  // Reinstalls the tree's face after a frame-wide update_ui_tree walk, which
-  // resets the viewport to its generic theme color.
-  void refresh_tree_face();
+  // Reinstalls the tree's face and the pane borders after a frame-wide
+  // update_ui_tree walk: the walk resets the viewport to its generic theme
+  // color and rebuilds the split's panes, so both must read the new theme.
+  void refresh_theme_overrides();
 
   std::optional<std::string> take_backend_request();
   std::optional<std::string> take_theme_request();

@@ -191,6 +191,29 @@ void Screen::show_window(const std::shared_ptr<Window> &window) {
   }
 }
 
+void Screen::adopt_windows(std::list<std::shared_ptr<Window>> windows) {
+  std::unique_lock lock(this->windows_mutex);
+  this->windows = std::move(windows);
+  for (auto &&window : this->windows) {
+    // The dispatcher was registered with the screen that went away; clearing
+    // its pointer-over state lets the next mouse move track against this one.
+    if (window->mouse_event_dispatcher) {
+      window->mouse_event_dispatcher->unregister();
+    }
+  }
+  // The focused window is global state and survives the swap; when nothing on
+  // this screen holds the focus, give it to the topmost focusable window, as
+  // the first show does.
+  if (auto focused = KeyboardFocusManager::single->get_focused_window(); not focused or not focused->is_showing()) {
+    for (auto i = this->windows.rbegin(); i != this->windows.rend(); ++i) {
+      if ((*i)->is_focusable_window() and not (*i)->is_modal_blocked()) {
+        focus(*i, nullptr);
+        break;
+      }
+    }
+  }
+}
+
 void Screen::hide_window(const std::shared_ptr<Window> &window) {
   std::unique_lock lock(this->windows_mutex);
   auto pos = std::find(this->windows.begin(), this->windows.end(), window);
@@ -294,8 +317,9 @@ void Screen::to_front(const std::shared_ptr<Window> &window) {
     if (this->windows.back() != window) {
       auto front = this->windows.front();
       if (auto pos = std::find(this->windows.begin(), this->windows.end(), window); pos != this->windows.end()) {
-        this->windows.erase(pos, this->windows.end());
-        this->windows.emplace_back(window);
+        // Move the window alone to the top; the windows above it keep their
+        // order beneath it instead of leaving the screen's stack.
+        this->windows.splice(this->windows.end(), this->windows, pos);
         focus(window, front);
       } else {
         throw std::runtime_error("window not visible");

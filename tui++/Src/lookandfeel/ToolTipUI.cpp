@@ -23,6 +23,7 @@ void ToolTipUI::install_ui(std::shared_ptr<Component> const &c) {
   LookAndFeel::install(c.get(), "Opaque", true);
   LookAndFeel::install_colors(c.get(), "ToolTip.BackgroundColor", "ToolTip.ForegroundColor");
   LookAndFeel::install_border(c.get(), "ToolTip.Border");
+  LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "ToolTip.CornerRadius", 0));
 }
 
 std::optional<Dimension> ToolTipUI::get_preferred_size(std::shared_ptr<const Component> const &c) const {

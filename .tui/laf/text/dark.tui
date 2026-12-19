@@ -1,51 +1,64 @@
 // tui++ text theme: dark
 //
-// A deep-plum palette. Every named color declaration keeps one value per
-// role, and the components below name a role instead of repeating its hex
-// value. The top-level system color keys (window, control, text, ...) style
-// the built-in borders and bevels the toolkit composes.
+// Neutral dark scheme shared with the sixel theme: every named color
+// declaration keeps one value per role, and the components below name a role
+// instead of repeating its hex value. The top-level system color keys (window,
+// control, text, ...) style the built-in borders and bevels the toolkit
+// composes.
 //
 // One property is one key on one line; a block nests its properties and a
 // nested block scopes its keys to the components inside it. `Key: none`
 // clears a value.
 
-Canvas: Color #232136
-Surface: Color #2a273f
-Overlay: Color #393552
-Ink: Color #e0def4
-Subtle: Color #a5a1bf
-Muted: Color #6e6a86
-Love: Color #f27d9e
-Gold: Color #f6c177
-Rose: Color #ea9a97
-Pine: Color #3e8fb0
-Foam: Color #9ccfd8
-Iris: Color #c4a7e7
-Leaf: Color #9ecf9a
-ToolTipFace: Color #3a3226
-ToolTipInk: Color #f6c177
-OwnerFace: Color #3a2533
-AssistantFace: Color #22323a
+// The neutral dark palette, shared with the sixel theme.
+Primary: Color #61afef
+OnPrimary: Color #161616
+PrimaryContainer: Color #383838
+OnPrimaryContainer: Color #e0e0e0
+Secondary: Color #56b6c2
+SecondaryContainer: Color #3d3d3d
+OnSecondaryContainer: Color #d4d4d4
+Tertiary: Color #c678dd
+Error: Color #e06c75
+ErrorContainer: Color #4a2a2f
+OnErrorContainer: Color #f2c1c6
+Surface: Color #1e1e1e
+OnSurface: Color #d4d4d4
+SurfaceBright: Color #4a4a4a
+SurfaceContainerLowest: Color #141414
+SurfaceContainerLow: Color #181818
+SurfaceContainer: Color #252525
+SurfaceContainerHigh: Color #2d2d2d
+SurfaceContainerHighest: Color #363636
+OnSurfaceVariant: Color #a3a3a3
+Outline: Color #6b6b6b
+OutlineVariant: Color #404040
+InverseSurface: Color #2d2d2d
+InverseOnSurface: Color #d4d4d4
+Warning: Color #e5c07b
+WarningContainer: Color #4a3f2a
+Positive: Color #98c379
+Info: Color #56b6c2
 
-window: Canvas
-windowText: Ink
-windowBorder: Iris
-menu: Surface
-menuText: Ink
-text: Canvas
-textText: Ink
-textHighlight: Foam
-textHighlightText: Canvas
-textInactiveText: Muted
-control: Overlay
-controlText: Ink
-controlHighlight: #4a4665
-controlLtHighlight: #56526e
-controlShadow: Surface
-controlDkShadow: #191724
-scrollbar: Surface
-info: ToolTipFace
-infoText: ToolTipInk
+window: Surface
+windowText: OnSurface
+windowBorder: Outline
+menu: SurfaceContainer
+menuText: OnSurface
+text: Surface
+textText: OnSurface
+textHighlight: SecondaryContainer
+textHighlightText: OnSecondaryContainer
+textInactiveText: OnSurfaceVariant
+control: SurfaceContainerHigh
+controlText: OnSurface
+controlHighlight: SurfaceBright
+controlLtHighlight: SurfaceContainerLowest
+controlShadow: OutlineVariant
+controlDkShadow: Outline
+scrollbar: SurfaceContainerLow
+info: InverseSurface
+infoText: InverseOnSurface
 
 Font {
     Family: "Monospaced"
@@ -65,11 +78,11 @@ TextImage {
 }
 
 Frame {
-    BackgroundColor: Canvas
-    ForegroundColor: Ink
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
     Border {
         Stroke: DOUBLE
-        Color: Iris
+        Color: Outline
     }
 }
 
@@ -81,11 +94,11 @@ Frame {
 RootPane {
     Title {
         Height: 1
-        Alignment: CENTER
+        Alignment: LEFT
         Padding: NARROW
         Fill: true
-        BackgroundColor: Foam
-        ForegroundColor: Canvas
+        BackgroundColor: SurfaceContainer
+        ForegroundColor: OnSurface
     }
     Control {
         Padding: NONE
@@ -93,14 +106,14 @@ RootPane {
     }
     Close {
         Glyph: "[×]"
-        BackgroundColor: Foam
-        ForegroundColor: Canvas
+        BackgroundColor: SurfaceContainer
+        ForegroundColor: OnSurfaceVariant
     }
     Maximize {
         Glyph: "[↑]"
         RestoreGlyph: "[↓]"
-        BackgroundColor: Foam
-        ForegroundColor: Canvas
+        BackgroundColor: SurfaceContainer
+        ForegroundColor: OnSurfaceVariant
     }
     Grip {
         Glyph: "┘"
@@ -108,29 +121,29 @@ RootPane {
 }
 
 Panel {
-    ForegroundColor: Ink
+    ForegroundColor: OnSurface
 }
 
 MenuBar {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
 }
 
 StatusBar {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
-    InfoForegroundColor: Foam
-    WarnForegroundColor: Gold
-    ErrorForegroundColor: Love
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
+    InfoForegroundColor: Info
+    WarnForegroundColor: Warning
+    ErrorForegroundColor: Error
 }
 
 MenuItem {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
-    AcceleratorForegroundColor: Iris
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
+    DisabledForegroundColor: OnSurfaceVariant
+    AcceleratorForegroundColor: OnSurfaceVariant
+    SelectionBackgroundColor: SecondaryContainer
+    SelectionForegroundColor: OnSecondaryContainer
     Margin {
         Top: 0
         Left: 1
@@ -149,17 +162,17 @@ PopupMenuSeparator {
 }
 
 PopupMenu {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
     Border {
         Stroke: LIGHT
-        Color: Iris
+        Color: OutlineVariant
     }
     Shadow {
         Color: #000000
-        Opacity: 0.6
+        Opacity: 0.3
         Offset {
-            X: 2
+            X: 0
             Y: 1
         }
         Spread: 0
@@ -167,17 +180,17 @@ PopupMenu {
 }
 
 Popup {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
     Border {
         Stroke: LIGHT
-        Color: Iris
+        Color: OutlineVariant
     }
     Shadow {
         Color: #000000
-        Opacity: 0.6
+        Opacity: 0.3
         Offset {
-            X: 2
+            X: 0
             Y: 1
         }
         Spread: 0
@@ -185,11 +198,11 @@ Popup {
 }
 
 ToolTip {
-    BackgroundColor: ToolTipFace
-    ForegroundColor: ToolTipInk
+    BackgroundColor: InverseSurface
+    ForegroundColor: InverseOnSurface
     Border {
         Stroke: LIGHT
-        Color: Gold
+        Color: Outline
     }
     Margin {
         Top: 0
@@ -197,22 +210,14 @@ ToolTip {
         Bottom: 0
         Right: 1
     }
-    Shadow {
-        Color: #000000
-        Opacity: 0.6
-        Offset {
-            X: 2
-            Y: 1
-        }
-        Spread: 0
-    }
+    Shadow: none
 }
 
 List {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
+    SelectionBackgroundColor: SecondaryContainer
+    SelectionForegroundColor: OnSecondaryContainer
     Margin {
         Top: 0
         Left: 1
@@ -222,11 +227,11 @@ List {
 }
 
 Button {
-    BackgroundColor: Overlay
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
-    FocusBackgroundColor: Foam
-    FocusForegroundColor: Canvas
+    BackgroundColor: Primary
+    ForegroundColor: OnPrimary
+    DisabledForegroundColor: OnSurfaceVariant
+    FocusBackgroundColor: SecondaryContainer
+    FocusForegroundColor: OnSecondaryContainer
     Margin {
         Top: 0
         Left: 1
@@ -237,11 +242,11 @@ Button {
 }
 
 ToggleButton {
-    BackgroundColor: Overlay
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
-    FocusBackgroundColor: Foam
-    FocusForegroundColor: Canvas
+    BackgroundColor: SecondaryContainer
+    ForegroundColor: OnSecondaryContainer
+    DisabledForegroundColor: OnSurfaceVariant
+    FocusBackgroundColor: SecondaryContainer
+    FocusForegroundColor: OnSecondaryContainer
     Margin {
         Top: 0
         Left: 1
@@ -252,24 +257,27 @@ ToggleButton {
 }
 
 CheckBox {
-    BackgroundColor: Overlay
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
+    DisabledForegroundColor: OnSurfaceVariant
 }
 
 RadioButton {
-    BackgroundColor: Overlay
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
+    DisabledForegroundColor: OnSurfaceVariant
 }
 
 DropDownButton: Button {
+    BackgroundColor: SurfaceContainerHighest
+    ForegroundColor: OnSurface
+    DisabledForegroundColor: OnSurfaceVariant
 }
 
 ComboBox {
-    BackgroundColor: Overlay
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
+    BackgroundColor: SurfaceContainerHighest
+    ForegroundColor: OnSurface
+    DisabledForegroundColor: OnSurfaceVariant
     Margin {
         Top: 0
         Left: 1
@@ -278,25 +286,25 @@ ComboBox {
     }
 
     DropDownButton {
-        BackgroundColor: Overlay
-        ForegroundColor: Ink
-        DisabledForegroundColor: Muted
+        BackgroundColor: SurfaceContainerHighest
+        ForegroundColor: OnSurface
+        DisabledForegroundColor: OnSurfaceVariant
     }
 
     // A combo box's dropdown, from the combo box's own scope. The popup is
     // the whole dropdown: its rows use the List block above.
     Popup {
-        BackgroundColor: Surface
-        ForegroundColor: Ink
+        BackgroundColor: SurfaceContainer
+        ForegroundColor: OnSurface
         Border {
             Stroke: LIGHT
-            Color: Iris
+            Color: OutlineVariant
         }
         Shadow {
             Color: #000000
-            Opacity: 0.6
+            Opacity: 0.3
             Offset {
-                X: 2
+                X: 0
                 Y: 1
             }
             Spread: 0
@@ -305,12 +313,12 @@ ComboBox {
 }
 
 Switch {
-    BackgroundColor: Overlay
-    ForegroundColor: Ink
-    DisabledForegroundColor: Muted
-    TrackColor: Muted
-    TrackSelectedColor: Foam
-    ThumbColor: Canvas
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
+    DisabledForegroundColor: OnSurfaceVariant
+    TrackColor: OutlineVariant
+    TrackSelectedColor: Primary
+    ThumbColor: SurfaceContainerLowest
     TrackWidth: 3
     Margin {
         Top: 0
@@ -321,11 +329,11 @@ Switch {
 }
 
 TextField {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
-    PlaceholderColor: Muted
+    BackgroundColor: SurfaceContainerHighest
+    ForegroundColor: OnSurface
+    SelectionBackgroundColor: PrimaryContainer
+    SelectionForegroundColor: OnPrimaryContainer
+    PlaceholderColor: OnSurfaceVariant
     Margin {
         Top: 0
         Left: 1
@@ -335,147 +343,147 @@ TextField {
 }
 
 TextArea {
-    BackgroundColor: Canvas
-    ForegroundColor: Ink
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
-    MatchBackgroundColor: #4a3d22
-    OccurrenceBackgroundColor: #3a3327
-    MessageForegroundColor: Gold
-    PlaceholderForegroundColor: Muted
+    BackgroundColor: SurfaceContainerLow
+    ForegroundColor: OnSurface
+    SelectionBackgroundColor: PrimaryContainer
+    SelectionForegroundColor: OnPrimaryContainer
+    MatchBackgroundColor: WarningContainer
+    OccurrenceBackgroundColor: SurfaceContainerHigh
+    MessageForegroundColor: Error
+    PlaceholderForegroundColor: OnSurfaceVariant
     Syntax {
         Keyword {
-            ForegroundColor: Iris
+            ForegroundColor: Primary
             Font {
                 Style: BOLD
             }
         }
         Type {
-            ForegroundColor: Foam
+            ForegroundColor: Info
         }
         Namespace {
-            ForegroundColor: Love
+            ForegroundColor: Tertiary
         }
         Function {
-            ForegroundColor: Gold
+            ForegroundColor: Warning
         }
         MemberFunction {
-            ForegroundColor: Rose
+            ForegroundColor: Positive
         }
         MemberData {
-            ForegroundColor: Ink
+            ForegroundColor: OnSurface
         }
         Constant {
-            ForegroundColor: Love
+            ForegroundColor: Error
         }
         String {
-            ForegroundColor: Rose
+            ForegroundColor: Tertiary
         }
         Number {
-            ForegroundColor: Foam
+            ForegroundColor: Info
         }
         Comment {
-            ForegroundColor: Subtle
+            ForegroundColor: Outline
             Font {
                 Style: ITALIC
             }
         }
         Preprocessor {
-            ForegroundColor: Iris
+            ForegroundColor: Primary
         }
     }
 }
 
 Tree {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
-    InactiveSelectionBackgroundColor: Overlay
-    InactiveSelectionForegroundColor: Ink
-    HashColor: Muted
+    BackgroundColor: SurfaceContainerLow
+    ForegroundColor: OnSurface
+    SelectionBackgroundColor: SecondaryContainer
+    SelectionForegroundColor: OnSecondaryContainer
+    InactiveSelectionBackgroundColor: SurfaceContainerHigh
+    InactiveSelectionForegroundColor: OnSurface
+    HashColor: OutlineVariant
 }
 
 Table {
-    BackgroundColor: Surface
-    AlternateRowBackgroundColor: Overlay
-    ForegroundColor: Ink
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
-    HeaderBackgroundColor: Overlay
-    HeaderForegroundColor: Foam
-    HeaderFocusBackgroundColor: Foam
-    HeaderFocusForegroundColor: Canvas
+    BackgroundColor: SurfaceContainerLow
+    AlternateRowBackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
+    SelectionBackgroundColor: SecondaryContainer
+    SelectionForegroundColor: OnSecondaryContainer
+    HeaderBackgroundColor: SurfaceContainerHigh
+    HeaderForegroundColor: OnSurfaceVariant
+    HeaderFocusBackgroundColor: PrimaryContainer
+    HeaderFocusForegroundColor: OnPrimaryContainer
     Grid {
         Vertical {
             Stroke: LIGHT
-            Color: Overlay
+            Color: OutlineVariant
         }
         Horizontal {
             Stroke: LIGHT
-            Color: Overlay
+            Color: OutlineVariant
         }
     }
-    ShowVerticalLines: true
-    ShowHorizontalLines: false
+    ShowVerticalLines: false
+    ShowHorizontalLines: true
 }
 
 MarkdownView {
-    BackgroundColor: Canvas
-    ForegroundColor: Ink
-    HeadingForegroundColor: Ink
-    LinkForegroundColor: Foam
-    CodeBackgroundColor: Overlay
-    CodeForegroundColor: Ink
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
+    HeadingForegroundColor: OnSurface
+    LinkForegroundColor: Primary
+    CodeBackgroundColor: SurfaceContainerHigh
+    CodeForegroundColor: OnSurface
     Syntax {
         Keyword {
-            ForegroundColor: Iris
+            ForegroundColor: Primary
             Font {
                 Style: BOLD
             }
         }
         Type {
-            ForegroundColor: Foam
+            ForegroundColor: Info
         }
         Namespace {
-            ForegroundColor: Love
+            ForegroundColor: Tertiary
         }
         Function {
-            ForegroundColor: Gold
+            ForegroundColor: Warning
         }
         MemberFunction {
-            ForegroundColor: Rose
+            ForegroundColor: Positive
         }
         MemberData {
-            ForegroundColor: Ink
+            ForegroundColor: OnSurface
         }
         Constant {
-            ForegroundColor: Love
+            ForegroundColor: Error
         }
         String {
-            ForegroundColor: Rose
+            ForegroundColor: Tertiary
         }
         Number {
-            ForegroundColor: Foam
+            ForegroundColor: Info
         }
         Comment {
-            ForegroundColor: Subtle
+            ForegroundColor: Outline
             Font {
                 Style: ITALIC
             }
         }
         Preprocessor {
-            ForegroundColor: Iris
+            ForegroundColor: Primary
         }
     }
     QuoteBar {
         Stroke: HEAVY
-        Color: Iris
+        Color: Primary
     }
-    MarkerForegroundColor: Muted
-    RuleColor: Muted
-    QuoteForegroundColor: Subtle
-    QuoteBackgroundColor: Surface
+    MarkerForegroundColor: OnSurfaceVariant
+    RuleColor: OutlineVariant
+    QuoteForegroundColor: OnSurfaceVariant
+    QuoteBackgroundColor: SurfaceContainer
     QuotePadding {
         Top: 0
         Left: 1
@@ -485,38 +493,38 @@ MarkdownView {
     ContentWidth: 0
     ContentAlignment: LEFT
     BlockSpacing: 1
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
+    SelectionBackgroundColor: PrimaryContainer
+    SelectionForegroundColor: OnPrimaryContainer
     Callout {
         NOTE {
-            BarColor: Foam
-            TitleForegroundColor: Foam
+            BarColor: Info
+            TitleForegroundColor: Info
         }
         TIP {
-            BarColor: Leaf
-            TitleForegroundColor: Leaf
+            BarColor: Positive
+            TitleForegroundColor: Positive
         }
         IMPORTANT {
-            BarColor: Iris
-            TitleForegroundColor: Iris
+            BarColor: Primary
+            TitleForegroundColor: Primary
         }
         WARNING {
-            BarColor: Gold
-            TitleForegroundColor: Gold
+            BarColor: Warning
+            TitleForegroundColor: Warning
         }
         CAUTION {
-            BarColor: Love
-            TitleForegroundColor: Love
+            BarColor: Error
+            TitleForegroundColor: Error
         }
     }
     Class {
         owner {
-            ForegroundColor: Love
-            BackgroundColor: OwnerFace
-            BarColor: Love
+            ForegroundColor: OnErrorContainer
+            BackgroundColor: ErrorContainer
+            BarColor: Error
             Border: LineBorder {
                 Stroke: LIGHT
-                Color: Love
+                Color: Error
                 Rounded: true
             }
             Alignment: RIGHT
@@ -528,12 +536,12 @@ MarkdownView {
             }
         }
         assistant {
-            ForegroundColor: Foam
-            BackgroundColor: AssistantFace
-            BarColor: Foam
+            ForegroundColor: OnPrimaryContainer
+            BackgroundColor: PrimaryContainer
+            BarColor: Primary
             Border: LineBorder {
                 Stroke: LIGHT
-                Color: Foam
+                Color: Primary
                 Rounded: true
             }
             Alignment: LEFT
@@ -549,14 +557,14 @@ MarkdownView {
         MaxHeight: 20
         Border {
             Stroke: LIGHT
-            Color: Muted
+            Color: OutlineVariant
         }
     }
 
     // The heading levels, from the top: the level's style and decoration carry
     // the hierarchy; no marker is drawn.
     Heading1 {
-        ForegroundColor: Foam
+        ForegroundColor: Primary
         Font {
             Style: BOLD
         }
@@ -565,7 +573,7 @@ MarkdownView {
     }
 
     Heading2 {
-        ForegroundColor: Love
+        ForegroundColor: Tertiary
         Font {
             Style: BOLD
         }
@@ -574,7 +582,7 @@ MarkdownView {
     }
 
     Heading3 {
-        ForegroundColor: Iris
+        ForegroundColor: Secondary
         Font {
             Style: BOLD
         }
@@ -602,72 +610,72 @@ MarkdownView {
 
     // The tables a markdown document embeds, from the view's own scope.
     Table {
-        BackgroundColor: Surface
-        ForegroundColor: Ink
-        SelectionBackgroundColor: Foam
-        SelectionForegroundColor: Canvas
-        HeaderBackgroundColor: Overlay
-        HeaderForegroundColor: Foam
-        HeaderFocusBackgroundColor: Foam
-        HeaderFocusForegroundColor: Canvas
+        BackgroundColor: SurfaceContainerLow
+        ForegroundColor: OnSurface
+        SelectionBackgroundColor: SecondaryContainer
+        SelectionForegroundColor: OnSecondaryContainer
+        HeaderBackgroundColor: SurfaceContainerHigh
+        HeaderForegroundColor: OnSurfaceVariant
+        HeaderFocusBackgroundColor: PrimaryContainer
+        HeaderFocusForegroundColor: OnPrimaryContainer
         Grid {
             Vertical {
                 Stroke: LIGHT
-                Color: Overlay
+                Color: OutlineVariant
             }
             Horizontal {
                 Stroke: LIGHT
-                Color: Overlay
+                Color: OutlineVariant
             }
         }
-        ShowVerticalLines: true
-        ShowHorizontalLines: false
+        ShowVerticalLines: false
+        ShowHorizontalLines: true
     }
 }
 
 SplitPane {
-    BackgroundColor: Canvas
-    ForegroundColor: Subtle
+    BackgroundColor: Surface
+    ForegroundColor: OnSurfaceVariant
     Divider {
         Stroke: LIGHT
-        Color: Iris
+        Color: OutlineVariant
     }
     Pane {
         Border {
             Stroke: LIGHT
-            Color: Muted
+            Color: OutlineVariant
         }
         TitleAlignment: LEFT
-        FocusedColor: Foam
-        TitleForegroundColor: Muted
-        FocusedTitleForegroundColor: Foam
-        TitleBackgroundColor: Canvas
-        FocusedTitleBackgroundColor: Canvas
+        FocusedColor: Primary
+        TitleForegroundColor: OnSurfaceVariant
+        FocusedTitleForegroundColor: OnSurface
+        TitleBackgroundColor: Surface
+        FocusedTitleBackgroundColor: Surface
     }
 }
 
 ColorChooser {
-    BackgroundColor: Surface
-    ForegroundColor: Ink
+    BackgroundColor: SurfaceContainerHigh
+    ForegroundColor: OnSurface
     Border {
         Stroke: LIGHT
-        Color: Iris
+        Color: Outline
     }
 }
 
 Dialog {
-    ButtonGap: MEDIUM
-    BackgroundColor: Surface
-    ForegroundColor: Ink
+    ButtonGap: WIDE
+    BackgroundColor: SurfaceContainerHigh
+    ForegroundColor: OnSurface
     Border {
         Stroke: DOUBLE
-        Color: Iris
+        Color: Outline
     }
     Shadow {
         Color: #000000
-        Opacity: 0.6
+        Opacity: 0.3
         Offset {
-            X: 2
+            X: 0
             Y: 1
         }
         Spread: 0
@@ -675,80 +683,80 @@ Dialog {
 }
 
 Slider {
-    TrackColor: Overlay
-    ThumbColor: Foam
+    TrackColor: OutlineVariant
+    ThumbColor: Primary
 }
 
 LevelBar {
-    TrackColor: Overlay
-    LevelColor: Leaf
+    TrackColor: SurfaceContainerHighest
+    LevelColor: Primary
 }
 
 SignalWave {
     Style: BRAILLE
-    BackgroundColor: Canvas
-    ForegroundColor: Ink
-    ActiveColor: Leaf
-    MutedColor: Gold
-    IdleColor: Muted
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurface
+    ActiveColor: Primary
+    MutedColor: Warning
+    IdleColor: Outline
     Height: 5
     ScrollSpeed: 8
 }
 
 GraphView {
-    BackgroundColor: Canvas
-    ForegroundColor: Ink
-    EllipsisColor: Gold
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
+    EllipsisColor: Warning
     Node {
-        BorderColor: Foam
-        BackgroundColor: Canvas
-        ForegroundColor: Ink
+        BorderColor: Outline
+        BackgroundColor: SurfaceContainerLow
+        ForegroundColor: OnSurface
     }
     Cluster {
-        BackgroundColor: Overlay
-        BorderColor: Muted
-        ForegroundColor: Ink
+        BackgroundColor: SurfaceContainer
+        BorderColor: OutlineVariant
+        ForegroundColor: OnSurface
     }
     Edge {
-        Color: Subtle
-        OverlapColor: Muted
-        LabelBackgroundColor: Canvas
+        Color: Outline
+        OverlapColor: OutlineVariant
+        LabelBackgroundColor: Surface
     }
     Hover {
-        BackgroundColor: Surface
-        BorderColor: Gold
+        BackgroundColor: SurfaceContainerHigh
+        BorderColor: Primary
     }
-    SelectionBackgroundColor: Foam
-    SelectionForegroundColor: Canvas
+    SelectionBackgroundColor: SecondaryContainer
+    SelectionForegroundColor: OnSecondaryContainer
     Highlight {
         Node {
             BorderStroke: DOUBLE
-            BorderColor: Gold
-            BackgroundColor: Canvas
-            ForegroundColor: Ink
+            BorderColor: Primary
+            BackgroundColor: SurfaceContainerLow
+            ForegroundColor: OnSurface
         }
         Edge {
             Stroke: HEAVY
-            Color: Gold
-            LabelBackgroundColor: Canvas
-            LabelForegroundColor: Gold
+            Color: Primary
+            LabelBackgroundColor: Surface
+            LabelForegroundColor: Primary
         }
         DimUnhighlighted: false
-        DimColor: Muted
+        DimColor: Outline
     }
-    PaletteColor1: Foam
-    PaletteColor2: Leaf
-    PaletteColor3: Gold
-    PaletteColor4: Love
-    PaletteColor5: Rose
-    PaletteColor6: Pine
-    PaletteColor7: Iris
-    PaletteColor8: Subtle
+    PaletteColor1: Primary
+    PaletteColor2: Secondary
+    PaletteColor3: Tertiary
+    PaletteColor4: Error
+    PaletteColor5: Warning
+    PaletteColor6: Positive
+    PaletteColor7: Info
+    PaletteColor8: Outline
 }
 
 ScrollBar {
-    BackgroundColor: Surface
-    ForegroundColor: Subtle
+    BackgroundColor: SurfaceContainer
+    ForegroundColor: OnSurfaceVariant
 }
 
 // The cells a scroll view leaves uncovered take the text face, so a short
@@ -762,45 +770,45 @@ Viewport {
 // keys name only accents; backgrounds and foregrounds follow the document.
 DiagramView {
     Box {
-        BorderColor: Foam
+        BorderColor: Primary
     }
     Line {
-        Color: Subtle
+        Color: Outline
     }
     Grid {
-        Color: Subtle
+        Color: OutlineVariant
     }
     Axis {
-        Color: Muted
+        Color: Outline
     }
     Pie {
-        BorderColor: Muted
+        BorderColor: Outline
     }
     Frame {
-        BorderColor: Muted
-        TitleBackgroundColor: Overlay
+        BorderColor: OutlineVariant
+        TitleBackgroundColor: SurfaceContainerHigh
     }
     Activation {
-        BorderColor: Muted
-        BackgroundColor: Overlay
+        BorderColor: Outline
+        BackgroundColor: SurfaceContainer
     }
     Lifeline {
-        Color: Muted
+        Color: OutlineVariant
     }
     Note {
-        BorderColor: Muted
-        BackgroundColor: Overlay
+        BorderColor: OutlineVariant
+        BackgroundColor: SurfaceContainerHigh
     }
     Bar {
-        Color: Foam
-        SecondaryColor: Muted
+        Color: Primary
+        SecondaryColor: OutlineVariant
     }
-    PaletteColor1: Foam
-    PaletteColor2: Leaf
-    PaletteColor3: Gold
-    PaletteColor4: Love
-    PaletteColor5: Rose
-    PaletteColor6: Pine
-    PaletteColor7: Iris
-    PaletteColor8: Subtle
+    PaletteColor1: Primary
+    PaletteColor2: Secondary
+    PaletteColor3: Tertiary
+    PaletteColor4: Error
+    PaletteColor5: Warning
+    PaletteColor6: Positive
+    PaletteColor7: Info
+    PaletteColor8: Outline
 }

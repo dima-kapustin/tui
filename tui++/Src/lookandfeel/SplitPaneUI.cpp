@@ -22,7 +22,19 @@ void draw_arrow(Graphics &g, Rectangle const &bounds, Char const &glyph) {
   auto metrics = screen.get_text_metrics();
   auto width = metrics->get_char_width(glyph.get_code());
   auto height = metrics->get_line_height();
-  g.draw_char(glyph, bounds.x + (bounds.width - width) / 2, bounds.y + (bounds.height - height) / 2);
+  // The plate is the glyph's cell centered on the arrow bounds: both arrows
+  // share the same bounds, so the two plates stack without a horizontal shift.
+  auto plate = Rectangle { bounds.x + (bounds.width - width) / 2, bounds.y + (bounds.height - height) / 2, width, height };
+  auto background = g.get_background_color();
+  g.fill_rect(plate);
+  // Center the ink box inside the plate: the left and right triangles carry
+  // different bearings in the raster font, so placing the pen at the plate
+  // origin leaves them off the same vertical line. The plate's fill must stay
+  // where it is, so the glyph is drawn without a background cell.
+  auto box = metrics->get_glyph_bounds(glyph.get_code());
+  g.set_background_color(std::nullopt);
+  g.draw_char(glyph, plate.x + (width - box.width) / 2 - box.x, plate.y + (height - box.height) / 2 - box.y);
+  g.set_background_color(background);
 }
 
 }
@@ -30,7 +42,10 @@ void draw_arrow(Graphics &g, Rectangle const &bounds, Char const &glyph) {
 std::shared_ptr<TitledBorder> SplitPaneUI::create_pane_border(Component const &scope, std::string title, std::optional<HorizontalAlignment> alignment) {
   auto line = std::dynamic_pointer_cast<LineBorder>(LookAndFeel::get_border(&scope, "SplitPane.Pane.Border"));
   if (not line) {
-    auto color = scope.get_foreground_color();
+    auto color = LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.ForegroundColor");
+    if (not color) {
+      color = scope.get_foreground_color();
+    }
     line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
   }
   if (not alignment) {

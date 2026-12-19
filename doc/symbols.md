@@ -40,18 +40,24 @@ which is the font-coverage check for the terminal in use.
 
 ## Window chrome
 
-The window chrome (see `RootPaneUI`) is drawn in the top border row: the title
-is embedded in the rule and the close/maximize controls sit at its right edge.
-The bottom-right corner carries the grow grip. The default glyphs are theme
-values, so a theme or a program replaces them without touching the chrome:
+The window chrome (see `RootPaneUI`) is drawn from theme values. The text
+themes draw it in the top border row: the title is embedded in the rule, the
+close/maximize controls sit at its right edge and the bottom-right corner
+carries the grow grip. Their default glyphs are `[×]` (U+00D7), `[↑]` (U+2191)
+and `[↓]` (U+2193), with `RootPane.Grip.Glyph` defaulting to `┘` (U+2518), the
+single-line corner every terminal font carries. A theme may drop the brackets,
+use the frame's own corner glyph (`╝` for a double border, `╯` for a rounded
+light one) so the grip recolors the corner instead of replacing it, or `◢`
+(U+25E2) where the font has it.
 
+The sixel themes draw a Material-style top app bar two lines tall with the
+title at the left, without a frame border or a corner grip:
+
+- `RootPane.Title.Height` is `2` and `RootPane.Title.Alignment` is `LEFT`;
 - `RootPane.Close.Glyph`, `RootPane.Maximize.Glyph` and
-  `RootPane.Maximize.RestoreGlyph` default to `[×]` (U+00D7), `[↑]` (U+2191) and
-  `[↓]` (U+2193); a theme may drop the brackets;
-- `RootPane.Grip.Glyph` defaults to `┘` (U+2518), the single-line corner every
-  terminal font carries. A theme may use the frame's own corner glyph (`╝` for
-  a double border, `╯` for a rounded light one) so the grip recolors the corner
-  instead of replacing it, or `◢` (U+25E2) where the font has it.
+  `RootPane.Maximize.RestoreGlyph` are bare `×`, `↑` and `↓`;
+- `RootPane.Grip.Glyph` is empty, which hides the grip; a window can turn its
+  grip off as well.
 
 The controls and the grip draw in the frame border's colors by default;
 `RootPane.Close.*`, `RootPane.Maximize.*` and `RootPane.Grip.*` color keys

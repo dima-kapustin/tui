@@ -323,18 +323,23 @@ Rectangle SplitPane::get_divider_hit_bounds() const {
   if (divider.empty()) {
     return { };
   }
-  // The band is one cell thick, but the pane's origin can be a few pixels off
-  // the terminal cell grid (the frame border). A reported cell then straddles
-  // the band and a child; half a cell of margin on either side keeps both
-  // adjacent cells inside the divider's target.
+  // A band thinner than the terminal's reported mouse cell is widened to one
+  // cell, so a reported cell centre can land on it. A band already one cell
+  // thick is its own target: widening it past its edge would take the
+  // neighbouring cell's centre from a control beside it (the scroll bar at a
+  // pane edge).
   if (this->orientation == Orientation::HORIZONTAL) {
-    auto margin = std::max(0, cell.width / 2);
-    divider.x -= margin;
-    divider.width += 2 * margin;
+    auto missing = cell.width - divider.width;
+    if (missing > 0) {
+      divider.x -= missing / 2;
+      divider.width += missing;
+    }
   } else {
-    auto margin = std::max(0, cell.height / 2);
-    divider.y -= margin;
-    divider.height += 2 * margin;
+    auto missing = cell.height - divider.height;
+    if (missing > 0) {
+      divider.y -= missing / 2;
+      divider.height += missing;
+    }
   }
   return divider & Rectangle { 0, 0, get_width(), get_height() };
 }
@@ -420,22 +425,23 @@ std::optional<SplitPane::OneTouch> SplitPane::get_one_touch() const {
   auto clamp_y = [this](int y) {
     return std::clamp(y, 0, std::max(0, get_height() - 1));
   };
-  // The pair is centered on the pane's axis, as on a rendered divider; the
-  // two cells stay stacked so the glyphs never overlap.
+  // The pair is centered on the seam where the two pane borders meet: one
+  // shared x (or y) keeps the stacked (or side-by-side) arrow plates aligned,
+  // and the two cells stay apart so the glyphs never overlap.
   if (this->orientation == Orientation::HORIZONTAL) {
     auto rows = std::max(0, (leading_bounds.height - 2 * cell_height) / (2 * cell_height));
     auto row = clamp_y(leading_bounds.y + rows * cell_height);
-    auto leading_x = clamp_x(leading_bounds.x + leading_bounds.width - 1 - cell_width / 2);
-    auto trailing_x = clamp_x(trailing_bounds.x - cell_width / 2);
-    result.leading = { leading_x, row, cell_width, cell_height };
-    result.trailing = { trailing_x, row + cell_height, cell_width, cell_height };
+    auto seam = leading_bounds.x + leading_bounds.width;
+    auto x = clamp_x(seam - cell_width / 2);
+    result.leading = { x, row, cell_width, cell_height };
+    result.trailing = { x, row + cell_height, cell_width, cell_height };
   } else {
     auto columns = std::max(0, (leading_bounds.width - 2 * cell_width) / (2 * cell_width));
     auto column = clamp_x(leading_bounds.x + columns * cell_width);
-    auto leading_y = clamp_y(leading_bounds.y + leading_bounds.height - 1 - cell_height / 2);
-    auto trailing_y = clamp_y(trailing_bounds.y - cell_height / 2);
-    result.leading = { column, leading_y, cell_width, cell_height };
-    result.trailing = { column + cell_width, trailing_y, cell_width, cell_height };
+    auto seam = leading_bounds.y + leading_bounds.height;
+    auto y = clamp_y(seam - cell_height / 2);
+    result.leading = { column, y, cell_width, cell_height };
+    result.trailing = { column + cell_width, y, cell_width, cell_height };
   }
   return result;
 }

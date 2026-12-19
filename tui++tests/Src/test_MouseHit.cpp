@@ -9,8 +9,10 @@
 // Between widgets at the same depth the one containing the cell's centre
 // wins. A one-unit cell (the text screen's report) keeps the point semantics.
 
+#include <tui++/BorderLayout.h>
 #include <tui++/Component.h>
 #include <tui++/Panel.h>
+#include <tui++/ScrollPane.h>
 #include <tui++/SplitPane.h>
 #include <tui++/event/MouseEvent.h>
 
@@ -91,6 +93,58 @@ void test_MouseCellHit() {
   split->validate();
   auto divider_target = split->get_mouse_event_target(Rectangle { 42, 34, 16, 32 });
   assert(divider_target.get() == split.get() and "a cell centred on the divider targets the split pane, not a child edge");
+
+  // A scroll bar is the pane's own control too: a cell whose centre lands on
+  // a bar targets the bar even when the pixel layout makes it straddle the
+  // viewport edge, where the deeper view inside the viewport would win it.
+  auto pane = make_component<ScrollPane>();
+  auto view = make_widget(0, 0, 0, 0);
+  view->set_preferred_size(Dimension { 100, 500 });
+  pane->set_viewport_view(view);
+  pane->set_bounds(0, 0, 40, 40);
+  pane->validate();
+  auto vertical = pane->get_vertical_scroll_bar();
+  auto horizontal = pane->get_horizontal_scroll_bar();
+  assert(vertical->is_visible() and horizontal->is_visible());
+  assert(vertical->get_bounds() == (Rectangle { 39, 0, 1, 40 }));
+  assert(horizontal->get_bounds() == (Rectangle { 0, 39, 39, 1 }));
+  assert(pane->get_mouse_event_target(Rectangle { 31, 10, 16, 20 }) == vertical and "a cell centred on the vertical bar targets the bar, not the viewport view");
+  assert(pane->get_mouse_event_target(Rectangle { 5, 30, 16, 18 }) == horizontal and "a cell centred on the horizontal bar targets the bar, not the viewport view");
+  assert(pane->get_mouse_event_target(Rectangle { 5, 5, 16, 20 }) == view and "a cell centred in the viewport targets the view");
+
+  // A hidden bar is not a target: its old column belongs to the viewport now.
+  pane->set_vertical_scroll_bar_policy(ScrollPane::VERTICAL_SCROLLBAR_NEVER);
+  pane->invalidate();
+  pane->validate();
+  assert(not vertical->is_visible());
+  assert(pane->get_mouse_event_target(Rectangle { 31, 10, 16, 20 }) == view and "a hidden bar does not claim the cell");
+
+  // A scroll bar at a pane edge keeps its cell even with the split pane above
+  // it: the divider owns only the cell centred on its band, not the bar's cell
+  // beside it.
+  auto left_pane = make_component<Panel>();
+  left_pane->set_layout(std::make_shared<BorderLayout>());
+  auto bar_pane = make_component<ScrollPane>();
+  auto bar_view = make_widget(0, 0, 0, 0);
+  bar_view->set_preferred_size(Dimension { 100, 500 });
+  bar_pane->set_viewport_view(bar_view);
+  left_pane->add(bar_pane, BorderLayout::CENTER);
+  auto split_with_bar = make_component<SplitPane>();
+  split_with_bar->set_orientation(Orientation::HORIZONTAL);
+  split_with_bar->set_left_component(left_pane);
+  split_with_bar->set_right_component(make_widget(0, 0, 0, 0));
+  split_with_bar->set_bounds(0, 0, 60, 20);
+  split_with_bar->set_divider_location(40);
+  split_with_bar->invalidate();
+  split_with_bar->validate();
+  auto bar = bar_pane->get_vertical_scroll_bar();
+  assert(bar->is_visible());
+  auto bar_left = left_pane->get_x() + bar_pane->get_x() + bar->get_x();
+  auto bar_top = left_pane->get_y() + bar_pane->get_y() + bar->get_y();
+  auto bar_cell = Rectangle { bar_left + bar->get_width() / 2 - 8, bar_top + bar->get_height() / 2 - 8, 16, 16 };
+  assert(split_with_bar->get_mouse_event_target(bar_cell) == bar and "a scroll bar at the pane edge keeps its cell from the split pane");
+  auto divider = split_with_bar->get_divider_bounds();
+  assert(split_with_bar->get_mouse_event_target(Rectangle { divider.x + divider.width / 2 - 8, divider.y + divider.height / 2 - 8, 16, 16 }) == split_with_bar and "a cell centred on the divider targets the split pane");
 
   std::fprintf(stderr, "test_MouseCellHit: ok\n");
 }

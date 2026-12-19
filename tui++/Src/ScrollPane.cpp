@@ -165,6 +165,22 @@ void ScrollPane::process_wheel(MouseWheelEvent &e) {
   }
 }
 
+Component::MouseHit ScrollPane::find_mouse_event_target(Rectangle const &cell) const {
+  // The pixel backend's layout is off the terminal cell grid (the window
+  // chrome, pane borders and margins are pixel sizes), so a reported cell on
+  // a one-cell bar also overlaps the viewport edge; the view one level deeper
+  // would otherwise win the cell even when its centre is on the bar.
+  auto center_x = cell.x + cell.width / 2;
+  auto center_y = cell.y + cell.height / 2;
+  for (auto const &bar : { this->vertical_bar, this->horizontal_bar }) {
+    if (bar and bar->is_visible() and bar->get_bounds().contains(center_x, center_y)) {
+      auto overlap = cell & bar->get_bounds();
+      return MouseHit { bar, 0, true, overlap.width * overlap.height };
+    }
+  }
+  return Component::find_mouse_event_target(cell);
+}
+
 void ScrollPane::sync_scroll_bar_values() {
   auto position = this->viewport->get_view_position();
   this->vertical_bar->get_model()->set_value(position.y);

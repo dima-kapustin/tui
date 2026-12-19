@@ -41,6 +41,9 @@ void TextTheme::init() {
 
   init_system_color_defaults();
   init_component_defaults();
+  // Tag the built-in colors so a theme switch replaces them like a
+  // file-loaded color.
+  adopt_colors();
 }
 
 void TextTheme::init_system_color_defaults() {

@@ -20,6 +20,7 @@ public:
     // the windows below show through it, which is what makes the shadow and
     // the dialog's own rectangle read as one surface.
     LookAndFeel::install_colors(c.get(), "Dialog.BackgroundColor", "Dialog.ForegroundColor");
+    LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "Dialog.CornerRadius", 0));
   }
 };
 

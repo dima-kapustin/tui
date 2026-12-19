@@ -20,6 +20,7 @@ public:
     c->set_opaque(true);
     LookAndFeel::install_colors(c.get(), "ColorChooser.BackgroundColor", "ColorChooser.ForegroundColor");
     LookAndFeel::install_border(c.get(), "ColorChooser.Border");
+    LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "ColorChooser.CornerRadius", 0));
   }
 };
 

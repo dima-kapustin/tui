@@ -133,7 +133,7 @@ int main(int argc, char *argv[]) {
       load_theme(type);
       app->set_backend(type);
       laf::update_ui_tree(*app->get_frame());
-      app->refresh_tree_face();
+      app->refresh_theme_overrides();
       laf::reattach_frame(app->get_frame());
       continue;
     }
@@ -143,7 +143,7 @@ int main(int argc, char *argv[]) {
       load_theme(type);
       app->apply_theme(theme);
       laf::update_ui_tree(*app->get_frame());
-      app->refresh_tree_face();
+      app->refresh_theme_overrides();
       laf::reattach_frame(app->get_frame());
       continue;
     }

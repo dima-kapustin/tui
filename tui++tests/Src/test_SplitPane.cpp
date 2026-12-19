@@ -312,12 +312,13 @@ void test_one_touch_on_borders() {
   auto trailing = pane->get_right_pane();
   assert(leading and trailing);
 
-  // The leading arrow is centered on the left pane's right border, the
-  // trailing one on the right pane's left border; the two are stacked.
+  // The arrows share one column centered on the seam where the two pane
+  // borders meet, so the stacked plates line up.
   auto touch = pane->get_one_touch();
   assert(touch);
-  assert(touch->leading.x + touch->leading.width / 2 == leading->get_bounds().x + leading->get_bounds().width - 1);
-  assert(touch->trailing.x + touch->trailing.width / 2 == trailing->get_bounds().x);
+  auto seam = leading->get_bounds().x + leading->get_bounds().width;
+  assert(touch->leading.x == touch->trailing.x);
+  assert(touch->leading.x == seam - touch->leading.width / 2);
   assert(touch->leading.y != touch->trailing.y);
 
   // A collapsed side keeps its restore arrow on the split's edge.

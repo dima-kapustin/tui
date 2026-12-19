@@ -385,8 +385,9 @@ void DemoApp::apply_pane_borders() {
   this->split->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*this->split, this->active ? this->active->get_title() : std::string { }));
 }
 
-void DemoApp::refresh_tree_face() {
+void DemoApp::refresh_theme_overrides() {
   apply_tree_face();
+  apply_pane_borders();
 }
 
 void DemoApp::apply_divider_size() {

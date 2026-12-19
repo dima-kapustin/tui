@@ -110,6 +110,20 @@ Color pressed_color(AbstractButton const *button) {
   return { background.red() * 5 / 6, background.green() * 5 / 6, background.blue() * 5 / 6 };
 }
 
+// Fills the face with the theme's corners: the rounded primitive draws the
+// same radius as a rounded LineBorder (half the font size on the pixel
+// screen), and a zero radius keeps square corners.
+void fill_button_face(Graphics &g, Component const &c, Rectangle const &face) {
+  if (face.empty()) {
+    return;
+  }
+  if (c.get_corner_radius() > 0) {
+    g.fill_rounded_rect(face);
+  } else {
+    g.fill_rect(face);
+  }
+}
+
 // The color of the button's label: the theme's
 // "<Prefix>.DisabledForegroundColor" while the button is disabled, else the
 // button's own foreground when one is installed, else the system control text
@@ -209,6 +223,7 @@ void ButtonUI::install_ui(std::shared_ptr<Component> const &c) {
   // intentionally left undefined.
   LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>(prefix + ".Opaque", true));
   LookAndFeel::install(c.get(), "Margin", LookAndFeel::get<std::optional<Insets>>(prefix + ".Margin"));
+  LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), prefix + ".CornerRadius", 0));
   // The gap between the icon and the label is in screen units: the text theme
   // has no key for it, and the pixel theme widens it to half a cell.
   LookAndFeel::install(c.get(), "IconTextGap", LookAndFeel::get<unsigned>(prefix + ".IconTextGap", this->button->get_icon_text_gap()));
@@ -380,13 +395,11 @@ void ButtonUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) con
     auto [foreground, background] = *focus;
     g.set_foreground_color(foreground);
     g.set_background_color(background);
-    if (not face.empty()) {
-      g.fill_rect(face);
-    }
+    fill_button_face(g, *c, face);
 
-  } else if (paints_pressed_face(button) and not face.empty()) {
+  } else if (paints_pressed_face(button)) {
     g.set_background_color(pressed_color(button));
-    g.fill_rect(face);
+    fill_button_face(g, *c, face);
   }
 
   paint_content(g, c);

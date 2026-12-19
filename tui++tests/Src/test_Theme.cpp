@@ -450,57 +450,56 @@ void test_example_theme_file() {
 
   auto theme = std::make_shared<TextTheme>();
   assert(theme->load_file(path));
-  assert((theme->get<std::optional<Color>>("Button.BackgroundColor") == Color { 0xF2, 0xE9, 0xE1 }));
-  assert((theme->get<std::optional<Color>>("TextField.PlaceholderColor") == Color { 0x98, 0x93, 0xA5 }));
-  assert((theme->get<std::optional<Color>>("TextArea.BackgroundColor") == Color { 0xFF, 0xFA, 0xF3 }));
+  assert((theme->get<std::optional<Color>>("Button.BackgroundColor") == Color { 0x40, 0x78, 0xF2 }));
+  assert((theme->get<std::optional<Color>>("TextField.PlaceholderColor") == Color { 0x6B, 0x6B, 0x6B }));
+  assert((theme->get<std::optional<Color>>("TextArea.BackgroundColor") == Color { 0xF5, 0xF5, 0xF5 }));
   assert(theme->get<int>("MarkdownView.Image.MaxHeight") == 20);
   assert(theme->get<std::string>("TextImage.Glyphs") == "SAFE");
   assert(theme->get<bool>("Shadow.Enabled"));
-  assert(theme->get<bool>("Table.ShowVerticalLines"));
-  assert(not theme->get<bool>("Table.ShowHorizontalLines"));
+  assert(not theme->get<bool>("Table.ShowVerticalLines"));
+  assert(theme->get<bool>("Table.ShowHorizontalLines"));
   auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
   assert(quote_bar and quote_bar->get_stroke() == Stroke::HEAVY);
   assert(theme->get_border("MarkdownView.Image.Border"));
   assert(theme->get_border("Table.Grid.Vertical"));
   assert(theme->get_border("Table.Grid.Horizontal"));
-  assert((theme->get<std::optional<Color>>("SplitPane.BackgroundColor") == Color { 0xFA, 0xF4, 0xED }));
+  assert((theme->get<std::optional<Color>>("SplitPane.BackgroundColor") == Color { 0xFA, 0xFA, 0xFA }));
   assert(theme->get<std::optional<Color>>("SplitPane.ForegroundColor"));
   assert(theme->get_border("SplitPane.Divider"));
   // DropDownButton inherits Button's properties it does not set itself.
   assert((theme->get<Insets>("DropDownButton.Margin") == Insets { 0, 1, 0, 1 }));
   // The standard dialog buttons are spaced by a unit-less theme value; the
   // button shadows are off by default while the floating windows keep theirs.
-  assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
+  assert((theme->get<std::string>("Dialog.ButtonGap") == "WIDE"));
   assert(not theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
   assert(theme->get_border("PopupMenu.Border"));
   assert(theme->get_border("ToolTip.Border"));
   assert((theme->get<Insets>("ToolTip.Margin") == Insets { 0, 1, 0, 1 }));
-  assert((theme->get<std::optional<Color>>("ToolTip.BackgroundColor") == Color { 0xF7, 0xE8, 0xCC }));
-  assert((theme->get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0xFA, 0xF4, 0xED }));
-  assert((theme->get<std::optional<Color>>("StatusBar.BackgroundColor") == Color { 0xF2, 0xE9, 0xE1 }));
-  assert((theme->get<std::optional<Color>>("StatusBar.ForegroundColor") == Color { 0x46, 0x42, 0x61 }));
-  assert((theme->get<std::optional<Color>>("StatusBar.InfoForegroundColor") == Color { 0x28, 0x69, 0x83 }));
-  assert((theme->get<std::optional<Color>>("StatusBar.WarnForegroundColor") == Color { 0x96, 0x5D, 0x0D }));
-  assert((theme->get<std::optional<Color>>("StatusBar.ErrorForegroundColor") == Color { 0x9C, 0x4A, 0x63 }));
+  assert((theme->get<std::optional<Color>>("ToolTip.BackgroundColor") == Color { 0x2E, 0x2E, 0x2E }));
+  assert((theme->get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0xFA, 0xFA, 0xFA }));
+  assert((theme->get<std::optional<Color>>("StatusBar.BackgroundColor") == Color { 0xF0, 0xF0, 0xF0 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.ForegroundColor") == Color { 0x2E, 0x2E, 0x2E }));
+  assert((theme->get<std::optional<Color>>("StatusBar.InfoForegroundColor") == Color { 0x01, 0x84, 0xBC }));
+  assert((theme->get<std::optional<Color>>("StatusBar.WarnForegroundColor") == Color { 0x8A, 0x5A, 0x00 }));
+  assert((theme->get<std::optional<Color>>("StatusBar.ErrorForegroundColor") == Color { 0xE4, 0x56, 0x49 }));
   auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
   assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
   // The window chrome keys: the title strip, the controls and the grip are
   // all theme data, including their glyph strings.
   assert(theme->get<int>("RootPane.Title.Height") == 1);
-  assert((theme->get<std::string>("RootPane.Title.Alignment") == "CENTER"));
+  assert((theme->get<std::string>("RootPane.Title.Alignment") == "LEFT"));
   assert(theme->get<bool>("RootPane.Title.Fill"));
-  assert((theme->get<std::optional<Color>>("RootPane.Title.BackgroundColor") == Color { 0x28, 0x69, 0x83 }));
+  assert((theme->get<std::optional<Color>>("RootPane.Title.BackgroundColor") == Color { 0xF0, 0xF0, 0xF0 }));
   assert((theme->get<std::string>("RootPane.Control.Padding") == "NONE"));
   assert((theme->get<std::string>("RootPane.Close.Glyph") == "[×]"));
   assert((theme->get<std::string>("RootPane.Maximize.Glyph") == "[↑]"));
   assert((theme->get<std::string>("RootPane.Maximize.RestoreGlyph") == "[↓]"));
   assert((theme->get<std::string>("RootPane.Grip.Glyph") == "┘"));
-  assert((theme->get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor") == Color { 0x7A, 0x5C, 0x9E }));
+  assert((theme->get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor") == Color { 0x6B, 0x6B, 0x6B }));
   assert(not theme->get_border("MenuBar.Border"));
   assert(not theme->get_border("MenuItem.Border"));
   assert((theme->get<Insets>("PopupMenuSeparator.Margin") == Insets { 0, 1, 0, 1 }));
-  auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
-  assert(tool_tip_shadow and tool_tip_shadow->opacity == 0.5 and tool_tip_shadow->offset == (Point { 2, 1 }));
+  assert(not theme->get<std::optional<Shadow>>("ToolTip.Shadow"));
   auto popup_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("ComboBox.Popup.Border"));
   assert(popup_border and popup_border->get_stroke() == Stroke::LIGHT);
   assert(theme->get<Font>("Font").get_family() == "Monospaced");
@@ -511,9 +510,9 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
   assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
   assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
-  assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x3F, 0x7F, 0x5F }));
+  assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x40, 0x78, 0xF2 }));
   assert(theme->get<std::optional<Color>>("SignalWave.BackgroundColor"));
-  assert((theme->get<std::optional<Color>>("SignalWave.ActiveColor") == Color { 0x3F, 0x7F, 0x5F }));
+  assert((theme->get<std::optional<Color>>("SignalWave.ActiveColor") == Color { 0x40, 0x78, 0xF2 }));
   assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
   assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
   assert(theme->get<int>("SignalWave.Height") == 5);
@@ -582,30 +581,30 @@ void test_example_theme_file() {
   assert((theme->get<std::string>("MarkdownView.Heading1.Underline") == "DOUBLE"));
   assert(theme->get<bool>("MarkdownView.Heading1.Caps"));
   assert(theme->get<Font>("MarkdownView.Heading6.Font").get_style() == Font::ITALIC);
-  assert((theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor") == Color { 0x28, 0x69, 0x83 }));
-  assert((theme->get<std::optional<Color>>("MarkdownView.Heading3.ForegroundColor") == Color { 0x7A, 0x5C, 0x9E }));
-  assert((theme->get<std::optional<Color>>("MarkdownView.QuoteBackgroundColor") == Color { 0xF2, 0xE9, 0xE1 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor") == Color { 0x40, 0x78, 0xF2 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Heading3.ForegroundColor") == Color { 0x01, 0x84, 0xBC }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.QuoteBackgroundColor") == Color { 0xF0, 0xF0, 0xF0 }));
   assert((theme->get<Insets>("MarkdownView.QuotePadding") == Insets { 0, 1, 0, 1 }));
   assert(theme->get<int>("MarkdownView.ContentWidth") == 0);
   assert((theme->get<std::string>("MarkdownView.ContentAlignment") == "LEFT"));
   assert(theme->get<int>("MarkdownView.BlockSpacing") == 1);
   assert(theme->get<int>("MarkdownView.Heading1.MarginBefore") == 0);
-  assert((theme->get<std::optional<Color>>("MarkdownView.Class.owner.ForegroundColor") == Color { 0x9C, 0x4A, 0x63 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Class.owner.ForegroundColor") == Color { 0x4A, 0x1C, 0x18 }));
   assert((theme->get<std::string>("MarkdownView.Class.owner.Alignment") == "RIGHT"));
-  assert((theme->get<std::optional<Color>>("MarkdownView.Class.owner.BarColor") == Color { 0xB4, 0x63, 0x7A }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Class.owner.BarColor") == Color { 0xE4, 0x56, 0x49 }));
   assert((theme->get<Insets>("MarkdownView.Class.owner.Padding") == Insets { 0, 1, 0, 1 }));
-  assert((theme->get<std::optional<Color>>("MarkdownView.Callout.NOTE.BarColor") == Color { 0x28, 0x69, 0x83 }));
-  assert((theme->get<std::optional<Color>>("MarkdownView.Callout.WARNING.TitleForegroundColor") == Color { 0x96, 0x5D, 0x0D }));
-  assert((theme->get<std::optional<Color>>("MenuItem.DisabledForegroundColor") == Color { 0x98, 0x93, 0xA5 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Callout.NOTE.BarColor") == Color { 0x01, 0x84, 0xBC }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Callout.WARNING.TitleForegroundColor") == Color { 0x8A, 0x5A, 0x00 }));
+  assert((theme->get<std::optional<Color>>("MenuItem.DisabledForegroundColor") == Color { 0x6B, 0x6B, 0x6B }));
   auto owner_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.Class.owner.Border"));
   assert(owner_border and owner_border->is_rounded());
   assert(owner_border->get_stroke() == Stroke::LIGHT);
-  assert((owner_border->get_line_color() == Color { 0xB4, 0x63, 0x7A }));
+  assert((owner_border->get_line_color() == Color { 0xE4, 0x56, 0x49 }));
   auto image_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.Image.Border"));
   assert(image_border and not image_border->is_rounded());
-  assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Keyword.ForegroundColor") == Color { 0x7A, 0x5C, 0x9E }));
-  assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Comment.ForegroundColor") == Color { 0x6A, 0x66, 0x82 }));
-  assert((theme->get<std::optional<Color>>("TextArea.Syntax.String.ForegroundColor") == Color { 0xA3, 0x4E, 0x4A }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Keyword.ForegroundColor") == Color { 0x40, 0x78, 0xF2 }));
+  assert((theme->get<std::optional<Color>>("MarkdownView.Syntax.Comment.ForegroundColor") == Color { 0x8A, 0x8A, 0x8A }));
+  assert((theme->get<std::optional<Color>>("TextArea.Syntax.String.ForegroundColor") == Color { 0xA6, 0x26, 0xA4 }));
   assert(theme->get<Font>("MarkdownView.Syntax.Comment.Font").get_style() == Font::ITALIC);
   assert(theme->get<Font>("MarkdownView.Syntax.Keyword.Font").get_style() == Font::BOLD);
 }
@@ -629,21 +628,21 @@ void test_example_sixel_theme_file() {
     auto placeholder = theme->get<std::optional<Color>>("TextField.PlaceholderColor");
     assert(placeholder);
     if (std::string_view(name) == "light") {
-      assert((*placeholder == Color { 0x98, 0x93, 0xA5 }));
+      assert((*placeholder == Color { 0x6B, 0x6B, 0x6B }));
     } else {
-      assert((*placeholder == Color { 0x6E, 0x6A, 0x86 }));
+      assert((*placeholder == Color { 0xA3, 0xA3, 0xA3 }));
     }
     // The pixel metrics replace the text theme's cell counts: the menu margin
     // and the button's box padding and icon gap are pixels, not cells.
     assert((theme->get<Insets>("MenuItem.Margin") == Insets { 2, 16, 2, 16 }));
-    assert((theme->get<Insets>("Button.Margin") == Insets { 2, 8, 2, 8 }));
-    assert((theme->get<Insets>("ToggleButton.Margin") == Insets { 2, 8, 2, 8 }));
+    assert((theme->get<Insets>("Button.Margin") == Insets { 4, 16, 4, 16 }));
+    assert((theme->get<Insets>("ToggleButton.Margin") == Insets { 4, 16, 4, 16 }));
     assert(theme->get<unsigned>("Button.IconTextGap") == 8U);
     assert(theme->get<unsigned>("ToggleButton.IconTextGap") == 8U);
     assert(theme->get<std::optional<Color>>("MenuItem.AcceleratorForegroundColor"));
     assert(theme->get<int>("TextAntialiasing") == 16);
     assert(not theme->get<std::optional<Shadow>>("Button.Shadow"));
-    assert((theme->get<std::string>("Dialog.ButtonGap") == "MEDIUM"));
+    assert((theme->get<std::string>("Dialog.ButtonGap") == "WIDE"));
     assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
@@ -690,7 +689,7 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("SplitPane.Pane.FocusedTitleBackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("ColorChooser.ForegroundColor"));
-    assert(theme->get_border("ColorChooser.Border"));
+    assert(not theme->get_border("ColorChooser.Border"));
     assert(theme->get<int>("MarkdownView.Heading1.Font.Size") == 32);
     assert(theme->get<Font>("MarkdownView.Heading1.Font").get_size() == 32);
     auto quote_bar = std::dynamic_pointer_cast<LineBorder>(theme->get_border("MarkdownView.QuoteBar"));
@@ -700,26 +699,29 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("MarkdownView.Callout.TIP.BarColor"));
     assert((theme->get<Insets>("MarkdownView.QuotePadding") == Insets { 0, 1, 0, 1 }));
     assert(theme->get<std::optional<Shadow>>("ComboBox.Popup.Shadow"));
-    assert(theme->get_border("ToolTip.Border"));
+    assert(not theme->get_border("ToolTip.Border"));
     assert((theme->get<Insets>("ToolTip.Margin") == Insets { 2, 4, 2, 4 }));
     assert(theme->get<std::optional<Color>>("Frame.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("StatusBar.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("StatusBar.InfoForegroundColor"));
     assert(theme->get<std::optional<Color>>("StatusBar.WarnForegroundColor"));
     assert(theme->get<std::optional<Color>>("StatusBar.ErrorForegroundColor"));
-    auto frame_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("Frame.Border"));
-    assert(frame_border and frame_border->get_stroke() == Stroke::DOUBLE);
+    assert(not theme->get_border("Frame.Border"));
     assert(not theme->get_border("MenuBar.Border"));
     assert(not theme->get_border("MenuItem.Border"));
     assert((theme->get<Insets>("PopupMenuSeparator.Margin") == Insets { 2, 2, 2, 2 }));
-    auto tool_tip_shadow = theme->get<std::optional<Shadow>>("ToolTip.Shadow");
-    assert(tool_tip_shadow and tool_tip_shadow->offset == (Point { 8, 6 }));
+    assert(not theme->get<std::optional<Shadow>>("ToolTip.Shadow"));
     assert(theme->get<std::optional<Color>>("MarkdownView.Heading1.ForegroundColor"));
     assert(theme->get<std::optional<Color>>("SplitPane.BackgroundColor"));
     assert(theme->get<std::optional<Color>>("SplitPane.ForegroundColor"));
     assert(theme->get_border("SplitPane.Divider"));
     // `none` clears a color the text theme set.
     assert(not theme->get<std::optional<Color>>("Button.FocusBackgroundColor").has_value());
+    // The Material corners: the fill radius and the outlined field border.
+    assert(theme->get<int>("Button.CornerRadius") == 8);
+    assert(theme->get<std::string>("RootPane.Grip.Glyph").empty());
+    auto field_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("TextField.Border"));
+    assert(field_border and field_border->is_rounded());
   }
 }
 
@@ -881,19 +883,43 @@ void test_theme_switch() {
   // update_ui reinstalls the values a component took from the old one.
   auto dark = find_theme_file("dark");
   assert(not dark.empty());
+  auto light = find_theme_file("light");
+  assert(not light.empty());
 
   auto laf = screen.get_look_and_feel();
-  assert(laf->load_theme({ }));
+  assert(laf->load_theme({}));
+  // Every built-in color is a theme resource, so the switch replaces the
+  // values it installed on the components before.
+  assert(is_theme_resource(*laf::LookAndFeel::get<std::optional<Color>>("MenuBar.BackgroundColor")));
+  assert(is_theme_resource(*laf::LookAndFeel::get<std::optional<Color>>("Panel.ForegroundColor")));
+  assert(is_theme_resource(*laf::LookAndFeel::get<std::optional<Color>>("TextArea.BackgroundColor")));
   auto field = make_component<TextField>();
   auto light_background = field->get_background_color();
   assert(light_background.has_value());
 
-  assert(laf->load_theme(dark));
+  auto bar = make_component<MenuBar>();
+  auto menu = make_component<Menu>("Theme");
+  menu->add(make_component<RadioButtonMenuItem>("light"));
+  bar->add(menu);
+  auto panel = make_component<Panel>();
+  auto built_in_bar = bar->get_background_color();
+  auto built_in_panel = panel->get_foreground_color();
+
+  assert(laf->load_theme(light));
   std::shared_ptr<Component> component = field;
   component->update_ui();
-  assert((field->get_background_color() == Color { 0x2A, 0x27, 0x3F }));
+  laf::update_ui_tree(*bar);
+  laf::update_ui_tree(*panel);
+  assert(bar->get_background_color() != built_in_bar);
+  assert(panel->get_foreground_color() != built_in_panel);
+  assert(bar->get_background_color() == laf::LookAndFeel::get<std::optional<Color>>("MenuBar.BackgroundColor"));
+  assert(panel->get_foreground_color() == laf::LookAndFeel::get<std::optional<Color>>("Panel.ForegroundColor"));
 
-  assert(laf->load_theme({ }));
+  assert(laf->load_theme(dark));
+  component->update_ui();
+  assert((field->get_background_color() == Color { 0x36, 0x36, 0x36 }));
+
+  assert(laf->load_theme({}));
   component->update_ui();
   assert(field->get_background_color() == light_background);
 }
@@ -1017,9 +1043,20 @@ void test_sixel_theme_metrics() {
 
   // The built-in defaults install through load_theme's empty path; they need
   // the same raster font and metrics as a theme made from text.
-  assert(laf.load_theme({ }));
+  assert(laf.load_theme({}));
   auto installed = std::dynamic_pointer_cast<SixelTheme>(laf.get_theme());
   assert(installed and installed->get_text_metrics() and installed->get_glyph_font());
+
+  // The sixel built-in defaults are the Zed-like neutral scheme.
+  auto button_face = installed->get<std::optional<Color>>("Button.BackgroundColor");
+  assert(button_face and *button_face == (Color { 0x61, 0xAF, 0xEF }));
+  // The color must point back at the theme, or a component keeps it across a
+  // theme switch (install_colors only replaces theme resources).
+  assert(is_theme_resource(*button_face));
+  assert((installed->get<std::optional<Color>>("Frame.BackgroundColor") == Color { 0x1E, 0x1E, 0x1E }));
+  assert(installed->get<int>("Dialog.CornerRadius") == 8);
+  assert(installed->get<std::string>("RootPane.Grip.Glyph").empty());
+  assert(not installed->get_border("Frame.Border"));
 }
 
 }

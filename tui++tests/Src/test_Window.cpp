@@ -14,12 +14,15 @@
 #include <tui++/Panel.h>
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
 #include <tui++/Window.h>
 
 #include <tui++/border/LineBorder.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/event/WindowEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
@@ -493,8 +496,53 @@ static void test_component_mouse_capture() {
   drain();
 }
 
+// Terminal::set_type replaces the screen object in place; the showing windows
+// belong to the old screen's stack and must move to the new one, or they are
+// never painted or hit-tested again after the switch.
+static void test_screen_switch_keeps_windows() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_frame(30, 8, 2, 2);
+  auto scroll = make_component<ScrollPane>();
+  auto view = make_component<Panel>();
+  view->set_preferred_size(Dimension { 10, 50 });
+  scroll->set_viewport_view(view);
+  frame->add(scroll, BorderLayout::CENTER);
+  auto dialog = make_component<Dialog>(frame, "Small", Dialog::ModalityType::MODELESS);
+  auto content = make_component<Panel>();
+  content->set_preferred_size(Dimension { 16, 3 });
+  dialog->add(content);
+  dialog->pack();
+  dialog->set_visible(true);
+  dialog->set_bounds(4, 3, 16, 5);
+  pump();
+  CHECK(screen.get_window_at(Point { 5, 5 }) == dialog);
+  CHECK(screen.get_window_at(Point { 30, 9 }) == frame);
+
+  // Any non-sixel type swaps the screen implementation through the off-screen
+  // path, without the sixel support probe the interactive switch runs.
+  terminal.set_type("char");
+  CHECK(screen.get_window_at(Point { 5, 5 }) == dialog);
+  CHECK(screen.get_window_at(Point { 30, 9 }) == frame);
+
+  laf::update_ui_tree(*frame);
+  laf::update_ui_tree(*dialog);
+  laf::reattach_frame(frame);
+  CHECK(frame->get_root_pane()->get_border() == laf::LookAndFeel::get_border("Frame.Border"));
+  CHECK(view->get_width() > 0 and view->get_height() > 0);
+
+  // The dialog survived the switch too: hiding the frame uncovers it.
+  frame->set_visible(false);
+  CHECK(screen.get_window_at(Point { 5, 5 }) == dialog);
+  dialog->set_visible(false);
+  drain();
+  terminal.set_type("text");
+  drain();
+}
+
 void test_Window() {
-  std::fprintf(stderr, "test_Window: frame chrome, move, capture, resize, maximize and terminal resize\n");
+  std::fprintf(stderr, "test_Window: frame chrome, move, capture, resize, maximize, terminal resize and screen switch\n");
   test_frame_chrome();
   test_frame_move();
   test_frame_move_queued_drags();
@@ -503,5 +551,6 @@ void test_Window() {
   test_frame_resize();
   test_frame_maximize_restore();
   test_screen_resize_policy();
+  test_screen_switch_keeps_windows();
   std::fprintf(stderr, "test_Window: ok\n");
 }
