@@ -4,9 +4,10 @@
 // and task lists, a nested quote, a fenced code block, a thematic break, a GFM
 // table, collapsible `<details>` blocks, basic HTML (h2/b/a) and a local BMP
 // image. File > Open loads a document and resolves its relative images against
-// the file's directory. An activated link hands its target to the status line.
-// A right press (or Shift+F10) opens the view's context menu: Copy, Copy Block,
-// Select Block, Collapse/Expand and Select All.
+// the file's directory. An activated link hands its target to the status line;
+// a '#fragment' link matching a heading scrolls to it instead. A right press
+// (or Shift+F10) opens the view's context menu: Copy, Copy Block, Select
+// Block, Collapse/Expand and Select All.
 //
 // View > Outline puts the document's full hierarchy in the split's leading
 // side: heading sections nest by level and quotes, lists and items keep their
@@ -105,6 +106,19 @@ A paragraph with **bold**, *italic*, ~~struck~~ and `inline code` text plus a
 [demo link](https://example.com) that the status line reports when clicked.
 // A `<details>` block is collapsible: click its summary row or use the context
 // menu's Collapse/Expand row; `<details open>` starts expanded.
+
+## Table of contents
+
+- [Inline styles](#inline-styles)
+- [Chat roles](#chat-roles)
+- [Lists](#lists)
+- [Quotes](#quotes)
+- [Code](#code)
+- [Diagrams](#diagrams)
+- [Tables](#tables)
+- [Details](#details)
+- [Basic HTML](#basic-html)
+- [Image](#image)
 
 ## Inline styles
 
@@ -792,6 +806,7 @@ void build_markdown_content(DemoPage &page, std::shared_ptr<DemoState> const &st
     return state ? status_text(*state) : std::string { };
   };
   view->set_osc8_links(true);
+  view->set_link_activation(MarkdownView::LinkActivation::CLICK);
   view->set_link_handler([weak_state = std::weak_ptr<DemoState> { state }](std::string_view target) {
     auto state = weak_state.lock();
     if (not state) {
@@ -897,7 +912,8 @@ public:
   std::vector<std::string> description() const override {
     return {
       "MarkdownView: headings, inline styles, links, tables, quotes and images,",
-      "with an outline tree. File > Open loads a document; View > Stream feeds it.",
+      "with a table of contents and an outline tree. File > Open loads a document;",
+      "View > Stream feeds it.",
     };
   }
 

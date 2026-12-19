@@ -150,6 +150,26 @@ std::string code_text(std::string_view source) {
   return text;
 }
 
+// The GitHub-style slug a heading's visible text maps to: ASCII letters are
+// lowercased, whitespace becomes hyphens and other ASCII punctuation is
+// dropped. Non-ASCII bytes pass through so UTF-8 headings keep their letters.
+std::string heading_anchor(std::vector<markdown::Span> const &spans) {
+  auto anchor = std::string { };
+  for (auto c : flattened(spans)) {
+    auto byte = static_cast<unsigned char>(c);
+    if (byte >= 0x80) {
+      anchor += c;
+    } else if (std::isalnum(byte)) {
+      anchor += static_cast<char>(std::tolower(byte));
+    } else if (c == '-' or c == '_') {
+      anchor += c;
+    } else if (std::isspace(byte)) {
+      anchor += '-';
+    }
+  }
+  return anchor;
+}
+
 bool is_javascript(std::string const &uri) {
   constexpr auto prefix = std::string_view { "javascript:" };
   if (uri.size() < prefix.size()) {
@@ -1066,7 +1086,7 @@ public:
         if (span.link and this->hovered_link and span.link->get_uri() == *this->hovered_link) {
           attributes |= Attribute::INVERSE;
         }
-        g.set_hyperlink(this->osc8_links and *this->osc8_links ? span.link : std::shared_ptr<Hyperlink const> { });
+        g.set_hyperlink(terminal_hyperlink(span.link, this->osc8_links and *this->osc8_links));
         g.draw_string(span.text, x, y, attributes);
         g.set_hyperlink(std::shared_ptr<Hyperlink const> { });
       }
@@ -1293,6 +1313,11 @@ void MarkdownView::scroll_to_block(markdown::Block const *block) {
   if (not y) {
     return;
   }
+  // A block can sit at the viewport top only when the document has a viewport
+  // worth of measured content below it; otherwise the position clamps to the
+  // bottom of the measured range.
+  this->measure_more(*y + std::max(1, viewport->get_height()));
+  this->refresh_view_size();
   viewport->set_view_position(viewport->get_view_position().x, *y);
 }
 
@@ -1897,7 +1922,7 @@ std::shared_ptr<Table> MarkdownView::make_table(markdown::Block const &block) {
   renderer->osc8_links = &this->osc8_links;
   table->set_cell_renderer(std::move(renderer));
   table->on_link = [this](std::string const &uri) {
-    return this->link_handler ? this->link_handler(uri) : false;
+    return this->activate_target(uri);
   };
   table->activate_links_on_click = this->link_activation == LinkActivation::CLICK;
   // The table is the pointer's target inside its bounds, so it forwards the
@@ -2806,18 +2831,64 @@ std::string_view MarkdownView::find_link(int x, int y) const {
   return { };
 }
 
-bool MarkdownView::activate_link(int x, int y) {
-  auto target = find_link(x, y);
-  if (target.empty() or not this->link_handler) {
+bool MarkdownView::scroll_to_anchor(std::string_view anchor) {
+  if (anchor.empty()) {
     return false;
   }
-  // The handler may replace the document, which drops the hit; the URI has to
-  // outlive the call on its own.
+  auto used = std::unordered_set<std::string> { };
+  auto match = [&](auto &&self, markdown::Block const &block) -> markdown::Block const * {
+    if (block.kind == markdown::Block::Kind::HEADING) {
+      auto base = heading_anchor(block.spans);
+      auto slug = base;
+      for (auto suffix = 1; used.contains(slug); ++suffix) {
+        slug = base + '-' + std::to_string(suffix);
+      }
+      used.insert(slug);
+      if (slug == anchor) {
+        return &block;
+      }
+    }
+    for (auto const &child : block.children) {
+      if (auto found = self(self, child)) {
+        return found;
+      }
+    }
+    return nullptr;
+  };
+  auto heading = static_cast<markdown::Block const *>(nullptr);
+  for (auto const &block : this->stream.get_blocks()) {
+    if (auto found = match(match, block)) {
+      heading = found;
+      break;
+    }
+  }
+  if (not heading) {
+    return false;
+  }
+  set_auto_scroll(false);
+  scroll_to_block(heading);
+  return true;
+}
+
+bool MarkdownView::activate_target(std::string_view target) {
+  // Navigation and the handler may replace the document, which drops the
+  // hit's URI; the URI has to outlive the call on its own.
   auto uri = std::string(target);
   if (is_javascript(uri)) {
     return false;
   }
-  return this->link_handler(uri);
+  if (is_fragment_uri(uri) and scroll_to_anchor(std::string_view(uri).substr(1))) {
+    return true;
+  }
+  return this->link_handler ? this->link_handler(uri) : false;
+}
+
+bool MarkdownView::activate_link(int x, int y) {
+  auto target = find_link(x, y);
+  if (target.empty()) {
+    return false;
+  }
+  return activate_target(target);
 }
 
 void MarkdownView::set_hovered_link(std::string_view link) {

@@ -259,7 +259,7 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
         upper = upper_case(span.text);
         text = upper;
       }
-      g.set_hyperlink(view.osc8_links ? span.link : std::shared_ptr<Hyperlink const> { });
+      g.set_hyperlink(terminal_hyperlink(span.link, view.osc8_links));
       g.draw_string(text, span.x, line.y, attributes);
       g.set_hyperlink(std::shared_ptr<Hyperlink const> { });
     }
@@ -336,7 +336,7 @@ void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &
           upper = upper_case(span.text);
           text = upper;
         }
-        band->set_hyperlink(view.osc8_links ? span.link : std::shared_ptr<Hyperlink const> { });
+        band->set_hyperlink(terminal_hyperlink(span.link, view.osc8_links));
         band->draw_string(text, span.x - x0, 0, attributes);
         band->set_hyperlink(std::shared_ptr<Hyperlink const> { });
       }

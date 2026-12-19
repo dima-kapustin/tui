@@ -422,6 +422,135 @@ MarkdownView {
   view->set_link_activation(MarkdownView::LinkActivation::CTRL_CLICK);
   view->set_link_handler({ });
 
+  // ---- a #fragment link scrolls to the matching heading's anchor ----
+  {
+    frame->set_size(Dimension { 40, 10 });
+    settle(frame);
+    auto anchor_doc = std::string {
+      "[jump](#hello-world-1)\n\n"
+      "# Hello, world!\n\n"
+    };
+    for (auto i = 0; i != 20; ++i) {
+      anchor_doc += "filler " + std::to_string(i) + "\n\n";
+    }
+    anchor_doc += "# Hello, world!\n\ntarget body\n";
+    for (auto i = 0; i != 15; ++i) {
+      anchor_doc += "trailing " + std::to_string(i) + "\n\n";
+    }
+    view->set_markdown(anchor_doc);
+    pane->get_viewport()->set_view_position(0, 0);
+    settle(frame);
+    auto anchor_outline = view->build_outline();
+    CHECK(anchor_outline.children.size() == 3);
+    auto *target_heading = anchor_outline.children.back().block;
+    CHECK(target_heading and target_heading->kind == markdown::Block::Kind::HEADING);
+
+    activated.clear();
+    view->set_link_handler([&](std::string_view url) {
+      activated = std::string(url);
+      return true;
+    });
+    auto press_fragment = [&] {
+      auto press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON) | InputEvent::CTRL_DOWN, 0, 0, false };
+      view->dispatch_event(press);
+    };
+    press_fragment();
+    settle(frame);
+    CHECK(activated.empty()); // a matched fragment does not reach the handler
+    auto const anchor_y = pane->get_viewport()->get_view_position().y;
+    CHECK(anchor_y > 0);
+    CHECK(view->get_block_at(anchor_y) == target_heading);
+
+    // A missing anchor still falls back to the program handler.
+    view->set_markdown("[lost](#no-such-heading)\n\n# Present\n");
+    pane->get_viewport()->set_view_position(0, 0);
+    settle(frame);
+    activated.clear();
+    press_fragment();
+    CHECK(activated == "#no-such-heading");
+
+    // A heading inside a collapsed details block expands when its anchor is followed.
+    view->set_markdown("[inside](#inside-details)\n\n<details><summary>Fold</summary>\n\n# Inside Details\n\nhidden body\n</details>\n");
+    pane->get_viewport()->set_view_position(0, 0);
+    settle(frame);
+    auto details_outline = view->build_outline();
+    auto *anchor_details = details_outline.children.back().block;
+    CHECK(anchor_details and anchor_details->kind == markdown::Block::Kind::DETAILS);
+    CHECK(view->is_collapsed(*anchor_details));
+    press_fragment();
+    settle(frame);
+    CHECK(activated == "#no-such-heading"); // still only the earlier miss
+    CHECK(not view->is_collapsed(*anchor_details));
+    CHECK(paint().find("INSIDE DETAILS") != std::string::npos);
+
+    // In CLICK mode a plain press+click follows a TOC link without the handler.
+    view->set_link_activation(MarkdownView::LinkActivation::CLICK);
+    auto toc_doc = std::string {
+      "## Contents\n\n"
+      "[intro](#target)\n\n"
+      "## Target\n\n"
+    };
+    for (auto i = 0; i != 15; ++i) {
+      toc_doc += "trailing " + std::to_string(i) + "\n\n";
+    }
+    view->set_markdown(toc_doc);
+    pane->get_viewport()->set_view_position(0, 0);
+    settle(frame);
+    auto toc_outline = view->build_outline();
+    CHECK(toc_outline.children.size() == 2);
+    auto *toc_target = toc_outline.children.back().block;
+    CHECK(toc_target and toc_target->kind == markdown::Block::Kind::HEADING);
+    activated.clear();
+    auto toc_press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 2, false };
+    view->dispatch_event(toc_press);
+    auto toc_release = MousePressEvent { view, MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 2, false };
+    view->dispatch_event(toc_release);
+    auto toc_click = MouseClickEvent { view, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON), 0, 2, 1, false };
+    view->dispatch_event(toc_click);
+    settle(frame);
+    CHECK(activated.empty());
+    auto const toc_y = pane->get_viewport()->get_view_position().y;
+    CHECK(toc_y > 0);
+    CHECK(view->get_block_at(toc_y) == toc_target);
+    view->set_link_activation(MarkdownView::LinkActivation::CTRL_CLICK);
+
+    // Fragment links are not OSC 8 targets for the terminal; https links are.
+    view->set_osc8_links(true);
+    view->set_markdown("[go](#present)\n\n# Present\n");
+    settle(frame);
+    CHECK(paint().find("\x1b]8;;#present\x1b\\") == std::string::npos);
+    view->set_markdown("[go](https://example.com)\n\n# Present\n");
+    settle(frame);
+    CHECK(paint().find("\x1b]8;;https://example.com\x1b\\") != std::string::npos);
+
+    // A fragment link in a table cell navigates the view too.
+    auto table_anchor_doc = std::string { "| H |\n| --- |\n| [jump](#far-target) |\n\n" };
+    for (auto i = 0; i != 20; ++i) {
+      table_anchor_doc += "filler " + std::to_string(i) + "\n\n";
+    }
+    table_anchor_doc += "## Far Target\n";
+    view->set_markdown(table_anchor_doc);
+    pane->get_viewport()->set_view_position(0, 0);
+    settle(frame);
+    auto anchor_table = std::dynamic_pointer_cast<Table>(view->get_component(0));
+    CHECK(anchor_table);
+    auto anchor_metrics = screen.get_text_metrics();
+    auto anchor_step = anchor_metrics->get_line_height();
+    auto anchor_cell = anchor_table->get_cell_bounds(0, 0);
+    auto anchor_link_x = anchor_cell.x + anchor_table->get_cell_text_x(0, 0) + std::max(1, anchor_metrics->get_char_width('M') / 2);
+    auto anchor_link_y = anchor_cell.y + anchor_step / 2;
+    activated.clear();
+    auto anchor_table_press = MousePressEvent { anchor_table, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, to_modifiers(MouseEvent::LEFT_BUTTON) | InputEvent::CTRL_DOWN, anchor_link_x, anchor_link_y, false };
+    anchor_table->dispatch_event(anchor_table_press);
+    settle(frame);
+    CHECK(activated.empty());
+    CHECK(pane->get_viewport()->get_view_position().y > 0);
+
+    view->set_link_handler({ });
+    frame->set_size(screen.get_size());
+    settle(frame);
+  }
+
   // ---- a streamed document renders as complete lines arrive ----
   view->begin_markdown();
   settle(frame);

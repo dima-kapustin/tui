@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace tui {
@@ -34,5 +36,20 @@ public:
     return this->uri == other.uri;
   }
 };
+
+// True when `uri` is a same-document fragment target ('#...'): a view can
+// navigate it in place rather than hand it to the terminal.
+constexpr bool is_fragment_uri(std::string_view uri) {
+  return not uri.empty() and uri.front() == '#';
+}
+
+// The OSC 8 target a painted span hands to Graphics::set_hyperlink: none
+// unless `enabled`, and never for a fragment target the view handles itself.
+inline std::shared_ptr<Hyperlink const> terminal_hyperlink(std::shared_ptr<Hyperlink const> const &link, bool enabled) {
+  if (not enabled or not link or is_fragment_uri(link->get_uri())) {
+    return { };
+  }
+  return link;
+}
 
 }

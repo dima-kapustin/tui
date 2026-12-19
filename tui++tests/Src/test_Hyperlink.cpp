@@ -55,6 +55,10 @@ protected:
 
 }
 
+static_assert(is_fragment_uri("#anchor"));
+static_assert(not is_fragment_uri(""));
+static_assert(not is_fragment_uri("https://example.com/#anchor"));
+
 void test_Hyperlink() {
   // Control bytes never reach the URI, and a sanitized URI compares as the
   // cleaned text.

@@ -133,10 +133,16 @@ public:
 //     the handler set by set_link_handler (a javascript: target is never
 //     handed over), while a plain click stays the text-selection gesture by
 //     default. set_link_activation(CLICK) makes a plain click (without a drag)
-//     run the same handler while Ctrl+click keeps working.
+//     run the same handler while Ctrl+click keeps working. A '#fragment'
+//     target matching a heading's anchor scrolls to that heading instead of
+//     calling the handler, under the same activation gesture; anchors are
+//     GitHub-style slugs of the heading text, with duplicate headings suffixed
+//     -1, -2, ... in document order (a heading inside a collapsed details
+//     block expands it first).
 //     Hovering it changes the terminal pointer to the hand (OSC 22, where the
 //     terminal supports it) and repaints it inverted. The view emits the OSC 8
-//     target only when set_osc8_links(true) opted in. A link in a table cell is
+//     target only when set_osc8_links(true) opted in, and never for a fragment
+//     link (the view navigates those in place). A link in a table cell is
 //     hit-tested the same way by the Table child, which forwards the
 //     activation to this view.
 //   - Images resolve local paths against the base path and are decoded once;
@@ -286,8 +292,10 @@ public:
   };
 
   // Sets the callback a link activation runs with its target (never a
-  // javascript: one). A handler returning true marks the gesture handled; false,
-  // or no handler at all, leaves the text-selection gesture.
+  // javascript: one). A '#fragment' that matches a heading anchor scrolls the
+  // view there and does not reach the handler; any other target, an unmatched
+  // fragment included, reaches it. A handler returning true marks the gesture
+  // handled; false, or no handler at all, leaves the text-selection gesture.
   void set_link_handler(std::function<bool(std::string_view)> handler);
 
   // Selects which gesture activates a link. Ctrl+click works in both modes.
@@ -296,7 +304,8 @@ public:
 
   // Whether link spans carry an OSC 8 target the terminal itself makes
   // clickable. Off by default: the view paints and hit-tests its links, and a
-  // program opts in when its terminal supports OSC 8.
+  // program opts in when its terminal supports OSC 8. A '#fragment' target is
+  // handled inside the view and is not emitted.
   void set_osc8_links(bool value);
 
   bool get_osc8_links() const {
@@ -486,10 +495,17 @@ private:
   // The target under a point in the view's coordinates, empty when none. The
   // view is valid until the document is laid out again.
   std::string_view find_link(int x, int y) const;
-  // Runs the callback for an enabled link under `x`, `y`; true when the point
-  // is on a link rectangle (a javascript: target and an empty callback still
-  // consume the gesture).
+  // Runs the target of the link under `x`, `y`; true when the gesture was
+  // handled (a javascript: target does not consume it).
   bool activate_link(int x, int y);
+  // Runs one link target: a '#fragment' matching a heading anchor scrolls the
+  // view there; any other target runs the program handler. A javascript:
+  // target never runs.
+  bool activate_target(std::string_view target);
+  // Scrolls to the heading whose GitHub-style anchor matches `anchor`, with
+  // duplicate headings resolved -1, -2, ... in document order. True when a
+  // heading matched.
+  bool scroll_to_anchor(std::string_view anchor);
   // Changes the terminal pointer to the hand while `link` is non-empty and
   // back to the default otherwise. The hovered link is also painted inverted,
   // and its bounds are repainted so the change shows immediately.
