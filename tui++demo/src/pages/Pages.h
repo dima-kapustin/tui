@@ -25,6 +25,7 @@ std::shared_ptr<DemoPage> make_list_page();
 std::shared_ptr<DemoPage> make_markdown_page();
 std::shared_ptr<DemoPage> make_menu_bar_page();
 std::shared_ptr<DemoPage> make_microphone_page();
+std::shared_ptr<DemoPage> make_progress_bar_page();
 std::shared_ptr<DemoPage> make_scroll_pane_page();
 std::shared_ptr<DemoPage> make_sixel_font_page();
 std::shared_ptr<DemoPage> make_sound_page();

@@ -692,6 +692,13 @@ LevelBar {
     LevelColor: Primary
 }
 
+ProgressBar {
+    TrackColor: SurfaceContainerHighest
+    FillColor: Primary
+    TextColor: OnSurface
+    FilledTextColor: OnPrimary
+}
+
 SignalWave {
     Style: BRAILLE
     BackgroundColor: SurfaceContainer

@@ -108,6 +108,7 @@ Catalog make_catalog() {
   add_page(controls, "color-chooser", "Color chooser", make_color_chooser_page);
   add_page(controls, "button", "Button", make_button_page);
   add_page(controls, "list", "List", make_list_page);
+  add_page(controls, "progress-bar", "Progress bar", make_progress_bar_page);
 
   auto views = add_category("Views");
   add_page(views, "tree", "Tree", make_tree_page);

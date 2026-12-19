@@ -585,6 +585,13 @@ void TextTheme::init_component_defaults() {
   put("LevelBar.TrackColor", Color { 200, 200, 200 });
   put("LevelBar.LevelColor", Color { 0, 160, 0 });
 
+  // The progress bar: a quiet track, an accent fill, and a string that reads
+  // over either side of the fill boundary.
+  put("ProgressBar.TrackColor", Color { 200, 200, 200 });
+  put("ProgressBar.FillColor", BLUE_COLOR);
+  put("ProgressBar.TextColor", BLACK_COLOR);
+  put("ProgressBar.FilledTextColor", WHITE_COLOR);
+
   // The signal wave: a scrolling bar waveform whose height is the level. The
   // state colors paint the bars (LIVE, MUTED, IDLE); the metrics are in text
   // cells and the sixel delegate scales them by its cell size.

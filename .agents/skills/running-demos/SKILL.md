@@ -25,9 +25,10 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 
 `tui++demo` takes `text` or `sixel`; `text` is the default and `sixel` draws through the pixel
 backend. Its pages are: `text-style`, `alignment`, `snapping`, `combo-boxes`, `text-field`,
-`switch`, `dialogs`, `color-chooser`, `button`, `list`, `tree`, `table`, `tree-table`, `cell-spans`,
-`text-area`, `markdown`, `scroll-pane`, `menu-bar`, `status-bar`, `file-chooser`, `background`,
-`image-view`, `symbols`, `sixel-font`, and - when the library was built with the media options -
+`switch`, `dialogs`, `color-chooser`, `button`, `list`, `progress-bar`, `tree`, `table`,
+`tree-table`, `cell-spans`, `text-area`, `markdown`, `scroll-pane`, `menu-bar`, `status-bar`,
+`file-chooser`, `background`, `image-view`, `symbols`, `sixel-font`, and - when the library was
+built with the media options -
 `video` (needs `TUI_ENABLE_VIDEO`), `microphone` and `sound` (need `TUI_ENABLE_AUDIO`). In an
 audio-only build the sound page decodes WAV/MP3/FLAC through miniaudio; a video build adds
 OGG/M4A through FFmpeg. The `Table` node in the tree is itself the file table and carries the

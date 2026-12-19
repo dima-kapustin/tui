@@ -511,6 +511,10 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
   assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
   assert((theme->get<std::optional<Color>>("LevelBar.LevelColor") == Color { 0x40, 0x78, 0xF2 }));
+  assert(theme->get<std::optional<Color>>("ProgressBar.TrackColor"));
+  assert((theme->get<std::optional<Color>>("ProgressBar.FillColor") == Color { 0x40, 0x78, 0xF2 }));
+  assert(theme->get<std::optional<Color>>("ProgressBar.TextColor"));
+  assert(theme->get<std::optional<Color>>("ProgressBar.FilledTextColor"));
   assert(theme->get<std::optional<Color>>("SignalWave.BackgroundColor"));
   assert((theme->get<std::optional<Color>>("SignalWave.ActiveColor") == Color { 0x40, 0x78, 0xF2 }));
   assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
@@ -647,6 +651,10 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.LevelColor"));
+    assert(theme->get<std::optional<Color>>("ProgressBar.TrackColor"));
+    assert(theme->get<std::optional<Color>>("ProgressBar.FillColor"));
+    assert(theme->get<std::optional<Color>>("ProgressBar.TextColor"));
+    assert(theme->get<std::optional<Color>>("ProgressBar.FilledTextColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.ActiveColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
@@ -775,6 +783,10 @@ void test_theme_palette_matches_across_backends() {
       "Switch.TrackSelectedColor",
       "Slider.ThumbColor",
       "LevelBar.LevelColor",
+      "ProgressBar.TrackColor",
+      "ProgressBar.FillColor",
+      "ProgressBar.TextColor",
+      "ProgressBar.FilledTextColor",
       "SignalWave.ActiveColor",
       "SignalWave.MutedColor",
       "SignalWave.IdleColor",

@@ -43,6 +43,7 @@ add_executable(${PROJECT_NAME}
     src/pages/MarkdownPage.cpp
     src/pages/MenuBarPage.cpp
     src/pages/MicrophonePage.cpp
+    src/pages/ProgressBarPage.cpp
     src/pages/ScrollPanePage.cpp
     src/pages/SixelFontPage.cpp
     src/pages/SoundPage.cpp

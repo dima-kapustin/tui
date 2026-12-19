@@ -408,6 +408,10 @@ void SixelTheme::init() {
   color("Slider.ThumbColor", Primary);
   color("LevelBar.TrackColor", SurfaceContainerHighest);
   color("LevelBar.LevelColor", Primary);
+  color("ProgressBar.TrackColor", SurfaceContainerHighest);
+  color("ProgressBar.FillColor", Primary);
+  color("ProgressBar.TextColor", OnSurface);
+  color("ProgressBar.FilledTextColor", OnPrimary);
 
   color("SignalWave.BackgroundColor", SurfaceContainer);
   color("SignalWave.ForegroundColor", OnSurface);
