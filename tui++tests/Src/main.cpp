@@ -17,6 +17,7 @@
 #include <string_view>
 
 void test_utf8();
+void test_Env();
 void test_Char();
 void test_EnumMask();
 void test_KeyStroke();
@@ -138,6 +139,7 @@ int main(int argc, char *argv[]) {
   tui::terminal.set_color_depth(tui::Terminal::ColorDepth::TRUECOLOR);
 
   test_utf8();
+  test_Env();
   test_Char();
   test_EnumMask();
   test_KeyStroke();

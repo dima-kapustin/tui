@@ -10,6 +10,7 @@
 
 #include <tui++/Window.h>
 #include <tui++/KeyboardFocusManager.h>
+#include <tui++/util/env.h>
 
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
@@ -17,27 +18,6 @@
 #include <tui++/terminal/sixel/SixelScreen.h>
 
 namespace {
-
-// MSVC marks the POSIX CRT forms deprecated; use its checked counterparts
-// there. clang-cl defines _MSC_VER; MinGW and POSIX keep the standard calls.
-auto get_env(char const *name) -> std::optional<std::string> {
-#if defined(_MSC_VER)
-  auto *value = static_cast<char *>(nullptr);
-  auto size = std::size_t{ 0 };
-  if (_dupenv_s(&value, &size, name) != 0 or value == nullptr) {
-    return std::nullopt;
-  }
-  auto result = std::string{ value };
-  std::free(value);
-  return result;
-#else
-  auto const *value = std::getenv(name);
-  if (value == nullptr) {
-    return std::nullopt;
-  }
-  return std::string{ value };
-#endif
-}
 
 // The formats below convert integers only; sscanf_s needs no buffer sizes for
 // those conversions.
@@ -788,7 +768,7 @@ std::optional<Dimension> Terminal::query_graphics_geometry() {
   // Diagnostic override: TUI_SIXEL_MAX=WxH pins the image-size limit so the
   // tiled flush can be exercised on terminals that answer no query
   // (Windows Terminal) or that ignore it.
-  if (auto env = get_env("TUI_SIXEL_MAX")) {
+  if (auto env = util::get_env("TUI_SIXEL_MAX")) {
     auto w = 0, h = 0;
     if (scan(env->c_str(), "%dx%d", &w, &h) == 2 and w > 0 and h > 0) {
       return Dimension { w, h };
@@ -852,7 +832,7 @@ std::string lowercase(std::string_view text) {
 }
 
 Terminal::ColorDepth detect_color_depth() {
-  if (auto env = get_env("TUI_COLOR_DEPTH")) {
+  if (auto env = util::get_env("TUI_COLOR_DEPTH")) {
     auto value = lowercase(*env);
     if (value == "truecolor" or value == "24bit") {
       return Terminal::ColorDepth::TRUECOLOR;
@@ -867,7 +847,7 @@ Terminal::ColorDepth detect_color_depth() {
       return Terminal::ColorDepth::ANSI16;
     }
   }
-  if (auto env = get_env("COLORTERM")) {
+  if (auto env = util::get_env("COLORTERM")) {
     auto value = lowercase(*env);
     if (value.find("truecolor") != std::string::npos or value.find("24bit") != std::string::npos) {
       return Terminal::ColorDepth::TRUECOLOR;
@@ -875,16 +855,16 @@ Terminal::ColorDepth detect_color_depth() {
   }
   // Terminals that support 24-bit color without always setting COLORTERM:
   // Windows Terminal, and the common macOS/POSIX emulators with a program id.
-  if (get_env("WT_SESSION")) {
+  if (util::get_env("WT_SESSION")) {
     return Terminal::ColorDepth::TRUECOLOR;
   }
-  if (auto env = get_env("TERM_PROGRAM")) {
+  if (auto env = util::get_env("TERM_PROGRAM")) {
     auto value = lowercase(*env);
     if (value == "iterm.app" or value == "wezterm" or value == "vscode" or value == "ghostty" or value == "kitty") {
       return Terminal::ColorDepth::TRUECOLOR;
     }
   }
-  if (auto env = get_env("TERM")) {
+  if (auto env = util::get_env("TERM")) {
     auto value = lowercase(*env);
     if (value.find("truecolor") != std::string::npos or value.find("direct") != std::string::npos) {
       return Terminal::ColorDepth::TRUECOLOR;
@@ -906,7 +886,7 @@ Terminal::ColorDepth detect_color_depth() {
 
 void Terminal::set_type(std::string_view type) {
   if (this->type != type) {
-    if (type == "sixel" and not get_env("TUI_FORCE_SIXEL")) {
+    if (type == "sixel" and not util::get_env("TUI_FORCE_SIXEL")) {
       if (auto support = query_graphics_support(); support.has_value() and not *support) {
         // The terminal identified itself as one without sixel graphics;
         // drawing would produce a blank screen. Leave the alternate screen

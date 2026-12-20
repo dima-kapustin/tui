@@ -3,6 +3,7 @@
 #include <tui++/TextMetrics.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/util/env.h>
 
 #include <tui++/terminal/text/TextScreen.h>
 #include <tui++/terminal/text/TextGraphics.h>
@@ -11,7 +12,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdlib>
 #include <numbers>
 #include <span>
 #include <string>
@@ -26,9 +26,8 @@ namespace {
 // theme or a font can rely on. TUI_IMAGE_GLYPHS overrides the theme for one
 // run, like the other TUI_* diagnostics.
 bool full_image_glyphs() {
-  if (auto const *env = std::getenv("TUI_IMAGE_GLYPHS")) {
-    auto const value = std::string_view { env };
-    return value == "FULL" or value == "full";
+  if (auto env = util::get_env("TUI_IMAGE_GLYPHS")) {
+    return *env == "FULL" or *env == "full";
   }
   auto const value = laf::LookAndFeel::get<std::string>("TextImage.Glyphs", "SAFE");
   return value == "FULL" or value == "full";
