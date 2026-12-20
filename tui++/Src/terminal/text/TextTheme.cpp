@@ -434,6 +434,19 @@ void TextTheme::init_component_defaults() {
   put("SplitPane.Pane.TitleBackgroundColor", control);
   put("SplitPane.Pane.FocusedTitleBackgroundColor", control);
 
+  // The tabbed pane: the window face, unselected tabs on the control face,
+  // the selected tab on the text-highlight pair, and a one-cell side margin
+  // inside each tab. A disabled tab keeps its face and dims its title.
+  put("TabbedPane.BackgroundColor", window.value_or(WHITE_COLOR));
+  put("TabbedPane.ForegroundColor", textText.value_or(BLACK_COLOR));
+  put("TabbedPane.Tab.BackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("TabbedPane.Tab.ForegroundColor", textInactiveText.value_or(GRAY_COLOR));
+  put("TabbedPane.Tab.SelectedBackgroundColor", textHighlight.value_or(Color { 0, 0, 128 }));
+  put("TabbedPane.Tab.SelectedForegroundColor", textHighlightText.value_or(WHITE_COLOR));
+  put("TabbedPane.Tab.DisabledForegroundColor", controlDkShadow.value_or(GRAY_COLOR));
+  put("TabbedPane.Tab.Alignment", std::string("CENTER"));
+  put("TabbedPane.Tab.Margin", make_resource<Insets>(0, 1, 0, 1));
+
   // The Markdown view's face follows the window colors; links take the text
   // highlight, code spans the control face and decorations the dim control
   // shadow. Image.MaxHeight caps one image in text rows (the pixel backend

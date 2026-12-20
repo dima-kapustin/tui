@@ -515,6 +515,15 @@ void test_example_theme_file() {
   assert((theme->get<std::optional<Color>>("ProgressBar.FillColor") == Color { 0x40, 0x78, 0xF2 }));
   assert(theme->get<std::optional<Color>>("ProgressBar.TextColor"));
   assert(theme->get<std::optional<Color>>("ProgressBar.FilledTextColor"));
+  assert((theme->get<std::optional<Color>>("TabbedPane.BackgroundColor") == Color { 0xFA, 0xFA, 0xFA }));
+  assert(theme->get<std::optional<Color>>("TabbedPane.ForegroundColor"));
+  assert(theme->get<std::optional<Color>>("TabbedPane.Tab.BackgroundColor"));
+  assert(theme->get<std::optional<Color>>("TabbedPane.Tab.ForegroundColor"));
+  assert(theme->get<std::optional<Color>>("TabbedPane.Tab.SelectedBackgroundColor"));
+  assert(theme->get<std::optional<Color>>("TabbedPane.Tab.SelectedForegroundColor"));
+  assert(theme->get<std::optional<Color>>("TabbedPane.Tab.DisabledForegroundColor"));
+  assert((theme->get<std::string>("TabbedPane.Tab.Alignment") == "CENTER"));
+  assert((theme->get<Insets>("TabbedPane.Tab.Margin") == Insets { 0, 1, 0, 1 }));
   assert(theme->get<std::optional<Color>>("SignalWave.BackgroundColor"));
   assert((theme->get<std::optional<Color>>("SignalWave.ActiveColor") == Color { 0x40, 0x78, 0xF2 }));
   assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
@@ -655,6 +664,15 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("ProgressBar.FillColor"));
     assert(theme->get<std::optional<Color>>("ProgressBar.TextColor"));
     assert(theme->get<std::optional<Color>>("ProgressBar.FilledTextColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.ForegroundColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.Tab.BackgroundColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.Tab.ForegroundColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.Tab.SelectedBackgroundColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.Tab.SelectedForegroundColor"));
+    assert(theme->get<std::optional<Color>>("TabbedPane.Tab.DisabledForegroundColor"));
+    assert((theme->get<std::string>("TabbedPane.Tab.Alignment") == "CENTER"));
+    assert((theme->get<Insets>("TabbedPane.Tab.Margin") == Insets { 4, 16, 4, 16 }));
     assert(theme->get<std::optional<Color>>("SignalWave.ActiveColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));
@@ -787,6 +805,13 @@ void test_theme_palette_matches_across_backends() {
       "ProgressBar.FillColor",
       "ProgressBar.TextColor",
       "ProgressBar.FilledTextColor",
+      "TabbedPane.BackgroundColor",
+      "TabbedPane.ForegroundColor",
+      "TabbedPane.Tab.BackgroundColor",
+      "TabbedPane.Tab.ForegroundColor",
+      "TabbedPane.Tab.SelectedBackgroundColor",
+      "TabbedPane.Tab.SelectedForegroundColor",
+      "TabbedPane.Tab.DisabledForegroundColor",
       "SignalWave.ActiveColor",
       "SignalWave.MutedColor",
       "SignalWave.IdleColor",

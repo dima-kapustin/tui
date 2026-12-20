@@ -34,6 +34,7 @@ class ProgressBar;
 class SignalWave;
 class Separator;
 class SplitPane;
+class TabbedPane;
 class StatusBar;
 class TextArea;
 class TextField;
@@ -83,6 +84,7 @@ class LevelBarUI;
 class ProgressBarUI;
 class SignalWaveUI;
 class SplitPaneUI;
+class TabbedPaneUI;
 class StatusBarUI;
 class TextAreaUI;
 class TextFieldUI;
@@ -163,6 +165,7 @@ public:
   virtual std::shared_ptr<ProgressBarUI> create_progress_bar_ui(ProgressBar *c) = 0;
   virtual std::shared_ptr<SignalWaveUI> create_signal_wave_ui(SignalWave *c) = 0;
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) = 0;
+  virtual std::shared_ptr<TabbedPaneUI> create_tabbed_pane_ui(TabbedPane *c) = 0;
   virtual std::shared_ptr<StatusBarUI> create_status_bar_ui(StatusBar *c) = 0;
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
   virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) = 0;
@@ -366,6 +369,9 @@ public:
   }
   static std::shared_ptr<SplitPaneUI> create_ui(SplitPane *c) {
     return get_current()->create_split_pane_ui(c);
+  }
+  static std::shared_ptr<TabbedPaneUI> create_ui(TabbedPane *c) {
+    return get_current()->create_tabbed_pane_ui(c);
   }
   static std::shared_ptr<StatusBarUI> create_ui(StatusBar *c) {
     return get_current()->create_status_bar_ui(c);

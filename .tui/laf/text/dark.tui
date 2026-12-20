@@ -654,6 +654,25 @@ SplitPane {
     }
 }
 
+TabbedPane {
+    BackgroundColor: Surface
+    ForegroundColor: OnSurface
+    Tab {
+        BackgroundColor: SurfaceContainer
+        ForegroundColor: OnSurfaceVariant
+        SelectedBackgroundColor: SecondaryContainer
+        SelectedForegroundColor: OnSecondaryContainer
+        DisabledForegroundColor: Outline
+        Alignment: CENTER
+        Margin {
+            Top: 0
+            Left: 1
+            Bottom: 0
+            Right: 1
+        }
+    }
+}
+
 ColorChooser {
     BackgroundColor: SurfaceContainerHigh
     ForegroundColor: OnSurface

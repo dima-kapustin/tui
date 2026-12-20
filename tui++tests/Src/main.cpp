@@ -49,6 +49,7 @@ void test_TableUI();
 void test_TreeTable();
 void test_ScrollPane();
 void test_SplitPane();
+void test_TabbedPane();
 void test_List();
 void test_ColumnLayout();
 void test_Theme();
@@ -171,6 +172,7 @@ int main(int argc, char *argv[]) {
   test_TreeTable();
   test_ScrollPane();
   test_SplitPane();
+  test_TabbedPane();
   test_List();
   test_ColumnLayout();
   test_Theme();

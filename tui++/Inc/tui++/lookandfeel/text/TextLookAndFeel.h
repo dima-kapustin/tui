@@ -22,6 +22,7 @@
 #include <tui++/lookandfeel/ProgressBarUI.h>
 #include <tui++/lookandfeel/SignalWaveUI.h>
 #include <tui++/lookandfeel/SplitPaneUI.h>
+#include <tui++/lookandfeel/TabbedPaneUI.h>
 #include <tui++/lookandfeel/StatusBarUI.h>
 #include <tui++/lookandfeel/TextAreaUI.h>
 #include <tui++/lookandfeel/TextFieldUI.h>
@@ -176,6 +177,10 @@ public:
 
   virtual std::shared_ptr<SplitPaneUI> create_split_pane_ui(SplitPane *c) override {
     return std::make_shared<SplitPaneUI>();
+  }
+
+  virtual std::shared_ptr<TabbedPaneUI> create_tabbed_pane_ui(TabbedPane *c) override {
+    return std::make_shared<TabbedPaneUI>();
   }
 
   virtual std::shared_ptr<StatusBarUI> create_status_bar_ui(StatusBar *c) override {

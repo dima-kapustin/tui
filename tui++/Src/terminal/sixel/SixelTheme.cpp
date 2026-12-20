@@ -123,6 +123,7 @@ void SixelTheme::init() {
   auto const button_margin = make_resource<Insets>(cell / 4, cell, cell / 4, cell);
   put("Button.Margin", button_margin);
   put("ToggleButton.Margin", button_margin);
+  put("TabbedPane.Tab.Margin", button_margin);
   put("PopupMenuSeparator.Margin", make_resource<Insets>(2, 2, 2, 2));
   put("ToolTip.Margin", make_resource<Insets>(2, cell / 4, 2, cell / 4));
   put("MarkdownView.QuotePadding", make_resource<Insets>(0, 1, 0, 1));
@@ -391,6 +392,14 @@ void SixelTheme::init() {
   color("SplitPane.Pane.FocusedTitleForegroundColor", OnSurface);
   color("SplitPane.Pane.TitleBackgroundColor", Surface);
   color("SplitPane.Pane.FocusedTitleBackgroundColor", Surface);
+
+  color("TabbedPane.BackgroundColor", Surface);
+  color("TabbedPane.ForegroundColor", OnSurface);
+  color("TabbedPane.Tab.BackgroundColor", SurfaceContainer);
+  color("TabbedPane.Tab.ForegroundColor", OnSurfaceVariant);
+  color("TabbedPane.Tab.SelectedBackgroundColor", SecondaryContainer);
+  color("TabbedPane.Tab.SelectedForegroundColor", OnSecondaryContainer);
+  color("TabbedPane.Tab.DisabledForegroundColor", Outline);
 
   color("ColorChooser.BackgroundColor", SurfaceContainerHigh);
   color("ColorChooser.ForegroundColor", OnSurface);

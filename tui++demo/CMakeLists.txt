@@ -49,6 +49,7 @@ add_executable(${PROJECT_NAME}
     src/pages/SoundPage.cpp
     src/pages/StatusBarPage.cpp
     src/pages/SymbolsPage.cpp
+    src/pages/TabbedPanePage.cpp
     src/pages/TablePage.cpp
     src/pages/TextAreaPage.cpp
     src/pages/TreePage.cpp
