@@ -118,13 +118,21 @@ std::string disclosure_marker(bool collapsed) {
 }
 
 
+std::string span_text(std::vector<markdown::Span> const &spans) {
+  auto text = std::string { };
+  for (auto const &span : spans) {
+    text += span.text;
+  }
+  return text;
+}
+
 // A heading title or table title is one plain line; a hard break becomes a
 // space so the flattened text never carries a newline.
 std::string flattened(std::vector<markdown::Span> const &spans) {
-  auto text = std::string { };
-  for (auto const &span : spans) {
-    for (auto c : span.text) {
-      text += c == '\n' ? ' ' : c;
+  auto text = span_text(spans);
+  for (auto &c : text) {
+    if (c == '\n') {
+      c = ' ';
     }
   }
   return text;
@@ -148,6 +156,70 @@ std::string code_text(std::string_view source) {
     }
   }
   return text;
+}
+
+// A table block's plain text: non-empty cells of a row joined by one space and
+// rows (header first) by a newline.
+std::string table_text(markdown::Table const &table) {
+  auto text = std::string { };
+  auto append_row = [&](std::vector<std::vector<markdown::Span>> const &row) {
+    auto row_text = std::string { };
+    for (auto const &cell : row) {
+      auto cell_text = flattened(cell);
+      if (cell_text.empty()) {
+        continue;
+      }
+      if (not row_text.empty()) {
+        row_text += ' ';
+      }
+      row_text += cell_text;
+    }
+    if (row_text.empty()) {
+      return;
+    }
+    if (not text.empty()) {
+      text += '\n';
+    }
+    text += row_text;
+  };
+  append_row(table.header);
+  for (auto const &row : table.rows) {
+    append_row(row);
+  }
+  return text;
+}
+
+// The plain text of one block for context_text; a container block's child is
+// the record source under the context point, so contents are not flattened
+// across children here.
+std::string block_text(markdown::Block const &block) {
+  switch (block.kind) {
+    case markdown::Block::Kind::PARAGRAPH:
+    case markdown::Block::Kind::HEADING:
+    case markdown::Block::Kind::ITEM:
+    case markdown::Block::Kind::DETAILS:
+      return span_text(block.spans);
+    case markdown::Block::Kind::CODE: {
+      auto text = std::string { };
+      for (auto const &line : block.code_lines) {
+        if (not text.empty()) {
+          text += '\n';
+        }
+        text += code_text(line);
+      }
+      return text;
+    }
+    case markdown::Block::Kind::TABLE:
+      return table_text(block.table);
+    case markdown::Block::Kind::QUOTE:
+      return block.callout;
+    case markdown::Block::Kind::DIV:
+    case markdown::Block::Kind::LIST:
+    case markdown::Block::Kind::RULE:
+    case markdown::Block::Kind::IMAGE:
+      return { };
+  }
+  return { };
 }
 
 // The GitHub-style slug a heading's visible text maps to: ASCII letters are
@@ -1926,8 +1998,15 @@ std::shared_ptr<Table> MarkdownView::make_table(markdown::Block const &block) {
   };
   table->activate_links_on_click = this->link_activation == LinkActivation::CLICK;
   // The table is the pointer's target inside its bounds, so it forwards the
-  // hover state to the view for the pointer shape.
+  // press point to the view's context and the hover state to the view for the
+  // pointer shape; inheriting the menu lets a right-click on a cell open the
+  // view's context menu at that cell.
   auto *table_ptr = table.get();
+  table->set_inherits_popup_menu(true);
+  table->add_listener(MousePressEvent::MOUSE_PRESSED, [this, table_ptr](MousePressEvent &e) {
+    this->context_point = { table_ptr->get_x() + e.x, table_ptr->get_y() + e.y };
+    this->context_point_set = true;
+  });
   table->add_listener([this, table_ptr](MouseMoveEvent &e) {
     auto link = table_ptr->link_at(e.x, e.y);
     if (link != table_ptr->hovered_link) {
@@ -2128,6 +2207,15 @@ void MarkdownView::scroll_selection_to_visible() const {
 std::string MarkdownView::selected_text() const {
   auto [start, end] = get_selection();
   return text_in_range(start, end);
+}
+
+std::string MarkdownView::context_text() const {
+  if (this->has_selection()) {
+    return this->selected_text();
+  }
+  auto const location = get_popup_menu_location();
+  auto const block = get_block_at(location.y);
+  return block ? block_text(**block) : std::string { };
 }
 
 std::string MarkdownView::text_in_range(SelectionPoint start, SelectionPoint end) const {
@@ -2831,6 +2919,29 @@ std::string_view MarkdownView::find_link(int x, int y) const {
   return { };
 }
 
+std::string MarkdownView::context_link() const {
+  if (not this->context_point_set) {
+    return { };
+  }
+  auto const point = get_popup_menu_location();
+  if (auto link = find_link(point.x, point.y); not link.empty()) {
+    return std::string { link };
+  }
+  for (auto const &entry : this->window_tables) {
+    auto const &table = entry.second;
+    if (not table or not table->get_bounds().contains(point.x, point.y)) {
+      continue;
+    }
+    if (auto markdown_table = std::dynamic_pointer_cast<MarkdownTable>(table)) {
+      auto link = markdown_table->link_at(point.x - table->get_x(), point.y - table->get_y());
+      if (not link.empty()) {
+        return std::string { link };
+      }
+    }
+  }
+  return { };
+}
+
 bool MarkdownView::scroll_to_anchor(std::string_view anchor) {
   if (anchor.empty()) {
     return false;
@@ -2917,10 +3028,11 @@ void MarkdownView::on_mouse_pressed(MousePressEvent &e) {
     return;
   }
   // The last press is where the keyboard popup trigger opens and where Select
-  // Block looks; the popup trigger itself leaves the selection alone (the menu
-  // opens after this handler runs).
+  // Block and the context accessors look; the point is kept raw so link and
+  // table hit-testing see the exact pointer cell. The popup trigger itself
+  // leaves the selection alone (the menu opens after this handler runs).
   auto point = this->selection_point_at(e.x, e.y);
-  this->context_point = point;
+  this->context_point = { e.x, e.y };
   this->context_point_set = true;
   if (e.is_popup_trigger) {
     return;

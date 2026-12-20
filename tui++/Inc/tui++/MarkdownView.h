@@ -249,6 +249,24 @@ public:
   void copy();
   void clear_selection();
 
+  // The rendered plain text of the current selection, empty when there is no
+  // selection.
+  std::string selected_text() const;
+
+  // The text the context menu refers to:
+  //   - the selected text when a non-empty selection exists;
+  //   - otherwise the block under the context point (the last mouse press, or
+  //     the selection caret when no press was recorded). A child block inside
+  //     a DIV/QUOTE/DETAILS/LIST is read on its own; link spans contribute
+  //     their label, code its lines, table cells their cell text, and images
+  //     and rules nothing.
+  std::string context_text() const;
+
+  // A copy of the hyperlink target under the context point, empty when the
+  // point is not over a link or no mouse press was recorded. Table cells are
+  // hit-tested like the view's own links.
+  std::string context_link() const;
+
   // The keyboard popup trigger opens the context menu at the selection caret
   // (or the last mouse popup point), so Select Block targets that place.
   Point get_popup_menu_location() const override;
@@ -486,7 +504,6 @@ private:
   void scroll_selection_to_visible() const;
   // The selection's text, materialized from the measured records. Tables and
   // images contribute no text (their children paint themselves).
-  std::string selected_text() const;
   std::string text_in_range(SelectionPoint start, SelectionPoint end) const;
   // Rebuilds one record's visible lines into `out`; TABLE and IMAGE records
   // are left to the caller. `hits` receives the link rectangles when non-null.
@@ -694,8 +711,9 @@ private:
   SelectionPoint selection_anchor;
   SelectionPoint selection_caret;
   bool selection_dragged = false;
-  // The point the popup trigger landed on; Select Block targets its block,
-  // and the keyboard trigger opens the menu there when it was set.
+  // The raw view point the last mouse press landed on; Select Block targets its
+  // block, context_text/context_link look up that point, and the keyboard
+  // trigger opens the menu there when it was set.
   SelectionPoint context_point;
   bool context_point_set = false;
   std::shared_ptr<MarkdownViewDragObserver> drag_observer;

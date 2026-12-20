@@ -11,24 +11,24 @@ MarkdownPopupMenu::MarkdownPopupMenu(std::shared_ptr<MarkdownView> const &view) 
     view(view) {
 }
 
+std::shared_ptr<MenuItem> MarkdownPopupMenu::add_action(std::string const &name, std::function<bool(MarkdownView const &)> can_do, std::function<void(MarkdownView &)> do_it, std::function<std::string(MarkdownView const &)> label) {
+  auto action = std::make_shared<detail::MarkdownPopupAction>(name, this->view.lock(), std::move(can_do), std::move(do_it), std::move(label));
+  this->actions.emplace_back(action);
+  return add(action);
+}
+
 void MarkdownPopupMenu::init() {
   PopupMenu::init();
 
   // The rows are built here rather than in the constructor: adding children
   // reaches back for the menu's own shared_ptr, which does not exist yet while
   // the constructor runs.
-  auto add_row = [this](std::string const &label, std::function<bool(MarkdownView const &)> can_do, std::function<void(MarkdownView &)> do_it, std::function<std::string(MarkdownView const &)> get_label = { }) {
-    auto action = std::make_shared<detail::MarkdownPopupAction>(label, this->view.lock(), std::move(can_do), std::move(do_it), std::move(get_label));
-    this->actions.emplace_back(action);
-    return add(action);
-  };
-
-  auto copy = add_row("Copy", [](MarkdownView const &view) { return view.has_selection(); }, [](MarkdownView &view) { view.copy(); });
+  auto copy = add_action("Copy", [](MarkdownView const &view) { return view.has_selection(); }, [](MarkdownView &view) { view.copy(); });
   copy->set_accelerator(KeyStroke { KeyEvent::VK_C, InputEvent::CTRL_DOWN });
-  add_row("Copy Block", [](MarkdownView const &view) { return view.can_select_block(); }, [](MarkdownView &view) { view.copy_block(); });
+  add_action("Copy Block", [](MarkdownView const &view) { return view.can_select_block(); }, [](MarkdownView &view) { view.copy_block(); });
   add_separator();
-  add_row("Select Block", [](MarkdownView const &view) { return view.can_select_block(); }, [](MarkdownView &view) { view.select_block(); });
-  add_row("Collapse", [](MarkdownView const &view) { return view.get_context_details() != nullptr; }, [](MarkdownView &view) {
+  add_action("Select Block", [](MarkdownView const &view) { return view.can_select_block(); }, [](MarkdownView &view) { view.select_block(); });
+  add_action("Collapse", [](MarkdownView const &view) { return view.get_context_details() != nullptr; }, [](MarkdownView &view) {
     if (auto block = view.get_context_details()) {
       view.set_collapsed(*block, not view.is_collapsed(*block));
     }
@@ -36,7 +36,7 @@ void MarkdownPopupMenu::init() {
     auto block = view.get_context_details();
     return block and view.is_collapsed(*block) ? std::string("Expand") : std::string("Collapse");
   });
-  auto select_all = add_row("Select All", [](MarkdownView const &) { return true; }, [](MarkdownView &view) { view.select_all(); });
+  auto select_all = add_action("Select All", [](MarkdownView const &) { return true; }, [](MarkdownView &view) { view.select_all(); });
   select_all->set_accelerator(KeyStroke { KeyEvent::VK_A, InputEvent::CTRL_DOWN });
 
   // The rows' enablement is a property of the moment the menu is shown: the

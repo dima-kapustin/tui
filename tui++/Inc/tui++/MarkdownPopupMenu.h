@@ -15,9 +15,12 @@
 // that block; the Collapse/Expand row targets the `<details>` block at or
 // enclosing the trigger and swaps its label with the block's state; Select All
 // always runs. Copy shows Ctrl+C and Select All shows Ctrl+A in the row's
-// right-aligned accelerator column, like a menu-bar dropdown. The rows
-// re-ask the view whenever the menu is about to show, and the view installs
-// the menu on itself when it is created (see MarkdownView::init).
+// right-aligned accelerator column, like a menu-bar dropdown. An application
+// appends its own rows with add_action (after create_markdown_popup_menu and
+// before installing the menu with set_component_popup_menu); they join the
+// built-in rows in append order. Every row re-asks the view whenever the menu
+// is about to show, and the view installs the default menu on itself when it
+// is created (see MarkdownView::init).
 
 #include <tui++/AbstractAction.h>
 #include <tui++/PopupMenu.h>
@@ -71,6 +74,15 @@ public:
 class MarkdownPopupMenu: public PopupMenu {
   std::weak_ptr<MarkdownView> view;
   std::vector<std::shared_ptr<detail::MarkdownPopupAction>> actions;
+
+public:
+  // Appends one row whose enablement and optional dynamic label are re-asked
+  // from the view whenever the menu becomes visible, alongside the built-in
+  // rows; activating it runs `do_it` on the view.
+  std::shared_ptr<MenuItem> add_action(std::string const &name,
+      std::function<bool(MarkdownView const &)> can_do,
+      std::function<void(MarkdownView &)> do_it,
+      std::function<std::string(MarkdownView const &)> label = { });
 
 protected:
   MarkdownPopupMenu(std::shared_ptr<MarkdownView> const &view);

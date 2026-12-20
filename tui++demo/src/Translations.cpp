@@ -62,6 +62,9 @@ void install_translations() {
     { "Select All", "Alles auswählen", "Tout sélectionner", "Выделить всё", "全选" },
     { "Select Block", "Block auswählen", "Sélectionner le bloc", "Выделить блок", "选择块" },
     { "Copy Block", "Block kopieren", "Copier le bloc", "Копировать блок", "复制块" },
+    { "Copy Context", "Kontext kopieren", "Copier le contexte", "Копировать контекст", "复制上下文" },
+    { "Copy Selection", "Auswahl kopieren", "Copier la sélection", "Копировать выделение", "复制所选内容" },
+    { "Copy Link", "Link kopieren", "Copier le lien", "Копировать ссылку", "复制链接" },
     { "Collapse", "Einklappen", "Réduire", "Свернуть", "折叠" },
     { "Expand", "Ausklappen", "Développer", "Развернуть", "展开" },
 

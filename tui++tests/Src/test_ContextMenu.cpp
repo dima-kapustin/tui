@@ -19,6 +19,7 @@
 #include <tui++/Frame.h>
 #include <tui++/graph/GraphScene.h>
 #include <tui++/graph/GraphView.h>
+#include <tui++/MarkdownPopupMenu.h>
 #include <tui++/MarkdownView.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuItem.h>
@@ -509,6 +510,83 @@ static void test_markdown_popup_menu() {
   drain();
 }
 
+// An application appends its own rows to the MarkdownView context menu and
+// installs that menu on the view; the custom rows share the built-in refresh
+// lifecycle and activation while the built-in rows keep working.
+static void test_markdown_popup_menu_actions() {
+  terminal.set_type("text");
+  drain();
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 80, 24 });
+  auto view = make_component<MarkdownView>();
+  view->set_markdown("::: owner\nhello\n:::");
+  frame->add(view);
+  frame->set_visible(true);
+  drain();
+
+  auto menu = create_markdown_popup_menu(view);
+  auto available = false;
+  auto fired = std::string { };
+  auto added = menu->add_action("Show Source",
+      [&](MarkdownView const &v) { return available and not v.context_text().empty(); },
+      [&](MarkdownView &v) { fired = v.context_text(); },
+      [&](MarkdownView const &) { return available ? std::string("Show Source") : std::string("Show Hint"); });
+  CHECK(added != nullptr);
+  view->set_component_popup_menu(menu);
+  CHECK(view->get_component_popup_menu() == menu);
+
+  auto rows = std::vector<std::string> { };
+  for (auto &&component : menu->get_components()) {
+    if (auto item = std::dynamic_pointer_cast<MenuItem>(component)) {
+      rows.push_back(item->get_text());
+    } else {
+      rows.push_back("-");
+    }
+  }
+  CHECK((rows == std::vector<std::string> { "Copy", "Copy Block", "-", "Select Block", "Collapse", "Select All", "Show Source" }));
+  CHECK((row(menu, "Copy") and row(menu, "Copy")->get_accelerator() == KeyStroke { KeyEvent::VK_C, InputEvent::CTRL_DOWN }));
+  CHECK((row(menu, "Select All") and row(menu, "Select All")->get_accelerator() == KeyStroke { KeyEvent::VK_A, InputEvent::CTRL_DOWN }));
+
+  auto at = view->get_location_on_screen();
+  auto frame_at = frame->get_location_on_screen();
+  auto local = Point { at.x - frame_at.x + 2, at.y - frame_at.y };
+
+  // BECOMES_VISIBLE refreshes the custom row's label and enablement with the
+  // built-in rows.
+  right_press(frame, local.x, local.y);
+  CHECK(menu->is_popup_showing());
+  CHECK(not row(menu, "Show Source"));
+  CHECK(row(menu, "Show Hint") and not row(menu, "Show Hint")->is_enabled());
+  CHECK(row(menu, "Select All") and row(menu, "Select All")->is_enabled());
+  menu->set_visible(false);
+
+  available = true;
+  right_press(frame, local.x, local.y);
+  CHECK(not row(menu, "Show Hint"));
+  CHECK(row(menu, "Show Source") and row(menu, "Show Source")->is_enabled());
+  fired.clear();
+  row(menu, "Show Source")->do_click(std::chrono::milliseconds::zero());
+  CHECK(fired == "hello");
+  menu->set_visible(false);
+
+  // The built-in rows still run on the application's menu.
+  right_press(frame, local.x, local.y);
+  CHECK(row(menu, "Select All") and row(menu, "Select All")->is_enabled());
+  row(menu, "Select All")->do_click(std::chrono::milliseconds::zero());
+  CHECK(view->has_selection());
+  menu->set_visible(false);
+  right_press(frame, local.x, local.y);
+  CHECK(row(menu, "Copy") and row(menu, "Copy")->is_enabled());
+  Clipboard::set_text("");
+  row(menu, "Copy")->do_click(std::chrono::milliseconds::zero());
+  CHECK(Clipboard::get_text().find("hello") != std::string::npos);
+  menu->set_visible(false);
+
+  frame->set_visible(false);
+  drain();
+}
+
 static void test_graph_popup_menu() {
   terminal.set_type("text");
   drain();
@@ -667,6 +745,7 @@ void test_ContextMenu() {
   test_popup_trigger_key_and_custom_menu();
   test_inherited_popup_menu();
   test_markdown_popup_menu();
+  test_markdown_popup_menu_actions();
   test_graph_popup_menu();
   test_popup_fits_screen();
   std::fprintf(stderr, "test_ContextMenu: ok\n");

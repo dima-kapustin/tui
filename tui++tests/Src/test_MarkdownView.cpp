@@ -7,6 +7,7 @@
 #include <tui++/Frame.h>
 #include <tui++/Insets.h>
 #include <tui++/MarkdownView.h>
+#include <tui++/PopupMenu.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/Symbols.h>
@@ -1417,11 +1418,14 @@ MarkdownView {
   Clipboard::set_text("");
   view->copy();
   CHECK(Clipboard::get_text() == "alpha");
+  CHECK(view->selected_text() == "alpha");
   view->select_all();
   view->copy();
   CHECK(Clipboard::get_text() == "alpha beta\n\nsecond line");
+  CHECK(view->selected_text() == "alpha beta\n\nsecond line");
   view->clear_selection();
   CHECK(not view->has_selection());
+  CHECK(view->selected_text().empty());
 
   // The keyboard path selects all and copies with the terminal-safe chord.
   view->request_focus(FocusEvent::Cause::ACTIVATION);
@@ -1494,6 +1498,140 @@ MarkdownView {
   frame->set_size(screen.get_size());
   settle(frame);
 
+  // ---- selection and context accessors ----
+  auto context_press = [&](int x, int y) {
+    auto press = MousePressEvent { view, MousePressEvent::MOUSE_PRESSED, MouseEvent::RIGHT_BUTTON, InputEvent::RIGHT_BUTTON_DOWN, x, y, false };
+    view->dispatch_event(press);
+  };
+  auto block_y = [&](markdown::Block const *block) {
+    for (auto y = 0; y < view->get_preferred_size().height; ++y) {
+      if (auto candidate = view->get_block_at(y); candidate and *candidate == block) {
+        return y;
+      }
+    }
+    return -1;
+  };
+
+  // selected_text is the rendered plain text: markup is gone, and no
+  // selection means an empty string.
+  view->set_markdown("alpha **beta**");
+  settle(frame);
+  view->select_all();
+  CHECK(view->selected_text() == "alpha beta");
+  view->clear_selection();
+  CHECK(view->selected_text().empty());
+
+  // A non-empty selection wins over the context point; without a selection
+  // the block under the context point is returned.
+  view->set_markdown("first block\n\nsecond block");
+  settle(frame);
+  auto precedence_outline = view->build_outline();
+  CHECK(precedence_outline.children.size() == 2);
+  auto const second_y = block_y(precedence_outline.children[1].block);
+  CHECK(second_y >= 0);
+  view->select_all();
+  context_press(0, second_y);
+  CHECK(view->context_text() == view->selected_text());
+  CHECK(view->context_text().find("first block") != std::string::npos);
+  view->clear_selection();
+  CHECK(view->context_text() == "second block");
+
+  // A child block inside a fenced div is read on its own, not as the whole
+  // outer block.
+  view->set_markdown("::: owner\nfirst child\n\nsecond child\n:::");
+  settle(frame);
+  auto div_outline = view->build_outline();
+  CHECK(div_outline.children.size() == 1 and div_outline.children[0].kind == markdown::OutlineKind::DIV);
+  CHECK(div_outline.children[0].children.size() == 2);
+  auto const child_y = block_y(div_outline.children[0].children[1].block);
+  CHECK(child_y >= 0);
+  context_press(0, child_y);
+  CHECK(view->context_text() == "second child");
+
+  // Link spans contribute their visible label, never the target URI.
+  view->set_markdown("[click me](https://example.com) after");
+  settle(frame);
+  context_press(0, 0);
+  CHECK(view->context_text() == "click me after");
+  CHECK(view->context_text().find("https://") == std::string::npos);
+
+  // A code block joins its lines; a table contributes its cells' text.
+  view->set_markdown("```\nline one\nline two\n```");
+  settle(frame);
+  context_press(0, 0);
+  CHECK(view->context_text() == "line one\nline two");
+
+  view->set_markdown("| Head | Other |\n| --- | --- |\n| [cell](https://cell.example) | value |");
+  settle(frame);
+  context_press(0, 0);
+  CHECK(view->context_text() == "Head Other\ncell value");
+
+  // Images and rules contribute no text.
+  view->set_markdown("![alt](missing.png)");
+  settle(frame);
+  context_press(0, 0);
+  CHECK(view->context_text().empty());
+
+  view->set_markdown("---");
+  settle(frame);
+  context_press(0, 0);
+  CHECK(view->context_text().empty());
+
+  // context_link copies the target under the context point; off the link it
+  // is empty, and the copy survives a repaint or document change.
+  view->set_markdown("[go](https://plain.example) plain");
+  settle(frame);
+  context_press(0, 0);
+  CHECK(view->context_link() == "https://plain.example");
+  auto const copied_link = view->context_link();
+  auto const char_width = std::max(1, screen.get_text_metrics()->get_char_width('M'));
+  context_press(6 * char_width, 0);
+  CHECK(view->context_link().empty());
+  view->set_markdown("replaced");
+  settle(frame);
+  CHECK(copied_link == "https://plain.example");
+  CHECK(view->context_link().empty());
+
+  // A link inside a table cell is hit-tested through the table child, and a
+  // popup trigger there opens the view's menu with the view's context point.
+  view->set_markdown("| H |\n| --- |\n| [cell](https://cell.example) |");
+  settle(frame);
+  auto context_table = std::dynamic_pointer_cast<Table>(view->get_component(0));
+  CHECK(context_table != nullptr);
+  auto context_metrics = screen.get_text_metrics();
+  auto context_step = context_metrics->get_line_height();
+  auto context_cell_bounds = context_table->get_cell_bounds(0, 0);
+  auto context_link_x = context_cell_bounds.x + context_table->get_cell_text_x(0, 0) + std::max(1, context_metrics->get_char_width('M') / 2);
+  auto context_link_y = context_cell_bounds.y + context_step / 2;
+  auto cell_context_press = MousePressEvent { context_table, MousePressEvent::MOUSE_PRESSED, MouseEvent::RIGHT_BUTTON, InputEvent::RIGHT_BUTTON_DOWN, context_link_x, context_link_y, true };
+  context_table->dispatch_event(cell_context_press);
+  CHECK(view->context_link() == "https://cell.example");
+  if (auto popup = view->get_component_popup_menu()) {
+    popup->set_visible(false);
+  }
+
   frame->set_visible(false);
+
+  // A fresh view has no context point: context_link is empty and context_text
+  // falls back to the selection caret's block. Without a layout there is no
+  // block to read, and an empty document has no text.
+  auto bare = make_component<MarkdownView>();
+  bare->set_markdown("text");
+  CHECK(bare->context_text().empty());
+  auto fallback_frame = make_component<Frame>();
+  fallback_frame->set_size({ 40, 8 });
+  auto fallback = make_component<MarkdownView>();
+  fallback->set_markdown("[first](https://first.example)\n\nsecond block");
+  fallback_frame->add(fallback);
+  fallback_frame->set_visible(true);
+  settle(fallback_frame);
+  CHECK(fallback->context_text() == "first");
+  CHECK(fallback->selected_text().empty());
+  CHECK(fallback->context_link().empty());
+  fallback->set_markdown("");
+  settle(fallback_frame);
+  CHECK(fallback->context_text().empty());
+  CHECK(fallback->context_link().empty());
+  fallback_frame->set_visible(false);
   std::cout.rdbuf(old_cout);
 }

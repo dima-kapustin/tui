@@ -7,7 +7,9 @@
 // the file's directory. An activated link hands its target to the status line;
 // a '#fragment' link matching a heading scrolls to it instead. A right press
 // (or Shift+F10) opens the view's context menu: Copy, Copy Block, Select
-// Block, Collapse/Expand and Select All.
+// Block, Collapse/Expand and Select All, plus the application's Copy Context
+// (Copy Selection with a selection) and Copy Link rows built on context_text
+// and context_link.
 //
 // View > Outline puts the document's full hierarchy in the split's leading
 // side: heading sections nest by level and quotes, lists and items keep their
@@ -41,9 +43,11 @@
 #include <tui++/ButtonGroup.h>
 #include <tui++/Char.h>
 #include <tui++/CheckBoxMenuItem.h>
+#include <tui++/Clipboard.h>
 #include <tui++/Component.h>
 #include <tui++/Frame.h>
 #include <tui++/Graphics.h>
+#include <tui++/MarkdownPopupMenu.h>
 #include <tui++/MarkdownView.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>
@@ -488,6 +492,17 @@ struct MarkdownDemo {
   std::shared_ptr<DemoState> state;
 };
 
+// The status line is one row: a multiline context block is collapsed to one
+// line before it is shown there.
+std::string one_line(std::string text) {
+  for (auto &c : text) {
+    if (c == '\n' or c == '\r' or c == '\t') {
+      c = ' ';
+    }
+  }
+  return text;
+}
+
 // The status line shows the last activated link target, the startup note (a
 // file that could not be read) or a short hint.
 std::string status_text(DemoState const &state) {
@@ -816,6 +831,38 @@ void build_markdown_content(DemoPage &page, std::shared_ptr<DemoState> const &st
     state->status->refresh();
     return true;
   });
+
+  // The application's rows join the built-in menu through add_action: Copy
+  // Context copies the selected text or block under the trigger, swapping its
+  // label with the selection; Copy Link copies the link target under it.
+  auto menu = create_markdown_popup_menu(view);
+  menu->add_separator();
+  menu->add_action("Copy Context",
+      [](MarkdownView const &view) { return not view.context_text().empty(); },
+      [weak_state = std::weak_ptr<DemoState> { state }](MarkdownView &view) {
+        auto text = view.context_text();
+        Clipboard::set_text(text);
+        if (auto state = weak_state.lock()) {
+          state->link.clear();
+          state->note = "copied context: " + one_line(text);
+          state->status->refresh();
+        }
+      },
+      [](MarkdownView const &view) {
+        return view.has_selection() ? std::string("Copy Selection") : std::string("Copy Context");
+      });
+  menu->add_action("Copy Link",
+      [](MarkdownView const &view) { return not view.context_link().empty(); },
+      [weak_state = std::weak_ptr<DemoState> { state }](MarkdownView &view) {
+        auto link = view.context_link();
+        Clipboard::set_text(link);
+        if (auto state = weak_state.lock()) {
+          state->link = std::move(link);
+          state->note.clear();
+          state->status->refresh();
+        }
+      });
+  view->set_component_popup_menu(menu);
 
   // The lazy details sample: an opening whose body is absent claims the open,
   // then a timer supplies the body after the busy row has been visible.
