@@ -54,6 +54,13 @@ namespace tui {
 //     so callers that already hold PCM and tests can use it. While listening,
 //     feed() drives the listening pipeline instead. It is ignored while a
 //     device take is recording.
+//   - Options::on_audio receives every canonical 48 kHz stereo interleaved
+//     chunk appended to the active take, in capture order and frame aligned:
+//     manual poll()/stop() drains, synthetic feed() and listening takes alike.
+//     A promoted VAD candidate is emitted once at take start; idle pre-roll or
+//     candidate audio and frames dropped by max_seconds are not emitted. It
+//     runs on the poll()/feed()/stop() caller before on_auto_stop, and the
+//     span is valid only during the call.
 //   - close() stops and closes the device; the take remains available. The
 //     destructor does the same.
 //
@@ -77,6 +84,14 @@ public:
 		// silence or max_seconds, never after an explicit stop() or close().
 		// The take is stopped and is_too_short() is settled when it runs.
 		std::function<void()> on_auto_stop;
+		// Called on the thread driving the recorder (the poll()/feed()/stop()
+		// caller) for canonical 48 kHz stereo interleaved frames appended to
+		// the active take, in capture order and frame aligned. The span is
+		// valid only during the call. A promoted VAD candidate is emitted once
+		// at take start; idle listening audio that is not promoted and frames
+		// dropped by max_seconds are not emitted. feed() emits the same way.
+		// The final frames precede on_auto_stop.
+		std::function<void(std::span<float const>)> on_audio;
 
 		// Seconds of armed idle audio seeded into the next take; clamped to the
 		// microphone's two-second ring. 0 disables the pre-roll. Pre-roll frames

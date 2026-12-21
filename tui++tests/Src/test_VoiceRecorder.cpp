@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -779,6 +780,219 @@ void test_listening_synthetic() {
 	}
 }
 
+void test_recorder_live_frames() {
+	auto const block = VoiceActivityDetector::get_block_frames();
+
+	// ---- synthetic take: ordered frame-aligned chunks during feed() ----
+	{
+		auto emitted = std::vector<float>{};
+		auto calls = 0;
+		auto options = VoiceRecorder::Options{};
+		options.target = {AUDIO_SAMPLE_RATE, AUDIO_CHANNELS};
+		options.on_audio = [&](std::span<float const> frames) {
+			CHECK(not frames.empty());
+			CHECK(frames.size() % AUDIO_CHANNELS == 0);
+			++calls;
+			emitted.insert(emitted.end(), frames.begin(), frames.end());
+		};
+		auto recorder = VoiceRecorder{options};
+		auto const first_tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.1);
+		auto const first = first_tone.samples;
+		auto const second = silence(std::size_t(0.05 * AUDIO_SAMPLE_RATE));
+		auto const third =
+			level_signal(0.25f, std::size_t(0.075 * AUDIO_SAMPLE_RATE));
+		auto expected = std::vector<float>{};
+
+		recorder.feed(first);
+		expected.insert(expected.end(), first.begin(), first.end());
+		CHECK(calls == 1);
+		CHECK(emitted == expected);
+
+		recorder.feed(second);
+		expected.insert(expected.end(), second.begin(), second.end());
+		CHECK(calls == 2);
+		CHECK(emitted == expected);
+
+		recorder.feed(third);
+		expected.insert(expected.end(), third.begin(), third.end());
+		CHECK(calls == 3);
+		CHECK(emitted == expected);
+		CHECK(recorder.is_recording());
+
+		recorder.stop();
+		CHECK(calls == 3);
+		auto const clip = recorder.take_clip();
+		CHECK(calls == 3);
+		CHECK(clip.format.sample_rate == AUDIO_SAMPLE_RATE);
+		CHECK(clip.format.channels == AUDIO_CHANNELS);
+		CHECK(clip.samples == emitted);
+	}
+
+	// ---- max_seconds caps the emitted frames and precedes on_auto_stop ----
+	{
+		auto emitted = std::vector<float>{};
+		auto auto_stops = 0;
+		auto emitted_at_stop = std::size_t{0};
+		auto options = VoiceRecorder::Options{};
+		options.max_seconds = 1;
+		options.target = {AUDIO_SAMPLE_RATE, AUDIO_CHANNELS};
+		options.on_audio = [&](std::span<float const> frames) {
+			emitted.insert(emitted.end(), frames.begin(), frames.end());
+		};
+		options.on_auto_stop = [&] {
+			++auto_stops;
+			emitted_at_stop = emitted.size();
+		};
+		auto recorder = VoiceRecorder{options};
+		auto const first_tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.75);
+		auto const second_tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 880.0, 0.5);
+		auto const cap = std::size_t(AUDIO_SAMPLE_RATE) * AUDIO_CHANNELS;
+		auto expected = std::vector<float>{};
+		expected.insert(expected.end(), first_tone.samples.begin(),
+						first_tone.samples.end());
+
+		recorder.feed(first_tone.samples);
+		CHECK(auto_stops == 0);
+		CHECK(emitted == first_tone.samples);
+
+		auto const remaining = cap - expected.size();
+		expected.insert(expected.end(), second_tone.samples.begin(),
+						second_tone.samples.begin() +
+							std::ptrdiff_t(remaining));
+		recorder.feed(second_tone.samples);
+		CHECK(auto_stops == 1);
+		CHECK(emitted_at_stop == cap);
+		CHECK(emitted.size() == cap);
+		CHECK(emitted == expected);
+		CHECK(recorder.is_truncated());
+		auto const clip = recorder.take_clip();
+		CHECK(clip.samples == expected);
+	}
+
+	// ---- listening: idle audio stays quiet; promotion emits once ----
+	{
+		auto emitted = std::vector<float>{};
+		auto options = VoiceRecorder::Options{};
+		options.synthetic_input = true;
+		options.pre_roll_seconds = 0.1;
+		options.silence_seconds = 5.0;
+		options.min_voiced_seconds = 0.0;
+		options.max_seconds = 10;
+		options.target = {AUDIO_SAMPLE_RATE, AUDIO_CHANNELS};
+		options.on_audio = [&](std::span<float const> frames) {
+			CHECK(not frames.empty());
+			CHECK(frames.size() % AUDIO_CHANNELS == 0);
+			emitted.insert(emitted.end(), frames.begin(), frames.end());
+		};
+		auto recorder = VoiceRecorder{options};
+		CHECK(recorder.start_listening());
+
+		auto const idle = silence(block * 5);
+		auto const pre_roll_audio = level_signal(0.001f, block * 5);
+		recorder.feed(idle);
+		recorder.feed(pre_roll_audio);
+		CHECK(not recorder.is_recording());
+		CHECK(emitted.empty());
+
+		auto const onset = level_signal(0.2f, block * 2);
+		auto expected = std::vector<float>{};
+		expected.insert(expected.end(), pre_roll_audio.begin(),
+						pre_roll_audio.end());
+		expected.insert(expected.end(), onset.begin(), onset.end());
+		recorder.feed(onset);
+		CHECK(recorder.is_recording());
+		CHECK(emitted == expected);
+
+		auto const tail_tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.05);
+		recorder.feed(tail_tone.samples);
+		expected.insert(expected.end(), tail_tone.samples.begin(),
+						tail_tone.samples.end());
+		CHECK(emitted == expected);
+
+		recorder.stop();
+		auto const clip = recorder.take_clip();
+		CHECK(clip.format.sample_rate == AUDIO_SAMPLE_RATE);
+		CHECK(clip.format.channels == AUDIO_CHANNELS);
+		CHECK(clip.samples == emitted);
+		CHECK(clip.samples == expected);
+		recorder.stop_listening();
+	}
+
+	// ---- max_seconds reached at promotion trims the emitted candidate ----
+	{
+		auto emitted = std::vector<float>{};
+		auto auto_stops = 0;
+		auto emitted_at_stop = std::size_t{0};
+		auto options = VoiceRecorder::Options{};
+		options.synthetic_input = true;
+		options.pre_roll_seconds = 1.0;
+		options.silence_seconds = 0.0;
+		options.min_voiced_seconds = 0.0;
+		options.max_seconds = 1;
+		options.on_audio = [&](std::span<float const> frames) {
+			emitted.insert(emitted.end(), frames.begin(), frames.end());
+		};
+		options.on_auto_stop = [&] {
+			++auto_stops;
+			emitted_at_stop = emitted.size();
+		};
+		auto recorder = VoiceRecorder{options};
+		CHECK(recorder.start_listening());
+		recorder.feed(
+			level_signal(0.0f, std::size_t(1.0 * AUDIO_SAMPLE_RATE)));
+		CHECK(emitted.empty());
+
+		auto const onset = level_signal(0.2f, block * 2);
+		recorder.feed(onset);
+		CHECK(auto_stops == 1);
+		CHECK(not recorder.is_recording());
+		CHECK(recorder.is_truncated());
+		auto const cap = std::size_t(AUDIO_SAMPLE_RATE) * AUDIO_CHANNELS;
+		auto expected = std::vector<float>(cap - onset.size(), 0.0f);
+		expected.insert(expected.end(), onset.begin(), onset.end());
+		CHECK(emitted_at_stop == cap);
+		CHECK(emitted.size() == cap);
+		CHECK(emitted == expected);
+		recorder.stop_listening();
+	}
+
+	// ---- a new take after take_clip() emits fresh frames ----
+	{
+		auto emitted = std::vector<float>{};
+		auto options = VoiceRecorder::Options{};
+		options.target = {AUDIO_SAMPLE_RATE, AUDIO_CHANNELS};
+		options.on_audio = [&](std::span<float const> frames) {
+			emitted.insert(emitted.end(), frames.begin(), frames.end());
+		};
+		auto recorder = VoiceRecorder{options};
+		auto const first_tone =
+			make_tone(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, 440.0, 0.1);
+		recorder.feed(first_tone.samples);
+		recorder.stop();
+		auto const first_before = emitted.size();
+		auto const first_clip = recorder.take_clip();
+		CHECK(emitted.size() == first_before);
+		CHECK(first_clip.samples == emitted);
+
+		emitted.clear();
+		auto const fresh =
+			level_signal(0.3f, std::size_t(0.05 * AUDIO_SAMPLE_RATE));
+		recorder.feed(fresh);
+		CHECK(recorder.is_recording());
+		CHECK(emitted == fresh);
+		recorder.stop();
+		auto const second_before = emitted.size();
+		auto const second_clip = recorder.take_clip();
+		CHECK(emitted.size() == second_before);
+		CHECK(second_clip.samples == fresh);
+		CHECK(second_clip.samples == emitted);
+	}
+}
+
 } // namespace
 
 void test_VoiceRecorder() {
@@ -846,6 +1060,7 @@ void test_VoiceRecorder() {
 
 		test_recorder_synthetic();
 		test_listening_synthetic();
+		test_recorder_live_frames();
 		{
 			auto recorder = VoiceRecorder{};
 			recorder.set_gain(2.0);

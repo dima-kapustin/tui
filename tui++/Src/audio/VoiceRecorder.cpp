@@ -220,6 +220,15 @@ struct VoiceRecorder::Impl {
 		this->synthetic = false;
 	}
 
+	void emit_audio(std::span<float const> frames) {
+		if (frames.empty() or not this->options.on_audio) {
+			return;
+		}
+		// Copy first so the callback may call back into this recorder.
+		auto callback = this->options.on_audio;
+		callback(frames);
+	}
+
 	// Appends canonical frames up to the cap. `auto_stop` is true for poll()
 	// and feed(); the drain an explicit stop() performs passes false so the
 	// final partial block never turns into an automatic stop. Returns true when
@@ -238,23 +247,23 @@ struct VoiceRecorder::Impl {
 		}
 		auto const appended = frames.first(sample_count);
 		auto const silence_reached = this->activity.append(appended);
-		if (not auto_stop) {
-			return false;
+		auto stopped = false;
+		if (auto_stop) {
+			if (this->clip.size() / AUDIO_CHANNELS >= cap) {
+				this->truncated = true;
+				this->stop_reason = StopReason::MAX_SECONDS;
+				this->stop_device();
+				this->auto_stop_pending = true;
+				stopped = true;
+			} else if (silence_reached) {
+				this->stop_reason = StopReason::SILENCE;
+				this->stop_device();
+				this->auto_stop_pending = true;
+				stopped = true;
+			}
 		}
-		if (this->clip.size() / AUDIO_CHANNELS >= cap) {
-			this->truncated = true;
-			this->stop_reason = StopReason::MAX_SECONDS;
-			this->stop_device();
-			this->auto_stop_pending = true;
-			return true;
-		}
-		if (silence_reached) {
-			this->stop_reason = StopReason::SILENCE;
-			this->stop_device();
-			this->auto_stop_pending = true;
-			return true;
-		}
-		return false;
+		this->emit_audio(appended);
+		return stopped;
 	}
 
 	void drain(bool auto_stop) {
@@ -314,6 +323,8 @@ struct VoiceRecorder::Impl {
 			this->stop_device();
 			this->auto_stop_pending = true;
 		}
+		this->emit_audio(
+			std::span<float const>{this->clip.data(), this->clip.size()});
 	}
 
 	void process_listening_frames(std::span<float const> frames) {
