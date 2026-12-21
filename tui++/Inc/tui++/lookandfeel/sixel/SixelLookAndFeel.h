@@ -25,13 +25,17 @@ namespace tui::laf {
 // derives the pixel metrics from it.
 class SixelLookAndFeel: public TextLookAndFeel {
   Dimension cell_size;
+  // How one framebuffer pixel is displayed on screen (see SixelScreen): the
+  // raster font compresses glyph ink by it to keep the face's proportions.
+  double unit_aspect;
   // The rasterizer is shared by every theme with the same antialiasing and
   // stem darkening, so a preview theme does not cold-start the glyph cache.
   mutable std::map<std::pair<int, int>, std::shared_ptr<SixelFont>> glyph_fonts;
 
 public:
-  explicit SixelLookAndFeel(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }) :
-      cell_size(cell_size) {
+  explicit SixelLookAndFeel(Dimension cell_size = Dimension { SIXEL_CELL_WIDTH, SIXEL_CELL_HEIGHT }, double unit_aspect = 1.0) :
+      cell_size(cell_size),
+      unit_aspect(unit_aspect) {
     init_theme(this->create_theme());
   }
 
@@ -48,7 +52,7 @@ private:
     if (auto found = this->glyph_fonts.find(key); found != this->glyph_fonts.end()) {
       return found->second;
     }
-    auto font = std::make_shared<SixelFont>(levels, stem_darkening);
+    auto font = std::make_shared<SixelFont>(levels, stem_darkening, this->unit_aspect);
     this->glyph_fonts.emplace(key, font);
     return font;
   }

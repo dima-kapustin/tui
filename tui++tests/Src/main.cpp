@@ -121,6 +121,7 @@ void test_Markdown();
 void test_MarkdownOutline();
 void test_MarkdownView();
 void test_MarkdownPlugin();
+void test_MarkdownEmbed();
 void test_Syntax();
 void test_TextAreaSyntax();
 void test_ToolTip();
@@ -244,6 +245,7 @@ int main(int argc, char *argv[]) {
   test_MarkdownOutline();
   test_MarkdownView();
   test_MarkdownPlugin();
+  test_MarkdownEmbed();
   test_Syntax();
   test_TextAreaSyntax();
   test_ToolTip();

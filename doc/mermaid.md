@@ -102,7 +102,12 @@ text backend, pixels on sixel), so one delegate path serves both backends.
 On sixel the primitives anti-alias: lines, curves, ellipses, polygon fills,
 triangles and rounded rectangles go through the coverage rasterizer, and
 subgraph bounds include the edge-label pills they own so a label sits inside
-the border rather than on it. Text keeps its cell-grid approximations.
+the border rather than on it. Circular geometry (pie discs, circle boxes,
+node circles, cylinder caps, stadium arcs and circle edge heads) scales its
+vertical radius by the screen's unit aspect (`Screen::get_unit_aspect_ratio`),
+and the sixel raster font compresses its glyph ink by the same value, so a
+terminal that stretches its sixel cell to the physical font cell keeps discs
+round and text proportioned. Text keeps its cell-grid approximations.
 
 ## Theme
 

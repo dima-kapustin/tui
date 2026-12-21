@@ -627,6 +627,15 @@ public:
   // defaults.
   std::optional<Dimension> query_cell_size();
 
+  // The cell size in device pixels the terminal actually displays, when the
+  // platform can measure it and it differs from the cell the escape-sequence
+  // queries report. Windows Terminal answers those queries with the fixed
+  // 10x20 cell its sixel renderer maps images through and scales each image
+  // cell to the physical font cell; the physical cell is measured from the
+  // terminal window. Empty when the reported cell is the displayed one or
+  // the terminal cannot be measured.
+  std::optional<Dimension> query_physical_cell_size();
+
   // Asks the terminal whether it supports sixel graphics, via the Primary
   // and Secondary Device Attributes. Returns true when the terminal reports
   // a graphics emulation (xterm adds Ps = 4 to its Primary DA when sixel is

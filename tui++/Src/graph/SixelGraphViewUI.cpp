@@ -32,6 +32,14 @@ Pixels get_pixels() {
   return { std::max(1, metrics->get_char_width('M')), std::max(1, metrics->get_line_height()) };
 }
 
+// The displayed height over width of one framebuffer pixel: a terminal that
+// stretches its sixel cell to the physical font cell makes the unit
+// non-square, so circular radii compensate vertically (as the glyph font
+// does for text).
+double unit_aspect() {
+  return std::max(0.01, screen.get_unit_aspect_ratio());
+}
+
 Rectangle to_pixels(Rectangle const &rect, Pixels const &p) {
   return { rect.x * p.cell_width, rect.y * p.cell_height, rect.width * p.cell_width,
            rect.height * p.cell_height };
@@ -107,8 +115,9 @@ std::vector<PointF> node_polygon(Rectangle const &box, GraphNodeShape shape) {
   case GraphNodeShape::STADIUM: {
     auto const radius = std::min(double(box.width) / 2.0, double(box.height) / 2.0);
     auto const inner = std::max(0.0, b.rx - radius);
-    auto points = arc_points(b.cx - inner, b.cy, radius, radius, 1.5 * std::numbers::pi, 0.5 * std::numbers::pi);
-    auto other = arc_points(b.cx + inner, b.cy, radius, radius, 0.5 * std::numbers::pi, -0.5 * std::numbers::pi);
+    auto const radius_y = radius / unit_aspect();
+    auto points = arc_points(b.cx - inner, b.cy, radius, radius_y, 1.5 * std::numbers::pi, 0.5 * std::numbers::pi);
+    auto other = arc_points(b.cx + inner, b.cy, radius, radius_y, 0.5 * std::numbers::pi, -0.5 * std::numbers::pi);
     points.insert(points.end(), other.begin(), other.end());
     return points;
   }
@@ -138,13 +147,14 @@ void draw_node_shape(Graphics &g, Rectangle const &box, GraphNodeShape shape) {
     g.draw_rounded_rect(box);
     return;
   case GraphNodeShape::CIRCLE:
-    g.draw_ellipse({ b.cx, b.cy }, b.rx, b.ry);
+    g.draw_ellipse({ b.cx, b.cy }, b.rx, b.ry / unit_aspect());
     return;
   case GraphNodeShape::CYLINDER: {
     auto const c = cylinder_box(box);
-    g.draw_ellipse({ c.cx, c.body_top }, c.rx, c.cap_ry);
+    auto const cap_ry = c.cap_ry / unit_aspect();
+    g.draw_ellipse({ c.cx, c.body_top }, c.rx, cap_ry);
     auto path = std::vector<PointF> { { b.left, c.body_top }, { b.left, c.body_bottom } };
-    auto arc = arc_points(c.cx, c.body_bottom, c.rx, c.cap_ry, std::numbers::pi, 0.0);
+    auto arc = arc_points(c.cx, c.body_bottom, c.rx, cap_ry, std::numbers::pi, 0.0);
     path.insert(path.end(), arc.begin(), arc.end());
     path.push_back({ b.right, c.body_top });
     g.draw_polyline(path, false);
@@ -246,12 +256,13 @@ void fill_node_shape(Graphics &g, Rectangle const &box, GraphNodeShape shape, Co
     g.fill_rounded_rect(box);
     return;
   case GraphNodeShape::CIRCLE:
-    g.fill_ellipse({ b.cx, b.cy }, b.rx, b.ry);
+    g.fill_ellipse({ b.cx, b.cy }, b.rx, b.ry / unit_aspect());
     return;
   case GraphNodeShape::CYLINDER: {
     auto const c = cylinder_box(box);
-    auto points = arc_points(c.cx, c.body_top, c.rx, c.cap_ry, std::numbers::pi, 2.0 * std::numbers::pi);
-    auto bottom = arc_points(c.cx, c.body_bottom, c.rx, c.cap_ry, 0.0, std::numbers::pi);
+    auto const cap_ry = c.cap_ry / unit_aspect();
+    auto points = arc_points(c.cx, c.body_top, c.rx, cap_ry, std::numbers::pi, 2.0 * std::numbers::pi);
+    auto bottom = arc_points(c.cx, c.body_bottom, c.rx, cap_ry, 0.0, std::numbers::pi);
     points.insert(points.end(), bottom.begin(), bottom.end());
     g.fill_polygon(points);
     return;
@@ -486,7 +497,7 @@ void draw_route(Graphics &g, GraphScene const &scene, GraphSceneEdge const &edge
     auto const length = std::max(8.0, double(p.cell_width) * 0.75);
     if (head == GraphEdgeHead::CIRCLE) {
       auto const radius = std::max(2.0, length / 2.0);
-      g.draw_ellipse(tip, radius, radius);
+      g.draw_ellipse(tip, radius, radius / unit_aspect());
       return;
     }
     if (head == GraphEdgeHead::CROSS) {

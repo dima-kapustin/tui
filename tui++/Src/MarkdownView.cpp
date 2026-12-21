@@ -1364,7 +1364,7 @@ std::optional<int> MarkdownView::block_y(markdown::Block const &block) const {
 }
 
 void MarkdownView::scroll_to_block(markdown::Block const *block) {
-  if (not block) {
+  if (not block or this->maximized_block) {
     return;
   }
   auto viewport = get_viewport();
@@ -1925,6 +1925,95 @@ std::shared_ptr<markdown::BlockContent const> MarkdownView::find_block_plugin(ma
   return content;
 }
 
+bool MarkdownView::is_block_maximized(markdown::Block const &block) const {
+  return this->maximized_block == &block;
+}
+
+Component::MouseHit MarkdownView::find_mouse_event_target(Rectangle const &cell) const {
+  if (this->maximized_block) {
+    auto found = this->window_plugins.find(this->maximized_block);
+    if (found != this->window_plugins.end() and found->second and found->second->is_visible()) {
+      auto const &child = found->second;
+      auto local = Rectangle { cell.x - child->get_x(), cell.y - child->get_y(), cell.width, cell.height };
+      auto overlap = local & Rectangle { 0, 0, child->get_width(), child->get_height() };
+      if (overlap.width > 0 and overlap.height > 0) {
+        // The maximized child is painted over the document and its siblings,
+        // so a record that still sits at these coordinates in the document
+        // must not take the cell through a deeper descendant.
+        if (auto target = child->get_mouse_event_target(local)) {
+          auto depth = 0;
+          for (auto c = target; c and c.get() != this; c = c->get_parent()) {
+            ++depth;
+          }
+          return MouseHit { target, depth, true, overlap.width * overlap.height };
+        }
+        return { };
+      }
+    }
+  }
+  return Component::find_mouse_event_target(cell);
+}
+
+bool MarkdownView::set_block_maximized(markdown::Block const &block, bool maximized) {
+  if (not maximized) {
+    if (this->maximized_block != &block) {
+      return false;
+    }
+    release_maximized_block();
+    this->window_valid = false;
+    revalidate();
+    repaint(visible_rect());
+    fire_event<ChangeEvent>(shared_from_this());
+    return true;
+  }
+  if (this->maximized_block == &block) {
+    return true;
+  }
+  auto child = this->window_plugins.find(&block);
+  if (child == this->window_plugins.end() or not child->second or top_level_index(block) >= this->stream.get_blocks().size()) {
+    return false;
+  }
+  if (this->maximized_block) {
+    release_maximized_block();
+  }
+  this->maximized_block = &block;
+  if (auto pane = find_scroll_pane()) {
+    this->locked_scroll_pane = pane;
+    pane->set_scroll_locked(true);
+  }
+  set_component_z_order(child->second, 0);
+  this->window_valid = false;
+  revalidate();
+  repaint(visible_rect());
+  fire_event<ChangeEvent>(shared_from_this());
+  return true;
+}
+
+void MarkdownView::release_maximized_block() {
+  this->maximized_block = nullptr;
+  if (auto pane = this->locked_scroll_pane.lock()) {
+    pane->set_scroll_locked(false);
+  }
+  this->locked_scroll_pane.reset();
+}
+
+Rectangle MarkdownView::visible_rect() const {
+  if (auto viewport = get_viewport()) {
+    auto const position = viewport->get_view_position();
+    return { position.x, position.y, std::max(1, viewport->get_width()), std::max(1, viewport->get_height()) };
+  }
+  return { 0, 0, std::max(1, get_width()), std::max(1, get_height()) };
+}
+
+std::shared_ptr<ScrollPane> MarkdownView::find_scroll_pane() const {
+  for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
+    if (auto pane = std::dynamic_pointer_cast<ScrollPane>(parent)) {
+      return pane;
+    }
+  }
+  return { };
+}
+
 void MarkdownView::set_base_path(std::string base_path) {
   this->base_path = std::move(base_path);
   this->layout_valid = false;
@@ -2402,7 +2491,7 @@ void MarkdownView::stream_changed(bool measure_tail) {
 }
 
 void MarkdownView::pin_to_end() {
-  if (not this->auto_scroll_active or this->following) {
+  if (not this->auto_scroll_active or this->following or this->maximized_block) {
     return;
   }
   auto viewport = get_viewport();
@@ -2428,6 +2517,9 @@ void MarkdownView::truncate_measure(std::size_t first_block) {
   for (auto index = this->block_ranges[first_block].record_begin; index < this->block_layouts.size(); ++index) {
     auto const &record = this->block_layouts[index];
     if (record.kind == BlockLayout::Kind::PLUGIN) {
+      if (record.source == this->maximized_block) {
+        release_maximized_block();
+      }
       this->plugin_content.erase(record.source);
       if (auto found = this->window_plugins.find(record.source); found != this->window_plugins.end()) {
         if (found->second->is_focus_owner()) {
@@ -2499,6 +2591,7 @@ void MarkdownView::clear_window_tables() {
 }
 
 void MarkdownView::clear_window_plugins() {
+  release_maximized_block();
   clear_window_children(this->window_plugins);
 }
 
@@ -2776,7 +2869,14 @@ void MarkdownView::render_window() {
   }
 
   // A plugin child paints its block's content; the view owns the child and
-  // hands it the document's face so an unstyled diagram blends in.
+  // hands it the document's face so an unstyled diagram blends in. A
+  // maximized child fills the visible viewport instead of its record bounds.
+  auto plugin_bounds = [this](BlockLayout const &record) {
+    if (record.source == this->maximized_block) {
+      return this->visible_rect();
+    }
+    return Rectangle { record.left, record.y, record.placed_width, record.height };
+  };
   for (auto const *record : plugin_records) {
     auto found = this->window_plugins.find(record->source);
     if (found == this->window_plugins.end()) {
@@ -2786,19 +2886,37 @@ void MarkdownView::render_window() {
         continue;
       }
       plugin_view->set_background_color(get_background_color());
-      plugin_view->set_bounds(record->left, record->y, record->placed_width, record->height);
+      auto const bounds = plugin_bounds(*record);
+      plugin_view->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
       add(plugin_view);
       this->window_plugins.emplace(record->source, std::move(plugin_view));
     } else {
       auto &plugin_view = found->second;
       plugin_view->set_background_color(get_background_color());
-      plugin_view->set_bounds(record->left, record->y, record->placed_width, record->height);
+      auto const bounds = plugin_bounds(*record);
+      plugin_view->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
+    }
+  }
+  // A maximized block stays materialized at the viewport rect even when its
+  // own record is outside the document window (a width reflow can move it).
+  if (this->maximized_block) {
+    needed_plugins.insert(this->maximized_block);
+    if (auto found = this->window_plugins.find(this->maximized_block); found != this->window_plugins.end()) {
+      auto const bounds = this->visible_rect();
+      found->second->set_background_color(get_background_color());
+      found->second->set_bounds(bounds.x, bounds.y, bounds.width, bounds.height);
+      if (get_component_z_order(found->second) != 0) {
+        set_component_z_order(found->second, 0);
+      }
     }
   }
   for (auto it = this->window_plugins.begin(); it != this->window_plugins.end();) {
     if (needed_plugins.contains(it->first)) {
       ++it;
       continue;
+    }
+    if (it->first == this->maximized_block) {
+      release_maximized_block();
     }
     if (it->second->is_focus_owner()) {
       request_focus(FocusEvent::Cause::ACTIVATION);
@@ -2903,6 +3021,14 @@ void MarkdownView::do_layout() {
   }
 
   this->measure_more(this->auto_scroll_active ? std::numeric_limits<int>::max() : this->measure_target());
+  if (this->maximized_block) {
+    // A width reflow drops the records; keep the maximized block measured so
+    // restoring it has its record back and the outline stays in step.
+    auto const index = top_level_index(*this->maximized_block);
+    if (index < this->stream.get_blocks().size() and index >= this->block_ranges.size()) {
+      this->measure_upto(std::numeric_limits<int>::max(), index);
+    }
+  }
   this->refresh_view_size();
   fire_event<ChangeEvent>(shared_from_this());
   if (not this->window_valid) {
@@ -3104,7 +3230,7 @@ void MarkdownView::on_mouse_exited(MouseOverEvent &e) {
 
 void MarkdownView::on_key_pressed(KeyEvent &e) {
   auto viewport = get_viewport();
-  if (not viewport) {
+  if (not viewport or this->maximized_block) {
     return;
   }
   auto position = viewport->get_view_position();
@@ -3238,11 +3364,8 @@ std::shared_ptr<Viewport> MarkdownView::get_viewport() const {
 }
 
 void MarkdownView::notify_window() {
-  for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
-    if (auto pane = std::dynamic_pointer_cast<ScrollPane>(parent)) {
-      pane->revalidate();
-      return;
-    }
+  if (auto pane = find_scroll_pane()) {
+    pane->revalidate();
   }
 }
 
@@ -3274,7 +3397,9 @@ void MarkdownView::viewport_changed() {
     this->preserved_bottom = 0;
     this->refresh_view_size();
   }
-  if (not window_covers(position, page)) {
+  // A maximized child's bounds follow the viewport rect, so a resized extent
+  // needs a re-render even when the document window still covers it.
+  if (not window_covers(position, page) or this->maximized_block) {
     this->window_valid = false;
     revalidate();
   }
@@ -3282,7 +3407,7 @@ void MarkdownView::viewport_changed() {
 }
 
 void MarkdownView::scrollable_prepare_wheel_scroll(Rectangle const &visible_rect, Orientation orientation, int amount) {
-  if (orientation != Orientation::VERTICAL or amount <= 0) {
+  if (orientation != Orientation::VERTICAL or amount <= 0 or this->maximized_block) {
     return;
   }
   this->ensure_measured_below(std::max(0, visible_rect.y) + amount, visible_rect.height);
@@ -3305,6 +3430,7 @@ void MarkdownView::add_notify() {
 }
 
 void MarkdownView::remove_notify() {
+  release_maximized_block();
   set_hovered_link({ });
   if (auto viewport = this->scroll_viewport.lock()) {
     viewport->remove_listener(this->viewport_listener);

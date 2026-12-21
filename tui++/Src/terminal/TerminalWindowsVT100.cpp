@@ -6,8 +6,11 @@
 
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/diagnostics.h>
+#include <tui++/util/env.h>
 
+#include <cmath>
 #include <csignal>
+#include <cwchar>
 #include <locale>
 #include <cstring>
 #include <iostream>
@@ -349,6 +352,107 @@ std::optional<Dimension> Terminal::query_cell_size() {
     return size;
   }
   return this->impl->query_cell_size();
+}
+
+namespace {
+
+// The Windows Terminal classes the physical-cell measurement reads: the
+// top-level window, the XAML content island holding the terminal grid, and
+// the window that overlays the tab row at the top of the island.
+constexpr auto WT_WINDOW_CLASS = L"CASCADIA_HOSTING_WINDOW_CLASS";
+constexpr auto WT_CONTENT_CLASS = L"Windows.UI.Composition.DesktopWindowContentBridge";
+constexpr auto WT_DRAG_BAR_CLASS = L"DRAG_BAR_WINDOW_CLASS";
+
+bool has_window_class(HWND window, wchar_t const *name) {
+  wchar_t cls[128] = { };
+  return window and ::GetClassNameW(window, cls, 128) > 0 and std::wcscmp(cls, name) == 0;
+}
+
+struct WindowsTerminalChildren {
+  HWND content = nullptr;
+  HWND drag_bar = nullptr;
+};
+
+// Device-pixel measurements regardless of the process's DPI awareness.
+struct ThreadDpiAwareness {
+  DPI_AWARENESS_CONTEXT previous;
+
+  ThreadDpiAwareness() :
+      previous(::SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
+  }
+
+  ~ThreadDpiAwareness() {
+    if (this->previous) {
+      ::SetThreadDpiAwarenessContext(this->previous);
+    }
+  }
+};
+
+}
+
+std::optional<Dimension> Terminal::query_physical_cell_size() {
+  // Windows Terminal answers CSI 16 t, 14 t and 18 t with its fixed 10x20
+  // sixel cell and scales every image cell to the physical font cell, so the
+  // reported cell is the image grid, not the displayed pixels. Measure the
+  // physical cell from the terminal window: the XAML content area less the
+  // tab row and the profile's default 8 DIP padding, divided by the console
+  // grid. A window without that chrome (a split pane or an unexpected layout)
+  // yields an implausible cell and is ignored.
+  if (not util::get_env("WT_SESSION")) {
+    return { };
+  }
+  auto console = ::GetConsoleWindow();
+  auto terminal_window = console ? ::GetWindow(console, GW_OWNER) : nullptr;
+  if (not has_window_class(terminal_window, WT_WINDOW_CLASS)) {
+    terminal_window = ::GetForegroundWindow();
+  }
+  if (not has_window_class(terminal_window, WT_WINDOW_CLASS)) {
+    return { };
+  }
+  auto const cells = this->get_size();
+  if (cells.width <= 0 or cells.height <= 0) {
+    return { };
+  }
+
+  auto const dpi_scope = ThreadDpiAwareness { };
+  auto children = WindowsTerminalChildren { };
+  ::EnumChildWindows(terminal_window, [](HWND child, LPARAM param) -> BOOL {
+    auto &found = *reinterpret_cast<WindowsTerminalChildren *>(param);
+    if (has_window_class(child, WT_CONTENT_CLASS)) {
+      found.content = child;
+    } else if (has_window_class(child, WT_DRAG_BAR_CLASS)) {
+      found.drag_bar = child;
+    }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&children));
+  if (not children.drag_bar) {
+    return { };
+  }
+  auto area = RECT { };
+  ::GetClientRect(children.content ? children.content : terminal_window, &area);
+  auto const tab_height = [&] {
+    if (not ::IsWindowVisible(children.drag_bar)) {
+      return LONG { 0 };
+    }
+    auto rect = RECT { };
+    ::GetWindowRect(children.drag_bar, &rect);
+    return rect.bottom - rect.top;
+  }();
+  auto const padding = ::MulDiv(8, int(::GetDpiForWindow(terminal_window)), 96);
+  auto const width = double(area.right - 2 * padding);
+  auto const height = double(area.bottom - tab_height - 2 * padding);
+  if (width <= 0.0 or height <= 0.0) {
+    return { };
+  }
+  auto const cell_width = width / cells.width;
+  auto const cell_height = height / cells.height;
+  auto const aspect = cell_height / cell_width;
+  // A monospace cell is near 1:2; a window measured across several panes
+  // lands outside that range.
+  if (aspect < 1.4 or aspect > 2.8 or cell_width < 4.0 or cell_height < 4.0) {
+    return { };
+  }
+  return Dimension { int(std::lround(cell_width)), int(std::lround(cell_height)) };
 }
 
 void Terminal::write_direct(const char *data, size_t size) {

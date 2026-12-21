@@ -442,6 +442,12 @@ void test_root_pane_chrome_defaults() {
   assert(not laf::LookAndFeel::get<std::optional<Color>>("RootPane.Close.BackgroundColor"));
   assert(not laf::LookAndFeel::get<std::optional<Color>>("RootPane.Close.ForegroundColor"));
   assert(not laf::LookAndFeel::get<std::optional<Color>>("RootPane.Grip.ForegroundColor"));
+  // The embed block's caption and box carry their own defaults too.
+  assert(laf::LookAndFeel::get_border("EmbedView.Border"));
+  assert(laf::LookAndFeel::get<std::optional<Color>>("EmbedView.Caption.ForegroundColor"));
+  assert(laf::LookAndFeel::get<std::optional<Color>>("EmbedView.Caption.BackgroundColor"));
+  assert((laf::LookAndFeel::get<std::string>("EmbedView.MaximizeGlyph") == "[↑]"));
+  assert((laf::LookAndFeel::get<std::string>("EmbedView.RestoreGlyph") == "[↓]"));
 }
 
 void test_example_theme_file() {
@@ -488,7 +494,9 @@ void test_example_theme_file() {
   // all theme data, including their glyph strings.
   assert(theme->get<int>("RootPane.Title.Height") == 1);
   assert((theme->get<std::string>("RootPane.Title.Alignment") == "LEFT"));
-  assert(theme->get<bool>("RootPane.Title.Fill"));
+  // The title strip shares the border's top row: with Fill on it paints over
+  // the frame's DOUBLE top edge, so the text theme leaves the strip unfilled.
+  assert(not theme->get<bool>("RootPane.Title.Fill"));
   assert((theme->get<std::optional<Color>>("RootPane.Title.BackgroundColor") == Color { 0xF0, 0xF0, 0xF0 }));
   assert((theme->get<std::string>("RootPane.Control.Padding") == "NONE"));
   assert((theme->get<std::string>("RootPane.Close.Glyph") == "[×]"));
@@ -573,6 +581,11 @@ void test_example_theme_file() {
   assert(theme->get<std::optional<Color>>("DiagramView.Bar.SecondaryColor"));
   assert(theme->get<std::optional<Color>>("DiagramView.PaletteColor1"));
   assert(theme->get<std::optional<Color>>("DiagramView.PaletteColor8"));
+  assert(theme->get_border("EmbedView.Border"));
+  assert(theme->get<std::optional<Color>>("EmbedView.Caption.ForegroundColor"));
+  assert(theme->get<std::optional<Color>>("EmbedView.Caption.BackgroundColor"));
+  assert((theme->get<std::string>("EmbedView.MaximizeGlyph") == "[↑]"));
+  assert((theme->get<std::string>("EmbedView.RestoreGlyph") == "[↓]"));
   assert(theme->get<std::optional<Color>>("Viewport.BackgroundColor"));
   assert(theme->get<std::optional<Color>>("Table.AlternateRowBackgroundColor"));
   auto split_pane_border = std::dynamic_pointer_cast<LineBorder>(theme->get_border("SplitPane.Pane.Border"));
@@ -673,6 +686,11 @@ void test_example_sixel_theme_file() {
     assert(theme->get<std::optional<Color>>("TabbedPane.Tab.DisabledForegroundColor"));
     assert((theme->get<std::string>("TabbedPane.Tab.Alignment") == "CENTER"));
     assert((theme->get<Insets>("TabbedPane.Tab.Margin") == Insets { 4, 16, 4, 16 }));
+    assert(theme->get_border("EmbedView.Border"));
+    assert(theme->get<std::optional<Color>>("EmbedView.Caption.ForegroundColor"));
+    assert(theme->get<std::optional<Color>>("EmbedView.Caption.BackgroundColor"));
+    assert((theme->get<std::string>("EmbedView.MaximizeGlyph") == "[↑]"));
+    assert((theme->get<std::string>("EmbedView.RestoreGlyph") == "[↓]"));
     assert(theme->get<std::optional<Color>>("SignalWave.ActiveColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.MutedColor"));
     assert(theme->get<std::optional<Color>>("SignalWave.IdleColor"));

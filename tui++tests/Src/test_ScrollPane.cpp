@@ -512,6 +512,79 @@ void test_pane_wheel_scroll() {
   drain();
 }
 
+// Nested scroll panes: the wheel scrolls the inner pane first and chains to
+// the outer pane at the inner's limit. The outer pane's lock leaves the wheel
+// under the inner content, the inner bar and an outer bar model change without
+// moving its viewport.
+void test_nested_pane_wheel_and_lock() {
+  terminal.set_type("text");
+
+  auto frame = make_component<Frame>();
+  frame->set_size({ 40, 10 });
+  auto outer = make_component<ScrollPane>();
+  frame->add(outer);
+  auto inner = make_component<ScrollPane>();
+  outer->set_viewport_view(inner);
+  auto area = make_component<TextArea>();
+  auto buffer = TextBuffer::create_empty();
+  auto text = std::string { };
+  for (auto i = 0; i < 200; ++i) {
+    text += "nested line\n";
+  }
+  buffer->replace(0, 0, text);
+  buffer->scan_to_end();
+  area->set_buffer(buffer);
+  inner->set_viewport_view(area);
+  frame->set_visible(true);
+  drain();
+
+  auto outer_viewport = outer->get_viewport();
+  auto inner_viewport = inner->get_viewport();
+  assert(outer->get_vertical_scroll_bar()->get_model()->get_maximum_value() > outer_viewport->get_height());
+  assert(inner->get_vertical_scroll_bar()->is_visible());
+  assert(inner_viewport->get_view_position().y == 0);
+  assert(outer_viewport->get_view_position().y == 0);
+
+  // The wheel over the inner document scrolls the inner pane first.
+  area->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 2, 2, 1);
+  drain();
+  assert(inner_viewport->get_view_position().y == 3);
+  assert(outer_viewport->get_view_position().y == 0);
+
+  // At the inner end the same wheel chains to the pane around it.
+  inner_viewport->set_view_position(0, inner_viewport->get_view_size().height);
+  drain();
+  auto const inner_limit = inner_viewport->get_view_position().y;
+  area->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 2, 2, 1);
+  drain();
+  assert(inner_viewport->get_view_position().y == inner_limit);
+  assert(outer_viewport->get_view_position().y == 3);
+
+  // The lock holds the wheel, the inner bar and an outer bar move in place.
+  outer_viewport->set_view_position(0, 0);
+  drain();
+  outer->set_scroll_locked(true);
+  area->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 2, 2, 1);
+  drain();
+  assert(outer_viewport->get_view_position().y == 0);
+  inner->get_vertical_scroll_bar()->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 0, 2, 1);
+  drain();
+  assert(outer_viewport->get_view_position().y == 0);
+  outer->get_vertical_scroll_bar()->set_value(5);
+  drain();
+  assert(outer_viewport->get_view_position().y == 0);
+  assert(outer->get_vertical_scroll_bar()->get_value() == 0);
+
+  // Unlocking restores the chained scroll.
+  outer->set_scroll_locked(false);
+  area->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 2, 2, 1);
+  drain();
+  assert(outer_viewport->get_view_position().y == 3);
+
+  frame->set_visible(false);
+  drain();
+}
+
 void test_ScrollPane() {
   test_bar_geometry();
   test_vertical_only();
@@ -527,5 +600,6 @@ void test_ScrollPane() {
   test_text_area_horizontal_scroll();
   test_text_area_external_append_follows_tail();
   test_pane_wheel_scroll();
+  test_nested_pane_wheel_and_lock();
   std::fprintf(stderr, "test_ScrollPane: ok\n");
 }

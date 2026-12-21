@@ -65,6 +65,14 @@ private:
   int cell_width = SIXEL_CELL_WIDTH;
   int cell_height = SIXEL_CELL_HEIGHT;
 
+  // How one framebuffer pixel is displayed on screen: the physical height
+  // over width it occupies (1.0 when the terminal shows sixel pixels square).
+  // Windows Terminal maps its reported cell to the physical font cell, so its
+  // units are stretched vertically by the ratio of the two cell aspects; the
+  // raster font and circular shapes compensate with this value so glyphs and
+  // circles keep their proportions.
+  double unit_aspect = 1.0;
+
   // The color of a pixel no window paints: the terminal's own background, or
   // the theme's "Screen.BackgroundColor" when the terminal did not report it,
   // as an empty text cell shows.
@@ -145,10 +153,10 @@ private:
 public:
   SixelScreen(bool display_taken_over = false);
 
-  // Builds an off-screen screen of `size` pixels with the given `cell_size`
-  // and theme, without querying the terminal (for probes and tests driving
-  // Graphics directly).
-  SixelScreen(Dimension cell_size, Dimension size);
+  // Builds an off-screen screen of `size` pixels with the given `cell_size`,
+  // unit aspect and theme, without querying the terminal (for probes and
+  // tests driving Graphics directly).
+  SixelScreen(Dimension cell_size, Dimension size, double unit_aspect = 1.0);
 
   virtual void run_modal_event_loop(const std::shared_ptr<Window> &modal_window) override;
 
@@ -208,7 +216,7 @@ public:
   }
 
   virtual double get_unit_aspect_ratio() const override {
-    return 1.0;
+    return this->unit_aspect;
   }
 
   int get_pixel_width() const {

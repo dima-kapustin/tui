@@ -82,6 +82,14 @@ void ScrollBar::init() {
     }
   });
   add_listener([this](MouseWheelEvent &e) {
+    // A bar inside a scroll pane leaves the wheel to the pane (three units a
+    // notch, Shift for horizontal and the lazy-view hook); the bar's own block
+    // step applies only when it is standalone.
+    for (auto ancestor = get_parent(); ancestor; ancestor = ancestor->get_parent()) {
+      if (ancestor->is_event_enabled(EventType::MOUSE_WHEEL)) {
+        return;
+      }
+    }
     on_wheel(e.wheel_rotation);
     e.consume();
   });

@@ -95,7 +95,7 @@ RootPane {
         Height: 1
         Alignment: LEFT
         Padding: NARROW
-        Fill: true
+        Fill: false
         BackgroundColor: SurfaceContainer
         ForegroundColor: OnSurface
     }
@@ -836,4 +836,19 @@ DiagramView {
     PaletteColor6: Positive
     PaletteColor7: Info
     PaletteColor8: Outline
+}
+
+// An embed block's caption row and box border: the optional title and the
+// maximize/restore glyph share the row above the embedded document.
+EmbedView {
+    Border {
+        Stroke: LIGHT
+        Color: OutlineVariant
+    }
+    Caption {
+        ForegroundColor: OnSurfaceVariant
+        BackgroundColor: SurfaceContainerHigh
+    }
+    MaximizeGlyph: "[↑]"
+    RestoreGlyph: "[↓]"
 }

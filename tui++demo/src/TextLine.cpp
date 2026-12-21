@@ -49,6 +49,11 @@ void TextLine::set_alignment(HorizontalAlignment alignment) {
   repaint();
 }
 
+void TextLine::update_ui() {
+  Panel::update_ui();
+  measure();
+}
+
 void TextLine::measure() {
   auto metrics = screen.get_text_metrics();
   if (not metrics) {

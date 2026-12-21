@@ -313,9 +313,10 @@ public:
   }
 
   // The height of one drawing unit relative to its width, for code that has
-  // to keep an image's display aspect: the text screen measures in cells,
+  // to keep a shape's display aspect: the text screen measures in cells,
   // where a conventional cell is twice as tall as wide; the pixel screen's
-  // units are square.
+  // units are square (or as the terminal displays them when it stretches its
+  // sixel cell).
   virtual double get_unit_aspect_ratio() const {
     return 2.0;
   }

@@ -81,5 +81,16 @@ void test_SixelFont() {
     assert(font.get(code, 16, Font::PLAIN).coverage != missing.coverage);
   }
 
+  // On a screen whose framebuffer pixels are displayed taller than wide (a
+  // terminal scaling its sixel cell to a different physical cell) the glyph
+  // ink is compressed vertically by the unit aspect: the advance width is
+  // unchanged and the taller glyph keeps its proportions when displayed.
+  auto stretched = SixelFont(8, 0, 1.1);
+  auto const &normal = font.get('M', 16, Font::PLAIN);
+  auto const &compressed = stretched.get('M', 16, Font::PLAIN);
+  assert(compressed.width == normal.width);
+  assert(compressed.height < normal.height);
+  assert(compressed.top + compressed.height <= 2 * 16);
+
   std::printf("PASS SixelFont\n");
 }

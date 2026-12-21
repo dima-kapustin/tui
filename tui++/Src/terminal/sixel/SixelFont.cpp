@@ -167,6 +167,7 @@ struct SixelFont::Impl {
   stbtt_fontinfo face { };
   bool has_face = false;
   int levels = 16;
+  double unit_aspect = 1.0;
   // Input coverage -> darkened coverage, one entry per 8-bit value. Identity
   // when the percent is 0.
   std::array<uint8_t, 256> darken { };
@@ -176,9 +177,10 @@ struct SixelFont::Impl {
   std::unordered_map<uint64_t, GlyphMask> cache;
 };
 
-SixelFont::SixelFont(int levels, int stem_darkening) :
+SixelFont::SixelFont(int levels, int stem_darkening, double unit_aspect) :
     impl(std::make_unique<Impl>()) {
   this->impl->levels = std::clamp(levels, 0, 255);
+  this->impl->unit_aspect = std::clamp(unit_aspect, 0.25, 4.0);
 
   // A gamma below 1 lifts the partial coverage the stem's edge pixels get
   // without touching the advance or the cell: full ink and blank stay put.
@@ -231,11 +233,12 @@ GlyphMask const& SixelFont::get(char32_t code, int size, Font::Style style) {
 
     auto advance_scale = double(size) / this->impl->advance;
     auto line = double(this->impl->ascent + this->impl->descent);
-    auto scale = float(line > 0 ? std::min(advance_scale, double(LINE_HEIGHT_FACTOR * size) / line) : advance_scale);
+    auto const scale_x = float(advance_scale);
+    auto const natural_y = advance_scale / this->impl->unit_aspect;
+    auto const scale_y = float(line > 0 ? std::min(natural_y, double(LINE_HEIGHT_FACTOR * size) / line) : natural_y);
 
     auto width = 0, height = 0, xoff = 0, yoff = 0;
-    auto raster_scale = scale * OVERSAMPLE;
-    auto *bitmap = stbtt_GetGlyphBitmap(&this->impl->face, raster_scale, raster_scale, glyph, &width, &height, &xoff, &yoff);
+    auto *bitmap = stbtt_GetGlyphBitmap(&this->impl->face, scale_x * OVERSAMPLE, scale_y * OVERSAMPLE, glyph, &width, &height, &xoff, &yoff);
 
     // The style transforms run on the supersampled mask and are filtered down
     // with it: a bold stem and an italic edge come out at a fraction of a
@@ -262,7 +265,7 @@ GlyphMask const& SixelFont::get(char32_t code, int size, Font::Style style) {
       if (italic) {
         italicize(high, shear);
       }
-      auto top = int(std::lround(this->impl->ascent * scale));
+      auto top = int(std::lround(this->impl->ascent * scale_y));
       mask = downsample(high.coverage.data(), high.width, high.height, high.left, high.top, top);
     }
   }

@@ -38,8 +38,11 @@ public:
   // `levels` is the number of antialiasing shades; 0 or 1 draws a hard-edged
   // glyph. `stem_darkening` (percent) pushes partial coverage darker before
   // caching, so outline stems at a small pixel size keep the weight the
-  // terminal's hinted cell font has; 0 keeps the raw coverage.
-  explicit SixelFont(int levels = 16, int stem_darkening = 0);
+  // terminal's hinted cell font has; 0 keeps the raw coverage. `unit_aspect`
+  // is the displayed height over width of one framebuffer pixel: glyph ink is
+  // rasterized compressed vertically by it so the face keeps its proportions
+  // on a screen that stretches its pixels vertically.
+  explicit SixelFont(int levels = 16, int stem_darkening = 0, double unit_aspect = 1.0);
   ~SixelFont();
 
   SixelFont(SixelFont const&) = delete;

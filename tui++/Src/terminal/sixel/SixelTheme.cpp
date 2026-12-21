@@ -383,6 +383,10 @@ void SixelTheme::init() {
   color("MarkdownView.Heading2.ForegroundColor", Tertiary);
   color("MarkdownView.Heading3.ForegroundColor", Secondary);
 
+  put("EmbedView.Border", border(Stroke::LIGHT, OutlineVariant));
+  color("EmbedView.Caption.ForegroundColor", OnSurfaceVariant);
+  color("EmbedView.Caption.BackgroundColor", SurfaceContainerHigh);
+
   color("SplitPane.BackgroundColor", Surface);
   color("SplitPane.ForegroundColor", OnSurfaceVariant);
   put("SplitPane.Divider", border(Stroke::LIGHT, OutlineVariant));

@@ -721,12 +721,6 @@ void Component::dispatch_event(Event &e) {
 
   log_focus_if_ln(dynamic_cast<FocusEvent*>(&e), *dynamic_cast<FocusEvent*>(&e));
 
-  if (auto mouse_wheel_event = dynamic_cast<MouseWheelEvent*>(&e)) {
-    if (dispatch_mouse_wheel_to_ancestor(*mouse_wheel_event)) {
-      return;
-    }
-  }
-
   if (auto key_event = dynamic_cast<KeyEvent*>(&e)) {
     if (not key_event->consumed) {
       // Focus traversal keys are decided by the component that holds the
@@ -749,6 +743,13 @@ void Component::dispatch_event(Event &e) {
 
   if (is_event_enabled(e)) {
     base::process_event(e);
+  }
+
+  // The wheel is offered innermost-first: a component that did not consume it
+  // passes it to the nearest ancestor that handles wheels, so a nested scroll
+  // pane scrolls before the pane around it and chains at its limit.
+  if (auto mouse_wheel_event = dynamic_cast<MouseWheelEvent*>(&e); mouse_wheel_event and not mouse_wheel_event->consumed) {
+    dispatch_mouse_wheel_to_ancestor(*mouse_wheel_event);
   }
 
   if (auto press = dynamic_cast<MousePressEvent*>(&e); press and press->is_popup_trigger) {
@@ -830,6 +831,8 @@ bool Component::dispatch_mouse_wheel_to_ancestor(MouseWheelEvent &e) {
 
   if (ancestor and ancestor->is_event_enabled(EventType::MOUSE_WHEEL)) {
     auto new_event = make_event<MouseWheelEvent>(ancestor, e.modifiers, x, y, e.wheel_rotation, e.when);
+    // Dispatching to the ancestor runs its own listeners first and forwards
+    // further up itself when they leave the event unconsumed.
     ancestor->dispatch_event(new_event);
     if (new_event.consumed) {
       e.consumed = true;

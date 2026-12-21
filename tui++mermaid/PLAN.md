@@ -54,7 +54,11 @@ tui++mermaid/
   mode uses the anti-aliased `Graphics` primitives: `fill_ellipse` /
   `draw_ellipse` for circles and pie rings, `fill_polygon` / `draw_polyline`
   for diamonds, hexagons, parallelograms, wedges, frame tabs, curves and
-  slanted connectors, and `fill_triangle` for arrowheads.
+  slanted connectors, and `fill_triangle` for arrowheads. Pie discs and
+  pixel circle boxes scale their vertical radius by the screen's unit aspect
+  (`Screen::get_unit_aspect_ratio`), as the sixel glyph font does, so a
+  terminal that stretches its sixel cell keeps them round and text
+  proportioned.
 - `MarkdownView` measures a plugin block in backend units (cells times the cell
   metrics) and hosts `create_view()` as a windowed child like a table; copy of a
   selection covering a plugin block writes the fence's source.
@@ -74,7 +78,8 @@ tui++mermaid/
   Connectors follow a D3 `curveBasis` spline through their route waypoints
   (`curved_edges`; two-point routes stay straight) with arrowheads at the node
   outline, approximated on the cell grid with rounded corner glyphs. Circle
-  nodes are two cells wide per row so the pixel outline stays round.
+  nodes are two cells wide per row so the pixel outline stays round, with
+  the sixel radius compensating the screen's unit aspect.
 - `classDiagram`: classes with members and `<<annotations>>`, namespaces,
   relationship connectors (`<|--`, `--|>`, `*--`, `o--`, `-->`, `..>`, ...)
   with labels; `classDef` / `cssClass` / `style`.

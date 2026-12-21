@@ -42,6 +42,7 @@ class MouseClickEvent;
 class MouseMoveEvent;
 class MouseOverEvent;
 class MousePressEvent;
+class ScrollPane;
 class Table;
 class TextMetrics;
 class Viewport;
@@ -338,6 +339,15 @@ public:
   void add_block_plugin(std::shared_ptr<markdown::BlockPlugin> plugin);
   void remove_block_plugin(markdown::BlockPlugin const *plugin);
 
+  // Maximizes the materialized plugin view of `block` to fill this view's
+  // visible viewport: the child covers the document on top of the other
+  // children and the view's own scrolling is locked (wheel, scroll bars, keys
+  // and programmatic scroll) until it is restored. Only one block is maximized
+  // at a time; maximizing another restores the previous one first. Returns
+  // false when the block has no plugin child in the render window.
+  bool set_block_maximized(markdown::Block const &block, bool maximized);
+  bool is_block_maximized(markdown::Block const &block) const;
+
   std::string to_string() const override;
 
   // ---- Scrollable ------------------------------------------------------
@@ -357,6 +367,10 @@ protected:
   void add_notify() override;
   void remove_notify() override;
   std::shared_ptr<laf::ComponentUI> create_ui() override;
+
+  // A maximized block's child covers the viewport above the document and
+  // every sibling child, so a cell inside it targets only that child.
+  MouseHit find_mouse_event_target(Rectangle const &cell) const override;
 
 private:
   // A point in the document's coordinates: a line's top and a cell/pixel x.
@@ -634,6 +648,15 @@ private:
   };
   mutable std::unordered_map<markdown::Block const *, PluginContent> plugin_content;
   std::unordered_map<markdown::Block const *, std::shared_ptr<Component>> window_plugins;
+
+  // The block whose plugin child fills the viewport; the child keeps its own
+  // loaded content and caption. The enclosing ScrollPane stays locked while
+  // it is set.
+  markdown::Block const *maximized_block = nullptr;
+  std::weak_ptr<ScrollPane> locked_scroll_pane;
+  void release_maximized_block();
+  Rectangle visible_rect() const;
+  std::shared_ptr<ScrollPane> find_scroll_pane() const;
 
   std::shared_ptr<MarkdownViewKeyForwarder> key_forwarder;
 

@@ -78,6 +78,20 @@ public:
     return this->horizontal_visible;
   }
 
+  // Applies one wheel event as the pane's own wheel listener does and returns
+  // whether the viewport moved. A host view whose maximized child sits outside
+  // the pane (an embed block's caption) forwards a wheel over that child here.
+  bool scroll_on_wheel(MouseWheelEvent &e);
+
+  // Locks the pane's own scrolling: the wheel and scroll bar models leave the
+  // viewport in place, the bars snap back to it, and the AS_NEEDED bars hide
+  // (an ALWAYS bar keeps its column). A host view locks its pane while a child
+  // fills the viewport.
+  void set_scroll_locked(bool locked);
+  bool is_scroll_locked() const {
+    return this->scroll_locked;
+  }
+
   std::string to_string() const override {
     return describe("scroll pane");
   }
@@ -115,8 +129,10 @@ private:
 
   // Wheel scrolling: one notch scrolls by 3 times the view's unit increment.
   // Shift+wheel scrolls horizontally, and the wheel falls back to the
-  // horizontal bar when the vertical one is not visible.
-  void process_wheel(MouseWheelEvent &e);
+  // horizontal bar when the vertical one is not visible. Returns whether the
+  // viewport moved; a call that cannot move it leaves the event unconsumed
+  // for the ancestor pane.
+  bool process_wheel(MouseWheelEvent &e);
 
   std::shared_ptr<Viewport> viewport;
   std::shared_ptr<ScrollBar> vertical_bar;
@@ -133,6 +149,7 @@ private:
   // Visibility as decided by the most recent layout pass.
   bool vertical_visible = true;
   bool horizontal_visible = false;
+  bool scroll_locked = false;
 
   // Wire the scroll bar models to the viewport position (value <- position)
   // and the viewport position to the models (value -> position). Every path

@@ -47,7 +47,21 @@ SixelScreen::SixelScreen(bool display_taken_over) {
     this->cell_height = std::max(4, cell_size->height);
   }
 
-  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>(Dimension { this->cell_width, this->cell_height });
+  // The displayed aspect of one cell over the reported one: a terminal that
+  // scales its sixel cell to a different physical cell (Windows Terminal)
+  // shows every framebuffer pixel stretched by this ratio of the aspects,
+  // not by the aspect itself (the reported cell already shapes the grid).
+  if (auto physical = terminal.query_physical_cell_size()) {
+    auto const aspect = (double(physical->height) / double(this->cell_height)) / (double(physical->width) / double(this->cell_width));
+    // A monospace cell is near 1:2; a measurement taken across panes or
+    // without the expected terminal chrome lands far from that and is
+    // ignored, leaving square units.
+    if (aspect > 0.8 and aspect < 1.25) {
+      this->unit_aspect = aspect;
+    }
+  }
+
+  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>(Dimension { this->cell_width, this->cell_height }, this->unit_aspect);
 
   // The largest image the terminal will display (xterm's maxGraphicSize,
   // default 1000x1000): xterm silently truncates anything bigger, so every
@@ -74,11 +88,12 @@ SixelScreen::SixelScreen(bool display_taken_over) {
   resize_buffer();
 }
 
-SixelScreen::SixelScreen(Dimension cell_size, Dimension size) {
+SixelScreen::SixelScreen(Dimension cell_size, Dimension size, double unit_aspect) {
   this->buffer_reset = true;
   this->cell_width = std::max(4, cell_size.width);
   this->cell_height = std::max(4, cell_size.height);
-  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>(Dimension { this->cell_width, this->cell_height });
+  this->unit_aspect = std::clamp(unit_aspect, 0.25, 4.0);
+  this->look_and_feel = std::make_shared<laf::SixelLookAndFeel>(Dimension { this->cell_width, this->cell_height }, this->unit_aspect);
   this->default_background = this->look_and_feel->get_theme()->get<std::optional<Color>>("Screen.BackgroundColor");
   this->size = { std::max(1, size.width), std::max(1, size.height) };
   resize_buffer();

@@ -65,6 +65,7 @@
 #include <tui++/event/TreeSelectionEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/markdown/EmbedPlugin.h>
 #include <tui++/markdown/Outline.h>
 #if defined(TUI_DEMO_MERMAID)
 #include <tui++/mermaid/MermaidPlugin.h>
@@ -247,6 +248,25 @@ mindmap
 | ScrollPane | Provides the vertical scroll bar and the viewport | The markdown view tracks the viewport width, so the pane only adds the bars | Ready | UI team |
 | Table | Paints a GFM table as a real Table child | Header cells and body cells wrap inside their columns at any width | Ready | UI team |
 | Image | Draws a local BMP through the sixel screen | The image resolves against the base path and scales to the viewport | Ready | Graphics team |
+
+## Embed blocks
+
+```embed height=6 title="Embedded note"
+### Embedded document
+
+The block scrolls when its document is taller than `height`.
+
+- one item
+- another item
+- third item
+- fourth item
+- fifth item
+- sixth item
+- seventh item
+```
+
+```embed demo.lazy height=5 title="Loaded on demand"
+```
 
 ## Details
 
@@ -766,10 +786,35 @@ void build_markdown_content(DemoPage &page, std::shared_ptr<DemoState> const &st
   auto view = make_component<MarkdownView>();
   state->view = view;
   view->set_name("markdown view");
+  auto const embed_base = base_path;
   view->set_base_path(std::move(base_path));
 #if defined(TUI_DEMO_MERMAID)
   view->add_block_plugin(mermaid::create_mermaid_plugin());
 #endif
+
+  // Embed blocks: an inline fence renders its own body; a fence naming a
+  // source resolves it through the loader when the block enters the window.
+  auto embed_options = markdown::EmbedOptions { };
+  embed_options.loader = [](std::string_view source, std::function<void(std::string_view)> complete) {
+    auto text = std::string { "Loaded from **" } + std::string { source } + "**:\n\n";
+    for (auto i = 0; i < 24; ++i) {
+      text += "- embedded line " + std::to_string(i) + "\n";
+    }
+    complete(text);
+  };
+  embed_options.configure = [weak_state = std::weak_ptr<DemoState> { state }, embed_base](MarkdownView &nested) {
+    nested.set_base_path(embed_base);
+    nested.set_link_handler([weak_state](std::string_view target) {
+      auto state = weak_state.lock();
+      if (not state) {
+        return false;
+      }
+      state->link = std::string { target };
+      state->status->refresh();
+      return true;
+    });
+  };
+  view->add_block_plugin(markdown::create_embed_plugin(std::move(embed_options)));
 
   auto pane = make_component<ScrollPane>();
   state->pane = pane;

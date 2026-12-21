@@ -203,6 +203,13 @@ std::optional<Dimension> Terminal::query_cell_size() {
   return query_cell_size_from_terminal();
 }
 
+std::optional<Dimension> Terminal::query_physical_cell_size() {
+  // POSIX terminals that answer CSI 16 t report their real cell and draw
+  // sixel pixels one device pixel per unit, so there is no separate cell to
+  // measure.
+  return { };
+}
+
 void Terminal::write_direct(const char *data, size_t size) {
   // write(2) straight to stdout: the same syscall the stdio flush ends in,
   // without the stream layer. Mirror of the Windows path in

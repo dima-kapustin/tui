@@ -30,6 +30,7 @@ public:
   }
 
   void measure();
+  void update_ui() override;
 
 protected:
   void paint(tui::Graphics &g) override;

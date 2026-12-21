@@ -251,7 +251,7 @@ void paint_circle(Graphics &g, Rectangle const &rect, Color const &fill, Color c
   auto const cx = double(rect.x) + double(rect.width - 1) / 2.0;
   auto const cy = double(rect.y) + double(rect.height - 1) / 2.0;
   auto const rx = double(std::max(1, rect.width - 1)) / 2.0;
-  auto const ry = double(std::max(1, rect.height - 1)) / 2.0;
+  auto const ry = double(std::max(1, rect.height - 1)) / 2.0 / std::max(0.01, screen.get_unit_aspect_ratio());
   g.set_background_color(border);
   g.set_foreground_color(border);
   g.fill_ellipse({ cx, cy }, rx, ry);
@@ -652,8 +652,13 @@ void paint_pie(Graphics &g, DiagramPie const &pie, Colors const &colors, Scale c
   }
   auto const cx = (double(pie.center.x) + 0.5) * s.cell_width;
   auto const cy = (double(pie.center.y) + 0.5) * s.cell_height;
+  // The scene's radii keep the disc round on a 2:1 cell; the screen's unit
+  // aspect is how one drawing unit is displayed, so a terminal that stretches
+  // its sixel cell to the physical font cell scales the vertical radius by
+  // 2 over the displayed cell aspect.
+  auto const cell_aspect = double(s.cell_height) * screen.get_unit_aspect_ratio() / double(s.cell_width);
   auto const rx = pie.radius_x * s.cell_width;
-  auto const ry = pie.radius_y * s.cell_height;
+  auto const ry = pie.radius_y * s.cell_height * 2.0 / cell_aspect;
   auto const border = colors.pie_border;
   auto const thickness = std::max(1, s.cell_width / 5);
   auto const total = [&] {

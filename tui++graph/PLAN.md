@@ -118,7 +118,11 @@ tui++graph/
   stadium, per node or the layout default (`rounded_nodes`). The text delegate
   spell them with slanted or rounded corner glyphs; the sixel delegate
   rasterises the true outlines through `Graphics` (anti-aliased ellipses,
-  polygons, polylines and rounded rectangles). Edge ends carry a
+  polygons, polylines and rounded rectangles). Circular outlines (circle
+  nodes, cylinder caps, stadium arcs and circle edge heads) divide their
+  vertical radius by the screen's unit aspect so a terminal that stretches
+  its sixel cell keeps them round, matching the raster font's glyph
+  compensation. Edge ends carry a
   `GraphEdgeHead` (none, arrow, circle, cross) and the route a `GraphEdgeLine`
   (solid, dashed, dotted, thick, invisible); unset model values take the layout
   defaults (directed graphs put an arrow at the target). Text paints dashed

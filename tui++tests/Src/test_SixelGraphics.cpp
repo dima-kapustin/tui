@@ -203,5 +203,11 @@ void test_SixelGraphics() {
   check_fills(screen, g);
   check_rounded_rect(screen, g);
   check_clip_and_translate(screen, g);
+
+  // The off-screen screen keeps the unit aspect it was built with, which the
+  // fonts and shape painters read to compensate a terminal that stretches its
+  // sixel cell.
+  auto stretched = SixelScreen { { 16, 32 }, { 64, 64 }, 1.03125 };
+  CHECK(stretched.get_unit_aspect_ratio() == 1.03125);
   std::fprintf(stderr, "test_SixelGraphics: ok\n");
 }

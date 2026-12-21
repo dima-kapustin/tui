@@ -62,12 +62,14 @@ void ScrollPane::init() {
 
   // The pane installs the wheel handler on itself, so the wheel scrolls
   // wherever it lands on the pane -- the viewport background (the view may not
-  // cover it) included -- and, thanks to the ancestor-first wheel dispatch,
-  // even over the scroll bars: a bar's own wheel handler then applies only
-  // when the bar is standalone.
+  // cover it) included. A bar inside the pane defers its own wheel handler to
+  // the pane; a standalone bar keeps it. The event bubbles innermost-first,
+  // and a call that cannot move the viewport leaves the event unconsumed for
+  // the pane around this one.
   add_listener([this](MouseWheelEvent &e) {
-    this->process_wheel(e);
-    e.consume();
+    if (this->process_wheel(e)) {
+      e.consume();
+    }
   });
 }
 
@@ -76,6 +78,12 @@ void ScrollPane::hook_vertical_bar() {
   model->add_listener([this](ChangeEvent &) {
     auto value = this->vertical_bar->get_value();
     auto position = this->viewport->get_view_position();
+    if (this->scroll_locked) {
+      if (value != position.y) {
+        this->vertical_bar->get_model()->set_value(position.y);
+      }
+      return;
+    }
     if (position.y != value) {
       this->viewport->set_view_position(position.x, value);
     }
@@ -87,16 +95,37 @@ void ScrollPane::hook_horizontal_bar() {
   model->add_listener([this](ChangeEvent &) {
     auto value = this->horizontal_bar->get_value();
     auto position = this->viewport->get_view_position();
+    if (this->scroll_locked) {
+      if (value != position.x) {
+        this->horizontal_bar->get_model()->set_value(position.x);
+      }
+      return;
+    }
     if (position.x != value) {
       this->viewport->set_view_position(value, position.y);
     }
   });
 }
 
-void ScrollPane::process_wheel(MouseWheelEvent &e) {
-  auto rotation = e.wheel_rotation;
-  if (rotation == 0) {
+bool ScrollPane::scroll_on_wheel(MouseWheelEvent &e) {
+  return this->process_wheel(e);
+}
+
+void ScrollPane::set_scroll_locked(bool locked) {
+  if (this->scroll_locked == locked) {
     return;
+  }
+  this->scroll_locked = locked;
+  if (locked) {
+    sync_scroll_bar_values();
+  }
+  revalidate();
+}
+
+bool ScrollPane::process_wheel(MouseWheelEvent &e) {
+  auto rotation = e.wheel_rotation;
+  if (this->scroll_locked or rotation == 0) {
+    return false;
   }
 
   // Shift+wheel scrolls horizontally; without a shift the wheel scrolls
@@ -116,7 +145,7 @@ void ScrollPane::process_wheel(MouseWheelEvent &e) {
     bar = this->horizontal_bar;
   }
   if (not can_scroll(bar)) {
-    return; // nothing to scroll in that direction
+    return false; // nothing to scroll in that direction
   }
 
   auto position = this->viewport->get_view_position();
@@ -154,15 +183,18 @@ void ScrollPane::process_wheel(MouseWheelEvent &e) {
 
   if (orientation == Orientation::VERTICAL) {
     auto target = position.y + delta;
-    if (target != position.y) {
-      this->viewport->set_view_position(position.x, target);
+    if (target == position.y) {
+      return false;
     }
-  } else {
-    auto target = position.x + delta;
-    if (target != position.x) {
-      this->viewport->set_view_position(target, position.y);
-    }
+    this->viewport->set_view_position(position.x, target);
+    return this->viewport->get_view_position().y != position.y;
   }
+  auto target = position.x + delta;
+  if (target == position.x) {
+    return false;
+  }
+  this->viewport->set_view_position(target, position.y);
+  return this->viewport->get_view_position().x != position.x;
 }
 
 Component::MouseHit ScrollPane::find_mouse_event_target(Rectangle const &cell) const {
@@ -222,7 +254,8 @@ void ScrollPane::layout_pane() {
 
   // Decide which bars are shown. A bar's presence shrinks the viewport, which
   // can change whether the other bar (or itself) is still needed, so iterate
-  // until the flags settle.
+  // until the flags settle. A locked pane cannot scroll: its AS_NEEDED bars
+  // hide with the content's, while an ALWAYS bar keeps its column.
   for (auto pass = 0; pass < MAX_LAYOUT_PASSES; ++pass) {
     auto vp_width = width - (this->vertical_visible ? bar.width : 0);
     auto vp_height = height - (this->horizontal_visible ? bar.height : 0);
@@ -236,9 +269,9 @@ void ScrollPane::layout_pane() {
     }
     auto content = resolve_view_size(std::max(1, vp_width), std::max(1, vp_height));
     auto want_vertical = this->vertical_policy == VERTICAL_SCROLLBAR_ALWAYS
-        or (this->vertical_policy == VERTICAL_SCROLLBAR_AS_NEEDED and content.height > vp_height);
+        or (this->vertical_policy == VERTICAL_SCROLLBAR_AS_NEEDED and not this->scroll_locked and content.height > vp_height);
     auto want_horizontal = this->horizontal_policy == HORIZONTAL_SCROLLBAR_ALWAYS
-        or (this->horizontal_policy == HORIZONTAL_SCROLLBAR_AS_NEEDED and content.width > vp_width);
+        or (this->horizontal_policy == HORIZONTAL_SCROLLBAR_AS_NEEDED and not this->scroll_locked and content.width > vp_width);
     if (want_vertical == this->vertical_visible and want_horizontal == this->horizontal_visible) {
       break;
     }

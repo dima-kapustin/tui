@@ -505,6 +505,18 @@ void TextTheme::init_component_defaults() {
   put("MarkdownView.Image.Border", image_border);
   put("MarkdownView.Image.MaxHeight", 20);
 
+  // An embed block's box: a single-line border, a caption row with the
+  // optional title and the maximize/restore glyph. The caption uses the text
+  // palette's control face and the glyphs match the window chrome's arrows.
+  auto embed_border = BorderFactory { [this, controlDkShadow] {
+    return make_shared_resource<LineBorder>(Stroke::LIGHT, controlDkShadow);
+  } };
+  put("EmbedView.Border", embed_border);
+  put("EmbedView.Caption.ForegroundColor", textText.value_or(WHITE_COLOR));
+  put("EmbedView.Caption.BackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));
+  put("EmbedView.MaximizeGlyph", bracketed(::tui::Symbols::ARROW_UP));
+  put("EmbedView.RestoreGlyph", bracketed(::tui::Symbols::ARROW_DOWN));
+
   // The heading levels: the text backend distinguishes them through the font
   // style, the underline and capitals; the pixel theme adds a font size per
   // level (see SixelTheme). A level's keys live under MarkdownView.Heading<N>,
