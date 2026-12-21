@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace editor {
+namespace tui::editor {
 
 inline bool is_hex_color(std::string_view text) {
   if (text.size() != 7 or text.front() != '#') {
@@ -36,17 +36,17 @@ inline unsigned hex_digit(char c) {
   return unsigned(c - 'A' + 10);
 }
 
-inline tui::Color parse_hex_color(std::string_view text, tui::Color fallback = { 255, 255, 255 }) {
+inline Color parse_hex_color(std::string_view text, Color fallback = { 255, 255, 255 }) {
   if (not is_hex_color(text)) {
     return fallback;
   }
-  return tui::Color {
+  return Color {
       std::uint8_t(hex_digit(text[1]) * 16 + hex_digit(text[2])),
       std::uint8_t(hex_digit(text[3]) * 16 + hex_digit(text[4])),
       std::uint8_t(hex_digit(text[5]) * 16 + hex_digit(text[6])) };
 }
 
-inline std::string color_hex(tui::Color const &color) {
+inline std::string color_hex(Color const &color) {
   char buffer[8];
   std::snprintf(buffer, sizeof buffer, "#%02X%02X%02X", unsigned(color.red()), unsigned(color.green()), unsigned(color.blue()));
   return buffer;
@@ -92,7 +92,7 @@ inline bool is_value_block(std::string_view name) {
 // A name the parser would read as a type or class, not as a declaration's own
 // name.
 inline bool is_reserved_declaration_name(std::string_view name) {
-  return tui::theme::is_border_type(name) or is_value_block(name) or name == "Color";
+  return theme::is_border_type(name) or is_value_block(name) or name == "Color";
 }
 
 // The components whose blocks the themes style. A component on this list

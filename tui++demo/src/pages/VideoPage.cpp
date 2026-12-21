@@ -19,7 +19,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 
 #if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
 

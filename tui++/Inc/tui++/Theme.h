@@ -65,7 +65,7 @@ class Theme {
     Type type;
     std::string key;
   };
-  using Symbols = std::unordered_map<std::string, Symbol>;
+  using SymbolTable = std::unordered_map<std::string, Symbol>;
 
   mutable std::unordered_map<std::string, std::any, KeyHash, std::equal_to<>> properties;
   // The block inheritance declared by a theme file, applied once the file has
@@ -251,7 +251,7 @@ protected:
 
   // Parses one file value into the typed theme value it represents. A value
   // that names a declaration is replaced by the declared value.
-  void set_from_text(std::string key, std::string_view value, Symbols const &symbols);
+  void set_from_text(std::string key, std::string_view value, SymbolTable const &symbols);
 
 private:
   // The key of one field of a structured value: `key` + "." + `name`.

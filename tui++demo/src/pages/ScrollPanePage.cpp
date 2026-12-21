@@ -38,7 +38,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 namespace {
 
 constexpr int LOG_ROWS = 2000; // content rows of the log

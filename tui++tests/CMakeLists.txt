@@ -47,9 +47,10 @@ endif()
 # tui++ library or the test sources were rebuilt. A no-op build (nothing to
 # build) and a build that touched only other targets (e.g. a demo) skip the
 # suite, because the binary it would exercise did not change. To run the suite
-# by hand: `cmake --build build --target tui++tests_regression`, or invoke the
-# executable directly. Iterating with a slow test suite in the loop? Disable
-# it with -DTUI_RUN_REGRESSION_ON_BUILD=OFF.
+# by hand: `cmake --build build --target tui++tests_regression`, or run the
+# executable with stdout redirected (`> /dev/null`) so the screen takes the
+# 80x24 fallback the paint suites assume. Iterating with a slow test suite in
+# the loop? Disable it with -DTUI_RUN_REGRESSION_ON_BUILD=OFF.
 option(TUI_RUN_REGRESSION_ON_BUILD "Run the regression tests when the tests executable is rebuilt" ON)
 
 if(TUI_RUN_REGRESSION_ON_BUILD)

@@ -86,8 +86,11 @@ relinks. A no-op build or a build that touched only a demo skips it. To run one 
 ```sh
 cmake --build build --target tui++tests_regression
 cmake --build build --target tui++themes-tests_regression
-build/tui++tests/tui++tests.exe                 # .exe on Windows
-build/tui++themes/tests/tui++themes-tests.exe
+# Redirect stdout for a direct run: the screen sizes itself from the console
+# on stdout, and the paint suites assume the 80x24 fallback a non-console
+# stdout selects. stderr keeps the suite diagnostics.
+build/tui++tests/tui++tests.exe | cat           # .exe on Windows; keeps PASS lines
+build/tui++themes/tests/tui++themes-tests.exe > /dev/null
 ```
 
 The suites are assert-based and re-enable `NDEBUG` with `-UNDEBUG` in every configuration, so a Release

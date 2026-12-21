@@ -9,12 +9,12 @@
 #include <utility>
 #include <vector>
 
-namespace demo {
+namespace tui::demo {
 
 namespace {
 
-std::string_view node_text(std::shared_ptr<tui::TreeNode> const &node) {
-  if (auto mutable_node = std::dynamic_pointer_cast<tui::DefaultMutableTreeNode>(node)) {
+std::string_view node_text(std::shared_ptr<TreeNode> const &node) {
+  if (auto mutable_node = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node)) {
     if (auto const *text = mutable_node->get_value().get_if<std::string>()) {
       return *text;
     }
@@ -24,8 +24,8 @@ std::string_view node_text(std::shared_ptr<tui::TreeNode> const &node) {
 
 // Sorts each level by its node text and recurses into the groups, so the
 // browser reads alphabetically from the root down.
-void sort_tree(std::shared_ptr<tui::DefaultMutableTreeNode> const &node) {
-  auto children = std::vector<std::shared_ptr<tui::TreeNode>> { };
+void sort_tree(std::shared_ptr<DefaultMutableTreeNode> const &node) {
+  auto children = std::vector<std::shared_ptr<TreeNode>> { };
   auto count = node->get_child_count();
   children.reserve(count);
   for (auto i = std::size_t { 0 }; i != count; ++i) {
@@ -38,7 +38,7 @@ void sort_tree(std::shared_ptr<tui::DefaultMutableTreeNode> const &node) {
   });
   for (auto &&child : children) {
     node->add(child);
-    if (auto mutable_child = std::dynamic_pointer_cast<tui::DefaultMutableTreeNode>(child)) {
+    if (auto mutable_child = std::dynamic_pointer_cast<DefaultMutableTreeNode>(child)) {
       sort_tree(mutable_child);
     }
   }
@@ -46,13 +46,13 @@ void sort_tree(std::shared_ptr<tui::DefaultMutableTreeNode> const &node) {
 
 // The first page in tree order: the browser opens on it, so the selection is
 // always a visible leaf rather than a page id that may sort elsewhere.
-bool find_first_page(std::shared_ptr<tui::DefaultMutableTreeNode> const &node, Catalog &catalog) {
+bool find_first_page(std::shared_ptr<DefaultMutableTreeNode> const &node, Catalog &catalog) {
   if (auto found = catalog.node_page.find(node.get()); found != catalog.node_page.end()) {
     catalog.default_page = catalog.pages[found->second].id;
     return true;
   }
   for (auto i = size_t { 0 }; i != node->get_child_count(); ++i) {
-    if (auto child = std::dynamic_pointer_cast<tui::DefaultMutableTreeNode>(node->get_child(i))) {
+    if (auto child = std::dynamic_pointer_cast<DefaultMutableTreeNode>(node->get_child(i))) {
       if (find_first_page(child, catalog)) {
         return true;
       }
@@ -65,17 +65,17 @@ bool find_first_page(std::shared_ptr<tui::DefaultMutableTreeNode> const &node, C
 
 Catalog make_catalog() {
   auto catalog = Catalog { };
-  catalog.root = tui::make_tree_node("tui++");
+  catalog.root = make_tree_node("tui++");
 
   auto add_category = [&](char const *title) {
-    auto node = tui::make_tree_node(title);
+    auto node = make_tree_node(title);
     catalog.root->add(node);
     return node;
   };
 
-  auto add_page = [&](std::shared_ptr<tui::DefaultMutableTreeNode> const &category, std::string id, std::string title,
+  auto add_page = [&](std::shared_ptr<DefaultMutableTreeNode> const &category, std::string id, std::string title,
                       std::function<std::shared_ptr<DemoPage>()> make) {
-    auto node = tui::make_tree_node(title);
+    auto node = make_tree_node(title);
     category->add(node);
     auto index = catalog.pages.size();
     catalog.node_page[node.get()] = index;

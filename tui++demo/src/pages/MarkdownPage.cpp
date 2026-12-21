@@ -102,7 +102,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 namespace {
 
 constexpr auto SAMPLE_MARKDOWN = std::string_view { R"markdown(# tui++ MarkdownView

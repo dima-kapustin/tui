@@ -88,7 +88,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 namespace {
 
 // Find All (F9 / Edit > Find All): the largest hit list kept in the results

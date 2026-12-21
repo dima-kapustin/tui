@@ -47,7 +47,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 namespace {
 
 // Content palettes cycled by the menu items. The first entry reproduces the

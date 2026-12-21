@@ -27,7 +27,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 
 #if defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO
 

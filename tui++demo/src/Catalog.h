@@ -12,7 +12,7 @@ namespace tui {
 class TreeNode;
 }
 
-namespace demo {
+namespace tui::demo {
 
 class DemoPage;
 
@@ -20,13 +20,13 @@ struct PageEntry {
   std::string id;
   std::string title;
   std::function<std::shared_ptr<DemoPage>()> make;
-  std::shared_ptr<tui::DefaultMutableTreeNode> node;
+  std::shared_ptr<DefaultMutableTreeNode> node;
 };
 
 struct Catalog {
   std::vector<PageEntry> pages;
-  std::shared_ptr<tui::DefaultMutableTreeNode> root;
-  std::unordered_map<tui::TreeNode const *, size_t> node_page;
+  std::shared_ptr<DefaultMutableTreeNode> root;
+  std::unordered_map<TreeNode const *, size_t> node_page;
   std::string default_page;
 };
 

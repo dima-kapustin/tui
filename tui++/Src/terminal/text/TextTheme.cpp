@@ -303,18 +303,18 @@ void TextTheme::init_component_defaults() {
   put("RootPane.Title.ForegroundColor", std::optional<Color> { ACCENT_TEXT });
   put("RootPane.Control.Padding", std::string("NONE"));
   put("RootPane.Control.Gap", std::string("NONE"));
-  put("RootPane.Close.Glyph", bracketed(::tui::Symbols::MULTIPLICATION_SIGN));
+  put("RootPane.Close.Glyph", bracketed(Symbols::MULTIPLICATION_SIGN));
   put("RootPane.Close.BackgroundColor", std::optional<Color> { });
   put("RootPane.Close.ForegroundColor", std::optional<Color> { });
   put("RootPane.Close.PressedBackgroundColor", std::optional<Color> { });
   put("RootPane.Close.PressedForegroundColor", std::optional<Color> { });
-  put("RootPane.Maximize.Glyph", bracketed(::tui::Symbols::ARROW_UP));
-  put("RootPane.Maximize.RestoreGlyph", bracketed(::tui::Symbols::ARROW_DOWN));
+  put("RootPane.Maximize.Glyph", bracketed(Symbols::ARROW_UP));
+  put("RootPane.Maximize.RestoreGlyph", bracketed(Symbols::ARROW_DOWN));
   put("RootPane.Maximize.BackgroundColor", std::optional<Color> { });
   put("RootPane.Maximize.ForegroundColor", std::optional<Color> { });
   put("RootPane.Maximize.PressedBackgroundColor", std::optional<Color> { });
   put("RootPane.Maximize.PressedForegroundColor", std::optional<Color> { });
-  put("RootPane.Grip.Glyph", symbol_text(::tui::Symbols::UP_AND_LEFT_LIGHT));
+  put("RootPane.Grip.Glyph", symbol_text(Symbols::UP_AND_LEFT_LIGHT));
   put("RootPane.Grip.BackgroundColor", std::optional<Color> { });
   put("RootPane.Grip.ForegroundColor", std::optional<Color> { });
 
@@ -514,8 +514,8 @@ void TextTheme::init_component_defaults() {
   put("EmbedView.Border", embed_border);
   put("EmbedView.Caption.ForegroundColor", textText.value_or(WHITE_COLOR));
   put("EmbedView.Caption.BackgroundColor", control.value_or(Color { 0xC0, 0xC0, 0xC0 }));
-  put("EmbedView.MaximizeGlyph", bracketed(::tui::Symbols::ARROW_UP));
-  put("EmbedView.RestoreGlyph", bracketed(::tui::Symbols::ARROW_DOWN));
+  put("EmbedView.MaximizeGlyph", bracketed(Symbols::ARROW_UP));
+  put("EmbedView.RestoreGlyph", bracketed(Symbols::ARROW_DOWN));
 
   // The heading levels: the text backend distinguishes them through the font
   // style, the underline and capitals; the pixel theme adds a font size per

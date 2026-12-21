@@ -58,7 +58,7 @@ void ComboBoxUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) c
   auto y = y0 + std::max(0, (y1 - y0 - metrics->get_line_height()) / 2);
   auto text = combo.get_field_text();
   auto x = x0;
-  for (auto it = to_chars(text), last = tui::end(it); it != last; ++it) {
+  for (auto it = to_chars(text), last = end(it); it != last; ++it) {
     auto glyph = *it;
     auto width = metrics->get_char_width(glyph.get_code());
     if (x + width > x1) {

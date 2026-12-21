@@ -8,7 +8,7 @@
 #include <memory>
 #include <vector>
 
-namespace editor {
+namespace tui::editor {
 
 // The value column's editor. The column holds every kind of theme value, so
 // the editor delegates to the one TableCellEditor that suits the cell: a combo
@@ -16,16 +16,16 @@ namespace editor {
 // (the first item opens the editor for a value written out on the row), a
 // check box for a flag, a color button for #RRGGBB, and the default text field
 // for everything else.
-class ThemeValueCellEditor: public tui::TableCellEditor {
+class ThemeValueCellEditor: public TableCellEditor {
 public:
-  void start_editing(tui::Table &table, size_t row, size_t column) override;
+  void start_editing(Table &table, size_t row, size_t column) override;
 };
 
 // A value cell: one leading swatch slot on every row, filled for a color, a
 // reference's colon, or nothing, so all values share one indent.
-class ThemeValueCellRenderer: public tui::TableCellRenderer {
+class ThemeValueCellRenderer: public TableCellRenderer {
 public:
-  void paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const override;
+  void paint_cell(Graphics &g, TableCellContext const &context) const override;
 };
 
 // The row whose hover overlay is showing: the buttons drawn at the right of
@@ -39,7 +39,7 @@ public:
 
 // The Object column: inherited properties are drawn in the tree's mute color,
 // and a hovered row shows its action glyphs at the column's right edge.
-class ThemeNameCellRenderer: public tui::TableCellRenderer {
+class ThemeNameCellRenderer: public TableCellRenderer {
   std::shared_ptr<ThemeRowHover> hover;
 
 public:
@@ -47,7 +47,7 @@ public:
       hover(std::move(hover)) {
   }
 
-  void paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const override;
+  void paint_cell(Graphics &g, TableCellContext const &context) const override;
 };
 
 }

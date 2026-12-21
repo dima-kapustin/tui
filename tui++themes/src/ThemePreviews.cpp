@@ -46,7 +46,7 @@
 #include <utility>
 #include <vector>
 
-namespace editor {
+namespace tui::editor {
 
 namespace {
 

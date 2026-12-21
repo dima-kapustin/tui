@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace demo {
+namespace tui::demo {
 
 std::filesystem::path find_theme_dir(std::string const &backend) {
   auto dir = std::filesystem::current_path();

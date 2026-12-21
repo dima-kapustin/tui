@@ -14,7 +14,7 @@ class KeyEvent;
 class Menu;
 }
 
-namespace demo {
+namespace tui::demo {
 
 // What File > Open offers on a page that reads a file: the chooser title, the
 // filter combo's label for the extension group, and the extensions it lists.
@@ -27,7 +27,7 @@ struct OpenRequest {
 
 // One page of the browser: a Panel that is the right side of the split, plus
 // the demo-specific menu bar rows and lifecycle the host drives.
-class DemoPage: public tui::Panel {
+class DemoPage: public Panel {
 public:
   ~DemoPage() override = default;
 
@@ -36,7 +36,7 @@ public:
 
   // Fresh menus every call: the host rebuilds its menu bar on every page
   // selection, so a menu is never moved between two bars.
-  virtual std::vector<std::shared_ptr<tui::Menu>> create_menus() = 0;
+  virtual std::vector<std::shared_ptr<Menu>> create_menus() = 0;
 
   virtual std::optional<OpenRequest> get_open_request() const {
     return std::nullopt;
@@ -70,7 +70,7 @@ public:
   }
 
   // Page-wide shortcuts the demo used to handle on its frame.
-  virtual bool handle_key(tui::KeyEvent &) {
+  virtual bool handle_key(KeyEvent &) {
     return false;
   }
 
@@ -78,7 +78,7 @@ public:
   virtual void update_theme() {
   }
 
-  void set_host(std::shared_ptr<tui::Frame> frame, std::string backend) {
+  void set_host(std::shared_ptr<Frame> frame, std::string backend) {
     this->host = std::move(frame);
     this->backend = std::move(backend);
   }
@@ -93,14 +93,14 @@ protected:
     rebuild();
   }
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->host.lock();
   }
 
 private:
   void clear_children();
 
-  std::weak_ptr<tui::Frame> host;
+  std::weak_ptr<Frame> host;
   std::string backend = "text";
   bool built = false;
 };

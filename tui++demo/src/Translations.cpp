@@ -6,7 +6,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 
 void install_translations() {
   struct Translation {

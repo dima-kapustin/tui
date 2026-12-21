@@ -17,6 +17,10 @@
 #include <tui++/terminal/text/TextGraphics.h>
 #include <tui++/terminal/sixel/SixelScreen.h>
 
+using namespace std::string_view_literals;
+
+namespace tui {
+
 namespace {
 
 // The formats below convert integers only; sscanf_s needs no buffer sizes for
@@ -34,24 +38,22 @@ auto scan(char const *text, char const *format, Args... args) -> int {
 // while a gesture that may leave it is live (the chrome's move and resize), else
 // the one under the pointer. With no window, the posted coordinates stay in
 // screen space.
-auto mouse_event_window(tui::Point const &point) -> std::shared_ptr<tui::Window> {
-  if (auto capture = tui::screen.get_mouse_capture()) {
+auto mouse_event_window(Point const &point) -> std::shared_ptr<Window> {
+  if (auto capture = screen.get_mouse_capture()) {
     return capture;
   }
-  return tui::screen.get_window_at(point);
+  return screen.get_window_at(point);
 }
+
+std::atomic<unsigned> terminal_ref_counter = 0;
+std::byte terminal_buf[sizeof(Terminal)];
+std::byte screen_buf[std::max(sizeof(TextScreen), sizeof(SixelScreen))];
 
 } // namespace
 
-using namespace std::string_view_literals;
-
-static std::atomic<unsigned> terminal_ref_counter = 0;
-static std::byte terminal_buf[sizeof(tui::Terminal)];
-static std::byte screen_buf[std::max(sizeof(tui::TextScreen), sizeof(tui::SixelScreen))];
-
-namespace tui {
 Terminal &terminal = reinterpret_cast<Terminal&>(terminal_buf);
 Screen &screen = reinterpret_cast<Screen&>(screen_buf);
+
 }
 
 namespace tui {

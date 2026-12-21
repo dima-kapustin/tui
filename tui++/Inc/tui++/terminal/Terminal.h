@@ -48,7 +48,7 @@ enum class ColorDepth {
 
 class Terminal {
 public:
-  using ColorDepth = tui::ColorDepth;
+  using ColorDepth = ColorDepth;
 
 private:
   // The terminal's own default colors: what a cell shows when the program

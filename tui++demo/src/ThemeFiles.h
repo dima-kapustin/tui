@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace demo {
+namespace tui::demo {
 
 // The nearest `.tui/laf/<backend>` directory above the working directory.
 std::filesystem::path find_theme_dir(std::string const &backend);

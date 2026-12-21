@@ -14,13 +14,13 @@
 #include <unordered_set>
 #include <vector>
 
-namespace editor {
+namespace tui::editor {
 
 // One row of the editor's tree. A real row points at the ThemeDocument node it
 // wraps; the root and the Global group are view-level nodes, and the editor
 // hides the root so its children are the top-level rows. The cached cell
 // values are refreshed from the document whenever the model changes.
-class ThemeItemNode: public tui::TreeNode, public std::enable_shared_from_this<ThemeItemNode> {
+class ThemeItemNode: public TreeNode, public std::enable_shared_from_this<ThemeItemNode> {
 public:
   enum class Kind {
     ROOT,
@@ -30,7 +30,7 @@ public:
   };
 
   Kind kind = Kind::ROOT;
-  std::shared_ptr<tui::ThemeDocument::Node> source;
+  std::shared_ptr<ThemeDocument::Node> source;
   std::string name;
   std::string path;
   bool declaration = false;
@@ -44,11 +44,11 @@ public:
   std::weak_ptr<ThemeItemNode> parent;
   std::vector<std::shared_ptr<ThemeItemNode>> children;
 
-  tui::CellValue name_value;
-  tui::CellValue value_value;
-  tui::CellValue preview_value;
+  CellValue name_value;
+  CellValue value_value;
+  CellValue preview_value;
 
-  std::shared_ptr<tui::TreeNode> get_parent() const override {
+  std::shared_ptr<TreeNode> get_parent() const override {
     return this->parent.lock();
   }
 
@@ -56,7 +56,7 @@ public:
     return this->children.size();
   }
 
-  std::shared_ptr<tui::TreeNode> get_child(size_t index) const override {
+  std::shared_ptr<TreeNode> get_child(size_t index) const override {
     return index < this->children.size() ? this->children[index] : nullptr;
   }
 
@@ -108,7 +108,7 @@ public:
     if (not this->source or this->is_root() or this->is_global()) {
       return false;
     }
-    auto parent = std::dynamic_pointer_cast<tui::ThemeDocument::Node>(this->source->get_parent());
+    auto parent = std::dynamic_pointer_cast<ThemeDocument::Node>(this->source->get_parent());
     if (not parent or not parent->is_root()) {
       return false;
     }
@@ -142,22 +142,22 @@ struct RemovedProperty {
   size_t position = 0;
 };
 
-class ThemeTreeModel: public tui::TreeTableModel {
+class ThemeTreeModel: public TreeTableModel {
 public:
-  explicit ThemeTreeModel(std::shared_ptr<tui::ThemeDocument> document, bool show_inherited = false,
+  explicit ThemeTreeModel(std::shared_ptr<ThemeDocument> document, bool show_inherited = false,
                           std::map<std::string, RemovedProperty> removed = { });
 
-  std::shared_ptr<tui::TreeNode> get_root() const override;
+  std::shared_ptr<TreeNode> get_root() const override;
 
-  tui::CellValue const *get_value(std::shared_ptr<tui::TreeNode> const &node) const override;
+  CellValue const *get_value(std::shared_ptr<TreeNode> const &node) const override;
 
-  tui::CellValue const *get_value_at(std::shared_ptr<tui::TreeNode> const &node, size_t column) const override;
+  CellValue const *get_value_at(std::shared_ptr<TreeNode> const &node, size_t column) const override;
 
-  bool is_cell_editable(std::shared_ptr<tui::TreeNode> const &node, size_t column) const override;
+  bool is_cell_editable(std::shared_ptr<TreeNode> const &node, size_t column) const override;
 
-  tui::CellValue value_from_text(std::shared_ptr<tui::TreeNode> const &node, size_t column, std::string_view text) const override;
+  CellValue value_from_text(std::shared_ptr<TreeNode> const &node, size_t column, std::string_view text) const override;
 
-  void value_changed(std::shared_ptr<tui::TreeNode> const &node, size_t column, tui::CellValue value) override;
+  void value_changed(std::shared_ptr<TreeNode> const &node, size_t column, CellValue value) override;
 
   // The descriptors a block's `: Name` suffix may name, in display order. A
   // component gets sibling blocks first, then the unshadowed root blocks; a
@@ -172,7 +172,7 @@ public:
 
   // The color declaration `name` resolves to, following a reference to another
   // color declaration; empty when `name` declares no color.
-  std::optional<tui::Color> declared_color(std::string_view name) const;
+  std::optional<Color> declared_color(std::string_view name) const;
 
   // Refreshes every row's cached values; called after a document edit.
   void refresh();
@@ -182,18 +182,18 @@ public:
   }
 
 private:
-  std::shared_ptr<tui::ThemeDocument> document;
+  std::shared_ptr<ThemeDocument> document;
   std::shared_ptr<ThemeItemNode> root;
   bool show_inherited = false;
   std::map<std::string, RemovedProperty> removed_properties;
 
-  std::shared_ptr<ThemeItemNode> build(tui::ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent);
+  std::shared_ptr<ThemeItemNode> build(ThemeDocument::NodePtr const &source, std::shared_ptr<ThemeItemNode> const &parent);
   bool is_preceding(ThemeItemNode const &node, std::string_view candidate) const;
   void build_children(ThemeItemNode &node);
   void add_removed_children(ThemeItemNode &node);
   void rebuild_children(ThemeItemNode &node);
   void build_inherited(ThemeItemNode &node);
-  void collect_effective(std::string const &block_path, std::string const &prefix, std::map<std::string, tui::ThemeDocument::NodePtr> &out, std::unordered_set<std::string> &visiting) const;
+  void collect_effective(std::string const &block_path, std::string const &prefix, std::map<std::string, ThemeDocument::NodePtr> &out, std::unordered_set<std::string> &visiting) const;
   bool is_cleared(std::string const &path) const;
   bool would_cycle(std::shared_ptr<ThemeItemNode> const &node, std::string_view descriptor) const;
 };

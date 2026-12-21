@@ -15,18 +15,18 @@ class RadioButtonMenuItem;
 class ButtonGroup;
 }
 
-namespace demo {
+namespace tui::demo {
 
-std::shared_ptr<tui::MenuItem> add_item(std::shared_ptr<tui::Menu> const &menu, std::string text, char mnemonic,
+std::shared_ptr<MenuItem> add_item(std::shared_ptr<Menu> const &menu, std::string text, char mnemonic,
                                         std::function<void()> action,
-                                        std::optional<tui::KeyStroke> accelerator = std::nullopt);
+                                        std::optional<KeyStroke> accelerator = std::nullopt);
 
-std::shared_ptr<tui::CheckBoxMenuItem> add_check_item(std::shared_ptr<tui::Menu> const &menu, std::string text,
+std::shared_ptr<CheckBoxMenuItem> add_check_item(std::shared_ptr<Menu> const &menu, std::string text,
                                                       char mnemonic, bool selected,
                                                       std::function<void(bool)> action);
 
-std::shared_ptr<tui::RadioButtonMenuItem> add_radio_item(std::shared_ptr<tui::Menu> const &menu,
-                                                         std::shared_ptr<tui::ButtonGroup> const &group,
+std::shared_ptr<RadioButtonMenuItem> add_radio_item(std::shared_ptr<Menu> const &menu,
+                                                         std::shared_ptr<ButtonGroup> const &group,
                                                          std::string text, char mnemonic,
                                                          bool selected, std::function<void()> action);
 

@@ -2,7 +2,7 @@
 
 #include <memory>
 
-namespace demo {
+namespace tui::demo {
 
 class DemoPage;
 

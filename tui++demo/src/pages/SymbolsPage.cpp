@@ -38,7 +38,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 namespace {
 
 // The sheet's text area: the toolkit's copy reaches its Clipboard (and the OS

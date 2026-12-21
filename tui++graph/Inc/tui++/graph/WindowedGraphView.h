@@ -188,7 +188,7 @@ private:
 
 	template <typename T, typename... Args>
 		requires(is_component_v<T>)
-	friend auto ::tui::make_component(Args &&...);
+	friend auto tui::make_component(Args &&...);
 };
 
 } // namespace tui::graph

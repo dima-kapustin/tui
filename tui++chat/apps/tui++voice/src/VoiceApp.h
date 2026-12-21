@@ -22,7 +22,7 @@ namespace tui::chat {
 class VoiceSession;
 }
 
-namespace app {
+namespace tui::app {
 
 // The tui++voice window: a peer field, a Call toggle and a mute box over the
 // input level and a status line with the local port and the packet counters.
@@ -34,7 +34,7 @@ public:
 
   static std::shared_ptr<VoiceApp> build();
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->frame;
   }
 
@@ -54,19 +54,19 @@ private:
   bool parse_peer(std::string &host, std::uint16_t &port) const;
   void show_error(std::string const &text);
 
-  std::shared_ptr<tui::Frame> frame;
-  std::shared_ptr<tui::TextField> peer;
-  std::shared_ptr<tui::ComboBox> input_device;
-  std::shared_ptr<tui::ComboBox> output_device;
-  std::shared_ptr<tui::ToggleButton> call_button;
-  std::shared_ptr<tui::CheckBox> mute_box;
-  std::shared_ptr<tui::SignalWave> signal;
-  std::shared_ptr<tui::StatusBar> status;
-  std::unique_ptr<tui::Timer> timer;
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<TextField> peer;
+  std::shared_ptr<ComboBox> input_device;
+  std::shared_ptr<ComboBox> output_device;
+  std::shared_ptr<ToggleButton> call_button;
+  std::shared_ptr<CheckBox> mute_box;
+  std::shared_ptr<SignalWave> signal;
+  std::shared_ptr<StatusBar> status;
+  std::unique_ptr<Timer> timer;
 
-  tui::AudioDuplex duplex;
-  tui::chat::UdpSocket socket;
-  std::unique_ptr<tui::chat::VoiceSession> session;
+  AudioDuplex duplex;
+  chat::UdpSocket socket;
+  std::unique_ptr<chat::VoiceSession> session;
 
   std::uint16_t bind_port = 0;
   double last_wave_time = -1;

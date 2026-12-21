@@ -41,7 +41,7 @@
 
 using namespace tui;
 
-namespace app {
+namespace tui::app {
 
 namespace {
 

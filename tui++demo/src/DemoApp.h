@@ -22,7 +22,7 @@ class SplitPane;
 class Tree;
 }
 
-namespace demo {
+namespace tui::demo {
 
 class DemoPage;
 class TextLine;
@@ -31,7 +31,7 @@ class DemoApp {
 public:
   static std::shared_ptr<DemoApp> build(std::string backend, std::string theme_name);
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->frame;
   }
 
@@ -84,20 +84,20 @@ private:
   std::string theme_name;
   std::filesystem::path last_directory;
 
-  std::shared_ptr<tui::Frame> frame;
-  std::shared_ptr<tui::SplitPane> split;
-  std::shared_ptr<tui::Tree> tree;
-  std::shared_ptr<tui::Panel> tree_panel;
-  std::shared_ptr<tui::ScrollPane> tree_scroll;
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<SplitPane> split;
+  std::shared_ptr<Tree> tree;
+  std::shared_ptr<Panel> tree_panel;
+  std::shared_ptr<ScrollPane> tree_scroll;
   std::shared_ptr<TextLine> description;
 
   std::unordered_map<std::string, std::shared_ptr<DemoPage>> pages;
   std::shared_ptr<DemoPage> active;
   size_t active_index = size_t(-1);
 
-  tui::laf::LookAndFeelMenu laf_choice;
-  std::shared_ptr<tui::ButtonGroup> theme_group;
-  std::shared_ptr<tui::ButtonGroup> language_group;
+  laf::LookAndFeelMenu laf_choice;
+  std::shared_ptr<ButtonGroup> theme_group;
+  std::shared_ptr<ButtonGroup> language_group;
 
   std::optional<std::string> requested_backend;
   std::optional<std::string> requested_theme;

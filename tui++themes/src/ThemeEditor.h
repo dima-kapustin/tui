@@ -21,7 +21,7 @@ class ScrollPane;
 class TreeTable;
 }
 
-namespace editor {
+namespace tui::editor {
 
 class PreviewRegistry;
 class StatusLine;
@@ -35,7 +35,7 @@ public:
   // theme file, rebuilds the tree and re-measures the previews.
   void set_backend(std::string backend);
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->frame;
   }
 
@@ -77,7 +77,7 @@ private:
   std::vector<std::string> declaration_references(std::string const &name) const;
   std::shared_ptr<ThemeItemNode> selected_item() const;
   std::shared_ptr<ThemeItemNode> selected_component() const;
-  void forward_preview_mouse(tui::MouseEvent &e);
+  void forward_preview_mouse(MouseEvent &e);
   void clear_preview_hover();
   void apply_structural_change(std::string message);
   std::string status_text() const;
@@ -91,19 +91,19 @@ private:
   bool show_inherited = false;
 
   std::shared_ptr<std::string> requested_backend;
-  std::shared_ptr<tui::Frame> frame;
-  std::shared_ptr<tui::ScrollPane> scroll;
-  std::shared_ptr<tui::TreeTable> table;
-  std::shared_ptr<tui::PopupMenu> context_menu;
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<ScrollPane> scroll;
+  std::shared_ptr<TreeTable> table;
+  std::shared_ptr<PopupMenu> context_menu;
   std::shared_ptr<ThemeTreeModel> model;
   std::map<std::string, RemovedProperty> removed_properties;
   std::shared_ptr<ThemeRowHover> row_hover;
   std::shared_ptr<PreviewRegistry> previews;
-  std::shared_ptr<tui::ThemeDocument> document;
+  std::shared_ptr<ThemeDocument> document;
   std::shared_ptr<StatusLine> status;
-  std::shared_ptr<tui::ButtonGroup> laf_group;
-  std::weak_ptr<tui::Component> preview_hover;
-  tui::Rectangle preview_hover_cell;
+  std::shared_ptr<ButtonGroup> laf_group;
+  std::weak_ptr<Component> preview_hover;
+  Rectangle preview_hover_cell;
 };
 
 }

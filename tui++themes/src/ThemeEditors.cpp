@@ -26,13 +26,13 @@
 #include <utility>
 #include <vector>
 
-namespace editor {
+namespace tui::editor {
 
 using namespace tui;
 
 namespace {
 
-bool inherited_at(tui::Table const &table, size_t row) {
+bool inherited_at(Table const &table, size_t row) {
   if (auto tree = dynamic_cast<TreeTable const *>(&table)) {
     auto node = std::dynamic_pointer_cast<ThemeItemNode>(tree->get_node_at_row(row));
     return node and node->inherited;
@@ -40,7 +40,7 @@ bool inherited_at(tui::Table const &table, size_t row) {
   return false;
 }
 
-void dim_inherited(tui::Graphics &g, tui::TableCellContext const &context) {
+void dim_inherited(Graphics &g, TableCellContext const &context) {
   if (not inherited_at(context.table, context.row)) {
     return;
   }
@@ -55,28 +55,28 @@ void dim_inherited(tui::Graphics &g, tui::TableCellContext const &context) {
 // the table and the next paint shows the swatch. `prefix` stays in front of
 // the written literal, so a one-line `Name: Color #RRGGBB` declaration keeps
 // its type.
-void pick_color(tui::Table &table, size_t row, size_t column, std::string_view prefix, tui::Color initial) {
+void pick_color(Table &table, size_t row, size_t column, std::string_view prefix, Color initial) {
   auto cell = table.get_cell_bounds(row, column);
   if (cell.empty()) {
     return;
   }
   auto origin = table.get_location_on_screen();
-  auto location = tui::Point { origin.x + cell.x, origin.y + cell.y + cell.height };
-  auto picked = tui::ColorChooser::show_popup(table.shared_from_this(), location, initial);
+  auto location = Point { origin.x + cell.x, origin.y + cell.y + cell.height };
+  auto picked = ColorChooser::show_popup(table.shared_from_this(), location, initial);
   if (not picked) {
-    table.request_focus(tui::FocusEvent::Cause::ACTIVATION);
+    table.request_focus(FocusEvent::Cause::ACTIVATION);
     return;
   }
-  table.value_changed(row, column, tui::CellValue(std::string(prefix) + color_hex(*picked)));
-  table.request_focus(tui::FocusEvent::Cause::ACTIVATION);
+  table.value_changed(row, column, CellValue(std::string(prefix) + color_hex(*picked)));
+  table.request_focus(FocusEvent::Cause::ACTIVATION);
 }
 
 // A combo whose first item leaves the declaration list: choosing it opens the
 // cell's ordinary editor for a value written out on the row itself instead of
 // committing that item.
-class LiteralChoiceCellEditor: public tui::ComboBoxCellEditor {
+class LiteralChoiceCellEditor: public ComboBoxCellEditor {
 public:
-  LiteralChoiceCellEditor(std::vector<Item> items, std::function<void(tui::Table &)> open_literal) :
+  LiteralChoiceCellEditor(std::vector<Item> items, std::function<void(Table &)> open_literal) :
       ComboBoxCellEditor(std::move(items)),
       open_literal(std::move(open_literal)) {
   }
@@ -97,7 +97,7 @@ protected:
   }
 
 private:
-  std::function<void(tui::Table &)> open_literal;
+  std::function<void(Table &)> open_literal;
 };
 
 // The first item is the cell's own literal value (or `(literal)` when the cell
@@ -105,12 +105,12 @@ private:
 std::vector<ComboBoxCellEditor::Item> declaration_items(std::string const &raw, std::vector<std::string> const &declarations) {
   auto items = std::vector<ComboBoxCellEditor::Item> { };
   if (is_hex_color(raw)) {
-    items.push_back({ raw, tui::CellValue(raw) });
+    items.push_back({ raw, CellValue(raw) });
   } else {
-    items.push_back({ "(literal)", tui::CellValue() });
+    items.push_back({ "(literal)", CellValue() });
   }
   for (auto const &name : declarations) {
-    items.push_back({ name, tui::CellValue(name) });
+    items.push_back({ name, CellValue(name) });
   }
   return items;
 }
@@ -125,13 +125,13 @@ std::vector<ComboBoxCellEditor::Item> named_reference_items(std::string const &r
   auto items = std::vector<ComboBoxCellEditor::Item> { };
   auto literal = raw.empty() or raw == "none" or declares(declarations, raw);
   if (literal) {
-    items.push_back({ "(literal)", tui::CellValue() });
+    items.push_back({ "(literal)", CellValue() });
   } else {
-    items.push_back({ raw, tui::CellValue(raw) });
+    items.push_back({ raw, CellValue(raw) });
   }
-  items.push_back({ "(none)", tui::CellValue("none") });
+  items.push_back({ "(none)", CellValue("none") });
   for (auto const &name : declarations) {
-    items.push_back({ name, tui::CellValue(name) });
+    items.push_back({ name, CellValue(name) });
   }
   return items;
 }
@@ -145,37 +145,37 @@ std::vector<RowActionButton> row_actions(ThemeItemNode const *item) {
   }
   if (item->is_removed()) {
     // A reverted row is shown struck out only so '+' can restore it.
-    actions.push_back({ RowAction::ADD_PROPERTY, tui::Char { U'+' } });
+    actions.push_back({ RowAction::ADD_PROPERTY, Char { U'+' } });
     return actions;
   }
   if (item->is_renamable_global()) {
-    actions.push_back({ RowAction::RENAME, tui::Char { U'R' } });
+    actions.push_back({ RowAction::RENAME, Char { U'R' } });
   }
   if (item->declaration) {
-    actions.push_back({ RowAction::REMOVE_DECLARATION, tui::Char { U'-' } });
+    actions.push_back({ RowAction::REMOVE_DECLARATION, Char { U'-' } });
   } else if (item->is_property() and not item->inherited) {
-    actions.push_back({ RowAction::REVERT_PROPERTY, tui::Char { U'-' } });
+    actions.push_back({ RowAction::REVERT_PROPERTY, Char { U'-' } });
   } else if (item->is_block()) {
     auto parent = item->parent.lock();
     if (parent and parent->is_component_block()) {
       if (item->name == "Border") {
-        actions.push_back({ RowAction::REMOVE_BORDER, tui::Char { U'-' } });
+        actions.push_back({ RowAction::REMOVE_BORDER, Char { U'-' } });
       } else if (item->name == "Shadow") {
-        actions.push_back({ RowAction::REMOVE_SHADOW, tui::Char { U'-' } });
+        actions.push_back({ RowAction::REMOVE_SHADOW, Char { U'-' } });
       } else if (item->name == "Margin" or item->name == "Insets") {
-        actions.push_back({ RowAction::REMOVE_INSETS, tui::Char { U'-' } });
+        actions.push_back({ RowAction::REMOVE_INSETS, Char { U'-' } });
       }
     }
   }
   // The add action applies to almost every row, so it stays rightmost and
   // keeps its position while the other actions come and go.
   if (item->is_global() or item->is_block() or item->is_property()) {
-    actions.push_back({ RowAction::ADD_PROPERTY, tui::Char { U'+' } });
+    actions.push_back({ RowAction::ADD_PROPERTY, Char { U'+' } });
   }
   return actions;
 }
 
-void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t column) {
+void ThemeValueCellEditor::start_editing(Table &table, size_t row, size_t column) {
   auto tree = dynamic_cast<TreeTable *>(&table);
   if (not tree or column != 1) {
     return;
@@ -196,10 +196,10 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
       if (node->is_border_block()) {
         // A border without a named base is the default line border (see
         // ThemeTreeModel::refresh_values).
-        items.push_back({ ": LineBorder", tui::CellValue(": LineBorder") });
+        items.push_back({ ": LineBorder", CellValue(": LineBorder") });
       } else {
         // An empty value is the cell's no-base state; the item spells it out.
-        items.push_back({ ": (none)", tui::CellValue() });
+        items.push_back({ ": (none)", CellValue() });
       }
     }
     for (auto const &candidate : candidates) {
@@ -207,7 +207,7 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
         continue; // the default item above is the line border
       }
       auto text = ": " + candidate;
-      items.push_back({ text, tui::CellValue(text) });
+      items.push_back({ text, CellValue(text) });
     }
     inner = std::make_shared<ComboBoxCellEditor>(std::move(items));
   } else if (node->is_property()) {
@@ -221,17 +221,17 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
 
     auto colors = model ? model->declarations("Color") : std::vector<std::string> { };
     auto fonts = model ? model->declarations("Font") : std::vector<std::string> { };
-    auto color_editor = [&](std::optional<tui::Color> seed) {
-      auto initial = seed.value_or(tui::Color { 255, 255, 255 });
+    auto color_editor = [&](std::optional<Color> seed) {
+      auto initial = seed.value_or(Color { 255, 255, 255 });
       return std::make_shared<LiteralChoiceCellEditor>(
           declaration_items(raw, colors),
-          [row, column, initial](tui::Table &table) { pick_color(table, row, column, { }, initial); });
+          [row, column, initial](Table &table) { pick_color(table, row, column, { }, initial); });
     };
     if (model and (node->name == "Border" or node->name == "Shadow")) {
       auto declarations = model->declarations(node->name);
       inner = std::make_shared<LiteralChoiceCellEditor>(
           named_reference_items(raw, declarations),
-          [row, column](tui::Table &table) {
+          [row, column](Table &table) {
             auto text = std::make_shared<TableCellEditor>();
             text->start_editing(table, row, column);
           });
@@ -246,7 +246,7 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
     } else if (declares(fonts, raw)) {
       inner = std::make_shared<LiteralChoiceCellEditor>(
           declaration_items(raw, fonts),
-          [row, column](tui::Table &table) {
+          [row, column](Table &table) {
             auto text = std::make_shared<TableCellEditor>();
             text->start_editing(table, row, column);
           });
@@ -255,7 +255,7 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
     } else if (is_enum_key(node->name)) {
       auto items = std::vector<ComboBoxCellEditor::Item> { };
       for (auto const &choice : enum_choices(node->name, raw)) {
-        items.push_back({ choice, tui::CellValue(choice) });
+        items.push_back({ choice, CellValue(choice) });
       }
       inner = std::make_shared<ComboBoxCellEditor>(std::move(items));
     } else {
@@ -272,15 +272,15 @@ void ThemeValueCellEditor::start_editing(tui::Table &table, size_t row, size_t c
 
 namespace {
 
-bool removed_row(tui::TableCellContext const &context) {
-  auto table = dynamic_cast<tui::TreeTable const *>(&context.table);
+bool removed_row(TableCellContext const &context) {
+  auto table = dynamic_cast<TreeTable const *>(&context.table);
   auto item = table ? std::dynamic_pointer_cast<ThemeItemNode>(table->get_node_at_row(context.row)) : nullptr;
   return item and item->is_removed();
 }
 
 }
 
-void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
+void ThemeValueCellRenderer::paint_cell(Graphics &g, TableCellContext const &context) const {
   dim_inherited(g, context);
 
   // Every value starts after one shared swatch slot: a color fills it, a
@@ -304,7 +304,7 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
 
   auto shifted = context;
   if (removed_row(context)) {
-    shifted.attributes |= tui::Attribute::CROSSED_OUT;
+    shifted.attributes |= Attribute::CROSSED_OUT;
   }
   shifted.text_x += swatch + 1;
   shifted.text_width = std::max(1, context.text_width - swatch - 1);
@@ -317,11 +317,11 @@ void ThemeValueCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext 
   TableCellRenderer::paint_cell(g, shifted);
 }
 
-void ThemeNameCellRenderer::paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const {
+void ThemeNameCellRenderer::paint_cell(Graphics &g, TableCellContext const &context) const {
   dim_inherited(g, context);
   auto struck = context;
   if (removed_row(context)) {
-    struck.attributes |= tui::Attribute::CROSSED_OUT;
+    struck.attributes |= Attribute::CROSSED_OUT;
   }
   TableCellRenderer::paint_cell(g, struck);
   if (not this->hover or this->hover->row != int(context.row) or this->hover->buttons.empty()) {

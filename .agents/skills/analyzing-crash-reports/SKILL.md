@@ -24,7 +24,10 @@ in that terminal's scrollback.
 Redirect stderr when the run is not interactive, so the report survives the process:
 
 ```sh
-build/tui++tests/tui++tests.exe 2> crash.log
+# Redirect stdout for the test pack too: the screen sizes itself from the
+# console on stdout, and the paint suites assume the 80x24 fallback a
+# non-console stdout selects.
+build/tui++tests/tui++tests.exe > /dev/null 2> crash.log
 build/tui++perf/tui++perf.exe 2> perf.log
 ```
 

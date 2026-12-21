@@ -2,7 +2,7 @@
 
 #include <tui++/Component.h>
 
-namespace demo {
+namespace tui::demo {
 
 void DemoPage::set_backend(std::string backend) {
   this->backend = std::move(backend);

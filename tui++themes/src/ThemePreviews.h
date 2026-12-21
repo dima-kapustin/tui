@@ -15,7 +15,7 @@ class Component;
 class Theme;
 }
 
-namespace editor {
+namespace tui::editor {
 
 // Creates and owns the live sample components painted in the third column.
 // A sample is a normal component, detached from the frame, sized by the
@@ -24,7 +24,7 @@ namespace editor {
 // the theme it applied.
 class PreviewRegistry {
 public:
-  std::shared_ptr<tui::Component> get(std::string const &target);
+  std::shared_ptr<Component> get(std::string const &target);
 
   // The sample's preferred height in screen units.
   int height(std::string const &target);
@@ -36,23 +36,23 @@ public:
 
   // Where the sample is painted inside a merged cell: its preferred size, or
   // the whole cell for a filling sample, placed by the span's alignment.
-  tui::Rectangle place(std::string const &target, tui::Rectangle const &cell, tui::HorizontalAlignment horizontal, tui::VerticalAlignment vertical);
+  Rectangle place(std::string const &target, Rectangle const &cell, HorizontalAlignment horizontal, VerticalAlignment vertical);
 
   // Rebuilds every sample from `theme`, the picture of the edited document.
-  void refresh(std::shared_ptr<tui::Theme> theme);
+  void refresh(std::shared_ptr<Theme> theme);
 
-  std::shared_ptr<tui::Theme> get_theme() const {
+  std::shared_ptr<Theme> get_theme() const {
     return this->theme;
   }
 
 private:
-  std::unordered_map<std::string, std::shared_ptr<tui::Component>> samples;
-  std::shared_ptr<tui::Theme> theme;
+  std::unordered_map<std::string, std::shared_ptr<Component>> samples;
+  std::shared_ptr<Theme> theme;
 
-  std::shared_ptr<tui::Component> create(std::string const &target);
+  std::shared_ptr<Component> create(std::string const &target);
 };
 
-class ThemePreviewRenderer: public tui::TableCellRenderer {
+class ThemePreviewRenderer: public TableCellRenderer {
   std::shared_ptr<PreviewRegistry> registry;
 
 public:
@@ -60,9 +60,9 @@ public:
       registry(std::move(registry)) {
   }
 
-  int get_preferred_height(tui::TableCellMeasure const &measure) const override;
+  int get_preferred_height(TableCellMeasure const &measure) const override;
 
-  void paint_cell(tui::Graphics &g, tui::TableCellContext const &context) const override;
+  void paint_cell(Graphics &g, TableCellContext const &context) const override;
 };
 
 }

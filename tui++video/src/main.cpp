@@ -110,8 +110,8 @@ int main(int argc, char *argv[]) {
   // The camera and encoder libraries log over the screen: the encoder banner
   // and frame report, and dshow's dropped-frame warning. Recording failures
   // reach the StatusBar through CameraRecorder, so stay quiet unless asked.
-  tui::camera::Camera::set_log_level(log_ffmpeg ? tui::camera::Camera::LogLevel::INFO
-                                                : tui::camera::Camera::LogLevel::QUIET);
+  camera::Camera::set_log_level(log_ffmpeg ? camera::Camera::LogLevel::INFO
+                                          : camera::Camera::LogLevel::QUIET);
 
   if (trace) {
     util::event_log = &std::cerr;

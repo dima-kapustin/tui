@@ -24,7 +24,7 @@ class Timer;
 class ToggleButton;
 }
 
-namespace app {
+namespace tui::app {
 
 // The tui++audio window: one record toggle, one play button for the current
 // clip, and File > Open for WAV/MP3/FLAC through the miniaudio decoder.
@@ -34,7 +34,7 @@ public:
 
   static std::shared_ptr<AudioApp> build(std::string backend);
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->frame;
   }
 
@@ -73,30 +73,30 @@ private:
   void show_info(std::string const &text);
 
   std::string backend;
-  std::shared_ptr<tui::Frame> frame;
-  std::shared_ptr<tui::AudioPlayer> player;
-  std::shared_ptr<tui::Microphone> microphone;
-  std::shared_ptr<tui::Sound> clip;
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<AudioPlayer> player;
+  std::shared_ptr<Microphone> microphone;
+  std::shared_ptr<Sound> clip;
   std::vector<float> recorded;
 
-  std::shared_ptr<tui::ToggleButton> record_button;
-  std::shared_ptr<tui::Button> open_button;
-  std::shared_ptr<tui::Button> play_button;
-  std::shared_ptr<tui::Button> stop_button;
-  std::shared_ptr<tui::CheckBox> loop_box;
-  std::shared_ptr<tui::Slider> progress;
-  std::shared_ptr<tui::Slider> gain;
-  std::shared_ptr<tui::Slider> volume;
-  std::shared_ptr<tui::SignalWave> signal;
-  std::shared_ptr<tui::LevelBar> level;
-  std::shared_ptr<tui::StatusBar> status;
+  std::shared_ptr<ToggleButton> record_button;
+  std::shared_ptr<Button> open_button;
+  std::shared_ptr<Button> play_button;
+  std::shared_ptr<Button> stop_button;
+  std::shared_ptr<CheckBox> loop_box;
+  std::shared_ptr<Slider> progress;
+  std::shared_ptr<Slider> gain;
+  std::shared_ptr<Slider> volume;
+  std::shared_ptr<SignalWave> signal;
+  std::shared_ptr<LevelBar> level;
+  std::shared_ptr<StatusBar> status;
 
-  tui::laf::LookAndFeelMenu laf_choice;
-  std::shared_ptr<tui::ButtonGroup> direction_group;
+  laf::LookAndFeelMenu laf_choice;
+  std::shared_ptr<ButtonGroup> direction_group;
   std::optional<std::string> requested_backend;
 
-  std::unique_ptr<tui::Timer> record_timer;
-  std::unique_ptr<tui::Timer> play_timer;
+  std::unique_ptr<Timer> record_timer;
+  std::unique_ptr<Timer> play_timer;
 
   std::filesystem::path last_directory;
   std::filesystem::path clip_name;

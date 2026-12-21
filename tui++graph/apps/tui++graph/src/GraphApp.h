@@ -17,7 +17,7 @@ class GraphView;
 class StatusBar;
 }
 
-namespace app {
+namespace tui::app {
 
 // The graph viewer window: a scrollable GraphView with the menu bar
 // configuring label caps, node/edge shape and edge coloring.
@@ -25,10 +25,10 @@ class GraphApp {
 public:
   ~GraphApp();
 
-  static std::shared_ptr<GraphApp> build(tui::graph::Graph graph, tui::graph::LayoutOptions options,
+  static std::shared_ptr<GraphApp> build(graph::Graph graph, graph::LayoutOptions options,
                                          std::string backend);
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->frame;
   }
 
@@ -45,21 +45,21 @@ private:
   void set_node_shape(bool rounded);
   void set_highlight_sample(bool enabled);
   void apply_highlight_theme();
-  tui::GraphHighlight sample_highlight() const;
+  GraphHighlight sample_highlight() const;
 
-  tui::graph::Graph graph;
-  tui::graph::LayoutOptions options;
+  graph::Graph graph;
+  graph::LayoutOptions options;
   bool highlight_sample = false;
-  tui::Stroke highlight_node_stroke = tui::Stroke::DOUBLE;
-  tui::Stroke highlight_edge_stroke = tui::Stroke::HEAVY;
+  Stroke highlight_node_stroke = Stroke::DOUBLE;
+  Stroke highlight_edge_stroke = Stroke::HEAVY;
   bool dim_unhighlighted = false;
   bool highlight_style_customized = false;
   std::string backend;
   std::optional<std::string> requested_backend;
-  std::shared_ptr<tui::Frame> frame;
-  std::shared_ptr<tui::GraphView> view;
-  std::shared_ptr<tui::StatusBar> status;
-  std::vector<std::shared_ptr<tui::ButtonGroup>> groups;
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<GraphView> view;
+  std::shared_ptr<StatusBar> status;
+  std::vector<std::shared_ptr<ButtonGroup>> groups;
 };
 
 }

@@ -68,7 +68,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 namespace {
 
 // The status panel under the pane. The text is recomputed after a selection,

@@ -22,7 +22,7 @@ namespace tui::camera {
 class CameraRecorder;
 }
 
-namespace app {
+namespace tui::app {
 
 // The live preview trades resolution and color depth for latency: 640 px wide
 // at 6 bits per channel is all a sixel preview (or a chat peer) needs, while
@@ -41,7 +41,7 @@ public:
                                          int preview_width = DEFAULT_PREVIEW_WIDTH,
                                          int preview_color_bits = DEFAULT_PREVIEW_COLOR_BITS);
 
-  std::shared_ptr<tui::Frame> get_frame() const {
+  std::shared_ptr<Frame> get_frame() const {
     return this->frame;
   }
 
@@ -72,22 +72,22 @@ private:
   void show_error(std::string const &text);
   void show_info(std::string const &text);
 
-  std::shared_ptr<tui::Frame> frame;
-  std::shared_ptr<tui::Panel> center;
-  std::shared_ptr<tui::ImageView> preview;
-  std::shared_ptr<tui::VideoView> view;
-  std::unique_ptr<tui::camera::CameraRecorder> recorder;
+  std::shared_ptr<Frame> frame;
+  std::shared_ptr<Panel> center;
+  std::shared_ptr<ImageView> preview;
+  std::shared_ptr<VideoView> view;
+  std::unique_ptr<camera::CameraRecorder> recorder;
 
-  std::shared_ptr<tui::ToggleButton> record_button;
-  std::shared_ptr<tui::Button> open_button;
-  std::shared_ptr<tui::Button> play_button;
-  std::shared_ptr<tui::Button> stop_button;
-  std::shared_ptr<tui::CheckBox> loop_box;
-  std::shared_ptr<tui::Slider> progress;
-  std::shared_ptr<tui::StatusBar> status;
+  std::shared_ptr<ToggleButton> record_button;
+  std::shared_ptr<Button> open_button;
+  std::shared_ptr<Button> play_button;
+  std::shared_ptr<Button> stop_button;
+  std::shared_ptr<CheckBox> loop_box;
+  std::shared_ptr<Slider> progress;
+  std::shared_ptr<StatusBar> status;
 
-  std::unique_ptr<tui::Timer> record_timer;
-  std::unique_ptr<tui::Timer> play_timer;
+  std::unique_ptr<Timer> record_timer;
+  std::unique_ptr<Timer> play_timer;
 
   std::chrono::milliseconds saved_repaint_interval { };
 

@@ -35,7 +35,7 @@ constexpr auto CAPTURE_SCRATCH_FRAMES = 4800;
 }
 
 struct VoiceSession::Impl {
-  tui::AudioDuplex* audio = nullptr;
+  AudioDuplex* audio = nullptr;
   VoiceTransport* transport = nullptr;
   int channels = 0;
   int frame_samples = 0;
@@ -61,7 +61,7 @@ struct VoiceSession::Impl {
   std::uint64_t frames_lost = 0;
 };
 
-VoiceSession::VoiceSession(tui::AudioDuplex& audio, VoiceTransport& transport,
+VoiceSession::VoiceSession(AudioDuplex& audio, VoiceTransport& transport,
                            int channels, int frame_samples) :
     impl(std::make_unique<Impl>()) {
   this->impl->audio = &audio;

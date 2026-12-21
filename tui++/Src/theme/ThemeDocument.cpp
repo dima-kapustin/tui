@@ -41,7 +41,7 @@ std::string ThemeDocument::Node::declaration_type() const {
     if (theme_value_type(name)) {
       return name;
     }
-    if (tui::theme::is_border_type(name)) {
+    if (theme::is_border_type(name)) {
       return "Border";
     }
     auto found = std::shared_ptr<Node> { };

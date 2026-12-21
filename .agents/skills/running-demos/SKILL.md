@@ -23,6 +23,11 @@ Paths are for the Windows `.exe`; drop the suffix on other hosts.
 | tui++perf | `build/tui++perf/tui++perf.exe` | the text screen's emission numbers; results on stderr (see `measuring-render-performance`) |
 | tests | `build/tui++tests/tui++tests.exe` | the regression pack, then exit |
 
+The test executables (`tests`, `tui++themes-tests`, `tui++graph-tests`, `tui++mermaid-tests`) size the
+screen from the console on stdout; when launching one by hand, pipe or redirect stdout (`| cat`,
+`> /dev/null`) so it takes the 80x24 fallback the paint suites assume. stderr keeps the diagnostics
+visible.
+
 `tui++demo` takes `text` or `sixel`; `text` is the default and `sixel` draws through the pixel
 backend. Its pages are: `text-style`, `alignment`, `snapping`, `combo-boxes`, `text-field`,
 `switch`, `dialogs`, `color-chooser`, `button`, `list`, `progress-bar`, `tabbed-pane`, `tree`,

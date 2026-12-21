@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace editor {
+namespace tui::editor {
 
 class ThemeItemNode;
 
@@ -25,7 +25,7 @@ enum class RowAction {
 
 struct RowActionButton {
   RowAction action;
-  tui::Char glyph;
+  Char glyph;
 };
 
 // The actions offered on `item`'s row, in draw order (left to right). The add

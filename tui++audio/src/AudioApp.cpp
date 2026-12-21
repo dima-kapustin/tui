@@ -53,7 +53,7 @@
 
 using namespace tui;
 
-namespace app {
+namespace tui::app {
 
 namespace {
 
@@ -83,16 +83,16 @@ std::string format_position(double position, double duration) {
   return text.data();
 }
 
-std::shared_ptr<tui::MenuItem> add_item(std::shared_ptr<tui::Menu> const &menu, std::string text, char mnemonic,
+std::shared_ptr<MenuItem> add_item(std::shared_ptr<Menu> const &menu, std::string text, char mnemonic,
                                         std::function<void()> action,
-                                        std::optional<tui::KeyStroke> accelerator = std::nullopt) {
-  auto item = mnemonic ? tui::make_component<tui::MenuItem>(std::move(text), tui::Char { mnemonic })
-                       : tui::make_component<tui::MenuItem>(std::move(text));
+                                        std::optional<KeyStroke> accelerator = std::nullopt) {
+  auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic })
+                       : make_component<MenuItem>(std::move(text));
   if (accelerator) {
     item->set_accelerator(*accelerator);
   }
-  auto weak_menu = std::weak_ptr<tui::Menu> { menu };
-  item->add_listener([weak_menu, action = std::move(action)](tui::ActionEvent &) {
+  auto weak_menu = std::weak_ptr<Menu> { menu };
+  item->add_listener([weak_menu, action = std::move(action)](ActionEvent &) {
     if (auto menu = weak_menu.lock()) {
       menu->set_popup_menu_visible(false);
     }
@@ -102,21 +102,21 @@ std::shared_ptr<tui::MenuItem> add_item(std::shared_ptr<tui::Menu> const &menu, 
   return item;
 }
 
-std::shared_ptr<tui::RadioButtonMenuItem> add_radio_item(
-    std::shared_ptr<tui::Menu> const &menu,
-    std::shared_ptr<tui::ButtonGroup> const &group,
+std::shared_ptr<RadioButtonMenuItem> add_radio_item(
+    std::shared_ptr<Menu> const &menu,
+    std::shared_ptr<ButtonGroup> const &group,
     std::string text, char mnemonic, bool selected,
     std::function<void()> action) {
   auto item = mnemonic
-                  ? tui::make_component<tui::RadioButtonMenuItem>(
-                        std::move(text), tui::Char { mnemonic })
-                  : tui::make_component<tui::RadioButtonMenuItem>(
+                  ? make_component<RadioButtonMenuItem>(
+                        std::move(text), Char { mnemonic })
+                  : make_component<RadioButtonMenuItem>(
                         std::move(text));
   group->add(item);
   item->set_selected(selected);
-  auto weak_menu = std::weak_ptr<tui::Menu> { menu };
+  auto weak_menu = std::weak_ptr<Menu> { menu };
   item->add_listener(
-      [weak_menu, action = std::move(action)](tui::ActionEvent &) {
+      [weak_menu, action = std::move(action)](ActionEvent &) {
         if (auto menu = weak_menu.lock()) {
           menu->set_popup_menu_visible(false);
         }
@@ -167,9 +167,9 @@ std::optional<std::string> AudioApp::take_backend_request() {
 }
 
 void AudioApp::build_ui() {
-  this->frame = tui::make_component<tui::Frame>();
-  this->frame->add_listener([](tui::WindowEvent &e) {
-    if (e.id == tui::WindowEvent::WINDOW_CLOSED) {
+  this->frame = make_component<Frame>();
+  this->frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
       terminal.shutdown();
     }
   });
@@ -177,121 +177,121 @@ void AudioApp::build_ui() {
   this->frame->set_name("audio frame");
   this->frame->set_size(screen.get_size());
 
-  this->player = std::make_shared<tui::AudioPlayer>();
+  this->player = std::make_shared<AudioPlayer>();
   this->player->set_volume(0.8);
-  this->microphone = std::make_shared<tui::Microphone>();
+  this->microphone = std::make_shared<Microphone>();
 
   auto content = this->frame->get_content_pane();
-  content->set_layout(std::make_shared<tui::BorderLayout>());
+  content->set_layout(std::make_shared<BorderLayout>());
 
-  this->open_button = tui::make_component<tui::Button>("Open");
-  this->record_button = tui::make_component<tui::ToggleButton>("Record");
-  this->play_button = tui::make_component<tui::Button>("Play");
-  this->stop_button = tui::make_component<tui::Button>("Stop");
-  this->loop_box = tui::make_component<tui::CheckBox>("Loop");
-  this->progress = tui::make_component<tui::Slider>(0, 1);
-  this->gain = tui::make_component<tui::Slider>(0, 400);
-  this->volume = tui::make_component<tui::Slider>(0, 100);
-  this->signal = tui::make_component<tui::SignalWave>();
-  this->level = tui::make_component<tui::LevelBar>(tui::Orientation::HORIZONTAL);
-  this->status = tui::make_component<tui::StatusBar>();
+  this->open_button = make_component<Button>("Open");
+  this->record_button = make_component<ToggleButton>("Record");
+  this->play_button = make_component<Button>("Play");
+  this->stop_button = make_component<Button>("Stop");
+  this->loop_box = make_component<CheckBox>("Loop");
+  this->progress = make_component<Slider>(0, 1);
+  this->gain = make_component<Slider>(0, 400);
+  this->volume = make_component<Slider>(0, 100);
+  this->signal = make_component<SignalWave>();
+  this->level = make_component<LevelBar>(Orientation::HORIZONTAL);
+  this->status = make_component<StatusBar>();
 
   this->record_button->set_text("Record");
-  this->record_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::CIRCLE_BLACK));
+  this->record_button->set_icon(std::make_shared<SymbolIcon>(Symbols::CIRCLE_BLACK));
   this->record_button->set_tool_tip_text("Start or stop recording");
-  this->record_button->set_enabled(tui::Microphone::is_available());
-  this->play_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::TRIANGLE_RIGHT_POINTING_BLACK));
+  this->record_button->set_enabled(Microphone::is_available());
+  this->play_button->set_icon(std::make_shared<SymbolIcon>(Symbols::TRIANGLE_RIGHT_POINTING_BLACK));
   this->play_button->set_tool_tip_text("Play the current clip");
-  this->stop_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::SQUARE_SOLID));
+  this->stop_button->set_icon(std::make_shared<SymbolIcon>(Symbols::SQUARE_SOLID));
   this->stop_button->set_tool_tip_text("Stop playback");
   this->open_button->set_tool_tip_text("Open an audio file");
 
   this->gain->set_value(100);
-  this->gain->set_orientation(tui::Orientation::HORIZONTAL);
+  this->gain->set_orientation(Orientation::HORIZONTAL);
   this->gain->set_tool_tip_text("Input gain (0-400%)");
   this->volume->set_value(80);
-  this->volume->set_orientation(tui::Orientation::HORIZONTAL);
+  this->volume->set_orientation(Orientation::HORIZONTAL);
   this->volume->set_tool_tip_text("Playback volume");
-  this->progress->set_orientation(tui::Orientation::HORIZONTAL);
+  this->progress->set_orientation(Orientation::HORIZONTAL);
   this->progress->set_enabled(false);
 
-  this->open_button->add_listener([this](tui::ActionEvent &) {
+  this->open_button->add_listener([this](ActionEvent &) {
     this->choose_file();
   });
-  this->record_button->add_listener([this](tui::ChangeEvent &) {
+  this->record_button->add_listener([this](ChangeEvent &) {
     this->on_record_toggled();
   });
-  this->play_button->add_listener([this](tui::ActionEvent &) {
+  this->play_button->add_listener([this](ActionEvent &) {
     this->play_clip();
   });
-  this->stop_button->add_listener([this](tui::ActionEvent &) {
+  this->stop_button->add_listener([this](ActionEvent &) {
     this->stop_playback();
   });
-  this->loop_box->add_listener([this](tui::ActionEvent &) {
+  this->loop_box->add_listener([this](ActionEvent &) {
     this->looping = this->loop_box->is_selected();
     if (this->player) {
       this->player->set_looping(this->looping);
     }
   });
-  this->gain->get_model()->add_listener([this](tui::ChangeEvent &) {
+  this->gain->get_model()->add_listener([this](ChangeEvent &) {
     if (this->microphone) {
       this->microphone->set_gain(this->gain->get_value() / 100.0);
     }
   });
-  this->volume->get_model()->add_listener([this](tui::ChangeEvent &) {
+  this->volume->get_model()->add_listener([this](ChangeEvent &) {
     if (this->player) {
       this->player->set_volume(this->volume->get_value() / 100.0);
     }
   });
-  this->progress->get_model()->add_listener([this](tui::ChangeEvent &) {
+  this->progress->get_model()->add_listener([this](ChangeEvent &) {
     if (this->syncing_progress or not this->clip or not this->player) {
       return;
     }
     this->player->seek(this->progress->get_value() / 1000.0);
   });
 
-  auto controls = tui::make_component<tui::Panel>();
-  controls->set_layout(std::make_shared<tui::BoxLayout>(controls.get(), tui::BoxLayout::Y));
+  auto controls = make_component<Panel>();
+  controls->set_layout(std::make_shared<BoxLayout>(controls.get(), BoxLayout::Y));
 
   // One glyph cell between the controls in the screen's own units: a cell on
   // the text screen, 16 pixels on the sixel one, where a literal 2 left them
   // touching.
   auto const gap = screen.get_text_metrics()->get_char_width(' ');
 
-  auto actions = tui::make_component<tui::Panel>();
-  actions->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
+  auto actions = make_component<Panel>();
+  actions->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, gap, 0));
   actions->add(this->open_button);
   actions->add(this->record_button);
   actions->add(this->play_button);
   actions->add(this->stop_button);
   controls->add(actions);
 
-  auto settings = tui::make_component<tui::Panel>();
-  settings->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
+  auto settings = make_component<Panel>();
+  settings->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, gap, 0));
   settings->add(this->gain);
   settings->add(this->volume);
   settings->add(this->loop_box);
   controls->add(settings);
-  content->add(controls, tui::BorderLayout::NORTH);
+  content->add(controls, BorderLayout::NORTH);
 
-  auto center = tui::make_component<tui::Panel>();
-  center->set_layout(std::make_shared<tui::BorderLayout>());
-  center->add(this->signal, tui::BorderLayout::NORTH);
+  auto center = make_component<Panel>();
+  center->set_layout(std::make_shared<BorderLayout>());
+  center->add(this->signal, BorderLayout::NORTH);
 
   // The wave is the glanceable state; the bar under it keeps the precise
   // level. Both read the same post-gain meter.
-  auto meters = tui::make_component<tui::Panel>();
-  meters->set_layout(std::make_shared<tui::BorderLayout>());
-  meters->add(this->level, tui::BorderLayout::NORTH);
-  meters->add(this->progress, tui::BorderLayout::SOUTH);
-  center->add(meters, tui::BorderLayout::CENTER);
-  content->add(center, tui::BorderLayout::CENTER);
-  content->add(this->status, tui::BorderLayout::SOUTH);
+  auto meters = make_component<Panel>();
+  meters->set_layout(std::make_shared<BorderLayout>());
+  meters->add(this->level, BorderLayout::NORTH);
+  meters->add(this->progress, BorderLayout::SOUTH);
+  center->add(meters, BorderLayout::CENTER);
+  content->add(center, BorderLayout::CENTER);
+  content->add(this->status, BorderLayout::SOUTH);
 
-  this->record_timer = std::make_unique<tui::Timer>(RECORD_TICK, [this] {
+  this->record_timer = std::make_unique<Timer>(RECORD_TICK, [this] {
     this->tick_recording();
   });
-  this->play_timer = std::make_unique<tui::Timer>(PLAY_TICK, [this] {
+  this->play_timer = std::make_unique<Timer>(PLAY_TICK, [this] {
     this->tick_playback();
   });
 
@@ -301,59 +301,59 @@ void AudioApp::build_ui() {
   this->set_recording_ui(false);
 
   this->frame->set_visible(true);
-  this->record_button->request_focus(tui::FocusEvent::Cause::ACTIVATION);
+  this->record_button->request_focus(FocusEvent::Cause::ACTIVATION);
 }
 
 void AudioApp::rebuild_menu_bar() {
-  tui::MenuSelectionManager::single->clear_selected_path();
-  auto bar = tui::make_component<tui::MenuBar>();
+  MenuSelectionManager::single->clear_selected_path();
+  auto bar = make_component<MenuBar>();
 
-  auto file_menu = tui::make_component<tui::Menu>("File");
+  auto file_menu = make_component<Menu>("File");
   file_menu->set_mnemonic('F');
   add_item(file_menu, "Open...", 'O', [this] {
     this->choose_file();
-  }, tui::KeyStroke { tui::KeyEvent::VK_O, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_O, InputEvent::CTRL_DOWN });
   add_item(file_menu, "Exit", 'x', [] {
     terminal.shutdown();
-  }, tui::KeyStroke { tui::KeyEvent::VK_Q, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_Q, InputEvent::CTRL_DOWN });
   bar->add(file_menu);
 
-  auto record_menu = tui::make_component<tui::Menu>("Record");
+  auto record_menu = make_component<Menu>("Record");
   record_menu->set_mnemonic('R');
   add_item(record_menu, "Start / Stop", 'R', [this] {
     this->toggle_recording();
-  }, tui::KeyStroke { tui::KeyEvent::VK_R, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_R, InputEvent::CTRL_DOWN });
   bar->add(record_menu);
 
-  auto playback_menu = tui::make_component<tui::Menu>("Playback");
+  auto playback_menu = make_component<Menu>("Playback");
   playback_menu->set_mnemonic('P');
   add_item(playback_menu, "Play / Pause", 'P', [this] {
     this->toggle_play_pause();
-  }, tui::KeyStroke { tui::KeyEvent::VK_P, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_P, InputEvent::CTRL_DOWN });
   add_item(playback_menu, "Stop", 'S', [this] {
     this->stop_playback();
-  }, tui::KeyStroke { tui::KeyEvent::VK_PERIOD, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_PERIOD, InputEvent::CTRL_DOWN });
   bar->add(playback_menu);
 
-  auto wave_menu = tui::make_component<tui::Menu>("Wave");
+  auto wave_menu = make_component<Menu>("Wave");
   wave_menu->set_mnemonic('W');
-  auto direction_group = std::make_shared<tui::ButtonGroup>();
+  auto direction_group = std::make_shared<ButtonGroup>();
   auto const direction = this->signal->get_direction();
   add_radio_item(wave_menu, direction_group, "Left to right", 'L',
-                 direction == tui::SignalWave::Direction::LEFT_TO_RIGHT,
+                 direction == SignalWave::Direction::LEFT_TO_RIGHT,
                  [this] {
                    this->signal->set_direction(
-                       tui::SignalWave::Direction::LEFT_TO_RIGHT);
+                       SignalWave::Direction::LEFT_TO_RIGHT);
                  });
   add_radio_item(wave_menu, direction_group, "Right to left", 'R',
-                 direction == tui::SignalWave::Direction::RIGHT_TO_LEFT,
+                 direction == SignalWave::Direction::RIGHT_TO_LEFT,
                  [this] {
                    this->signal->set_direction(
-                       tui::SignalWave::Direction::RIGHT_TO_LEFT);
+                       SignalWave::Direction::RIGHT_TO_LEFT);
                  });
   bar->add(wave_menu);
 
-  auto laf_menu = tui::laf::create_look_and_feel_menu(
+  auto laf_menu = laf::create_look_and_feel_menu(
       this->backend, [this](std::string next) {
         this->requested_backend = std::move(next);
         terminal.shutdown();
@@ -370,16 +370,16 @@ void AudioApp::apply_metric_sizes() {
   auto const line_height = metrics ? metrics->get_line_height() : 1;
   auto const width = metrics ? 24 * metrics->get_char_width('M') : 24;
   if (this->gain) {
-    this->gain->set_preferred_size(tui::Dimension { width, line_height });
+    this->gain->set_preferred_size(Dimension { width, line_height });
   }
   if (this->volume) {
-    this->volume->set_preferred_size(tui::Dimension { width, line_height });
+    this->volume->set_preferred_size(Dimension { width, line_height });
   }
   if (this->progress) {
-    this->progress->set_preferred_size(tui::Dimension { 0, line_height });
+    this->progress->set_preferred_size(Dimension { 0, line_height });
   }
   if (this->status) {
-    this->status->set_preferred_size(tui::Dimension { 0, line_height });
+    this->status->set_preferred_size(Dimension { 0, line_height });
   }
 }
 
@@ -411,7 +411,7 @@ bool AudioApp::start_recording() {
   if (this->recording) {
     return true;
   }
-  if (not tui::Microphone::is_available()) {
+  if (not Microphone::is_available()) {
     this->show_error("microphone support was not compiled in");
     return false;
   }
@@ -426,14 +426,14 @@ bool AudioApp::start_recording() {
   this->microphone->set_gain(this->gain ? this->gain->get_value() / 100.0 : 1.0);
 
   this->recorded.clear();
-  this->recorded.reserve(std::size_t(MAX_RECORD_SECONDS) * tui::AUDIO_SAMPLE_RATE * tui::AUDIO_CHANNELS);
+  this->recorded.reserve(std::size_t(MAX_RECORD_SECONDS) * AUDIO_SAMPLE_RATE * AUDIO_CHANNELS);
   this->recording = true;
-  this->signal->set_state(tui::SignalWave::State::LIVE);
+  this->signal->set_state(SignalWave::State::LIVE);
   this->set_recording_ui(true);
   this->record_timer->start();
-  this->status->set_text(tui::StatusBar::Slot::START, "Recording");
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "");
-  this->status->set_text(tui::StatusBar::Slot::END, "");
+  this->status->set_text(StatusBar::Slot::START, "Recording");
+  this->status->set_text(StatusBar::Slot::CENTER, "");
+  this->status->set_text(StatusBar::Slot::END, "");
   return true;
 }
 
@@ -450,7 +450,7 @@ void AudioApp::stop_recording() {
   this->drain_microphone();
   this->recording = false;
   this->microphone->close();
-  this->signal->set_state(tui::SignalWave::State::IDLE);
+  this->signal->set_state(SignalWave::State::IDLE);
   this->signal->set_level(0, 0);
   this->level->set_level(0);
   // Clear the selected state before the UI update: set_text also fires a
@@ -458,13 +458,13 @@ void AudioApp::stop_recording() {
   // recording flag has been cleared.
   this->record_button->set_selected(false);
   this->set_recording_ui(false);
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "");
+  this->status->set_text(StatusBar::Slot::CENTER, "");
 
   if (this->recorded.empty()) {
     this->show_info("nothing was recorded");
     return;
   }
-  auto made = tui::Sound::from_samples(std::move(this->recorded));
+  auto made = Sound::from_samples(std::move(this->recorded));
   this->recorded.clear();
   if (not made) {
     this->show_error("the recording is too long");
@@ -484,15 +484,15 @@ void AudioApp::tick_recording() {
 
   this->drain_microphone();
 
-  auto const frames = this->recorded.size() / tui::AUDIO_CHANNELS;
-  auto const max_frames = std::size_t(MAX_RECORD_SECONDS) * tui::AUDIO_SAMPLE_RATE;
+  auto const frames = this->recorded.size() / AUDIO_CHANNELS;
+  auto const max_frames = std::size_t(MAX_RECORD_SECONDS) * AUDIO_SAMPLE_RATE;
   this->signal->set_level(this->microphone->get_level(),
-                          double(frames) / tui::AUDIO_SAMPLE_RATE);
+                          double(frames) / AUDIO_SAMPLE_RATE);
   this->level->set_level(this->microphone->get_level());
   auto text = std::array<char, 64> { };
-  std::snprintf(text.data(), text.size(), "Recording %.1f / %d.0 s", double(frames) / tui::AUDIO_SAMPLE_RATE,
+  std::snprintf(text.data(), text.size(), "Recording %.1f / %d.0 s", double(frames) / AUDIO_SAMPLE_RATE,
                 MAX_RECORD_SECONDS);
-  this->status->set_text(tui::StatusBar::Slot::CENTER, text.data());
+  this->status->set_text(StatusBar::Slot::CENTER, text.data());
 
   if (frames >= max_frames) {
     this->stop_recording();
@@ -508,17 +508,17 @@ void AudioApp::drain_microphone() {
   // not enough when the UI paints slower than the 33 ms period: the ring then
   // accumulates frames and eventually drops the oldest, which makes a clip
   // much shorter than the time the user recorded.
-  constexpr auto CHUNK_FRAMES = tui::AUDIO_SAMPLE_RATE / 30;
-  auto chunk = std::array<float, CHUNK_FRAMES * tui::AUDIO_CHANNELS> { };
-  auto const max_frames = std::size_t(MAX_RECORD_SECONDS) * tui::AUDIO_SAMPLE_RATE;
-  while (this->recorded.size() / tui::AUDIO_CHANNELS < max_frames) {
+  constexpr auto CHUNK_FRAMES = AUDIO_SAMPLE_RATE / 30;
+  auto chunk = std::array<float, CHUNK_FRAMES * AUDIO_CHANNELS> { };
+  auto const max_frames = std::size_t(MAX_RECORD_SECONDS) * AUDIO_SAMPLE_RATE;
+  while (this->recorded.size() / AUDIO_CHANNELS < max_frames) {
     auto const read = this->microphone->read(chunk);
     if (read == 0) {
       break;
     }
-    auto const have = this->recorded.size() / tui::AUDIO_CHANNELS;
+    auto const have = this->recorded.size() / AUDIO_CHANNELS;
     auto const take = std::min<std::size_t>(read, max_frames - have);
-    this->recorded.insert(this->recorded.end(), chunk.begin(), chunk.begin() + take * tui::AUDIO_CHANNELS);
+    this->recorded.insert(this->recorded.end(), chunk.begin(), chunk.begin() + take * AUDIO_CHANNELS);
     if (take < read) {
       break;
     }
@@ -530,8 +530,8 @@ void AudioApp::set_recording_ui(bool recording) {
     return;
   }
   this->record_button->set_text(recording ? "Stop" : "Record");
-  this->record_button->set_icon(std::make_shared<tui::SymbolIcon>(
-      recording ? tui::Symbols::SQUARE_SOLID : tui::Symbols::CIRCLE_BLACK));
+  this->record_button->set_icon(std::make_shared<SymbolIcon>(
+      recording ? Symbols::SQUARE_SOLID : Symbols::CIRCLE_BLACK));
   this->record_button->set_tool_tip_text(recording ? "Stop recording" : "Start recording");
   if (this->open_button) {
     this->open_button->set_enabled(not recording);
@@ -567,7 +567,7 @@ bool AudioApp::play_clip() {
   this->play_timer->start();
   this->play_button->set_enabled(false);
   this->stop_button->set_enabled(true);
-  this->status->set_text(tui::StatusBar::Slot::END,
+  this->status->set_text(StatusBar::Slot::END,
                          format_position(this->player->get_position(), this->clip->get_duration()));
   return true;
 }
@@ -585,7 +585,7 @@ void AudioApp::toggle_play_pause() {
     this->play_timer->stop();
     this->play_button->set_enabled(true);
     this->stop_button->set_enabled(true);
-    this->status->set_text(tui::StatusBar::Slot::END, "paused");
+    this->status->set_text(StatusBar::Slot::END, "paused");
   } else {
     this->player->resume();
     this->play_timer->start();
@@ -613,8 +613,8 @@ void AudioApp::stop_playback() {
     this->stop_button->set_enabled(false);
   }
   if (this->status) {
-    this->status->set_text(tui::StatusBar::Slot::CENTER, "");
-    this->status->set_text(tui::StatusBar::Slot::END, "");
+    this->status->set_text(StatusBar::Slot::CENTER, "");
+    this->status->set_text(StatusBar::Slot::END, "");
   }
 }
 
@@ -629,7 +629,7 @@ void AudioApp::tick_playback() {
     auto const position = this->player->get_position();
     auto const duration = this->clip->get_duration();
     if (position > 0 and position >= duration - 0.05) {
-      this->status->set_text(tui::StatusBar::Slot::END, "ended");
+      this->status->set_text(StatusBar::Slot::END, "ended");
     }
     return;
   }
@@ -640,7 +640,7 @@ void AudioApp::tick_playback() {
     this->progress->set_value(int(position * 1000));
   }
   this->syncing_progress = false;
-  this->status->set_text(tui::StatusBar::Slot::END, format_position(position, this->clip->get_duration()));
+  this->status->set_text(StatusBar::Slot::END, format_position(position, this->clip->get_duration()));
 }
 
 void AudioApp::set_clip_ui() {
@@ -661,11 +661,11 @@ void AudioApp::set_clip_ui() {
   }
   if (this->status) {
     if (has_clip) {
-      this->status->set_text(tui::StatusBar::Slot::START, this->clip_name.filename().string());
-      this->status->set_text(tui::StatusBar::Slot::END, format_duration(this->clip->get_duration()));
+      this->status->set_text(StatusBar::Slot::START, this->clip_name.filename().string());
+      this->status->set_text(StatusBar::Slot::END, format_duration(this->clip->get_duration()));
     } else {
-      this->status->set_text(tui::StatusBar::Slot::START, "No clip");
-      this->status->set_text(tui::StatusBar::Slot::END, "");
+      this->status->set_text(StatusBar::Slot::START, "No clip");
+      this->status->set_text(StatusBar::Slot::END, "");
     }
   }
 }
@@ -674,12 +674,12 @@ void AudioApp::choose_file() {
   if (this->recording) {
     return;
   }
-  auto options = tui::FileChooser::Options { };
-  options.filters.push_back(tui::FileChooser::Filter { "", { "wav", "mp3", "flac" } });
+  auto options = FileChooser::Options { };
+  options.filters.push_back(FileChooser::Filter { "", { "wav", "mp3", "flac" } });
   options.recent = { this->last_directory };
   options.favourites = { home_directory() };
 
-  auto picked = tui::FileChooser::show_dialog(this->frame, "Open audio", this->last_directory, options);
+  auto picked = FileChooser::show_dialog(this->frame, "Open audio", this->last_directory, options);
   if (not picked) {
     return;
   }
@@ -692,9 +692,9 @@ void AudioApp::open_file(std::filesystem::path const &path) {
   if (this->recording) {
     return;
   }
-  auto sound = tui::Sound::load(path.string());
+  auto sound = Sound::load(path.string());
   if (not sound) {
-    this->show_error(tui::Sound::is_decoding_available()
+    this->show_error(Sound::is_decoding_available()
                          ? "cannot read " + path.filename().string()
                          : "this build has no audio decoder");
     return;
@@ -703,19 +703,19 @@ void AudioApp::open_file(std::filesystem::path const &path) {
   this->clip = std::move(sound);
   this->clip_name = path;
   this->set_clip_ui();
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "");
+  this->status->set_text(StatusBar::Slot::CENTER, "");
   this->show_info("Opened " + path.filename().string());
 }
 
 void AudioApp::show_error(std::string const &text) {
   if (this->status) {
-    this->status->set_message(text, tui::StatusBar::Severity::ERROR);
+    this->status->set_message(text, StatusBar::Severity::ERROR);
   }
 }
 
 void AudioApp::show_info(std::string const &text) {
   if (this->status) {
-    this->status->set_message(text, tui::StatusBar::Severity::INFO);
+    this->status->set_message(text, StatusBar::Severity::INFO);
   }
 }
 

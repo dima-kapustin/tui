@@ -30,7 +30,7 @@ class VoiceTransport;
 //     session's construction state (is_valid()).
 class VoiceSession {
 public:
-  VoiceSession(tui::AudioDuplex& audio, VoiceTransport& transport,
+  VoiceSession(AudioDuplex& audio, VoiceTransport& transport,
                int channels = 1, int frame_samples = 960);
   ~VoiceSession();
 

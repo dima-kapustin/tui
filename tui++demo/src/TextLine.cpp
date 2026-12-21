@@ -8,7 +8,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 
 TextLine::TextLine(std::vector<std::string> lines) :
     lines(std::move(lines)) {
@@ -64,13 +64,13 @@ void TextLine::measure() {
     width = std::max(width, metrics->get_width(line));
   }
   auto height = int(this->lines.size()) * metrics->get_line_height();
-  set_preferred_size(tui::Dimension { width, height });
+  set_preferred_size(Dimension { width, height });
   // A long status or description must not claim the split's width.
-  set_minimum_size(tui::Dimension { 0, height });
+  set_minimum_size(Dimension { 0, height });
 }
 
-void TextLine::paint(tui::Graphics &g) {
-  tui::Panel::paint(g);
+void TextLine::paint(Graphics &g) {
+  Panel::paint(g);
   auto metrics = screen.get_text_metrics();
   if (not metrics) {
     return;

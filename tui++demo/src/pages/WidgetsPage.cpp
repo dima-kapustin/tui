@@ -50,7 +50,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 
 namespace {
 

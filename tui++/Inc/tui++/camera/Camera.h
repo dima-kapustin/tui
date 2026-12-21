@@ -13,7 +13,7 @@ namespace tui::camera {
 // One decoded camera frame: RGBA pixels and seconds from start() to when the
 // frame was read from the device.
 struct CameraFrame {
-  std::shared_ptr<tui::Image const> image;
+  std::shared_ptr<Image const> image;
   double timestamp = 0;
 };
 

@@ -49,7 +49,7 @@
 
 using namespace tui;
 
-namespace app {
+namespace tui::app {
 
 namespace {
 
@@ -90,16 +90,16 @@ std::string format_size(std::uintmax_t bytes) {
   return text.data();
 }
 
-std::shared_ptr<tui::MenuItem> add_item(std::shared_ptr<tui::Menu> const &menu, std::string text, char mnemonic,
+std::shared_ptr<MenuItem> add_item(std::shared_ptr<Menu> const &menu, std::string text, char mnemonic,
                                         std::function<void()> action,
-                                        std::optional<tui::KeyStroke> accelerator = std::nullopt) {
-  auto item = mnemonic ? tui::make_component<tui::MenuItem>(std::move(text), tui::Char { mnemonic })
-                       : tui::make_component<tui::MenuItem>(std::move(text));
+                                        std::optional<KeyStroke> accelerator = std::nullopt) {
+  auto item = mnemonic ? make_component<MenuItem>(std::move(text), Char { mnemonic })
+                       : make_component<MenuItem>(std::move(text));
   if (accelerator) {
     item->set_accelerator(*accelerator);
   }
-  auto weak_menu = std::weak_ptr<tui::Menu> { menu };
-  item->add_listener([weak_menu, action = std::move(action)](tui::ActionEvent &) {
+  auto weak_menu = std::weak_ptr<Menu> { menu };
+  item->add_listener([weak_menu, action = std::move(action)](ActionEvent &) {
     if (auto menu = weak_menu.lock()) {
       menu->set_popup_menu_visible(false);
     }
@@ -142,9 +142,9 @@ std::shared_ptr<VideoApp> VideoApp::build(std::string camera_device,
 }
 
 void VideoApp::build_ui() {
-  this->frame = tui::make_component<tui::Frame>();
-  this->frame->add_listener([](tui::WindowEvent &e) {
-    if (e.id == tui::WindowEvent::WINDOW_CLOSED) {
+  this->frame = make_component<Frame>();
+  this->frame->add_listener([](WindowEvent &e) {
+    if (e.id == WindowEvent::WINDOW_CLOSED) {
       terminal.shutdown();
     }
   });
@@ -153,99 +153,99 @@ void VideoApp::build_ui() {
   this->frame->set_size(screen.get_size());
 
   auto content = this->frame->get_content_pane();
-  content->set_layout(std::make_shared<tui::BorderLayout>());
+  content->set_layout(std::make_shared<BorderLayout>());
 
-  this->preview = tui::make_component<tui::ImageView>();
+  this->preview = make_component<ImageView>();
   this->preview->set_name("camera preview");
   // The sixel pass encodes every painted pixel: showing the 640-px preview at
   // its own size is sharper than enlarging it and costs a smaller tile.
-  this->preview->set_image_scale(tui::ImageScale::SCALE_DOWN);
-  this->view = tui::make_component<tui::VideoView>();
+  this->preview->set_image_scale(ImageScale::SCALE_DOWN);
+  this->view = make_component<VideoView>();
   this->view->set_name("video view");
 
-  this->center = tui::make_component<tui::Panel>();
-  this->center->set_layout(std::make_shared<tui::BorderLayout>());
-  this->center->add(this->preview, tui::BorderLayout::CENTER);
+  this->center = make_component<Panel>();
+  this->center->set_layout(std::make_shared<BorderLayout>());
+  this->center->add(this->preview, BorderLayout::CENTER);
 
-  this->open_button = tui::make_component<tui::Button>("Open");
-  this->record_button = tui::make_component<tui::ToggleButton>("Record");
-  this->play_button = tui::make_component<tui::Button>("Play");
-  this->stop_button = tui::make_component<tui::Button>("Stop");
-  this->loop_box = tui::make_component<tui::CheckBox>("Loop");
-  this->progress = tui::make_component<tui::Slider>(0, 1);
-  this->status = tui::make_component<tui::StatusBar>();
+  this->open_button = make_component<Button>("Open");
+  this->record_button = make_component<ToggleButton>("Record");
+  this->play_button = make_component<Button>("Play");
+  this->stop_button = make_component<Button>("Stop");
+  this->loop_box = make_component<CheckBox>("Loop");
+  this->progress = make_component<Slider>(0, 1);
+  this->status = make_component<StatusBar>();
 
-  this->record_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::CIRCLE_BLACK));
+  this->record_button->set_icon(std::make_shared<SymbolIcon>(Symbols::CIRCLE_BLACK));
   this->record_button->set_tool_tip_text("Start or stop recording");
-  this->record_button->set_enabled(tui::camera::Camera::is_available());
-  this->play_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::TRIANGLE_RIGHT_POINTING_BLACK));
+  this->record_button->set_enabled(camera::Camera::is_available());
+  this->play_button->set_icon(std::make_shared<SymbolIcon>(Symbols::TRIANGLE_RIGHT_POINTING_BLACK));
   this->play_button->set_tool_tip_text("Play or pause the video");
-  this->stop_button->set_icon(std::make_shared<tui::SymbolIcon>(tui::Symbols::SQUARE_SOLID));
+  this->stop_button->set_icon(std::make_shared<SymbolIcon>(Symbols::SQUARE_SOLID));
   this->stop_button->set_tool_tip_text("Stop playback and return to the start");
   this->open_button->set_tool_tip_text("Open a video file");
 
-  this->progress->set_orientation(tui::Orientation::HORIZONTAL);
+  this->progress->set_orientation(Orientation::HORIZONTAL);
   this->progress->set_enabled(false);
 
-  this->open_button->add_listener([this](tui::ActionEvent &) {
+  this->open_button->add_listener([this](ActionEvent &) {
     this->choose_file();
   });
-  this->record_button->add_listener([this](tui::ChangeEvent &) {
+  this->record_button->add_listener([this](ChangeEvent &) {
     this->on_record_toggled();
   });
-  this->play_button->add_listener([this](tui::ActionEvent &) {
+  this->play_button->add_listener([this](ActionEvent &) {
     this->toggle_play_pause();
   });
-  this->stop_button->add_listener([this](tui::ActionEvent &) {
+  this->stop_button->add_listener([this](ActionEvent &) {
     this->stop_playback();
   });
-  this->loop_box->add_listener([this](tui::ActionEvent &) {
+  this->loop_box->add_listener([this](ActionEvent &) {
     this->looping = this->loop_box->is_selected();
     if (this->view) {
       this->view->set_looping(this->looping);
     }
   });
-  this->progress->get_model()->add_listener([this](tui::ChangeEvent &) {
+  this->progress->get_model()->add_listener([this](ChangeEvent &) {
     if (this->syncing_progress or this->recording or not this->view) {
       return;
     }
-    if (this->view->get_state() == tui::VideoView::State::CLOSED or
-        this->view->get_state() == tui::VideoView::State::ERROR) {
+    if (this->view->get_state() == VideoView::State::CLOSED or
+        this->view->get_state() == VideoView::State::ERROR) {
       return;
     }
     this->view->seek(this->progress->get_value() / 1000.0);
   });
 
-  auto controls = tui::make_component<tui::Panel>();
-  controls->set_layout(std::make_shared<tui::BoxLayout>(controls.get(), tui::BoxLayout::Y));
+  auto controls = make_component<Panel>();
+  controls->set_layout(std::make_shared<BoxLayout>(controls.get(), BoxLayout::Y));
 
   // One glyph cell between the buttons in the screen's own units: a cell on
   // the text screen, 16 pixels on the sixel one, where a literal 2 left them
   // touching.
   auto const gap = screen.get_text_metrics()->get_char_width(' ');
 
-  auto actions = tui::make_component<tui::Panel>();
-  actions->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
+  auto actions = make_component<Panel>();
+  actions->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, gap, 0));
   actions->add(this->open_button);
   actions->add(this->record_button);
   actions->add(this->play_button);
   actions->add(this->stop_button);
   controls->add(actions);
 
-  auto settings = tui::make_component<tui::Panel>();
-  settings->set_layout(std::make_shared<tui::FlowLayout>(tui::FlowLayout::LEFT, gap, 0));
+  auto settings = make_component<Panel>();
+  settings->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, gap, 0));
   settings->add(this->loop_box);
   controls->add(settings);
-  content->add(controls, tui::BorderLayout::NORTH);
+  content->add(controls, BorderLayout::NORTH);
 
-  this->center->add(this->progress, tui::BorderLayout::SOUTH);
-  content->add(this->center, tui::BorderLayout::CENTER);
-  content->add(this->status, tui::BorderLayout::SOUTH);
+  this->center->add(this->progress, BorderLayout::SOUTH);
+  content->add(this->center, BorderLayout::CENTER);
+  content->add(this->status, BorderLayout::SOUTH);
 
-  this->record_timer = std::make_unique<tui::Timer>(UI_TICK, [this] {
+  this->record_timer = std::make_unique<Timer>(UI_TICK, [this] {
     this->tick_recording();
   });
-  this->play_timer = std::make_unique<tui::Timer>(UI_TICK, [this] {
+  this->play_timer = std::make_unique<Timer>(UI_TICK, [this] {
     this->tick_playback();
   });
 
@@ -253,41 +253,41 @@ void VideoApp::build_ui() {
   this->apply_metric_sizes();
   this->set_recording_ui(false);
   this->update_play_button();
-  this->status->set_text(tui::StatusBar::Slot::START, "No video");
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "Record a clip or open a video");
+  this->status->set_text(StatusBar::Slot::START, "No video");
+  this->status->set_text(StatusBar::Slot::CENTER, "Record a clip or open a video");
 
   this->frame->set_visible(true);
-  this->record_button->request_focus(tui::FocusEvent::Cause::ACTIVATION);
+  this->record_button->request_focus(FocusEvent::Cause::ACTIVATION);
 }
 
 void VideoApp::rebuild_menu_bar() {
-  auto bar = tui::make_component<tui::MenuBar>();
+  auto bar = make_component<MenuBar>();
 
-  auto file_menu = tui::make_component<tui::Menu>("File");
+  auto file_menu = make_component<Menu>("File");
   file_menu->set_mnemonic('F');
   add_item(file_menu, "Open...", 'O', [this] {
     this->choose_file();
-  }, tui::KeyStroke { tui::KeyEvent::VK_O, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_O, InputEvent::CTRL_DOWN });
   add_item(file_menu, "Exit", 'x', [] {
     terminal.shutdown();
-  }, tui::KeyStroke { tui::KeyEvent::VK_Q, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_Q, InputEvent::CTRL_DOWN });
   bar->add(file_menu);
 
-  auto record_menu = tui::make_component<tui::Menu>("Record");
+  auto record_menu = make_component<Menu>("Record");
   record_menu->set_mnemonic('R');
   add_item(record_menu, "Start / Stop", 'R', [this] {
     this->toggle_recording();
-  }, tui::KeyStroke { tui::KeyEvent::VK_R, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_R, InputEvent::CTRL_DOWN });
   bar->add(record_menu);
 
-  auto playback_menu = tui::make_component<tui::Menu>("Playback");
+  auto playback_menu = make_component<Menu>("Playback");
   playback_menu->set_mnemonic('P');
   add_item(playback_menu, "Play / Pause", 'P', [this] {
     this->toggle_play_pause();
-  }, tui::KeyStroke { tui::KeyEvent::VK_P, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_P, InputEvent::CTRL_DOWN });
   add_item(playback_menu, "Stop", 'S', [this] {
     this->stop_playback();
-  }, tui::KeyStroke { tui::KeyEvent::VK_PERIOD, tui::InputEvent::CTRL_DOWN });
+  }, KeyStroke { KeyEvent::VK_PERIOD, InputEvent::CTRL_DOWN });
   bar->add(playback_menu);
 
   this->frame->set_menu_bar(bar);
@@ -297,24 +297,24 @@ void VideoApp::apply_metric_sizes() {
   auto metrics = screen.get_text_metrics();
   auto const line_height = metrics ? metrics->get_line_height() : 1;
   if (this->progress) {
-    this->progress->set_preferred_size(tui::Dimension { 0, line_height });
+    this->progress->set_preferred_size(Dimension { 0, line_height });
   }
   if (this->status) {
-    this->status->set_preferred_size(tui::Dimension { 0, line_height });
+    this->status->set_preferred_size(Dimension { 0, line_height });
   }
 }
 
 void VideoApp::show_preview() {
   if (not this->showing_preview) {
-    if (this->view and this->view->get_state() != tui::VideoView::State::CLOSED) {
+    if (this->view and this->view->get_state() != VideoView::State::CLOSED) {
       this->view->close();
     }
     if (this->view and this->view->get_parent() == this->center) {
       this->center->remove(this->view);
     }
-    this->center->add(this->preview, tui::BorderLayout::CENTER);
+    this->center->add(this->preview, BorderLayout::CENTER);
     this->showing_preview = true;
-    this->preview->request_focus(tui::FocusEvent::Cause::ACTIVATION);
+    this->preview->request_focus(FocusEvent::Cause::ACTIVATION);
   }
 }
 
@@ -323,9 +323,9 @@ void VideoApp::show_playback() {
     if (this->preview and this->preview->get_parent() == this->center) {
       this->center->remove(this->preview);
     }
-    this->center->add(this->view, tui::BorderLayout::CENTER);
+    this->center->add(this->view, BorderLayout::CENTER);
     this->showing_preview = false;
-    this->view->request_focus(tui::FocusEvent::Cause::ACTIVATION);
+    this->view->request_focus(FocusEvent::Cause::ACTIVATION);
   }
 }
 
@@ -357,7 +357,7 @@ bool VideoApp::start_recording() {
   if (this->recording) {
     return true;
   }
-  if (not tui::camera::Camera::is_available()) {
+  if (not camera::Camera::is_available()) {
     this->show_error("camera support was not compiled in");
     return false;
   }
@@ -371,7 +371,7 @@ bool VideoApp::start_recording() {
   auto const output = std::filesystem::temp_directory_path() /
                       ("tui++video-" + std::to_string(stamp) + ".mkv");
 
-  this->recorder = std::make_unique<tui::camera::CameraRecorder>();
+  this->recorder = std::make_unique<camera::CameraRecorder>();
   this->recorder->set_preview_format(this->preview_width, this->preview_color_bits);
   if (not this->recorder->start(this->camera_device, output)) {
     this->show_error(this->recorder->get_error());
@@ -387,9 +387,9 @@ bool VideoApp::start_recording() {
   this->saved_repaint_interval = screen.get_repaint_interval();
   screen.set_repaint_interval(std::chrono::milliseconds::zero());
   this->record_timer->start();
-  this->status->set_text(tui::StatusBar::Slot::START, output.filename().string());
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "");
-  this->status->set_text(tui::StatusBar::Slot::END, "");
+  this->status->set_text(StatusBar::Slot::START, output.filename().string());
+  this->status->set_text(StatusBar::Slot::CENTER, "");
+  this->status->set_text(StatusBar::Slot::END, "");
   if (not this->recorder->get_warning().empty()) {
     this->show_info(this->recorder->get_warning());
   }
@@ -431,8 +431,8 @@ void VideoApp::tick_recording() {
     auto text = std::array<char, 64> { };
     std::snprintf(text.data(), text.size(), "Recording %.1f / %.1f s", elapsed,
                   MAX_RECORD_SECONDS);
-    this->status->set_text(tui::StatusBar::Slot::CENTER, text.data());
-    this->status->set_text(tui::StatusBar::Slot::END, age.data());
+    this->status->set_text(StatusBar::Slot::CENTER, text.data());
+    this->status->set_text(StatusBar::Slot::END, age.data());
   }
   if (elapsed >= MAX_RECORD_SECONDS) {
     this->stop_recording();
@@ -456,8 +456,8 @@ void VideoApp::stop_recording() {
     error = this->recorder->get_error();
     warning = this->recorder->get_warning();
   }
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "");
-  this->status->set_text(tui::StatusBar::Slot::END, "");
+  this->status->set_text(StatusBar::Slot::CENTER, "");
+  this->status->set_text(StatusBar::Slot::END, "");
 
   auto const output = this->current_file;
   auto size_error = std::error_code { };
@@ -482,8 +482,8 @@ void VideoApp::stop_recording() {
   this->syncing_progress = false;
   this->progress->set_enabled(true);
   this->play_timer->start();
-  this->status->set_text(tui::StatusBar::Slot::START, output.filename().string());
-  this->status->set_text(tui::StatusBar::Slot::END, format_seconds(this->view->get_duration()));
+  this->status->set_text(StatusBar::Slot::START, output.filename().string());
+  this->status->set_text(StatusBar::Slot::END, format_seconds(this->view->get_duration()));
   this->update_play_button();
   if (not error.empty()) {
     this->show_error(error);
@@ -505,8 +505,8 @@ void VideoApp::set_recording_ui(bool recording) {
     return;
   }
   this->record_button->set_text(recording ? "Stop" : "Record");
-  this->record_button->set_icon(std::make_shared<tui::SymbolIcon>(
-      recording ? tui::Symbols::SQUARE_SOLID : tui::Symbols::CIRCLE_BLACK));
+  this->record_button->set_icon(std::make_shared<SymbolIcon>(
+      recording ? Symbols::SQUARE_SOLID : Symbols::CIRCLE_BLACK));
   this->record_button->set_tool_tip_text(recording ? "Stop recording" : "Start recording");
   if (this->open_button) {
     this->open_button->set_enabled(not recording);
@@ -527,13 +527,13 @@ void VideoApp::toggle_play_pause() {
     return;
   }
   auto const state = this->view->get_state();
-  if (state == tui::VideoView::State::PLAYING) {
+  if (state == VideoView::State::PLAYING) {
     this->view->pause();
     this->play_timer->stop();
     this->update_play_button();
-    this->status->set_text(tui::StatusBar::Slot::END, "paused");
-  } else if (state == tui::VideoView::State::PAUSED or
-             state == tui::VideoView::State::ENDED) {
+    this->status->set_text(StatusBar::Slot::END, "paused");
+  } else if (state == VideoView::State::PAUSED or
+             state == VideoView::State::ENDED) {
     this->view->play();
     this->play_timer->start();
     this->update_play_button();
@@ -544,11 +544,11 @@ void VideoApp::stop_playback() {
   if (not this->view or this->recording) {
     return;
   }
-  if (this->view->get_state() == tui::VideoView::State::CLOSED or
-      this->view->get_state() == tui::VideoView::State::ERROR) {
+  if (this->view->get_state() == VideoView::State::CLOSED or
+      this->view->get_state() == VideoView::State::ERROR) {
     return;
   }
-  if (this->view->get_state() == tui::VideoView::State::ENDED) {
+  if (this->view->get_state() == VideoView::State::ENDED) {
     // seek() re-arms an ended view as playing; pause after it so Stop really
     // lands on the first frame.
     this->view->seek(0);
@@ -561,7 +561,7 @@ void VideoApp::stop_playback() {
   this->syncing_progress = true;
   this->progress->set_value(0);
   this->syncing_progress = false;
-  this->status->set_text(tui::StatusBar::Slot::END, "0.0 s");
+  this->status->set_text(StatusBar::Slot::END, "0.0 s");
   this->update_play_button();
 }
 
@@ -570,19 +570,19 @@ void VideoApp::tick_playback() {
     return;
   }
   auto const state = this->view->get_state();
-  if (state == tui::VideoView::State::PLAYING) {
+  if (state == VideoView::State::PLAYING) {
     auto const position = this->view->get_position();
     auto const duration = this->view->get_duration();
     this->syncing_progress = true;
     this->progress->set_value(int(position * 1000.0));
     this->syncing_progress = false;
-    this->status->set_text(tui::StatusBar::Slot::END, format_position(position, duration));
-  } else if (state == tui::VideoView::State::ENDED) {
+    this->status->set_text(StatusBar::Slot::END, format_position(position, duration));
+  } else if (state == VideoView::State::ENDED) {
     this->play_timer->stop();
-    this->status->set_text(tui::StatusBar::Slot::END, "ended");
+    this->status->set_text(StatusBar::Slot::END, "ended");
     this->update_play_button();
-  } else if (state == tui::VideoView::State::CLOSED or
-             state == tui::VideoView::State::ERROR) {
+  } else if (state == VideoView::State::CLOSED or
+             state == VideoView::State::ERROR) {
     this->play_timer->stop();
     this->update_play_button();
   }
@@ -593,10 +593,10 @@ void VideoApp::update_play_button() {
     return;
   }
   auto const state = this->view->get_state();
-  auto const has_video = state != tui::VideoView::State::CLOSED and
-                         state != tui::VideoView::State::ERROR;
+  auto const has_video = state != VideoView::State::CLOSED and
+                         state != VideoView::State::ERROR;
   this->play_button->set_enabled(has_video and not this->recording);
-  this->play_button->set_text(state == tui::VideoView::State::PLAYING ? "Pause" : "Play");
+  this->play_button->set_text(state == VideoView::State::PLAYING ? "Pause" : "Play");
   if (this->stop_button) {
     this->stop_button->set_enabled(has_video and not this->recording);
   }
@@ -609,13 +609,13 @@ void VideoApp::choose_file() {
   if (this->recording) {
     return;
   }
-  auto options = tui::FileChooser::Options { };
-  options.filters.push_back(tui::FileChooser::Filter {
+  auto options = FileChooser::Options { };
+  options.filters.push_back(FileChooser::Filter {
     "", { "mp4", "mkv", "webm", "avi", "mov", "m4v" } });
   options.recent = { this->last_directory };
   options.favourites = { home_directory() };
 
-  auto picked = tui::FileChooser::show_dialog(this->frame, "Open video", this->last_directory, options);
+  auto picked = FileChooser::show_dialog(this->frame, "Open video", this->last_directory, options);
   if (not picked) {
     return;
   }
@@ -644,22 +644,22 @@ void VideoApp::open_file(std::filesystem::path const &path) {
   this->progress->set_value(0);
   this->syncing_progress = false;
   this->play_timer->start();
-  this->status->set_text(tui::StatusBar::Slot::START, path.filename().string());
-  this->status->set_text(tui::StatusBar::Slot::END, format_seconds(this->view->get_duration()));
+  this->status->set_text(StatusBar::Slot::START, path.filename().string());
+  this->status->set_text(StatusBar::Slot::END, format_seconds(this->view->get_duration()));
   this->update_play_button();
-  this->status->set_text(tui::StatusBar::Slot::CENTER, "");
+  this->status->set_text(StatusBar::Slot::CENTER, "");
   this->show_info("Opened " + path.filename().string());
 }
 
 void VideoApp::show_error(std::string const &text) {
   if (this->status) {
-    this->status->set_message(text, tui::StatusBar::Severity::ERROR);
+    this->status->set_message(text, StatusBar::Severity::ERROR);
   }
 }
 
 void VideoApp::show_info(std::string const &text) {
   if (this->status) {
-    this->status->set_message(text, tui::StatusBar::Severity::INFO);
+    this->status->set_message(text, StatusBar::Severity::INFO);
   }
 }
 

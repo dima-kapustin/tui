@@ -25,7 +25,7 @@
 
 using namespace tui;
 
-namespace demo {
+namespace tui::demo {
 
 class FontTestPanel: public Component {
 public:

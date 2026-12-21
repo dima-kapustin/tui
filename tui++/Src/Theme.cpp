@@ -100,7 +100,7 @@ bool Theme::load_file(std::string_view path) {
 
 void Theme::load_text(std::string_view text) {
   auto scopes = std::vector<std::string> { };
-  auto symbols = Symbols { };
+  auto symbols = SymbolTable { };
   for (auto offset = std::size_t { 0 }; offset <= text.size();) {
     auto end = text.find('\n', offset);
     if (end == std::string_view::npos) {
@@ -135,7 +135,7 @@ void Theme::load_text(std::string_view text) {
           auto key = *type == Symbol::Type::COLOR ? std::string(name) + ".Value" : std::string(name);
           // A concrete border class is part of the value: an inheriting block
           // copies the field and builds the same subclass.
-          if (tui::theme::is_border_type(type_name)) {
+          if (theme::is_border_type(type_name)) {
             put(key + ".Type", std::string(type_name));
           }
           symbols.insert_or_assign(std::string(name), Symbol { *type, std::move(key) });
@@ -161,7 +161,7 @@ void Theme::load_text(std::string_view text) {
             continue;
           }
         }
-        if (name == "Border" and tui::theme::is_border_type(type_name)) {
+        if (name == "Border" and theme::is_border_type(type_name)) {
           // An inline border block names its class in its header:
           // Border: BevelBorder { ... }. The field carries the class into an
           // inheriting block's copy.
@@ -224,12 +224,12 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
   // A block without a class (a legacy `Border { ... }`) is a line border.
   if (has_fields(key)) {
     auto type_name = get<std::string>(field(key, "Type"), "");
-    auto type = type_name.empty() ? tui::theme::border_type("LineBorder") : tui::theme::border_type(type_name);
+    auto type = type_name.empty() ? theme::border_type("LineBorder") : theme::border_type(type_name);
     if (not type) {
       return { };
     }
     switch (type->kind) {
-      case tui::theme::BorderKind::LINE: {
+      case theme::BorderKind::LINE: {
         auto stroke = Stroke::LIGHT;
         auto stroke_key = field(key, "Stroke");
         if (is_none(stroke_key)) {
@@ -249,9 +249,9 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
         auto rounded = get<bool>(field(key, "Rounded"), false);
         return make_shared_resource<LineBorder>(stroke, get<std::optional<Color>>(field(key, "Color")), get<std::optional<Color>>(field(key, "BackgroundColor")), rounded);
       }
-      case tui::theme::BorderKind::BEVEL: {
+      case theme::BorderKind::BEVEL: {
         auto bevel_type = BevelBorder::RAISED;
-        auto bevel_name = get<std::string>(field(key, "BevelType"), std::string(tui::theme::border_field_default(*type, "BevelType")));
+        auto bevel_name = get<std::string>(field(key, "BevelType"), std::string(theme::border_field_default(*type, "BevelType")));
         if (bevel_name == "LOWERED") {
           bevel_type = BevelBorder::LOWERED;
         } else if (bevel_name != "RAISED") {
@@ -263,9 +263,9 @@ std::shared_ptr<Border> Theme::get_border(std::string_view const &key) {
         auto shadow_inner = shadow.transform([](Color const &color) { return color.brighter(); });
         return make_shared_resource<BevelBorder>(bevel_type, highlight_outer, highlight, shadow, shadow_inner);
       }
-      case tui::theme::BorderKind::ETCHED: {
+      case theme::BorderKind::ETCHED: {
         auto etch_type = EtchedBorder::LOWERED;
-        auto etch_name = get<std::string>(field(key, "EtchType"), std::string(tui::theme::border_field_default(*type, "EtchType")));
+        auto etch_name = get<std::string>(field(key, "EtchType"), std::string(theme::border_field_default(*type, "EtchType")));
         if (etch_name == "RAISED") {
           etch_type = EtchedBorder::RAISED;
         } else if (etch_name != "LOWERED") {
@@ -350,13 +350,13 @@ std::optional<Theme::Symbol::Type> Theme::symbol_type(std::string_view name) {
   if (name == "Color") {
     return Symbol::Type::COLOR;
   }
-  if (tui::theme::is_border_type(name)) {
+  if (theme::is_border_type(name)) {
     return Symbol::Type::BORDER;
   }
   return std::nullopt;
 }
 
-void Theme::set_from_text(std::string key, std::string_view value, Symbols const &symbols) {
+void Theme::set_from_text(std::string key, std::string_view value, SymbolTable const &symbols) {
   if (auto symbol = symbols.find(std::string(value)); symbol != symbols.end()) {
     switch (symbol->second.type) {
       case Symbol::Type::FONT:

@@ -8,6 +8,12 @@
 //
 // The interactive demos live in the tui++demo browser; the font tools run as
 // its Symbols and Sixel font pages.
+//
+// Run the pack by hand with stdout piped or redirected: the text screen takes
+// its geometry from the console on stdout, and the paint suites assume the
+// 80x24 fallback a non-console stdout selects. stderr keeps the failure
+// diagnostics; piping stdout (`... | cat`) also keeps the PASS lines visible.
+// The build's regression targets capture stdout already, so they need none.
 
 #include <tui++/Clipboard.h>
 #include <tui++/KeyStroke.h>
@@ -15,6 +21,8 @@
 
 #include <cstdio>
 #include <string_view>
+
+using namespace tui;
 
 void test_utf8();
 void test_Env();
@@ -134,11 +142,11 @@ int main(int argc, char *argv[]) {
 
   // Every suite runs on each build; a copy must not replace the developer's
   // OS clipboard with test strings. The tests assert the in-process store.
-  tui::Clipboard::set_system_enabled(false);
+  Clipboard::set_system_enabled(false);
 
   // The tests decode truecolor SGR, so the environment's TERM/COLORTERM must
   // not change the text screen's depth under them.
-  tui::terminal.set_color_depth(tui::Terminal::ColorDepth::TRUECOLOR);
+  terminal.set_color_depth(Terminal::ColorDepth::TRUECOLOR);
 
   test_utf8();
   test_Env();

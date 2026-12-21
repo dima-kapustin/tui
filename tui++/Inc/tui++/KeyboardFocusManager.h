@@ -39,8 +39,8 @@ class KeyboardFocusManager: public Object {
 public:
   // The enum lives in its own header so Component.h can name it without this
   // class; the alias and using enum keep the old spellings valid.
-  using FocusTraversalKeys = tui::FocusTraversalKeys;
-  using enum tui::FocusTraversalKeys;
+  using FocusTraversalKeys = FocusTraversalKeys;
+  using enum FocusTraversalKeys;
 
   static inline std::shared_ptr<KeyboardFocusManager> single = std::make_shared<KeyboardFocusManager>();
 
