@@ -2,11 +2,13 @@
 
 #include <tui++/RootPane.h>
 #include <tui++/Shadow.h>
+#include <tui++/Timer.h>
 #include <tui++/WindowMouseEventDispatcher.h>
 #include <tui++/KeyboardFocusManager.h>
 
 #include <tui++/event/WindowEvent.h>
 
+#include <chrono>
 #include <optional>
 #include <string_view>
 
@@ -62,6 +64,18 @@ class Window: public ComponentExtension<Component, WindowEvent>, public RootPane
   // The window's drop shadow, installed from the theme by its kind (see
   // get_shadow_key) and overridable per window (set_shadow).
   Property<std::optional<Shadow>> shadow { this, "Shadow" };
+
+  // The attention flash: `flash_on` is the lit phase RootPaneUI::paint_flash
+  // tints the window with, and `flash_ticks` counts the phases left to toggle.
+  // The defaults fall back to the theme's Window.Flash* keys, which a scoped
+  // block (Dialog { ... }) can override per window kind.
+  constexpr static int FLASH_PERIOD = 100;
+  constexpr static int FLASH_PULSES = 2;
+  bool flash_on = false;
+  int flash_ticks = 0;
+  Timer flash_timer { std::chrono::milliseconds { FLASH_PERIOD }, [this] {
+                       flash_tick();
+                     } };
 
   std::weak_ptr<Component> temporary_lost_component;
 
@@ -206,6 +220,19 @@ public:
   // not allow closing ignores the call.
   void close();
 
+  // Flashes the window to draw attention to it: while it pulses the window
+  // tints towards "Window.FlashColor" by "Window.FlashOpacity" and returns to
+  // its normal face. "Window.FlashPeriod" (milliseconds per phase) and
+  // "Window.FlashPulses" shape the timing; a Dialog block can override them
+  // for dialogs. A press on a window a modal dialog blocks flashes that
+  // dialog. A hidden window ignores it.
+  void flash();
+
+  // True while the flash is in its lit phase.
+  bool is_flashing() const {
+    return this->flash_on;
+  }
+
   // Moves and resizes the window, damaging the area it left and the area it
   // took (a window has no parent that would repaint it, so Component::set_bounds
   // alone would leave the old cells on screen).
@@ -315,6 +342,9 @@ private:
   // The chrome (title, controls, grip) reads the window's state, so a change to
   // one of the flags repaints the root pane's chrome.
   void chrome_changed();
+
+  void flash_tick();
+  void stop_flash();
 
   std::shared_ptr<Component> get_temporary_lost_component() const {
     return this->temporary_lost_component.lock();

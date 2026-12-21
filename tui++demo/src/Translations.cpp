@@ -70,8 +70,10 @@ void install_translations() {
 
     // The dialog contents.
     { "The comment line:", "Die Kommentarzeile:", "La ligne de commentaire :", "Строка комментария:", "注释行：" },
+    { "Click outside to flash.", "Außerhalb klicken zum Blinken.", "Cliquez en dehors pour clignoter.", "Щёлкните снаружи, чтобы мигнуть.", "点击外部即可闪烁。" },
     { "OK", "OK", "OK", "ОК", "确定" },
     { "Cancel", "Abbrechen", "Annuler", "Отмена", "取消" },
+    { "Flash", "Blinken", "Clignoter", "Мигнуть", "闪烁" },
     { "The dialog and the frame stay live:",
       "Der Dialog und das Hauptfenster bleiben aktiv:",
       "Le dialogue et la fenêtre restent actifs :",

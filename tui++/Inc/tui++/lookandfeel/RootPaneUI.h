@@ -98,6 +98,11 @@ public:
   // pane's border and children, so the chrome sits in the top border row.
   void paint_chrome(Graphics &g, RootPane const &root_pane) const;
 
+  // Paints the window's attention flash over the root pane, after the chrome:
+  // a tint of the whole window towards the window's "Window.FlashColor"
+  // while it is lit (see Window::flash). Called by RootPane::paint.
+  void paint_flash(Graphics &g, RootPane const &root_pane) const;
+
 protected:
   virtual void install_keyboard_actions();
 

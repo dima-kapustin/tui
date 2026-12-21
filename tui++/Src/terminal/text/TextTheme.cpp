@@ -252,6 +252,15 @@ void TextTheme::init_component_defaults() {
   put("Switch.TrackWidth", 3);
   put("Switch.Margin", make_resource<Insets>(0, 1, 0, 1));
 
+  // The attention flash any window can run (see Window::flash): while it
+  // pulses the window's colors shift towards FlashColor by FlashOpacity;
+  // FlashPeriod is the milliseconds per phase and FlashPulses the lit pulses.
+  // A Dialog block may override them for dialogs alone.
+  put("Window.FlashColor", textHighlight.value_or(Color { 0, 0, 0x80 }));
+  put("Window.FlashOpacity", 0.35);
+  put("Window.FlashPeriod", 100);
+  put("Window.FlashPulses", 2);
+
   // The dialogs: an opaque face on the system control colors and a double-line
   // box, so a dialog reads as a window of its own over the frame it shades
   // (the theme defines "Dialog.Shadow" below). The layout keeps the content

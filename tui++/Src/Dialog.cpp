@@ -129,6 +129,12 @@ bool Dialog::blocks(const std::shared_ptr<Window> &window) const {
     return false;
   }
 
+  if (not window) {
+    // No window is under the pointer: the press is on the screen background,
+    // which a modal dialog stands over as well.
+    return true;
+  }
+
   if (window.get() == this) {
     // A modal dialog does not block itself.
     return false;

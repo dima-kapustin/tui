@@ -45,6 +45,11 @@ constexpr int EAST = 2;
 constexpr int NORTH = 4;
 constexpr int SOUTH = 8;
 
+// The default flash shifts the window's colors a third of the way to the
+// flash color: enough to read as a pulse, not so much that the content is
+// lost while lit.
+constexpr double FLASH_OPACITY = 0.35;
+
 struct PaintPair {
   Color background;
   Color foreground;
@@ -416,6 +421,20 @@ void RootPaneUI::paint_chrome(Graphics &g, RootPane const &root_pane) const {
     g.draw_string(c.grip_glyph, c.grip.right() - metrics->get_width(c.grip_glyph), c.grip.bottom() - c.line_height);
     g.set_clip_rect(old_clip);
     g.set_background_color(old_background);
+  }
+}
+
+void RootPaneUI::paint_flash(Graphics &g, RootPane const &root_pane) const {
+  auto window = root_pane.get_containing_window();
+  if (not window or not window->is_flashing()) {
+    return;
+  }
+  // The window carries the theme scope (a Dialog block overrides the
+  // Window.Flash* keys), so the lookup goes through it, not the root pane.
+  auto color = LookAndFeel::get<std::optional<Color>>(window.get(), "Window.FlashColor");
+  auto opacity = std::clamp(LookAndFeel::get<double>(window.get(), "Window.FlashOpacity", FLASH_OPACITY), 0.0, 1.0);
+  if (color and opacity > 0) {
+    g.blend_rect(0, 0, root_pane.get_width(), root_pane.get_height(), *color, opacity);
   }
 }
 

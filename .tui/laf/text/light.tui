@@ -76,6 +76,13 @@ TextImage {
     Glyphs: "SAFE"
 }
 
+Window {
+    FlashColor: Primary
+    FlashOpacity: 0.35
+    FlashPeriod: 100
+    FlashPulses: 2
+}
+
 Frame {
     BackgroundColor: Surface
     ForegroundColor: OnSurface
@@ -685,6 +692,7 @@ Dialog {
     ButtonGap: WIDE
     BackgroundColor: SurfaceContainerHigh
     ForegroundColor: OnSurface
+    FlashColor: Warning
     Border {
         Stroke: DOUBLE
         Color: Outline

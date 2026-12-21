@@ -477,6 +477,12 @@ void test_example_theme_file() {
   // The standard dialog buttons are spaced by a unit-less theme value; the
   // button shadows are off by default while the floating windows keep theirs.
   assert((theme->get<std::string>("Dialog.ButtonGap") == "WIDE"));
+  assert(theme->get<std::optional<Color>>("Window.FlashColor"));
+  assert(theme->get<std::optional<Color>>("Dialog.FlashColor"));
+  assert(theme->get<std::optional<Color>>("Dialog.FlashColor") != theme->get<std::optional<Color>>("Window.FlashColor"));
+  assert(theme->get<double>("Window.FlashOpacity") == 0.35);
+  assert(theme->get<int>("Window.FlashPeriod") == 100);
+  assert(theme->get<int>("Window.FlashPulses") == 2);
   assert(not theme->get<std::optional<Shadow>>("DropDownButton.Shadow"));
   assert(theme->get_border("PopupMenu.Border"));
   assert(theme->get_border("ToolTip.Border"));
@@ -669,6 +675,12 @@ void test_example_sixel_theme_file() {
     assert(theme->get<int>("TextAntialiasing") == 16);
     assert(not theme->get<std::optional<Shadow>>("Button.Shadow"));
     assert((theme->get<std::string>("Dialog.ButtonGap") == "WIDE"));
+    assert(theme->get<std::optional<Color>>("Window.FlashColor"));
+    assert(theme->get<std::optional<Color>>("Dialog.FlashColor"));
+    assert(theme->get<std::optional<Color>>("Dialog.FlashColor") != theme->get<std::optional<Color>>("Window.FlashColor"));
+    assert(theme->get<double>("Window.FlashOpacity") == 0.35);
+    assert(theme->get<int>("Window.FlashPeriod") == 100);
+    assert(theme->get<int>("Window.FlashPulses") == 2);
     assert(theme->get<std::optional<Color>>("Slider.TrackColor"));
     assert(theme->get<std::optional<Color>>("Slider.ThumbColor"));
     assert(theme->get<std::optional<Color>>("LevelBar.TrackColor"));
@@ -816,6 +828,8 @@ void test_theme_palette_matches_across_backends() {
       "SplitPane.Pane.FocusedTitleBackgroundColor",
       "ColorChooser.BackgroundColor",
       "Dialog.BackgroundColor",
+      "Dialog.FlashColor",
+      "Window.FlashColor",
       "Switch.TrackSelectedColor",
       "Slider.ThumbColor",
       "LevelBar.LevelColor",
@@ -913,6 +927,11 @@ void test_theme_text_install() {
   assert(laf::LookAndFeel::get<std::optional<Shadow>>("PopupWindow.Shadow"));
   // A field without a hint theme still paints a hint in a muted color.
   assert(laf::LookAndFeel::get<std::optional<Color>>("TextField.PlaceholderColor").has_value());
+  // The attention flash keys have built-in defaults.
+  assert(laf::LookAndFeel::get<std::optional<Color>>("Window.FlashColor").has_value());
+  assert(laf::LookAndFeel::get<double>("Window.FlashOpacity") == 0.35);
+  assert(laf::LookAndFeel::get<int>("Window.FlashPeriod") == 100);
+  assert(laf::LookAndFeel::get<int>("Window.FlashPulses") == 2);
 
   laf->load_theme_text(R"(
 Button {
@@ -1114,6 +1133,36 @@ void test_sixel_theme_metrics() {
   assert(not installed->get_border("Frame.Border"));
 }
 
+// A Dialog block in the theme overrides the Window.Flash* keys for dialogs
+// alone; a key the Dialog block leaves out falls back to the Window one.
+void test_dialog_flash_scope() {
+  auto laf = screen.get_look_and_feel();
+  assert(laf->load_theme({}));
+  laf->load_theme_text(R"(
+Window {
+    FlashColor: #112233
+    FlashOpacity: 0.25
+    FlashPeriod: 40
+    FlashPulses: 3
+}
+Dialog {
+    FlashColor: #445566
+    FlashPeriod: 60
+}
+)");
+
+  auto frame = make_component<Frame>();
+  auto dialog = make_component<Dialog>(frame, "Dialog", Dialog::ModalityType::MODELESS);
+  assert((laf::LookAndFeel::get<std::optional<Color>>(frame.get(), "Window.FlashColor") == Color { 0x11, 0x22, 0x33 }));
+  assert((laf::LookAndFeel::get<std::optional<Color>>(dialog.get(), "Window.FlashColor") == Color { 0x44, 0x55, 0x66 }));
+  assert(laf::LookAndFeel::get<double>(dialog.get(), "Window.FlashOpacity", 0.0) == 0.25);
+  assert(laf::LookAndFeel::get<int>(dialog.get(), "Window.FlashPeriod", 0) == 60);
+  assert(laf::LookAndFeel::get<int>(dialog.get(), "Window.FlashPulses", 0) == 3);
+  // The dialog's own keys still resolve under the scope.
+  assert(dialog->get_background_color().has_value());
+  assert(laf->load_theme({}));
+}
+
 }
 
 void test_Theme() {
@@ -1135,6 +1184,7 @@ void test_Theme() {
   test_theme_switch();
   test_theme_switch_on_a_frame();
   test_theme_scope();
+  test_dialog_flash_scope();
   test_sixel_theme_metrics();
   std::fprintf(stderr, "test_Theme: ok\n");
 }

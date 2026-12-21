@@ -93,7 +93,7 @@ std::vector<std::string> group_description(WidgetGroup group) {
   case WidgetGroup::SWITCH_BUTTON:
     return { "A rounded switch and a shadowed button side by side." };
   case WidgetGroup::DIALOGS:
-    return { "Modal and modeless dialogs owned by the frame;", "the status row tracks the state they edit." };
+    return { "Modal and modeless dialogs owned by the frame; clicking outside the", "modal one flashes it. The status row tracks the state they edit." };
   }
   return { };
 }
@@ -465,12 +465,15 @@ protected:
     auto edit_field = make_component<TextField>("", 34);
     edit_field->set_placeholder("type here");
     edit_content->add(edit_field);
+    edit_content->add(make_component<TextLine>(std::vector<std::string> { "Click outside to flash." }));
     auto edit_buttons = make_component<Panel>();
     edit_buttons->set_layout(std::make_shared<FlowLayout>(FlowLayout::LEFT, 2, 0));
     auto edit_ok = make_component<Button>("OK");
     auto edit_cancel = make_component<Button>("Cancel");
+    auto edit_flash = make_component<Button>("Flash");
     edit_buttons->add(edit_ok);
     edit_buttons->add(edit_cancel);
+    edit_buttons->add(edit_flash);
     edit_content->add(edit_buttons);
     edit_dialog->add(edit_content);
     edit_dialog->get_root_pane()->set_default_dutton(edit_ok);
@@ -484,6 +487,11 @@ protected:
     edit_cancel->add_listener([weak_edit_dialog](ActionEvent &) {
       if (auto dialog = weak_edit_dialog.lock()) {
         dialog->set_visible(false);
+      }
+    });
+    edit_flash->add_listener([weak_edit_dialog](ActionEvent &) {
+      if (auto dialog = weak_edit_dialog.lock()) {
+        dialog->flash();
       }
     });
     edit_dialog->add_listener([weak_edit_dialog](KeyEvent &e) {

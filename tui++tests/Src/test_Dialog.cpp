@@ -26,8 +26,10 @@
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
+#include <tui++/util/PaintSnapshot.h>
 
 #include <chrono>
 #include <cstdio>
@@ -36,6 +38,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
 
 using namespace tui;
 
@@ -262,14 +265,24 @@ static void test_application_modal_dialog() {
     CHECK(not modal->is_modal_blocked());
     CHECK(modal->is_focused());
 
-    // A press on the frame is swallowed whole: the component under the
-    // pointer does not see any of it.
-    click(frame, frame->get_width() / 2, frame->get_height() - 2);
-    CHECK(presses == 0);
+    // The screen background belongs to the modal dialog too.
+    CHECK(screen.get_modal_blocker(nullptr) == modal);
+
+    // A press inside the dialog is the dialog's own and does not flash it.
+    click(modal, modal->get_width() / 2, modal->get_height() / 2);
+    CHECK(not modal->is_flashing());
 
     // A key aimed at the frame is swallowed too, even though the running
-    // terminal posts keys to the focused window (the modal dialog).
+    // terminal posts keys to the focused window (the modal dialog). A key is
+    // not a click, so it does not flash the dialog either.
     CHECK(dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_BACK_SPACE)->consumed);
+    CHECK(not modal->is_flashing());
+
+    // A press on the frame is swallowed whole: the component under the
+    // pointer does not see any of it, and the modal dialog flashes.
+    click(frame, frame->get_width() / 2, frame->get_height() - 2);
+    CHECK(presses == 0);
+    CHECK(modal->is_flashing());
 
     // The frame cannot take the focus back while the modal dialog is up.
     field->request_input_focus();
@@ -308,6 +321,7 @@ static void test_application_modal_dialog() {
   pump();
 
   CHECK(not modal->is_showing());
+  CHECK(not modal->is_flashing());
   CHECK(not frame->is_modal_blocked());
   CHECK(presses == 0);
   CHECK(frame->is_focused());
@@ -358,6 +372,14 @@ static void test_document_modality() {
     CHECK(frame->is_modal_blocked());
     CHECK(frame->get_modal_blocker() == dialog);
     CHECK(not other_frame->is_modal_blocked());
+    CHECK(screen.get_modal_blocker(nullptr) == dialog);
+
+    // A press on another document's frame is allowed and does not flash the
+    // dialog; a press on the blocked frame does.
+    click(other_frame, other_frame->get_width() / 2, other_frame->get_height() / 2);
+    CHECK(not dialog->is_flashing());
+    click(frame, frame->get_width() / 2, frame->get_height() - 2);
+    CHECK(dialog->is_flashing());
 
     dialog->set_visible(false);
     probe->stop();
@@ -445,10 +467,18 @@ static void test_modal_event_pump() {
   // pump is the only thing running).
   screen.post<KeyEvent>(dialog, KeyEvent::KEY_PRESSED, KeyEvent::VK_SPACE, InputEvent::NO_MODIFIERS);
 
-  // A timer inside the pump closes the dialog after one turn.
+  // A press that lands on no window -- the screen background -- is outside
+  // the modal dialog too: the nested pump dispatches it to the screen, which
+  // flashes the dialog as it does for a press on a blocked window.
+  screen.post<MousePressEvent>(std::shared_ptr<Component> { }, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, 60, 20, false);
+
+  // A timer inside the pump observes the flash and closes the dialog after
+  // one turn.
   auto started = std::chrono::steady_clock::now();
+  auto saw_flash = false;
   auto closer = std::shared_ptr<Timer> { };
-  closer = std::make_shared<Timer>(std::chrono::milliseconds { 1 }, [dialog, &closer] {
+  closer = std::make_shared<Timer>(std::chrono::milliseconds { 1 }, [dialog, &closer, &saw_flash] {
+    saw_flash = dialog->is_flashing();
     dialog->set_visible(false);
     closer->stop();
   });
@@ -460,6 +490,7 @@ static void test_modal_event_pump() {
   CHECK(not dialog->is_showing());
   CHECK(elapsed >= std::chrono::milliseconds { 1 });
   CHECK(keys.size() == 1 and keys.front() == KeyEvent::VK_SPACE and "the nested pump dispatches the queued key");
+  CHECK(saw_flash and "a press on no window flashes the modal dialog");
 
   // The queued key was consumed by the dialog, not by the frame's field.
   pump();
@@ -531,6 +562,94 @@ static void test_dialog_paints_at_its_own_place() {
   pump();
   frame->set_visible(false);
   drain();
+}
+
+// The attention flash: a visible dialog flashes for two lit pulses, the timer
+// toggles the phase and stops on its own, and hiding the dialog stops a
+// flash in progress.
+static void test_dialog_flash() {
+  terminal.set_type("text");
+  drain();
+  auto frame = make_frame();
+
+  constexpr auto dialog_color = Color { 40, 80, 120 };
+  auto dialog = make_component<Dialog>(frame, "Flash", Dialog::ModalityType::MODELESS);
+  dialog->set_background_color(dialog_color);
+  auto content = make_component<Panel>();
+  content->set_preferred_size(Dimension { 20, 4 });
+  dialog->add(content);
+  dialog->pack();
+  dialog->set_location(20, 4);
+  dialog->set_visible(true);
+  pump();
+
+  auto bounds = dialog->get_bounds();
+  auto center = Point { bounds.x + bounds.width / 2, bounds.y + bounds.height / 2 };
+  auto cell = [&] {
+    auto snapshot = util::PaintSnapshot::capture(screen.get_size());
+    return snapshot.at(center.x, center.y);
+  };
+  auto flash_color = laf::LookAndFeel::get<std::optional<Color>>(dialog.get(), "Window.FlashColor");
+  CHECK(flash_color.has_value());
+  auto toward = [](uint8_t from, uint8_t to, uint8_t at) {
+    return from == to ? at == from : (from < to ? from <= at and at <= to : to <= at and at <= from);
+  };
+
+  auto normal = cell();
+  CHECK(normal.background == dialog_color);
+
+  dialog->flash();
+  CHECK(dialog->is_flashing());
+  auto lit = cell();
+  CHECK(lit.background.has_value());
+  CHECK(*lit.background != normal.background);
+  CHECK(toward(dialog_color.red(), flash_color->red(), lit.background->red()));
+  CHECK(toward(dialog_color.green(), flash_color->green(), lit.background->green()));
+  CHECK(toward(dialog_color.blue(), flash_color->blue(), lit.background->blue()));
+
+  // The timer toggles the phase each period: off, on, then off and stopped.
+  auto tick = [&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds { 120 });
+    screen.run_pending_timers();
+    drain();
+  };
+  tick();
+  CHECK(not dialog->is_flashing());
+  CHECK(cell().background == normal.background);
+  tick();
+  CHECK(dialog->is_flashing());
+  CHECK(cell().background == lit.background);
+  tick();
+  CHECK(not dialog->is_flashing());
+  CHECK(cell().background == normal.background);
+
+  // A press on the frame is allowed for a modeless dialog and does not flash
+  // it: only a modal dialog answers a blocked press.
+  click(frame, frame->get_width() / 2, frame->get_height() - 2);
+  CHECK(not dialog->is_flashing());
+
+  // Hiding a lit dialog stops the flash, and a hidden dialog ignores flash().
+  dialog->flash();
+  CHECK(dialog->is_flashing());
+  dialog->set_visible(false);
+  pump();
+  CHECK(not dialog->is_flashing());
+  dialog->flash();
+  CHECK(not dialog->is_flashing());
+
+  // Any window flashes, not only a dialog: the frame's face tints too and
+  // hiding it stops the flash.
+  auto frame_cell = [&] {
+    auto snapshot = util::PaintSnapshot::capture(screen.get_size());
+    return snapshot.at(1, 1).background;
+  };
+  auto frame_normal = frame_cell();
+  frame->flash();
+  CHECK(frame->is_flashing());
+  CHECK(frame_cell() != frame_normal);
+  frame->set_visible(false);
+  drain();
+  CHECK(not frame->is_flashing());
 }
 
 static void test_dialog_buttons_and_caption() {
@@ -681,6 +800,7 @@ void test_Dialog() {
   test_document_modality();
   test_modal_event_pump();
   test_dialog_paints_at_its_own_place();
+  test_dialog_flash();
   test_dialog_buttons_and_caption();
   test_dialog_close_paths();
   std::fprintf(stderr, "test_Dialog: ok\n");

@@ -410,6 +410,8 @@ void SixelTheme::init() {
   clear_border("ColorChooser.Border");
   put("ColorChooser.CornerRadius", 8);
 
+  color("Window.FlashColor", Primary);
+
   put("Dialog.ButtonGap", std::string("WIDE"));
   color("Dialog.BackgroundColor", SurfaceContainerHigh);
   color("Dialog.ForegroundColor", OnSurface);

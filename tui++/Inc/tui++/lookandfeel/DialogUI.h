@@ -15,6 +15,12 @@ public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override {
     ComponentUI::install_ui(c);
 
+    // A theme nests the dialog's overrides under Dialog { ... }: the scope lets
+    // a Dialog block replace the window's keys for this dialog alone (a
+    // Dialog.FlashColor over Window.FlashColor) while the dialog's own keys
+    // stay reachable after the scope prefix.
+    c->set_client_property(LookAndFeel::SCOPE_PROPERTY, std::string("Dialog"));
+
     // A window is opaque when it has a background color (Window::is_opaque);
     // installing one gives the dialog a face of its own instead of letting
     // the windows below show through it, which is what makes the shadow and

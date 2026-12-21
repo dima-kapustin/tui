@@ -77,8 +77,9 @@ public:
   std::shared_ptr<TextMetrics> get_title_metrics() const;
 
   // Paints the window chrome (title, close/maximize controls, corner grip)
-  // after the root pane's border and children: the chrome's strip occupies the
-  // top border row and the content panes sit below it.
+  // and the attention flash after the root pane's border and children: the
+  // chrome's strip occupies the top border row and the content panes sit
+  // below it.
   virtual void paint(Graphics &g) override;
 
   std::shared_ptr<laf::RootPaneUI> get_ui() const;

@@ -47,7 +47,12 @@ void Window::dispatch_event(Event &e) {
   // blocked (see Dialog::blocks), so the input reaches the modal dialog and
   // whatever it opens.
   if ((MOUSE_EVENT_MASK & e.id) or (KEY_EVENT_MASK & e.id)) {
-    if (is_modal_blocked()) {
+    if (auto blocker = get_modal_blocker()) {
+      // A press on a window the dialog blocks is a click outside the modal
+      // dialog: the dialog flashes so the click does not just disappear.
+      if (auto press = dynamic_cast<MousePressEvent*>(&e); press and press->id == MousePressEvent::MOUSE_PRESSED) {
+        blocker->flash();
+      }
       e.consume();
       return;
     }
@@ -313,6 +318,7 @@ void Window::show() {
     to_front();
   } else {
     this->before_first_show = false;
+    stop_flash();
     // TODO
     // close_splash_screen();
     // Dialog::check_should_be_blocked(shared_from_this());
@@ -333,6 +339,8 @@ void Window::hide() {
 }
 
 void Window::hide_impl() {
+  stop_flash();
+
   // The screen keeps a registered mouse dispatcher alive; once the window is
   // hidden it must not keep observing (or be kept alive by) the screen, and a
   // dispatcher must never outlive the window it points at. unregister() is
@@ -402,6 +410,37 @@ void Window::paint_shadow(Graphics &g) {
   if (auto shadow = get_shadow()) {
     shadow->paint(g, get_bounds());
   }
+}
+
+void Window::flash() {
+  if (not is_showing()) {
+    return;
+  }
+  auto period = std::max(1, laf::LookAndFeel::get<int>(this, "Window.FlashPeriod", FLASH_PERIOD));
+  auto pulses = std::max(1, laf::LookAndFeel::get<int>(this, "Window.FlashPulses", FLASH_PULSES));
+  this->flash_on = true;
+  this->flash_ticks = 2 * pulses - 1;
+  this->flash_timer.set_period(std::chrono::milliseconds { period });
+  this->flash_timer.start();
+  repaint();
+}
+
+void Window::flash_tick() {
+  if (not is_showing()) {
+    stop_flash();
+    return;
+  }
+  this->flash_on = not this->flash_on;
+  if (--this->flash_ticks <= 0) {
+    stop_flash();
+  }
+  repaint();
+}
+
+void Window::stop_flash() {
+  this->flash_timer.stop();
+  this->flash_on = false;
+  this->flash_ticks = 0;
 }
 
 void Window::pack() {

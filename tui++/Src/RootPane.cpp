@@ -151,10 +151,11 @@ Insets RootPane::get_content_insets() const {
 
 void RootPane::paint(Graphics &g) {
   base::paint(g);
-  if (get_window_decoration_style() != NONE) {
-    if (auto ui = get_ui()) {
+  if (auto ui = get_ui()) {
+    if (get_window_decoration_style() != NONE) {
       ui->paint_chrome(g, *this);
     }
+    ui->paint_flash(g, *this);
   }
 }
 

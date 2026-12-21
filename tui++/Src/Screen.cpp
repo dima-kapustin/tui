@@ -355,6 +355,13 @@ void Screen::dispatch_event(Event &event) {
       static_cast<InvocationEvent&>(event).dispatch();
     } else if (auto c = std::dynamic_pointer_cast<Component>(event.source)) {
       c->dispatch_event(event);
+    } else if (event.id == MousePressEvent::MOUSE_PRESSED) {
+      // A press that lands on no window -- the background outside every
+      // window -- is still outside the modal window standing over it, so the
+      // window flashes as it does for a press on a blocked window.
+      if (auto blocker = get_modal_blocker(nullptr)) {
+        blocker->flash();
+      }
     }
   } catch (...) {
     // Name the event/component/focus owner that were live when the handler

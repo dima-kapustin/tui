@@ -31,6 +31,9 @@ class DialogUI;
 //   * TOOLKIT_MODAL     same as APPLICATION_MODAL here (the port has one
 //                       toolkit and one screen).
 //
+// A press on a window a modal dialog blocks -- a click outside its bounds --
+// flashes the dialog (see Window::flash), so the refused click still answers.
+//
 // A modal dialog's own windows -- the popups it opens, the dialogs it owns --
 // are never blocked by it, so a context menu or a combo box dropdown of the
 // dialog keeps working while it is up; the dialog's children are the one
