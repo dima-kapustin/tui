@@ -1620,8 +1620,10 @@ Dimension Component::get_preferred_size() const {
   auto lock = get_tree_lock();
   if (this->layout) {
     this->preferred_cache = this->layout->get_preferred_layout_size(shared_from_this());
+  } else if (this->minimum_size.has_value()) {
+    this->preferred_cache = this->minimum_size.value();
   } else {
-    this->preferred_cache = this->minimum_size;
+    this->preferred_cache = this->minimum_cache;
   }
   return this->preferred_cache.value_or(Dimension { });
 }
@@ -1643,19 +1645,24 @@ Dimension Component::get_minimum_size() const {
     }
   }
 
-  if (not this->flags.is_valid or not this->minimum_size.has_value()) {
+  if (not this->flags.is_valid or not this->minimum_cache.has_value()) {
     auto lock = get_tree_lock();
     if (this->layout) {
-      this->minimum_size = this->layout->get_minimum_layout_size(shared_from_this());
+      this->minimum_cache = this->layout->get_minimum_layout_size(shared_from_this());
     } else {
-      this->minimum_size = this->size;
+      this->minimum_cache = this->size;
     }
   }
-  return this->minimum_size.value_or(Dimension { });
+  return this->minimum_cache.value_or(Dimension { });
 }
 
 void Component::set_minimum_size(std::optional<Dimension> minimum_size) {
   this->minimum_size = std::move(minimum_size);
+  // Setting (or clearing) the explicit size drops the computed caches, so a
+  // cleared minimum is recomputed from the layout and a leaf's preferred size
+  // (which falls back to its minimum) follows the new value.
+  this->minimum_cache.reset();
+  this->preferred_cache.reset();
 }
 
 Dimension Component::get_maximum_size() const {
@@ -1667,20 +1674,21 @@ Dimension Component::get_maximum_size() const {
     }
   }
 
-  if (not this->flags.is_valid or not this->maximum_size.has_value()) {
+  if (not this->flags.is_valid or not this->maximum_cache.has_value()) {
     auto lock = get_tree_lock();
     if (this->layout) {
-      this->maximum_size = this->layout->get_maximum_layout_size(shared_from_this());
+      this->maximum_cache = this->layout->get_maximum_layout_size(shared_from_this());
     } else {
-      this->maximum_size = Dimension::max();
+      this->maximum_cache = Dimension::max();
     }
   }
 
-  return this->maximum_size.value_or(Dimension { });
+  return this->maximum_cache.value_or(Dimension { });
 }
 
 void Component::set_maximum_size(std::optional<Dimension> maximum_size) {
   this->maximum_size = std::move(maximum_size);
+  this->maximum_cache.reset();
 }
 
 static float to_valid_alignment(float value) {

@@ -12,8 +12,7 @@ std::shared_ptr<Component> WindowMouseEventDispatcher::mouse_target(std::shared_
   // it. Hit-test the whole cell around the reported centre: a widget whose
   // pixel box straddles two cells (the sixel layout's margins, borders and
   // shadows are pixel-sized) must stay clickable from either of them.
-  auto cell = screen.get_mouse_cell_size();
-  return window->get_mouse_event_target(Rectangle { x - cell.width / 2, y - cell.height / 2, cell.width, cell.height });
+  return window->get_mouse_event_target(screen.get_mouse_cell({ x, y }));
 }
 
 WindowMouseEventDispatcher::~WindowMouseEventDispatcher() {

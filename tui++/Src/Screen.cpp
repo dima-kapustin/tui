@@ -133,17 +133,23 @@ void Screen::paint(Graphics &g) {
 
 std::shared_ptr<Window> Screen::get_window_at(int x, int y) const {
   std::unique_lock lock(this->windows_mutex);
+  // The pointer is reported as a cell, not a pixel inside it (`x, y` is its
+  // centre; see convert_mouse_point), so hit-test the whole cell the way the
+  // window dispatcher hit-tests components: a window's edge cell whose centre
+  // falls just past it (the pixel layout is not cell-aligned) stays on the
+  // window instead of falling through to the one beneath -- a modal dialog's
+  // grip must resize it, not flash it. On the text screen the cell is one
+  // unit, so this is the point test it always was.
+  auto pointer_cell = get_mouse_cell({ x, y });
   // Windows are painted in list order, so the last one is on top; hit-test
   // from the top down so a popup receives clicks over the window behind it.
-  // contains() takes window-local coordinates, so offset by the window's
-  // screen position.
   for (auto i = this->windows.rbegin(); i != this->windows.rend(); ++i) {
     // A mouse-transparent window (a tooltip) is not part of the hit test: the
     // press that dismisses it belongs to the window beneath.
     if ((*i)->is_mouse_transparent()) {
       continue;
     }
-    if ((*i)->contains(x - (*i)->get_x(), y - (*i)->get_y())) {
+    if ((*i)->get_bounds().intersects(pointer_cell)) {
       return *i;
     }
   }

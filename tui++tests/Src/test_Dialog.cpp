@@ -21,6 +21,7 @@
 #include <tui++/Timer.h>
 
 #include <tui++/BorderLayout.h>
+#include <tui++/BoxLayout.h>
 #include <tui++/border/LineBorder.h>
 #include <tui++/event/Event.h>
 #include <tui++/event/InvocationEvent.h>
@@ -652,6 +653,80 @@ static void test_dialog_flash() {
   CHECK(not frame->is_flashing());
 }
 
+// A modal dialog's own grip resizes it: the press lands on the dialog, which
+// its own modality does not block, so the dialog must resize and not flash.
+static void test_dialog_modal_resize() {
+  terminal.set_type("text");
+  drain();
+  auto frame = make_frame();
+
+  auto dialog = make_component<Dialog>(frame, "Resizable", Dialog::ModalityType::APPLICATION_MODAL);
+  auto content = make_component<Panel>();
+  content->set_layout(std::make_shared<BoxLayout>(content.get(), BoxLayout::Y));
+  auto field = make_component<TextField>("", 34);
+  content->add(field);
+  dialog->add(content);
+
+  // Lay the field out wide before the dialog is packed again, the state a
+  // window is left in when the content's metrics change: the leaf's minimum
+  // is its current size, so the layout's cached requirements must be dropped
+  // or the packed dialog keeps the old width as its minimum and the first
+  // grip drag jumps back to it.
+  dialog->set_size({ 120, 16 });
+  dialog->validate();
+  CHECK(field->get_width() > 80);
+  content->invalidate();
+  dialog->pack();
+  dialog->set_location_relative_to(frame);
+  auto size = dialog->get_size();
+  CHECK(size.width < 120);
+  auto minimum = dialog->get_minimum_size();
+  CHECK(minimum.width <= size.width);
+  CHECK(minimum.height <= size.height);
+
+  // An explicit minimum wins until it is cleared, then the layout computes
+  // the minimum again.
+  dialog->set_minimum_size(Dimension { 100, 10 });
+  CHECK(dialog->get_minimum_size() == (Dimension { 100, 10 }));
+  dialog->set_minimum_size(std::nullopt);
+  minimum = dialog->get_minimum_size();
+  CHECK(minimum.width <= size.width);
+
+  auto grip = Point { dialog->get_x() + size.width - 1, dialog->get_y() + size.height - 1 };
+
+  auto step = 0;
+  auto probe = std::shared_ptr<Timer> { };
+  probe = std::make_shared<Timer>(std::chrono::milliseconds { 1 }, [&, dialog] {
+    switch (step++) {
+    case 0:
+      CHECK(screen.get_window_at(grip) == dialog);
+      terminal.new_mouse_event(MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, grip.x, grip.y);
+      break;
+    case 1:
+      CHECK(not dialog->is_flashing());
+      terminal.new_mouse_drag_event(MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, grip.x + 3, grip.y + 2);
+      break;
+    case 2:
+      CHECK(dialog->get_width() == size.width + 3);
+      CHECK(dialog->get_height() == size.height + 2);
+      CHECK(not dialog->is_flashing());
+      terminal.new_mouse_event(MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, grip.x + 3, grip.y + 2);
+      break;
+    default:
+      dialog->set_visible(false);
+      probe->stop();
+      break;
+    }
+  });
+  probe->start();
+  dialog->set_visible(true);
+  pump();
+
+  CHECK(not dialog->is_showing());
+  frame->set_visible(false);
+  drain();
+}
+
 static void test_dialog_buttons_and_caption() {
   terminal.set_type("text");
   drain();
@@ -801,6 +876,7 @@ void test_Dialog() {
   test_modal_event_pump();
   test_dialog_paints_at_its_own_place();
   test_dialog_flash();
+  test_dialog_modal_resize();
   test_dialog_buttons_and_caption();
   test_dialog_close_paths();
   std::fprintf(stderr, "test_Dialog: ok\n");

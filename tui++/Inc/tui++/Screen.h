@@ -296,20 +296,27 @@ public:
   // screen's coordinate system: identity for the text screen, whose layout is
   // measured in cells; pixels for the graphic (sixel) screen, whose layout is
   // measured in pixels. The point is the centre of the reported cell: the
-  // terminal does not say where inside the cell the pointer was, so window
-  // lookup and event retargeting use the middle, and the window dispatcher
-  // hit-tests the whole cell (see get_mouse_cell_size) so a widget whose box
-  // straddles two cells stays clickable from either.
+  // terminal does not say where inside the cell the pointer was, so event
+  // coordinates use the middle, while window lookup (get_window_at) and the
+  // window dispatcher hit-test the whole cell (see get_mouse_cell_size) so a
+  // window or widget whose box straddles two cells stays reachable from either.
   virtual Point convert_mouse_point(int x, int y) const {
     return { x, y };
   }
 
   // The size of one mouse-report cell in this screen's coordinates: one unit
   // on the cell-based text screen, the terminal's cell in pixels on the
-  // graphic one. The dispatcher expands the reported point to this region
-  // before hit-testing, because the terminal identifies a cell, not a pixel.
+  // graphic one. The terminal identifies a cell, not a pixel, so window lookup
+  // and component hit-testing test this whole cell around the reported point.
   virtual Dimension get_mouse_cell_size() const {
     return { 1, 1 };
+  }
+
+  // The region a reported pointer point stands for: the whole cell around it
+  // (see get_mouse_cell_size).
+  Rectangle get_mouse_cell(Point const &center) const {
+    auto cell = get_mouse_cell_size();
+    return { center.x - cell.width / 2, center.y - cell.height / 2, cell.width, cell.height };
   }
 
   // The height of one drawing unit relative to its width, for code that has

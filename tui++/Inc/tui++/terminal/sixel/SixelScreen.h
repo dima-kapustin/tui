@@ -201,9 +201,9 @@ public:
   // The mouse is reported by the terminal in text cells; this screen lays
   // components out in pixels. The point is the centre of the reported cell
   // (the click can be anywhere inside it, and the top-left corner would bias
-  // every hit toward the cell above and to the left); the window dispatcher
-  // expands it back to the whole cell for hit-testing, so a widget that
-  // straddles two cells is clickable from either of them.
+  // every hit toward the cell above and to the left); window lookup and the
+  // window dispatcher expand it back to the whole cell for hit-testing, so a
+  // window or widget that straddles two cells is reachable from either of them.
   virtual Point convert_mouse_point(int x, int y) const override {
     return { x * this->cell_width + this->cell_width / 2, y * this->cell_height + this->cell_height / 2 };
   }

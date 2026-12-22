@@ -91,18 +91,20 @@ protected:
 
   Property<ComponentOrientation> orientation { this, "ComponentOrientation", ComponentOrientation::UNKNOWN };
 
+  // The explicitly requested sizes; when set they win over every computed
+  // size. The layout-computed sizes are cached in preferred_cache,
+  // minimum_cache and maximum_cache instead (see get_preferred_size,
+  // get_minimum_size and get_maximum_size).
   mutable Property<std::optional<Dimension>> minimum_size { this, "MinimumSize" };
   mutable Property<std::optional<Dimension>> maximum_size { this, "MaximumSize" };
-  // The explicitly requested size; when set it wins over every computed size.
-  // The layout-computed size is cached in preferred_cache instead (see
-  // get_preferred_size).
   mutable Property<std::optional<Dimension>> preferred_size { this, "PreferredSize" };
 
-  // The size this component's layout (or minimum size) computed for it the
-  // last time it was valid; invalidate() drops it, so a layout change (a
-  // child resized, hidden, given new text, ...) is picked up by the next
-  // get_preferred_size().
+  // The layout-computed sizes (a leaf's minimum is its own size); invalidate()
+  // drops them, so a layout or backend change (a child resized, hidden, given
+  // new text, a switched screen's metrics) is picked up by the next query.
   mutable std::optional<Dimension> preferred_cache;
+  mutable std::optional<Dimension> minimum_cache;
+  mutable std::optional<Dimension> maximum_cache;
 
   struct {
     unsigned is_valid :1;
@@ -346,7 +348,13 @@ protected:
    */
   virtual void do_layout() {
     if (this->layout) {
-      this->layout->layout(shared_from_this());
+      auto self = shared_from_this();
+      this->layout->layout(self);
+      // A caching layout (BoxLayout, OverlayLayout) measured the children's
+      // requirements before placing them, and a leaf's minimum is its current
+      // size: drop the cache so a later size query reads the bounds just
+      // assigned, not the ones the children had when the layout started.
+      this->layout->invalidate_layout(self);
     }
   }
 
@@ -810,10 +818,12 @@ public:
 
   void invalidate() {
     this->flags.is_valid = false;
-    // The preferred size cache (see get_preferred_size) depends on the
-    // layout's children (their sizes, visibility, text); it is only valid
-    // while the component is valid.
+    // The size caches (see get_preferred_size, get_minimum_size and
+    // get_maximum_size) depend on the layout's children (their sizes,
+    // visibility, text); they are only valid while the component is valid.
     this->preferred_cache.reset();
+    this->minimum_cache.reset();
+    this->maximum_cache.reset();
 
     // A caching layout (BoxLayout, OverlayLayout) also stores the children's
     // requirements: a child whose preferred size changed -- a button given a
