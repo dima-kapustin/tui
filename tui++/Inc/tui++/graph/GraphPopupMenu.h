@@ -26,6 +26,10 @@
 
 namespace tui {
 
+namespace laf {
+class GraphPopupMenuUI;
+}
+
 class GraphView;
 
 namespace detail {
@@ -71,9 +75,12 @@ protected:
   friend auto make_component(Args&&...);
 
   virtual void init() override;
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   void refresh_actions();
+
+  friend class laf::GraphPopupMenuUI;
 };
 
 std::shared_ptr<GraphPopupMenu> create_graph_popup_menu(std::shared_ptr<GraphView> const &view);

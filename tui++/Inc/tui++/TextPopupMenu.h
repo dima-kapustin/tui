@@ -34,6 +34,10 @@
 
 namespace tui {
 
+namespace laf {
+class TextPopupMenuUI;
+}
+
 class TextComponent;
 
 namespace detail {
@@ -84,11 +88,14 @@ protected:
   friend auto make_component(Args&&...);
 
   virtual void init() override;
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   // Asks the text component what it can do right now and publishes the
   // answers to the rows' actions.
   void refresh_actions();
+
+  friend class laf::TextPopupMenuUI;
 };
 
 std::shared_ptr<TextPopupMenu> create_text_popup_menu(std::shared_ptr<TextComponent> const &target);

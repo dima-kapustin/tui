@@ -5,8 +5,43 @@
 #include <tui++/MenuItem.h>
 
 #include <tui++/event/KeyEvent.h>
+#include <tui++/lookandfeel/PopupMenuUI.h>
 
 namespace tui {
+
+namespace laf {
+
+// The menu's rows ask the view for their enablement whenever the menu is about
+// to show, so a selection made after the popup was created is reflected in
+// the first paint.
+class GraphPopupMenuUI final: public PopupMenuUI {
+  GraphPopupMenu *menu = nullptr;
+  std::function<void (PopupMenuEvent &)> popup_listener;
+
+  void popup_event(PopupMenuEvent &e) {
+    if (this->menu and e.id == PopupMenuEvent::BECOMES_VISIBLE) {
+      this->menu->refresh_actions();
+    }
+  }
+
+public:
+  void install_ui(std::shared_ptr<Component> const &c) override {
+    PopupMenuUI::install_ui(c);
+    this->menu = static_cast<GraphPopupMenu *>(c.get());
+    this->popup_listener = forward_to_ui<GraphPopupMenuUI>(std::weak_ptr<Component> { c }, &GraphPopupMenuUI::popup_event);
+    this->menu->add_listener(this->popup_listener);
+  }
+
+  void uninstall_ui(std::shared_ptr<Component> const &c) override {
+    if (this->menu) {
+      this->menu->remove_listener(this->popup_listener);
+    }
+    this->menu = nullptr;
+    PopupMenuUI::uninstall_ui(c);
+  }
+};
+
+}
 
 GraphPopupMenu::GraphPopupMenu(std::shared_ptr<GraphView> const &view) :
     view(view) {
@@ -32,16 +67,10 @@ void GraphPopupMenu::init() {
   add_row("Select Label", [](GraphView const &view) { return view.has_context_label(); }, [](GraphView &view) { view.select_label(); });
   auto select_all = add_row("Select All", [](GraphView const &) { return true; }, [](GraphView &view) { view.select_all(); });
   select_all->set_accelerator(KeyStroke { KeyEvent::VK_A, InputEvent::CTRL_DOWN });
+}
 
-  // The rows' enablement is a property of the moment the menu is shown: the
-  // selection Copy would copy may have been made after the popup was created.
-  // BECOMES_VISIBLE fires before the popup window is shown, so the first paint
-  // already has the right rows.
-  add_listener([this](PopupMenuEvent &e) {
-    if (e.id == PopupMenuEvent::BECOMES_VISIBLE) {
-      refresh_actions();
-    }
-  });
+std::shared_ptr<laf::ComponentUI> GraphPopupMenu::create_ui() {
+  return std::make_shared<laf::GraphPopupMenuUI>();
 }
 
 void GraphPopupMenu::refresh_actions() {

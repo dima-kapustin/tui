@@ -2,8 +2,43 @@
 
 #include <tui++/Clipboard.h>
 #include <tui++/TextComponent.h>
+#include <tui++/lookandfeel/PopupMenuUI.h>
 
 namespace tui {
+
+namespace laf {
+
+// The menu's rows ask the text component for their enablement whenever the
+// menu is about to show, so a selection made after the popup was created is
+// reflected in the first paint.
+class TextPopupMenuUI final: public PopupMenuUI {
+  TextPopupMenu *menu = nullptr;
+  std::function<void (PopupMenuEvent &)> popup_listener;
+
+  void popup_event(PopupMenuEvent &e) {
+    if (this->menu and e.id == PopupMenuEvent::BECOMES_VISIBLE) {
+      this->menu->refresh_actions();
+    }
+  }
+
+public:
+  void install_ui(std::shared_ptr<Component> const &c) override {
+    PopupMenuUI::install_ui(c);
+    this->menu = static_cast<TextPopupMenu *>(c.get());
+    this->popup_listener = forward_to_ui<TextPopupMenuUI>(std::weak_ptr<Component> { c }, &TextPopupMenuUI::popup_event);
+    this->menu->add_listener(this->popup_listener);
+  }
+
+  void uninstall_ui(std::shared_ptr<Component> const &c) override {
+    if (this->menu) {
+      this->menu->remove_listener(this->popup_listener);
+    }
+    this->menu = nullptr;
+    PopupMenuUI::uninstall_ui(c);
+  }
+};
+
+}
 
 TextPopupMenu::TextPopupMenu(std::shared_ptr<TextComponent> const &target) :
     target(target) {
@@ -32,16 +67,10 @@ void TextPopupMenu::init() {
   add_separator();
 
   add_row("Select All", [](TextComponent const &) { return true; }, [](TextComponent &t) { t.select_all(); });
+}
 
-  // The rows' enablement is a property of the moment the menu is shown, not
-  // of the moment it was built: the selection the Copy row would copy may have
-  // been made after the popup was created. BECOMES_VISIBLE fires before the
-  // popup window is shown, so the first paint already has the right rows.
-  add_listener([this](PopupMenuEvent &e) {
-    if (e.id == PopupMenuEvent::BECOMES_VISIBLE) {
-      refresh_actions();
-    }
-  });
+std::shared_ptr<laf::ComponentUI> TextPopupMenu::create_ui() {
+  return std::make_shared<laf::TextPopupMenuUI>();
 }
 
 void TextPopupMenu::refresh_actions() {
