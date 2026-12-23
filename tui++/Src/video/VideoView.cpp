@@ -50,6 +50,8 @@ std::string error_text(int code) {
 }
 
 struct VideoView::Impl {
+  bool looping = false;
+
 #if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   mutable std::mutex mutex;
   std::condition_variable cv;
@@ -59,7 +61,6 @@ struct VideoView::Impl {
 
   bool stopping = false;
   bool paused = false;
-  bool looping = false;
   double seek_target = -1;
 
   State state = State::CLOSED;
@@ -785,19 +786,15 @@ void VideoView::seek(double seconds) {
 void VideoView::set_looping(bool looping) {
 #if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
-  impl->looping = looping;
-#else
-  (void)looping;
 #endif
+  impl->looping = looping;
 }
 
 bool VideoView::is_looping() const {
 #if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
   std::lock_guard lock(impl->mutex);
-  return impl->looping;
-#else
-  return false;
 #endif
+  return impl->looping;
 }
 
 }
