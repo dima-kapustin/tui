@@ -6,6 +6,7 @@
 #include <tui++/Frame.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/PaintSnapshot.h>
@@ -131,6 +132,19 @@ void test_ProgressBar() {
     CHECK(cell.foreground == (over_fill ? filled_text_color : text_color));
     CHECK(cell.background == (over_fill ? fill : track));
   }
+
+  // A live UI reinstall keeps the model listener: a value change repaints
+  // the bar through the new delegate.
+  laf::update_ui_tree(*bar);
+  drain();
+  bar->set_value(75);
+  drain();
+  snapshot = util::PaintSnapshot::capture(screen.get_size());
+  auto const filled_75 = int(std::lround(0.75 * double(width)));
+  CHECK(snapshot.at(origin.x + filled_75 - 1, origin.y).background == fill);
+  CHECK(snapshot.at(origin.x + filled_75, origin.y).background == track);
+  bar->set_value(50);
+  drain();
 
   // Vertical: the preferred size turns tall, the fill starts at the bottom
   // edge and no string is painted.

@@ -15,13 +15,6 @@ namespace tui {
 ProgressBar::ProgressBar(Orientation orientation, int minimum, int maximum) :
     axis(orientation) {
   this->model->set_range_properties(minimum, 0, minimum, maximum);
-
-  // Every visible part of the bar derives from the model; the default model
-  // drops a write that changes nothing, so a producer stepping the same value
-  // does not repaint.
-  this->model->add_listener([this](ChangeEvent &) {
-    repaint();
-  });
 }
 
 void ProgressBar::init() {

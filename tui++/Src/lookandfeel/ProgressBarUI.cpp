@@ -67,10 +67,28 @@ void paint_string(Graphics &g, ProgressBar const &bar, int filled,
 
 void ProgressBarUI::install_ui(std::shared_ptr<Component> const &c) {
   ComponentUI::install_ui(c);
+  this->bar = static_cast<ProgressBar *>(c.get());
   c->set_opaque(true);
   // The track is the component's background and the fill its foreground, the
   // two colors a Component already carries.
   LookAndFeel::install_colors(c.get(), "ProgressBar.TrackColor", "ProgressBar.FillColor");
+  this->model_listener = forward_to_ui<ProgressBarUI>(std::weak_ptr<Component> { c }, &ProgressBarUI::model_changed);
+  this->bar->model->add_listener(this->model_listener);
+}
+
+void ProgressBarUI::uninstall_ui(std::shared_ptr<Component> const &c) {
+  if (this->bar) {
+    this->bar->model->remove_listener(this->model_listener);
+  }
+  this->bar = nullptr;
+  this->model_listener = { };
+  ComponentUI::uninstall_ui(c);
+}
+
+void ProgressBarUI::model_changed(ChangeEvent &) {
+  if (this->bar) {
+    this->bar->repaint();
+  }
 }
 
 void ProgressBarUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
