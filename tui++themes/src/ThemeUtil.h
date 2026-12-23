@@ -114,7 +114,7 @@ inline bool is_known_component(std::string_view name) {
 }
 
 // The component a known component's block may inherit, when one exists: its
-// superclass in Swing, whose themed parts carry over (a radio button is a
+// superclass, whose themed parts carry over (a radio button is a
 // toggle button, a menu is a menu item, a table's tree variant is a table).
 // A known component with no entry has no base to inherit.
 inline std::optional<std::string_view> component_base(std::string_view name) {

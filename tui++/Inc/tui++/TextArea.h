@@ -424,7 +424,7 @@ public:
   }
 
   // Called by the enclosing scroll pane before it applies a wheel scroll
-  // (see ScrollPane::process_wheel): the rows the scroll is about to reveal
+  // (see ScrollPane::scroll_on_wheel): the rows the scroll is about to reveal
   // may not be indexed yet, so scan them and refresh the content height
   // before the viewport clamps the new position. Without this the wheel
   // would stop at the lazy scan frontier of a large file.

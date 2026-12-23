@@ -86,7 +86,7 @@ void TextArea::init() {
   set_focus_traversal_keys_enabled(false);
 
   // The wheel is handled by the enclosing ScrollPane (see
-  // ScrollPane::process_wheel): the pane scrolls by this area's unit
+  // ScrollPane::scroll_on_wheel): the pane scrolls by this area's unit
   // increment wherever the pointer is over it, the view's background
   // included, and gives the area a chance to extend its lazy line index
   // first (scrollable_prepare_wheel_scroll below).

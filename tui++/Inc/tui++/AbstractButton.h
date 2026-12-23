@@ -50,8 +50,8 @@ protected:
   Property<std::shared_ptr<Icon const>> icon { this, "Icon" };
   Property<std::shared_ptr<Icon const>> disabled_icon { this, "DisabledIcon" };
 
-  // Swing's AbstractButton.Handler: the component itself listens to its model
-  // and action, because set_model() and set_action() rewire these members.
+  // The component itself listens to its model and action, because set_model()
+  // and set_action() rewire these members.
   ChangeListener change_listener = std::bind(&AbstractButton::state_changed, this, std::placeholders::_1);
   ItemListener item_listener = std::bind(&AbstractButton::item_state_changed, this, std::placeholders::_1);
   ActionListener action_listener = std::bind(&AbstractButton::action_performed, this, std::placeholders::_1);

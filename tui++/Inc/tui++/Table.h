@@ -141,7 +141,7 @@ public:
   int get_header_height() const;
 
   // Whether the pinned column header is shown. A hidden header paints nothing
-  // and its band belongs to the rows, as Swing's setTableHeader(null) does.
+  // and its band belongs to the rows.
   void set_header_visible(bool visible);
   bool is_header_visible() const;
 

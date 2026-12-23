@@ -176,9 +176,8 @@ void TableUI::focus_changed(FocusEvent &e) {
   this->table->repaint();
 }
 
-// A focus loss outside an open dropdown commits the edit (Swing's
-// CellEditorRemover) and leaves the focus with the component that took it; an
-// open dropdown owns its own dismissal.
+// A focus loss outside an open dropdown commits the edit and leaves the focus
+// with the component that took it; an open dropdown owns its own dismissal.
 void TableUI::editing_focus_lost(FocusEvent &e) {
   if (not this->table or e.id != FocusEvent::FOCUS_LOST or not this->table->is_editing()) {
     return;

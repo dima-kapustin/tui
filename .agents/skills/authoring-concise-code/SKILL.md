@@ -108,28 +108,28 @@ behind that says what enforces the invariant now.
     put it where the fact lives (the component's event source, or its UI delegate), not on an unrelated
     container such as `Scrollable`.
 
-16. **All look and feel belongs to the `laf::ComponentUI` delegate; design in Swing's shape,
-    adapted to tui++.** Visuals (theme defaults, `paint`) and interactions (mouse/key handlers,
-    drag/toggle/focus behaviour and their listeners or observers, like Swing's
-    `BasicSplitPaneUI.Handler`) are owned by the UI delegate: `install_ui` installs the defaults,
-    key bindings (`InputMap`/`ActionMap`) and listeners, and `uninstall_ui` detaches them. A UI never
-    calls another component's UI event handler (`editor_ui->key_pressed(e)`): input reaches a
-    component through the framework's dispatch - focus ownership, a component or window listener,
-    or its input maps - and a UI's own handlers are called only by its own forwarder/observer. A
-    listener installed on a component or its model forwards through the weakly held component
-    (`ComponentUI::forward_to_ui`), never a raw `this`: an event snapshot taken before a live UI
-    reinstall must reach the current delegate, not a destroyed one. The component keeps its state,
-    model and layout, not its interaction handlers: a pane-click focus rule or a divider drag lives
-    in `SplitPaneUI`, not `SplitPane`. Behaviour another component needs notification of is
-    attached through the component's event listeners (`add_listener`/`remove_listener`,
-    `ChangeListener`), not a new virtual on an unrelated interface; a model (`*Model`) owns shared
-    state and fires `ChangeEvent`; `Viewport` is the viewport-change source (Swing's `JViewport`);
-    `ScrollPane`/`ScrollBar` keep their Swing responsibilities, `AbstractButton`'s model and action
-    listeners mirror Swing's `AbstractButton.Handler`, and `List`/`Table`/`Tree` keep their model
-    and selection listeners on the component. An extension module whose UI type core `LookAndFeel`
-    cannot name constructs it in `create_ui()` (e.g. `WindowedGraphViewUI`). Theme values go through
-    `LookAndFeel`/`Theme` and per-component client properties; a window listener follows
-    displayability through `attach_to_window`/`detach_from_window` called from
+16. **All look and feel belongs to the `laf::ComponentUI` delegate, following Swing's design.**
+    Visuals (theme defaults, `paint`) and interactions (mouse/key handlers, drag/toggle/focus
+    behaviour and their listeners or observers) are owned by the UI delegate: `install_ui`
+    installs the defaults, key bindings (`InputMap`/`ActionMap`) and listeners, and `uninstall_ui`
+    detaches them. A UI never calls another component's UI event handler
+    (`editor_ui->key_pressed(e)`): input reaches a component through the framework's dispatch -
+    focus ownership, a component or window listener, or its input maps - and a UI's own handlers
+    are called only by its own forwarder/observer. A listener installed on a component or its
+    model forwards through the weakly held component (`ComponentUI::forward_to_ui`), never a raw
+    `this`: an event snapshot taken before a live UI reinstall must reach the current delegate,
+    not a destroyed one. The component keeps its state, model and layout, not its interaction
+    handlers: a pane-click focus rule or a divider drag lives in `SplitPaneUI`, not `SplitPane`.
+    Behaviour another component needs notification of is attached through the component's event
+    listeners (`add_listener`/`remove_listener`, `ChangeListener`), not a new virtual on an
+    unrelated interface; a model (`*Model`) owns shared state and fires `ChangeEvent`;
+    `Viewport` is the viewport-change source; `ScrollPane`/`ScrollBar` keep their viewport and
+    scroll-bar responsibilities; `AbstractButton` keeps its model and action listeners on the
+    component because `set_model`/`set_action` rewire them; `List`/`Table`/`Tree` keep their
+    model and selection listeners on the component. An extension module whose UI type core
+    `LookAndFeel` cannot name constructs it in `create_ui()` (e.g. `WindowedGraphViewUI`). Theme
+    values go through `LookAndFeel`/`Theme` and per-component client properties; a window
+    listener follows displayability through `attach_to_window`/`detach_from_window` called from
     `add_notify`/`remove_notify`.
 
 17. **A new component carries its theme, the way it carries its look.** A component is not finished

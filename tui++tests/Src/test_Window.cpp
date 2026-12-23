@@ -173,8 +173,8 @@ static void test_frame_chrome() {
   // fill the corner cell.
   CHECK(grip_cell.find(background_code(maximize_color)) == std::string::npos);
 
-  // The maximize control follows its own flag (Swing's maximizable), not
-  // resizing: it disappears while the close control stays where it was.
+  // The maximize control follows its own flag, not resizing: it disappears
+  // while the close control stays where it was.
   frame->set_maximizable(false);
   CHECK(cell_capture(frame->get_x() + maximize_x, frame->get_y()).find("M") == std::string::npos);
   CHECK(cell_capture(frame->get_x() + close_x, frame->get_y()).find("x") != std::string::npos);
@@ -388,10 +388,10 @@ static void test_frame_maximize_restore() {
   CHECK(frame->get_y() == 5);
   mouse_button(frame, MousePressEvent::MOUSE_RELEASED, 30, 5);
 
-  // Maximizing is its own flag, the way Swing's maximizable sits apart from
-  // resizable: turning resizing off keeps maximize and restore working, a
-  // maximize already in place still restores after maximizing is turned off,
-  // and a window that does not allow maximizing refuses to.
+  // Maximizing is its own flag, apart from resizable: turning resizing off
+  // keeps maximize and restore working, a maximize already in place still
+  // restores after maximizing is turned off, and a window that does not allow
+  // maximizing refuses to.
   auto before_disabling = frame->get_bounds();
   frame->set_resizable(false);
   frame->set_maximized(true);

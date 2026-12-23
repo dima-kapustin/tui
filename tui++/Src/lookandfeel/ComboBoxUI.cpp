@@ -169,7 +169,7 @@ void ComboBoxUI::uninstall_ui(std::shared_ptr<Component> const &c) {
 
 bool ComboBoxUI::is_focus_traversable(std::shared_ptr<const Component> const &c) const {
   // An editable combo hands Tab traversal to its editor; a read-only combo is
-  // the traversal stop itself (Swing's BasicComboBoxUI.isFocusTraversable).
+  // the traversal stop itself.
   return not static_cast<ComboBox const &>(*c).is_editable();
 }
 
@@ -294,8 +294,7 @@ void ComboBoxUI::drop_down_pressed(MousePressEvent &e) {
 
 void ComboBoxUI::request_focus_for_input() {
   // An editable combo's editor is its focusable child: a press on the face or
-  // arrow focuses it without moving focus through the combo (Swing's
-  // BasicComboPopup.delegateFocus).
+  // arrow focuses it without moving focus through the combo.
   if (this->combo->is_editable() and this->combo->editor) {
     this->combo->editor->request_input_focus();
   } else {
@@ -309,7 +308,7 @@ void ComboBoxUI::focus_changed(FocusEvent &e) {
   }
   if (e.id == FocusEvent::FOCUS_GAINED) {
     // An editable combo forwards the focus to its editor, which owns the
-    // editing keys and caret (Swing's BasicComboBoxUI.Handler.focusGained).
+    // editing keys and caret.
     if (this->combo->is_editable() and this->combo->editor and not this->combo->editor->is_focus_owner()) {
       this->combo->editor->request_focus(e.cause);
     }

@@ -44,9 +44,9 @@ class Window: public ComponentExtension<Component, WindowEvent>, public RootPane
 
   // What the window chrome lets a pointer do (see RootPaneUI). A popup has no
   // decoration and ignores all of them; a Frame and a Dialog default to all of
-  // them. Maximizing is a property of its own, the way Swing's JInternalFrame
-  // keeps maximizable apart from resizable: a fixed-size window may still be
-  // maximized, and a resizable one may refuse to.
+  // them. Maximizing is a property of its own, apart from resizable: a
+  // fixed-size window may still be maximized, and a resizable one may refuse
+  // to.
   Property<bool> resizable { this, "Resizable", true };
   Property<bool> maximizable { this, "Maximizable", true };
   Property<bool> movable { this, "Movable", true };

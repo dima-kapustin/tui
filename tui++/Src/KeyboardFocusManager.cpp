@@ -26,8 +26,8 @@ void KeyboardFocusManager::set_focus_owner(const std::shared_ptr<Component> &com
     return;
   }
   this->focus_owner = component;
-  // Swing's KeyboardFocusManager reports the owner as a property change; the
-  // pane borders listen for "focusOwner" to restyle themselves.
+  // The focus owner is reported as a property change; the pane borders listen
+  // for "focusOwner" to restyle themselves.
   PropertyValue old_value = old;
   PropertyValue new_value = component;
   this->fire_property_change_event("focusOwner", old_value, new_value);

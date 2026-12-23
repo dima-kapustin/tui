@@ -64,8 +64,8 @@ static void drain() {
   }
 }
 
-// Swing's KeyboardFocusManager reports the owner as a "focusOwner" property
-// change; the SplitPane's pane borders listen for it.
+// The focus owner is reported as a "focusOwner" property change; the
+// SplitPane's pane borders listen for it.
 static void test_focus_owner_property() {
   terminal.set_type("text");
   auto frame = make_component<Frame>();
