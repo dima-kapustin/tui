@@ -26,6 +26,7 @@
 #include <tui++/lookandfeel/StatusBarUI.h>
 #include <tui++/lookandfeel/TextAreaUI.h>
 #include <tui++/lookandfeel/TextFieldUI.h>
+#include <tui++/lookandfeel/SearchFieldUI.h>
 #include <tui++/lookandfeel/PathFieldUI.h>
 #include <tui++/lookandfeel/ToggleButtonUI.h>
 #include <tui++/lookandfeel/SwitchUI.h>
@@ -209,6 +210,10 @@ public:
 
   virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) override {
     return std::make_shared<TextFieldUI>();
+  }
+
+  virtual std::shared_ptr<SearchFieldUI> create_search_field_ui(SearchField *c) override {
+    return std::make_shared<SearchFieldUI>();
   }
 
   virtual std::shared_ptr<PathFieldUI> create_path_field_ui(PathField *c) override {

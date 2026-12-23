@@ -6,6 +6,7 @@
 #include <tui++/ButtonModel.h>
 #include <tui++/ComboBox.h>
 #include <tui++/Frame.h>
+#include <tui++/IconButton.h>
 #include <tui++/List.h>
 #include <tui++/ListModel.h>
 #include <tui++/MarkdownView.h>
@@ -15,6 +16,7 @@
 #include <tui++/Screen.h>
 #include <tui++/ScrollBar.h>
 #include <tui++/ScrollPane.h>
+#include <tui++/SearchField.h>
 #include <tui++/Slider.h>
 #include <tui++/TextArea.h>
 #include <tui++/TextField.h>
@@ -60,8 +62,8 @@ void drain() {
 // Installs a listener that reinstalls the component's UI on the first event it
 // sees. A follow-up update_ui_tree moves the delegate's own listener after it,
 // so the reinstall destroys the delegate the in-flight snapshot still holds.
-template<typename Event>
-void reinstall_on_first_event(Component &component, std::function<void(Event &)> &listener) {
+template<typename Event, typename ComponentT>
+void reinstall_on_first_event(ComponentT &component, std::function<void(Event &)> &listener) {
   auto armed = std::make_shared<bool>(true);
   auto weak_component = component.weak_from_this();
   listener = [weak_component, armed](Event &) {
@@ -308,5 +310,38 @@ void test_LiveReinstall() {
   CHECK((graph_view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
 
   graph_frame->set_visible(false);
+  drain();
+
+  // ---- SearchField: the field change still toggles the clear button and
+  // Escape still clears after a reinstall ----
+  auto search_frame = make_component<Frame>();
+  search_frame->set_size({ 40, 6 });
+  auto search = make_component<SearchField>(10);
+  search_frame->add(search);
+  search_frame->set_visible(true);
+  search_frame->validate();
+  drain();
+
+  auto armed = std::make_shared<bool>(true);
+  auto weak_search = std::weak_ptr<SearchField> { search };
+  std::function<void(ChangeEvent &)> search_reinstall = [weak_search, armed](ChangeEvent &) {
+    if (*armed) {
+      *armed = false;
+      if (auto search = weak_search.lock()) {
+        laf::update_ui_tree(*search);
+      }
+    }
+  };
+  search->get_field()->add_listener(search_reinstall);
+  laf::update_ui_tree(*search);
+  drain();
+  search->set_text("alpha");
+  CHECK(search->get_clear_button()->is_visible());
+  search->get_field()->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  key(search_frame, KeyEvent::VK_ESCAPE);
+  CHECK(search->get_text().empty());
+
+  search_frame->set_visible(false);
   drain();
 }
