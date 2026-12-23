@@ -662,6 +662,16 @@ void SixelGraphics::blend_rect(int x, int y, int width, int height, const Color 
   }
 }
 
+void SixelGraphics::push_opacity(int x, int y, int width, int height, double opacity) {
+  // An empty rect still pushes an empty group, so the push and pop pair stays
+  // balanced when the caller is clipped away.
+  this->screen.push_opacity(clipped(x, y, width, height), opacity);
+}
+
+void SixelGraphics::pop_opacity() {
+  this->screen.pop_opacity();
+}
+
 Rectangle SixelGraphics::get_clip_rect() const {
   return { this->clip.x - this->dx, this->clip.y - this->dy, this->clip.width, this->clip.height };
 }

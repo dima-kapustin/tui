@@ -117,6 +117,26 @@ public:
     blend_rect(rect.x, rect.y, rect.width, rect.height, color, opacity);
   }
 
+  // Starts a compositing group: the target content `rect` holds now is saved,
+  // every draw until pop_opacity() lands on the target, and pop_opacity()
+  // mixes the group over the saved content by `opacity` (0 keeps the saved
+  // content, 1 keeps the group). Calls nest. A backend that cannot composite
+  // inherits the no-op pair.
+  virtual void push_opacity(int x, int y, int width, int height, double opacity) {
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
+    (void)opacity;
+  }
+  void push_opacity(Rectangle const &rect, double opacity) {
+    push_opacity(rect.x, rect.y, rect.width, rect.height, opacity);
+  }
+
+  // Ends the innermost push_opacity() group and composites it over the target.
+  virtual void pop_opacity() {
+  }
+
   // Draws `image` scaled into the given rectangle.
   //
   //   - A backend with no pixels inherits this no-op; the caller paints its

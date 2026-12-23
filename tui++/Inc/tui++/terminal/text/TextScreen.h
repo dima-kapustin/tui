@@ -31,6 +31,16 @@ class TextScreen: public Screen {
 
   static CharView EMPTY_CHAR_VIEW;
 
+  // One nested push_opacity() group: the cells of `rect` as they were before
+  // the group started, mixed with the painted cells when the group ends.
+  struct OpacityGroup {
+    Rectangle rect;
+    double opacity = 1.0;
+    std::vector<CharView> snapshot;
+  };
+
+  std::vector<OpacityGroup> opacity_groups;
+
   std::vector</* rows */std::vector</* columns */CharView>> view;
 
   // The content of every cell as the terminal last saw it. A flush of a
@@ -180,6 +190,17 @@ private:
   // until then such a cell is left as it is. The primitive drop shadows are
   // painted with (see TextGraphics::blend_rect).
   void blend_rect(Rectangle const &rect, Color const &color, double opacity);
+
+  // Starts a compositing group over `rect`: saves the cells the group will
+  // paint over. An empty rect or an opacity of 1 still pushes a snapshot-less
+  // entry so push and pop always pair (see TextGraphics::push_opacity).
+  void push_opacity(Rectangle const &rect, double opacity);
+
+  // Ends the innermost group, mixing its saved cells with the painted cells.
+  // See the composite rule in TextScreen.cpp.
+  void pop_opacity();
+
+  void composite_opacity_cell(CharView const &backdrop, CharView &cell, double opacity);
 
   // The colors the terminal shows for a cell the program never painted (its
   // OSC 10/11 answers, asked for when the event loop starts).

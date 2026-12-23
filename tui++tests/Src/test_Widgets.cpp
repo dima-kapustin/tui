@@ -24,6 +24,7 @@
 #include <tui++/RadioButton.h>
 #include <tui++/RadioButtonMenuItem.h>
 #include <tui++/Screen.h>
+#include <tui++/ScrollPane.h>
 #include <tui++/Shadow.h>
 #include <tui++/Switch.h>
 #include <tui++/SymbolIcon.h>
@@ -863,24 +864,79 @@ static void test_combo_dropdown() {
     click_window(frame, local.x, local.y);
   };
 
-  // ---- the dropdown's width matches the box's, right borders aligned ----
+  // ---- the dropdown matches the box's width, reserves the scroll bar's column
+  // when the list scrolls, and keeps its right border aligned when there is
+  // room to the left ----
   {
+    auto metrics = screen.get_text_metrics();
+    auto const cell_width = std::max(1, metrics->get_char_width('M'));
+    auto const at = city->get_location_on_screen();
+
+    // All nine rows fit a nine-row dropdown: no bar is needed and the
+    // dropdown matches the box column for column.
+    city->set_maximum_row_count(9);
     city->set_popup_visible(true);
     drain();
     auto window = dropdown_window(city);
     CHECK(window);
-    auto at = city->get_location_on_screen();
     CHECK(window->get_location().x == at.x);
     CHECK(window->get_size().width == city->get_width());
     CHECK(window->get_location().x + window->get_size().width == at.x + city->get_width());
-
-    // The rows fill the dropdown: a popup wider than the items (the arrow and
-    // margin make it so) leaves no unpainted strip beside the highlighted row.
     auto popup = std::dynamic_pointer_cast<ComboBox::Popup>(window->get_content_pane()->get_component(0));
     CHECK(popup and popup->get_list());
     auto list = popup->get_list();
     CHECK(list->get_viewport());
+    auto pane = std::dynamic_pointer_cast<ScrollPane>(list->get_viewport()->get_parent());
+    CHECK(pane);
+    CHECK(not pane->vertical_bar_needed());
+    CHECK(not pane->get_vertical_scroll_bar()->is_visible());
+    city->set_popup_visible(false);
+    drain();
+    CHECK(not dropdown_window(city));
+    city->set_maximum_row_count(8);
+
+    // The eighth-row limit leaves the ninth item off screen, so the popup
+    // grows by the vertical bar's column: the list keeps its natural width
+    // beside the bar, which shows its arrows and a non-empty thumb.
+    city->set_popup_visible(true);
+    drain();
+    window = dropdown_window(city);
+    CHECK(window);
+    auto const expected_width = city->get_width() + cell_width;
+    auto const expected_x = std::max(0, at.x + city->get_width() - expected_width);
+    CHECK(window->get_size().width == expected_width);
+    CHECK(window->get_location().x == expected_x);
+    CHECK(window->get_location().x + window->get_size().width <= screen.get_width());
+    popup = std::dynamic_pointer_cast<ComboBox::Popup>(window->get_content_pane()->get_component(0));
+    CHECK(popup and popup->get_list());
+    list = popup->get_list();
+    CHECK(list->get_viewport());
     CHECK(list->get_width() == list->get_viewport()->get_width());
+    CHECK(list->get_width() == list->get_preferred_size().width);
+    pane = std::dynamic_pointer_cast<ScrollPane>(list->get_viewport()->get_parent());
+    CHECK(pane);
+    CHECK(pane->vertical_bar_needed());
+    CHECK(pane->get_vertical_scroll_bar()->is_visible());
+    CHECK(not pane->get_vertical_scroll_bar()->get_thumb_rect().empty());
+
+    // The bar is painted in the popup: the up and down arrow glyphs sit in
+    // the bar's first and last content rows.
+    auto capture = std::ostringstream { };
+    auto *old_cout = std::cout.rdbuf(capture.rdbuf());
+    auto probe = [&](int x, int y) {
+      dynamic_cast<TextScreen &>(screen).clear();
+      capture.str({ });
+      screen.add_damage(Rectangle { x, y, 1, 1 });
+      screen.repaint_damaged();
+      auto bytes = capture.str();
+      capture.str({ });
+      return bytes;
+    };
+    auto const window_at = window->get_location();
+    auto const bar_x = window_at.x + window->get_size().width - 2;
+    CHECK(probe(bar_x, window_at.y + 1).find("\xE2\x86\x91") != std::string::npos);
+    CHECK(probe(bar_x, window_at.y + window->get_size().height - 2).find("\xE2\x86\x93") != std::string::npos);
+    std::cout.rdbuf(old_cout);
 
     auto size_window = dropdown_window(size);
     CHECK(not size_window); // only one dropdown on the screen

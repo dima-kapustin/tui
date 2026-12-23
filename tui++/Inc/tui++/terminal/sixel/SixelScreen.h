@@ -101,6 +101,17 @@ private:
   size_t skipped_tiles = 0;
   size_t emitted_tiles = 0;
 
+  // One nested push_opacity() group: the pixels of `rect` as they were
+  // before the group started (RGB, 3 bytes per pixel), mixed with the
+  // framebuffer when the group ends.
+  struct OpacityGroup {
+    Rectangle rect;
+    double opacity = 1.0;
+    std::vector<uint8_t> snapshot;
+  };
+
+  std::vector<OpacityGroup> opacity_groups;
+
   // Whether the alternate buffer was reset for this screen (see
   // run_event_loop): a screen built to replace a running loop inherits a
   // possibly scrolled buffer; one built before the first takeover starts
@@ -269,6 +280,14 @@ public:
   // SixelGraphics::blend_rect); unlike fill_pixels, which replaces the
   // content, what is already in the framebuffer stays visible.
   void blend_pixels(Rectangle const &rect, Color const &color, double opacity);
+
+  // Starts a compositing group over `rect`: saves the pixels the group will
+  // paint over. An empty rect or an opacity of 1 still pushes a snapshot-less
+  // entry so push and pop always pair (see SixelGraphics::push_opacity).
+  void push_opacity(Rectangle const &rect, double opacity);
+
+  // Ends the innermost group, mixing its saved pixels with the framebuffer.
+  void pop_opacity();
 
   // Composites a glyph mask at pixel (x, y): every covered pixel inside `clip`
   // is blended towards `foreground` by its coverage, over what the framebuffer

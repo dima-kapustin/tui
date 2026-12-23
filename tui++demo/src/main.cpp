@@ -23,6 +23,11 @@
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/log.h>
 
+#if defined(TUI_DEMO_EFFECTS)
+#include <tui++/effects/EffectManager.h>
+#include <tui++/effects/Plugins.h>
+#endif
+
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -105,6 +110,14 @@ int main(int argc, char *argv[]) {
   }
 
   demo::install_translations();
+
+#if defined(TUI_DEMO_EFFECTS)
+  effects::EffectManager::single->add_plugin(effects::create_fade_plugin());
+  effects::EffectManager::single->add_plugin(effects::create_cross_fade_plugin());
+  for (auto const &plugin : effects::create_text_effect_plugins()) {
+    effects::EffectManager::single->add_plugin(plugin);
+  }
+#endif
 
   auto load_theme = [&theme](std::string const &backend) {
     auto path = theme.empty() ? std::string { } : demo::theme_path(theme, backend);

@@ -130,6 +130,10 @@ Catalog make_catalog() {
   add_page(rendering, "image-view", "Image view", make_image_view_page);
   add_page(rendering, "symbols", "Symbols", make_symbols_page);
   add_page(rendering, "sixel-font", "Sixel font", make_sixel_font_page);
+#if defined(TUI_DEMO_EFFECTS)
+  add_page(rendering, "fade", "Fade", make_fade_page);
+  add_page(rendering, "text-effects", "Text effects", make_text_effects_page);
+#endif
 
 #if (defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO) or (defined(TUI_ENABLE_AUDIO) and TUI_ENABLE_AUDIO)
   auto media = add_category("Media");

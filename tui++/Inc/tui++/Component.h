@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <mutex>
 #include <memory>
 #include <vector>
@@ -138,6 +139,11 @@ protected:
    */
   Property<bool> focus_cycle_root { this, "FocusCycleRoot", false };
   Property<bool> opaque { this, "Opaque" };
+
+  // How strongly this component and its subtree show over what is beneath:
+  // 0 leaves the backdrop, 1 paints normally, values between composite the
+  // subtree as one group (see Graphics::push_opacity).
+  double opacity = 1.0;
 
   // The theme's "<Prefix>.CornerRadius": a positive value rounds the
   // component's background fill with the backend's corner radius (half the
@@ -1033,6 +1039,29 @@ public:
    */
   virtual bool is_opaque() const {
     return this->opaque;
+  }
+
+  // Whether this component fully hides what is beneath it: it paints its
+  // whole bounds and is not translucent. The coverage flag alone does not say
+  // that, a fading component still fills its face but shows the backdrop.
+  bool is_fully_opaque() const {
+    return is_opaque() and this->opacity >= 1.0;
+  }
+
+  double get_opacity() const {
+    return this->opacity;
+  }
+
+  // Changes how strongly this component and its subtree show over the
+  // content beneath them. A value in (0, 1) composites the subtree as one
+  // group; 0 skips painting it, 1 paints it opaque.
+  void set_opacity(double value) {
+    value = std::clamp(value, 0.0, 1.0);
+    if (this->opacity == value) {
+      return;
+    }
+    this->opacity = value;
+    repaint();
   }
 
   /**

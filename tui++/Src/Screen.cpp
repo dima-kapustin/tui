@@ -112,6 +112,16 @@ void log_uncaught_in_dispatch(Event const &event) {
 void Screen::paint(Graphics &g) {
   std::unique_lock lock(this->windows_mutex);
   for (auto &&window : this->windows) {
+    auto opacity = window->get_opacity();
+    if (opacity <= 0) {
+      continue;
+    }
+
+    auto area = window->get_bounds() | window->get_shadow_area();
+    if (opacity < 1.0) {
+      g.push_opacity(area, opacity);
+    }
+
     // The shadow first: it shades what the windows below (and the ones
     // already painted) have drawn, and the window's own content then covers
     // the shadow's middle -- see Window::paint_shadow. It lies outside the
@@ -128,6 +138,10 @@ void Screen::paint(Graphics &g) {
     g.translate(x, y);
     window->paint(g);
     g.translate(-x, -y);
+
+    if (opacity < 1.0) {
+      g.pop_opacity();
+    }
   }
 }
 

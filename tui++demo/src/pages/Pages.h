@@ -19,6 +19,7 @@ enum class WidgetGroup {
 std::shared_ptr<DemoPage> make_background_page();
 std::shared_ptr<DemoPage> make_button_page();
 std::shared_ptr<DemoPage> make_color_chooser_page();
+std::shared_ptr<DemoPage> make_fade_page();
 std::shared_ptr<DemoPage> make_file_chooser_page();
 std::shared_ptr<DemoPage> make_image_view_page();
 std::shared_ptr<DemoPage> make_list_page();
@@ -36,6 +37,7 @@ std::shared_ptr<DemoPage> make_table_page();
 std::shared_ptr<DemoPage> make_tree_table_page();
 std::shared_ptr<DemoPage> make_cell_spans_page();
 std::shared_ptr<DemoPage> make_text_area_page();
+std::shared_ptr<DemoPage> make_text_effects_page();
 std::shared_ptr<DemoPage> make_tree_page();
 std::shared_ptr<DemoPage> make_video_page();
 std::shared_ptr<DemoPage> make_widgets_page(WidgetGroup group);

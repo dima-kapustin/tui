@@ -37,6 +37,7 @@ add_executable(${PROJECT_NAME}
     src/pages/BackgroundPage.cpp
     src/pages/ButtonPage.cpp
     src/pages/ColorChooserPage.cpp
+    src/pages/FadePage.cpp
     src/pages/FileChooserPage.cpp
     src/pages/ImageViewPage.cpp
     src/pages/ListPage.cpp
@@ -52,6 +53,7 @@ add_executable(${PROJECT_NAME}
     src/pages/TabbedPanePage.cpp
     src/pages/TablePage.cpp
     src/pages/TextAreaPage.cpp
+    src/pages/TextEffectsPage.cpp
     src/pages/TreePage.cpp
     src/pages/VideoPage.cpp
     src/pages/WidgetsPage.cpp
@@ -66,6 +68,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 if(TARGET tui++mermaid)
     target_link_libraries(${PROJECT_NAME} PRIVATE tui++mermaid)
     target_compile_definitions(${PROJECT_NAME} PRIVATE TUI_DEMO_MERMAID=1)
+endif()
+
+# The Fade and Text effects pages drive the tui++effects extension when the
+# super-build carries it; without it the pages are not registered.
+if(TARGET tui++effects)
+    target_link_libraries(${PROJECT_NAME} PRIVATE tui++effects)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE TUI_DEMO_EFFECTS=1)
 endif()
 
 # The FFmpeg DLLs need their own codec/support DLLs, and Windows resolves the

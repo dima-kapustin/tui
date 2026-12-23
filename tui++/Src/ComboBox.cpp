@@ -336,25 +336,23 @@ void ComboBox::show_popup() {
   // never sticks out past the box's right border. A combo hugging the
   // screen's left edge falls back to left alignment instead of clipping.
   // The height shows at most maximum_row_count rows; the list itself holds
-  // every item, and the scroll pane clips it.
+  // every item, and the scroll pane clips it. When the list scrolls, the
+  // popup reserves the vertical scroll bar's column so the rows keep their
+  // natural width beside the bar.
   auto metrics = screen.get_text_metrics();
   auto rows = std::min<size_t>(this->model->get_size(), size_t(this->maximum_row_count));
   auto line_height = std::max(1, metrics->get_line_height());
+  auto cell_width = std::max(1, metrics->get_char_width('M'));
   rows = std::min(rows, size_t(std::numeric_limits<int>::max() / line_height));
   auto insets = this->popup->get_insets();
   auto popup_height = int(rows) * line_height + insets.top + insets.bottom;
+  auto const scrolls = this->model->get_size() > size_t(this->maximum_row_count);
 
   this->popup->set_preferred_size(std::nullopt); // drop the previous show's forced size
   auto popup_size = this->popup->get_preferred_size();
-  auto popup_x = 0;
-  if (popup_size.width < get_width()) {
-    this->popup->set_preferred_size(Dimension { get_width(), popup_height });
-  } else {
-    if (popup_size.width > get_width()) {
-      popup_x = get_width() - popup_size.width;
-    }
-    this->popup->set_preferred_size(Dimension { popup_size.width, popup_height });
-  }
+  auto const popup_width = std::max(get_width(), popup_size.width + (scrolls ? cell_width : 0));
+  auto popup_x = get_width() - popup_width;
+  this->popup->set_preferred_size(Dimension { popup_width, popup_height });
   auto origin = get_location_on_screen();
   if (origin.x + popup_x < 0) {
     popup_x = -origin.x;

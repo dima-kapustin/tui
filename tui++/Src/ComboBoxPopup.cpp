@@ -41,7 +41,9 @@ void ComboBox::Popup::init() {
   // The dropdown highlights one row at a time; the combo owns the pick.
   this->list->get_selection_model()->set_selection_mode(ListSelectionModel::SINGLE_SELECTION);
   this->scroll_pane = make_component<ScrollPane>();
-  this->scroll_pane->set_vertical_scroll_bar_policy(ScrollPane::VERTICAL_SCROLLBAR_NEVER);
+  // The vertical bar is the dropdown's scroll affordance: it shows its arrows
+  // and thumb whenever the list is taller than the maximum row count.
+  this->scroll_pane->set_vertical_scroll_bar_policy(ScrollPane::VERTICAL_SCROLLBAR_AS_NEEDED);
   this->scroll_pane->set_horizontal_scroll_bar_policy(ScrollPane::HORIZONTAL_SCROLLBAR_NEVER);
   this->scroll_pane->set_viewport_view(this->list);
   add(this->scroll_pane, BorderLayout::CENTER);

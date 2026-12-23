@@ -52,6 +52,13 @@ void install_translations() {
     { "Show guides", "Hilfslinien anzeigen", "Afficher les repères", "Показывать направляющие", "显示参考线" },
     { "Reset", "Zurücksetzen", "Réinitialiser", "Сбросить", "重置" },
 
+    // The fade and text effect pages.
+    { "Fade in", "Einblenden", "Apparition", "Проявление", "淡入" },
+    { "Fade out", "Ausblenden", "Disparition", "Исчезновение", "淡出" },
+    { "Cross-fade", "Überblenden", "Fondu enchaîné", "Перекрёстное затухание", "交叉淡化" },
+    { "Show base card", "Basiskarte anzeigen", "Afficher la carte de base", "Показать базовую карточку", "显示基础卡片" },
+    { "Play", "Abspielen", "Lire", "Запустить", "播放" },
+
     // The standard text menu every text component carries.
     { "Undo", "Rückgängig", "Annuler", "Отменить", "撤销" },
     { "Redo", "Wiederholen", "Rétablir", "Повторить", "重做" },

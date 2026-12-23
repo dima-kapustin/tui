@@ -12,6 +12,7 @@
 #include <tui++/util/utf-8.h>
 #include <tui++/util/log.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 
@@ -44,6 +45,38 @@ long long bg_distance_sq(TextColor const &a, TextColor const &b) {
   return 1LL * dr * dr + 1LL * dg * dg + 1LL * db * db;
 }
 
+// The RGB a cell color resolves to: a plain color is itself, a terminal-default
+// cell uses `terminal_default` when the terminal reported it (see
+// TextScreen::set_default_colors) and nothing otherwise.
+std::optional<detail::TrueColor> resolve_rgb(TextColor const &color, std::optional<Color> const &terminal_default) {
+  return std::visit([&terminal_default](auto const &value) -> std::optional<detail::TrueColor> {
+    using T = std::decay_t<decltype(value)>;
+    if constexpr (std::is_same_v<T, detail::DefaultColor>) {
+      if (terminal_default) {
+        return detail::TrueColor { terminal_default->red(), terminal_default->green(), terminal_default->blue() };
+      }
+      return std::nullopt;
+    } else {
+      return static_cast<detail::TrueColor>(value);
+    }
+  }, color);
+}
+
+uint8_t mix_channel(uint8_t from, uint8_t to, double opacity) {
+  return uint8_t(std::lround(from * (1 - opacity) + to * opacity));
+}
+
+detail::TrueColor mix_rgb(detail::TrueColor const &from, detail::TrueColor const &to, double opacity) {
+  return detail::TrueColor {
+      mix_channel(from.red, to.red, opacity),
+      mix_channel(from.green, to.green, opacity),
+      mix_channel(from.blue, to.blue, opacity) };
+}
+
+Color rgb_color(detail::TrueColor const &rgb) {
+  return Color { rgb.red, rgb.green, rgb.blue };
+}
+
 // A cell color shifted towards `overlay` by `opacity` (0..1): the shade the
 // cells under a shadow take (see TextScreen::blend_rect). The cell's own
 // color is kept -- only moved towards the shadow's -- so the content stays
@@ -54,26 +87,14 @@ long long bg_distance_sq(TextColor const &a, TextColor const &b) {
 // without an answer there is nothing to blend against and the cell is left
 // alone.
 std::optional<Color> shade_color(TextColor const &base, Color const &overlay, double opacity, std::optional<Color> const &terminal_default) {
-  auto rgb = std::visit([&terminal_default](auto const &value) -> std::optional<detail::TrueColor> {
-    using T = std::decay_t<decltype(value)>;
-    if constexpr (std::is_same_v<T, detail::DefaultColor>) {
-      if (terminal_default) {
-        return detail::TrueColor { terminal_default->red(), terminal_default->green(), terminal_default->blue() };
-      }
-      return std::nullopt;
-    } else {
-      return static_cast<detail::TrueColor>(value);
-    }
-  }, base);
-
+  auto rgb = resolve_rgb(base, terminal_default);
   if (not rgb) {
     return std::nullopt;
   }
-
-  auto mix = [opacity](uint8_t from, uint8_t to) {
-    return uint8_t(std::lround(from * (1 - opacity) + to * opacity));
-  };
-  return Color { mix(rgb->red, overlay.red()), mix(rgb->green, overlay.green()), mix(rgb->blue, overlay.blue()) };
+  return Color {
+      mix_channel(rgb->red, overlay.red(), opacity),
+      mix_channel(rgb->green, overlay.green(), opacity),
+      mix_channel(rgb->blue, overlay.blue(), opacity) };
 }
 
 }
@@ -396,6 +417,7 @@ void TextScreen::refresh() {
   // queued repaint invocation then becomes a no-op instead of repainting the
   // whole screen a second time.
   this->damaged_regions.clear();
+  this->opacity_groups.clear();
 
   // A repaint starts from a clean slate: cells the tree no longer paints must
   // go back to "nothing" (the terminal's default background). Whatever is
@@ -438,6 +460,7 @@ void TextScreen::repaint_region(Rectangle const &rect) {
   if (region.empty()) {
     return;
   }
+  this->opacity_groups.clear();
 
   // The damaged region is repainted from scratch: reset its cells first, so a
   // component that moved or shrank does not leave its old content in the
@@ -526,6 +549,111 @@ static bool same_link(std::shared_ptr<Hyperlink const> const &a, std::shared_ptr
     return true;
   }
   return a and b and *a == *b;
+}
+
+void TextScreen::push_opacity(Rectangle const &rect, double opacity) {
+  auto region = rect & Rectangle { 0, 0, get_width(), get_height() };
+  OpacityGroup group { region, std::clamp(opacity, 0.0, 1.0), { } };
+  if (region.empty() or group.opacity >= 1.0) {
+    this->opacity_groups.push_back(std::move(group));
+    return;
+  }
+  group.snapshot.resize(std::size_t(region.width) * std::size_t(region.height));
+  for (auto y = 0; y < region.height; ++y) {
+    auto const &row = this->view[region.y + y];
+    std::copy_n(row.begin() + region.x, region.width, group.snapshot.begin() + std::ptrdiff_t(y) * region.width);
+  }
+  this->opacity_groups.push_back(std::move(group));
+}
+
+// One cell of a group: the painted cell `cell` is mixed over the saved
+// `backdrop` one.
+//   - Same glyph, attributes and hyperlink: both colors interpolate.
+//   - Different content: the old glyph fades into the cell's blended
+//     background in the first half of the group, the layer's glyph emerges
+//     from that background in the second half, so the swap at 0.5 is invisible
+//     (the live background is the one both sides fade against).
+//   - Unresolved default colors, or an inverse/standout cell, switch at 0.5.
+void TextScreen::composite_opacity_cell(CharView const &backdrop, CharView &cell, double opacity) {
+  auto const backdrop_fg = resolve_rgb(backdrop.foreground_color, this->default_foreground);
+  auto const backdrop_bg = resolve_rgb(backdrop.background_color, this->default_background);
+  auto const layer_fg = resolve_rgb(cell.foreground_color, this->default_foreground);
+  auto const layer_bg = resolve_rgb(cell.background_color, this->default_background);
+  auto const colours_resolve = backdrop_fg and backdrop_bg and layer_fg and layer_bg;
+  if (not colours_resolve) {
+    if (opacity < 0.5) {
+      cell = backdrop;
+    }
+    return;
+  }
+
+  auto const same_content = backdrop.ch.get_code() == cell.ch.get_code()
+      and backdrop.attributes == cell.attributes
+      and same_link(backdrop.hyperlink, cell.hyperlink);
+  if (same_content) {
+    auto const fg = mix_rgb(*backdrop_fg, *layer_fg, opacity);
+    auto const bg = mix_rgb(*backdrop_bg, *layer_bg, opacity);
+    cell.foreground_color = this->to_terminal(rgb_color(fg));
+    cell.background_color = this->to_terminal(rgb_color(bg));
+    return;
+  }
+
+  auto const inverse = bool(backdrop.attributes & (Attribute::INVERSE | Attribute::STANDOUT))
+      or bool(cell.attributes & (Attribute::INVERSE | Attribute::STANDOUT));
+  if (inverse) {
+    if (opacity < 0.5) {
+      cell = backdrop;
+    }
+    return;
+  }
+
+  auto const bg = mix_rgb(*backdrop_bg, *layer_bg, opacity);
+  if (opacity < 0.5) {
+    auto const fg = mix_rgb(*backdrop_fg, bg, std::min(1.0, opacity * 2.0));
+    cell = backdrop;
+    cell.foreground_color = this->to_terminal(rgb_color(fg));
+    cell.background_color = this->to_terminal(rgb_color(bg));
+  } else {
+    auto const fg = mix_rgb(bg, *layer_fg, std::min(1.0, (opacity - 0.5) * 2.0));
+    cell.foreground_color = this->to_terminal(rgb_color(fg));
+    cell.background_color = this->to_terminal(rgb_color(bg));
+  }
+}
+
+void TextScreen::pop_opacity() {
+  if (this->opacity_groups.empty()) {
+    return;
+  }
+  auto group = std::move(this->opacity_groups.back());
+  this->opacity_groups.pop_back();
+  if (group.snapshot.empty() or group.opacity >= 1.0) {
+    return;
+  }
+  auto const &rect = group.rect;
+  for (auto y = 0; y < rect.height; ++y) {
+    auto &row = this->view[rect.y + y];
+    auto const *saved_row = group.snapshot.data() + std::ptrdiff_t(y) * rect.width;
+    for (auto column = 0; column < rect.width; ) {
+      auto &cell = row[rect.x + column];
+      auto const &saved = saved_row[column];
+      if (group.opacity <= 0.0) {
+        cell = saved;
+        ++column;
+        continue;
+      }
+      this->composite_opacity_cell(saved, cell, group.opacity);
+      // A wide glyph owns the cell after it: whichever side's glyph the
+      // composite kept, its continuation must follow, so the pair is written
+      // and skipped together.
+      auto const wide = this->text_metrics and this->text_metrics->get_char_width(cell.ch.get_code()) == 2;
+      if (wide and column + 1 < rect.width) {
+        row[rect.x + column + 1] = continuation_cell(cell);
+        column += 2;
+      } else {
+        ++column;
+      }
+    }
+  }
 }
 
 bool TextScreen::same_cell(CharView const &a, CharView const &b) {

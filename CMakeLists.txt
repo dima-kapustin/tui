@@ -23,6 +23,14 @@ if(TUI_ENABLE_MERMAID AND TUI_ENABLE_GRAPH)
     add_subdirectory(tui++mermaid)
 endif()
 
+# The animation/effect plugin extension: the effect runtime and the
+# TTE-style text and component effects. Added before the demo so its pages can
+# link it when it is on.
+option(TUI_ENABLE_EFFECTS "Build the tui++effects animation extension" ON)
+if(TUI_ENABLE_EFFECTS)
+    add_subdirectory(tui++effects)
+endif()
+
 add_subdirectory(tui++demo)
 add_subdirectory(tui++perf)
 if(NOT TUI_ENABLE_VIDEO)

@@ -399,6 +399,17 @@ void TextGraphics::blend_rect(int x, int y, int width, int height, const Color &
   }
 }
 
+void TextGraphics::push_opacity(int x, int y, int width, int height, double opacity) {
+  // An empty intersection still pushes an empty group, so every
+  // push_opacity() stays paired with a pop_opacity().
+  auto const rect = this->clip.intersection(x + this->dx, y + this->dy, width, height);
+  this->screen.push_opacity(rect, opacity);
+}
+
+void TextGraphics::pop_opacity() {
+  this->screen.pop_opacity();
+}
+
 Rectangle TextGraphics::get_clip_rect() const {
   auto clip_rect = this->clip;
   clip_rect.translate(-this->dx, -this->dy);

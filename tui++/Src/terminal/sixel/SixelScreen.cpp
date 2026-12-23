@@ -276,6 +276,54 @@ void SixelScreen::blend_pixels(Rectangle const &rect, Color const &color, double
   mark_dirty({ left, top, right - left, bottom - top });
 }
 
+void SixelScreen::push_opacity(Rectangle const &rect, double opacity) {
+  auto region = rect & Rectangle { 0, 0, get_pixel_width(), get_pixel_height() };
+  OpacityGroup group { region, std::clamp(opacity, 0.0, 1.0), { } };
+  if (region.empty() or group.opacity >= 1.0) {
+    this->opacity_groups.push_back(std::move(group));
+    return;
+  }
+  auto const pw = get_pixel_width();
+  auto const row_bytes = std::size_t(region.width) * 3;
+  group.snapshot.resize(row_bytes * std::size_t(region.height));
+  for (auto y = 0; y < region.height; ++y) {
+    auto const *row = this->pixels.data() + (std::size_t(region.y + y) * pw + region.x) * 3;
+    std::copy_n(row, row_bytes, group.snapshot.data() + std::size_t(y) * row_bytes);
+  }
+  this->opacity_groups.push_back(std::move(group));
+}
+
+void SixelScreen::pop_opacity() {
+  if (this->opacity_groups.empty()) {
+    return;
+  }
+  auto group = std::move(this->opacity_groups.back());
+  this->opacity_groups.pop_back();
+  if (group.snapshot.empty() or group.opacity >= 1.0) {
+    return;
+  }
+
+  auto const &rect = group.rect;
+  auto const pw = get_pixel_width();
+  auto const row_bytes = std::size_t(rect.width) * 3;
+  auto const opacity = group.opacity;
+  auto mix = [opacity](uint8_t from, uint8_t to) {
+    return uint8_t(std::lround(from * (1 - opacity) + to * opacity));
+  };
+  for (auto y = 0; y < rect.height; ++y) {
+    auto *row = this->pixels.data() + (std::size_t(rect.y + y) * pw + rect.x) * 3;
+    auto const *saved = group.snapshot.data() + std::size_t(y) * row_bytes;
+    if (opacity <= 0.0) {
+      std::copy_n(saved, row_bytes, row);
+      continue;
+    }
+    for (auto i = std::size_t { 0 }; i < row_bytes; ++i) {
+      row[i] = mix(saved[i], row[i]);
+    }
+  }
+  mark_dirty(rect);
+}
+
 void SixelScreen::blit_glyph(int x, int y, GlyphMask const &glyph, Color const &foreground, Rectangle const &clip) {
   auto left = std::max({ x + glyph.left, clip.x, 0 });
   auto top = std::max({ y + glyph.top, clip.y, 0 });
@@ -385,6 +433,7 @@ void SixelScreen::refresh() {
   // whole screen a second time.
   this->damaged_regions.clear();
   this->image_regions.clear();
+  this->opacity_groups.clear();
 
   // A repaint starts from the cleared buffer: pixels the tree no longer
   // paints must go back to the default instead of keeping the old image (a
@@ -449,6 +498,7 @@ void SixelScreen::repaint_region(Rectangle const &rect) {
   if (region.empty()) {
     return;
   }
+  this->opacity_groups.clear();
 
   if (not this->in_repaint_pass) {
     this->image_regions.clear();

@@ -120,7 +120,7 @@ void Component::paint_children(Graphics &g) {
   auto lock = get_tree_lock();
   if (not this->components.empty()) {
     auto i = this->components.size() - 1;
-    if (this->painting_child and this->painting_child->is_opaque()) {
+    if (this->painting_child and this->painting_child->is_fully_opaque()) {
       do {
         if (this->painting_child == this->components[i].get()) {
           break;
@@ -147,10 +147,21 @@ void Component::paint_children(Graphics &g) {
             }
           }
 
+          auto opacity = c->get_opacity();
+          if (opacity <= 0) {
+            continue;
+          }
+
           auto &&cg = g.create(bounds);
           cg->set_foreground_color(c->get_foreground_color());
           // cg->set_font(c->get_font());
+          if (opacity < 1) {
+            g.push_opacity(bounds, opacity);
+          }
           c->paint(*cg);
+          if (opacity < 1) {
+            g.pop_opacity();
+          }
         }
       }
     } while (i-- != 0);
@@ -1422,8 +1433,23 @@ void Component::paint_immediately(Rectangle const &rect) const {
     if (auto painting_origin = get_painting_origin()) {
       painting_origin->paint_immediately( { convert_point(rect.location(), const_cast<Component*>(this)->shared_from_this(), painting_origin), rect.size() });
     } else {
+      auto self = const_cast<Component*>(this)->shared_from_this();
+      auto translucent = false;
+      for (auto p = self; p; p = p->get_parent()) {
+        if (p->get_opacity() < 1.0) {
+          translucent = true;
+          break;
+        }
+      }
+      if (translucent) {
+        // A translucent component must be composited over the backdrop under
+        // it; refreshing paints every window in stack order, so each opacity
+        // group sees the content beneath it rather than its own last frame.
+        screen.refresh();
+        return;
+      }
       auto x = rect.x, y = rect.y;
-      auto c = shared_from_this();
+      auto c = self;
       while (not c->is_opaque()) {
         if (auto parent = c->get_parent()) {
           x += c->get_x();
@@ -1565,7 +1591,7 @@ Component::ObscuredState Component::get_obscured_state(int component_index, Rect
       continue;
     }
 
-    auto opaque = sibling->is_opaque();
+    auto opaque = sibling->is_fully_opaque();
     if (not opaque) {
       if (result == ObscuredState::PARTIALLY_OBSCURED) {
         continue;

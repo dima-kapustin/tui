@@ -118,6 +118,7 @@ void test_VoiceRecorder();
 void test_Camera();
 void test_VideoView();
 void test_Shadow();
+void test_Opacity();
 void test_ContextMenu();
 void test_Dialog();
 void test_Window();
@@ -244,6 +245,7 @@ int main(int argc, char *argv[]) {
   test_Camera();
   test_VideoView();
   test_Shadow();
+  test_Opacity();
   test_ContextMenu();
   test_Dialog();
   test_Window();
