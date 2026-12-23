@@ -48,6 +48,7 @@ class MarkdownView;
 class GraphView;
 class ImageView;
 class VideoView;
+class FileChooser;
 class ToolTip;
 
 class InputMap;
@@ -82,6 +83,7 @@ class MarkdownViewUI;
 class GraphViewUI;
 class ImageViewUI;
 class VideoViewUI;
+class FileChooserUI;
 class ListUI;
 class ScrollBarUI;
 class SliderUI;
@@ -165,6 +167,7 @@ public:
   virtual std::shared_ptr<GraphViewUI> create_graph_view_ui(GraphView *c) = 0;
   virtual std::shared_ptr<ImageViewUI> create_image_view_ui(ImageView *c) = 0;
   virtual std::shared_ptr<VideoViewUI> create_video_view_ui(VideoView *c) = 0;
+  virtual std::shared_ptr<FileChooserUI> create_file_chooser_ui(FileChooser *c) = 0;
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) = 0;
   virtual std::shared_ptr<ColorChooserUI> create_color_chooser_ui(ColorChooser *c) = 0;
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
@@ -360,6 +363,9 @@ public:
   }
   static std::shared_ptr<VideoViewUI> create_ui(VideoView *c) {
     return get_current()->create_video_view_ui(c);
+  }
+  static std::shared_ptr<FileChooserUI> create_ui(FileChooser *c) {
+    return get_current()->create_file_chooser_ui(c);
   }
   static std::shared_ptr<ComboBoxUI> create_ui(ComboBox *c) {
     return get_current()->create_combo_box_ui(c);

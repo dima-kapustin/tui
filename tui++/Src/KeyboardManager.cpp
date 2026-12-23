@@ -81,6 +81,15 @@ std::shared_ptr<Component> KeyboardManager::get_top_ancestor(const std::shared_p
       }
     }
 
+    // A window registering its own window-wide binding is its own top
+    // ancestor: the key is dispatched to that window.
+    if (auto window = std::dynamic_pointer_cast<Window>(top)) {
+      while (auto popup_window = std::dynamic_pointer_cast<PopupWindow>(window)) {
+        window = popup_window->get_owner();
+      }
+      return window and window->is_focusable_window() ? std::static_pointer_cast<Component>(window) : nullptr;
+    }
+
     if (auto popup_menu = std::dynamic_pointer_cast<PopupMenu>(top)) {
       component = popup_menu->get_invoker();
     } else {

@@ -45,6 +45,10 @@ class ScrollPane;
 class Table;
 class Tree;
 
+namespace laf {
+class FileChooserUI;
+}
+
 class FileChooser: public Dialog {
   using base = Dialog;
 
@@ -147,6 +151,8 @@ public:
     return this->table;
   }
 
+  std::shared_ptr<laf::FileChooserUI> get_ui() const;
+
   // The one-call form: shows a modal chooser over `owner`'s frame, waits for
   // it to close and returns its choice.
   static std::optional<std::filesystem::path> show_dialog(std::shared_ptr<Window> const &owner, std::string const &title,
@@ -156,13 +162,14 @@ protected:
   FileChooser(std::shared_ptr<Window> const &owner, std::string const &title, Options options);
 
   void init() override;
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);
 
 private:
-  class PathDismissObserver;
+  friend class laf::FileChooserUI;
 
   struct Entry {
     std::filesystem::path path;
@@ -175,8 +182,6 @@ private:
   void refresh(std::filesystem::path const &preferred = { });
   void rebuild_models(std::filesystem::path const &preferred = { });
   void select_path(std::filesystem::path const &path);
-  void activate_list();
-  void activate_places();
   void show_path_tree();
   void hide_path_tree();
   void activate_path_tree();
@@ -203,7 +208,6 @@ private:
   std::shared_ptr<Tree> path_tree;
   std::shared_ptr<ScrollPane> path_tree_scroll;
   std::unique_ptr<Popup> path_popup;
-  std::shared_ptr<PathDismissObserver> path_dismiss;
   std::shared_ptr<DefaultListModel> list_model;
   std::shared_ptr<List> list;
   // The one viewport both modes share; its view is the list or the table.

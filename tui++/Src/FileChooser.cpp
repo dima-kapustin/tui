@@ -5,8 +5,6 @@
 #include <tui++/ComboBox.h>
 #include <tui++/DropDownButton.h>
 #include <tui++/IconButton.h>
-#include <tui++/InputMap.h>
-#include <tui++/KeyStroke.h>
 #include <tui++/List.h>
 #include <tui++/ListModel.h>
 #include <tui++/Graphics.h>
@@ -25,11 +23,10 @@
 #include <tui++/Window.h>
 #include <tui++/border/LineBorder.h>
 #include <tui++/border/TitledBorder.h>
-#include <tui++/event/ActionEvent.h>
-#include <tui++/event/ChangeEvent.h>
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/FileChooserUI.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TableUI.h>
 #include <tui++/table/DefaultTableColumnModel.h>
@@ -364,24 +361,6 @@ public:
 
 }
 
-// A screen-wide press listener: a press outside the path tree's popup and its
-// arrow dismisses it. The same shape ComboBox uses for its dropdown.
-class FileChooser::PathDismissObserver final: public EventListener<Event> {
-public:
-  explicit PathDismissObserver(std::function<void(MousePressEvent &)> handler) :
-      handler(std::move(handler)) {
-  }
-
-  void event_dispatched(Event &e) override {
-    if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      this->handler(static_cast<MousePressEvent &>(e));
-    }
-  }
-
-private:
-  std::function<void(MousePressEvent &)> handler;
-};
-
 FileChooser::FileChooser(std::shared_ptr<Window> const &owner, std::string const &title, Options options) :
     base(owner, title, ModalityType::MODELESS), options(std::move(options)), mode(this->options.mode) {
 }
@@ -390,10 +369,15 @@ FileChooser::~FileChooser() {
   hide_path_tree();
 }
 
-void FileChooser::init() {
-  base::init();
-  set_buttons(ButtonSet::OK_CANCEL);
+std::shared_ptr<laf::FileChooserUI> FileChooser::get_ui() const {
+  return std::static_pointer_cast<laf::FileChooserUI>(this->ui.value());
+}
 
+std::shared_ptr<laf::ComponentUI> FileChooser::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
+void FileChooser::init() {
   this->filters = this->options.filters;
   if (std::ranges::none_of(this->filters, [](Filter const &filter) {
         return filter.extensions.empty();
@@ -407,14 +391,6 @@ void FileChooser::init() {
   this->path_field = make_component<PathField>(24);
   this->path_field->set_extensions(this->filters.front().extensions);
   this->path_field->set_kind(this->options.directories_only ? PathField::Kind::DIRECTORIES : PathField::Kind::FILES);
-  this->path_field->set_submit_handler([this](std::filesystem::path const &path) {
-    auto error = std::error_code { };
-    if (std::filesystem::is_directory(path, error)) {
-      set_directory(path);
-    } else {
-      this->path_field->set_path(path);
-    }
-  });
 
   auto filter_items = std::vector<std::string> { };
   filter_items.reserve(this->filters.size());
@@ -424,31 +400,12 @@ void FileChooser::init() {
   this->filter_combo = make_component<ComboBox>(std::move(filter_items));
   this->filter_combo->set_selected_index(0);
   this->filter_combo->set_visible(this->filters.size() > 1 and not this->options.directories_only);
-  this->filter_combo->add_listener([this](ActionEvent &) {
-    if (auto index = this->filter_combo->get_selected_index()) {
-      set_filter(*index);
-    }
-  });
 
   this->up_button = make_component<IconButton>(symbol_text(Symbols::ARROW_UP), 1, 1);
   this->up_button->set_tool_tip_text(std::string(Messages::get("Up")));
-  this->up_button->set_action([this] {
-    open_parent();
-  });
 
   this->path_button = make_component<DropDownButton>();
   this->path_button->set_tool_tip_text(std::string(Messages::get("Path")));
-  this->path_button->add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
-    if (e.button != MouseEvent::LEFT_BUTTON) {
-      return;
-    }
-    if (is_path_tree_visible()) {
-      hide_path_tree();
-    } else {
-      show_path_tree();
-    }
-    e.consume();
-  });
 
   auto metrics = screen.get_text_metrics();
   auto cell = metrics->get_char_width('M');
@@ -476,46 +433,8 @@ void FileChooser::init() {
   path_row->add(path_combo, BorderLayout::CENTER);
   path_row->add(this->filter_combo, BorderLayout::EAST);
 
-  this->path_field->add_listener([this](ChangeEvent &) {
-    hide_path_tree();
-  });
-  add_listener([this](KeyEvent &e) {
-    if (e.id != KeyEvent::KEY_PRESSED or not is_path_tree_visible()) {
-      return;
-    }
-    auto selected = this->path_tree->get_selection_model()->get_selected_node();
-    auto row = this->path_tree->get_row_for_node(selected);
-    switch (e.get_key_code()) {
-    case KeyEvent::VK_ESCAPE:
-      hide_path_tree();
-      e.consume();
-      return;
-    case KeyEvent::VK_UP:
-      if (row > 0) {
-        this->path_tree->select_row(std::size_t(row - 1));
-      }
-      e.consume();
-      return;
-    case KeyEvent::VK_DOWN:
-      if (row >= 0 and row + 1 < int(this->path_tree->get_row_count())) {
-        this->path_tree->select_row(std::size_t(row + 1));
-      }
-      e.consume();
-      return;
-    case KeyEvent::VK_ENTER:
-      activate_path_tree();
-      e.consume();
-      return;
-    default:
-      return;
-    }
-  });
-
   this->list_model = std::make_shared<DefaultListModel>();
   this->list = make_component<List>(this->list_model);
-  this->list->add_listener([this](ActionEvent &) {
-    activate_list();
-  });
 
   this->table_model = std::make_shared<FileTableModel>();
   auto file_table = make_component<FileTable>();
@@ -573,23 +492,13 @@ void FileChooser::init() {
   this->places_model = std::make_shared<DefaultListModel>();
   this->places_list = make_component<List>(this->places_model);
   this->places_list->set_cell_renderer(std::make_shared<PlaceRenderer>());
-  this->places_list->add_listener([this](MouseMoveEvent &e) {
-    // A row is not a component, so the list's tooltip follows the pointer.
-    // The list is registered from set_places, which keeps the hover delay
-    // running while the text changes under the pointer.
-    auto tool_tip = std::string(Messages::get("Places"));
-    if (auto index = this->places_list->get_index_at(e.y); index and *index < this->places.size()) {
-      tool_tip = this->places[*index].string();
-    }
-    if (this->places_list->get_tool_tip_text() != tool_tip) {
-      this->places_list->set_tool_tip_text(tool_tip);
-    }
-  });
-  this->places_list->add_listener([this](ActionEvent &) {
-    activate_places();
-  });
   this->places_scroll = make_component<ScrollPane>();
   this->places_scroll->set_viewport_view(this->places_list);
+
+  // The UI delegate installs the listeners, callbacks and key bindings on
+  // the controls built above, so they exist before base::init().
+  base::init();
+  set_buttons(ButtonSet::OK_CANCEL);
 
   auto face = laf::LookAndFeel::get<Color>(this, "Dialog.BackgroundColor", Color { 0xC0, 0xC0, 0xC0 });
   // A pane is a content surface with a header strip of its own, not the
@@ -653,14 +562,6 @@ void FileChooser::init() {
       viewport->set_background_color(surface);
     }
   }
-
-  auto input_map = std::make_shared<InputMap>();
-  input_map->emplace(KeyStroke { KeyEvent::VK_UP, InputEvent::ALT_DOWN }, "parent");
-  input_map->emplace(KeyStroke { KeyEvent::VK_BACK_SPACE, InputEvent::NO_MODIFIERS }, "parent");
-  laf::LookAndFeel::replace_input_map(this, WHEN_IN_FOCUSED_WINDOW, input_map);
-  get_action_map()->emplace("parent", [this](ActionEvent &) {
-    open_parent();
-  });
 
   set_places(this->options.recent, this->options.favourites);
   set_directory(std::filesystem::current_path());
@@ -883,10 +784,6 @@ void FileChooser::open_selected() {
   }
 }
 
-void FileChooser::activate_list() {
-  open_selected();
-}
-
 void FileChooser::set_mode(Mode mode) {
   this->mode = mode;
   if (not this->entries_scroll) {
@@ -952,12 +849,6 @@ void FileChooser::open_place(std::size_t index) {
   }
 }
 
-void FileChooser::activate_places() {
-  if (auto index = this->places_list->get_selected_index()) {
-    open_place(*index);
-  }
-}
-
 bool FileChooser::is_path_tree_visible() const {
   return this->path_popup and this->path_popup->get_window() and this->path_popup->get_window()->is_visible();
 }
@@ -969,11 +860,6 @@ void FileChooser::show_path_tree() {
 
   if (not this->path_tree) {
     this->path_tree = make_component<Tree>();
-    this->path_tree->add_listener([this](MouseClickEvent &e) {
-      if (e.button == MouseEvent::LEFT_BUTTON) {
-        activate_path_tree();
-      }
-    });
     this->path_tree_scroll = make_component<ScrollPane>();
     this->path_tree_scroll->set_viewport_view(this->path_tree);
     if (auto viewport = this->path_tree_scroll->get_viewport()) {
@@ -1031,27 +917,6 @@ void FileChooser::show_path_tree() {
   auto height = std::max(1, std::min(int(chain.size()), 10)) * line;
   this->path_tree_scroll->set_preferred_size(Dimension { width, height });
 
-  if (this->path_dismiss) {
-    screen.remove_listener(this->path_dismiss);
-    this->path_dismiss.reset();
-  }
-  this->path_dismiss = std::make_shared<PathDismissObserver>([this](MousePressEvent &e) {
-    auto source = std::dynamic_pointer_cast<Component>(e.source);
-    if (not source) {
-      return;
-    }
-    for (auto c = source; c; c = c->get_parent()) {
-      if (c.get() == this->path_button.get()) {
-        return;
-      }
-    }
-    if (this->path_popup and source->get_containing_window() == this->path_popup->get_window()) {
-      return;
-    }
-    hide_path_tree();
-  });
-  screen.add_listener(EventType::MOUSE_PRESS, this->path_dismiss);
-
   this->path_popup->show();
 }
 
@@ -1059,9 +924,8 @@ void FileChooser::hide_path_tree() {
   if (this->path_popup) {
     this->path_popup->hide();
   }
-  if (this->path_dismiss) {
-    screen.remove_listener(this->path_dismiss);
-    this->path_dismiss.reset();
+  if (auto ui = get_ui()) {
+    ui->path_tree_closed();
   }
 }
 

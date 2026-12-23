@@ -5,12 +5,20 @@
 
 #include <tui++/Button.h>
 #include <tui++/CellValue.h>
+#include <tui++/DropDownButton.h>
 #include <tui++/FileChooser.h>
 #include <tui++/Frame.h>
 #include <tui++/List.h>
+#include <tui++/PathField.h>
 #include <tui++/Screen.h>
 #include <tui++/Table.h>
+#include <tui++/Window.h>
+#include <tui++/event/FocusEvent.h>
 #include <tui++/event/InvocationEvent.h>
+#include <tui++/event/KeyEvent.h>
+#include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/FileChooserUI.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/util/PaintSnapshot.h>
 
 #include <algorithm>
@@ -97,6 +105,15 @@ std::vector<std::string> names_of(std::vector<fs::path> const &paths) {
     names.push_back(path.filename().string());
   }
   return names;
+}
+
+std::shared_ptr<Event> dispatch_key(std::shared_ptr<Window> const &window, KeyEvent::KeyCode code, InputEvent::Modifiers modifiers = InputEvent::NO_MODIFIERS) {
+  drain();
+  screen.post<KeyEvent>(window, KeyEvent::KEY_PRESSED, code, modifiers);
+  auto event = screen.get_event_queue().pop();
+  window->dispatch_event(*event);
+  drain();
+  return event;
 }
 
 std::pair<int, int> find_text(util::PaintSnapshot const &snapshot, std::string_view text) {
@@ -308,6 +325,59 @@ void test_FileChooser() {
   CHECK(cancel != nullptr);
   cancel->do_click();
   CHECK(not table_chooser->get_selected_path());
+
+  // The path field's Enter submits the typed path through the UI delegate;
+  // Alt+Up runs the UI-installed parent action.
+  CHECK(chooser->get_ui());
+  CHECK(chooser->is_showing());
+  chooser->get_path_field()->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(chooser->get_path_field()->is_focus_owner());
+  chooser->get_path_field()->set_path(temp.path / "alpha");
+  drain();
+  dispatch_key(chooser, KeyEvent::VK_ENTER);
+  drain();
+  CHECK(chooser->get_path_field()->is_focus_owner());
+  auto error = std::error_code { };
+  CHECK(fs::equivalent(chooser->get_directory(), temp.path / "alpha", error));
+  chooser->set_directory(temp.path / "alpha");
+  chooser->get_path_field()->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  dispatch_key(chooser, KeyEvent::VK_UP, InputEvent::ALT_DOWN);
+  drain();
+  CHECK(chooser->get_directory() == temp.path);
+
+  // The path arrow opens the ancestor tree; a live UI reinstall keeps the
+  // popup's dismissal wired to the new delegate.
+  chooser->set_directory(temp.path);
+  drain();
+  auto path_combo = chooser->get_path_field()->get_parent();
+  CHECK(path_combo);
+  auto path_button = std::shared_ptr<DropDownButton> { };
+  for (auto const &child : path_combo->get_components()) {
+    if (auto button = std::dynamic_pointer_cast<DropDownButton>(child)) {
+      path_button = button;
+    }
+  }
+  CHECK(path_button);
+  auto open_tree = MousePressEvent { path_button, MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, false };
+  path_button->dispatch_event(open_tree);
+  drain();
+  CHECK(chooser->is_path_tree_visible());
+  laf::update_ui_tree(*chooser);
+  CHECK(chooser->is_path_tree_visible());
+  auto outside = MousePressEvent { chooser->get_path_field(), MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, false };
+  screen.notify_listeners(outside);
+  drain();
+  CHECK(not chooser->is_path_tree_visible());
+
+  // The reinstalled delegate still answers the parent shortcut.
+  chooser->set_directory(temp.path / "alpha");
+  chooser->get_path_field()->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  dispatch_key(chooser, KeyEvent::VK_UP, InputEvent::ALT_DOWN);
+  drain();
+  CHECK(chooser->get_directory() == temp.path);
 
   md_chooser->dispose();
   folder_chooser->dispose();
