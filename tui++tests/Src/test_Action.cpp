@@ -51,4 +51,25 @@ void test_Action() {
   assert(action.get_name() == NAME);
   assert(action.get_short_description() == SHORT_DESCRIPTION);
   assert(action.get_mnemonic() == MNEMONIC);
+
+  // A listener may add or remove listeners during dispatch; the pass runs over
+  // the listeners present when the change fired.
+  auto other = TestAction { };
+  auto early_calls = 0;
+  auto late_calls = 0;
+  PropertyChangeListener late = [&](PropertyChangeEvent &) {
+    ++late_calls;
+  };
+  PropertyChangeListener early;
+  early = [&](PropertyChangeEvent &) {
+    ++early_calls;
+    other.remove_property_change_listener("enabled", early);
+    other.add_property_change_listener(late);
+  };
+  other.add_property_change_listener("enabled", early);
+  other.set_enabled(true);
+  assert(early_calls == 1 and late_calls == 0);
+  other.set_enabled(false);
+  assert(early_calls == 1 and late_calls == 1);
+  other.remove_property_change_listener(late);
 }
