@@ -31,7 +31,6 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
-#include <tui++/lookandfeel/SplitPaneUI.h>
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/DefaultTableModel.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
@@ -598,8 +597,29 @@ void FileChooser::init() {
   // facing borders instead of a divider line.
   split->set_divider_rendered(false);
   split->set_one_touch_expandable(true);
-  split->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*split, std::string(Messages::get("Places")), HorizontalAlignment::CENTER));
-  split->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*split, std::string(Messages::get("Files")), HorizontalAlignment::CENTER));
+  auto pane_border = [&split](std::string title, HorizontalAlignment alignment) {
+    auto line = std::dynamic_pointer_cast<LineBorder>(laf::LookAndFeel::get_border(split.get(), "SplitPane.Pane.Border"));
+    if (not line) {
+      auto color = laf::LookAndFeel::get<std::optional<Color>>(split.get(), "SplitPane.ForegroundColor");
+      if (not color) {
+        color = split->get_foreground_color();
+      }
+      line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
+    }
+    return std::make_shared<TitledBorder>(
+        std::move(line),
+        laf::LookAndFeel::get<std::optional<Color>>(split.get(), "SplitPane.Pane.FocusedColor"),
+        std::move(title),
+        laf::LookAndFeel::get<std::optional<Color>>(split.get(), "SplitPane.Pane.TitleForegroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(split.get(), "SplitPane.Pane.FocusedTitleForegroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(split.get(), "SplitPane.Pane.TitleBackgroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(split.get(), "SplitPane.Pane.FocusedTitleBackgroundColor"),
+        alignment);
+  };
+  split->get_left_pane()->set_border(pane_border(std::string(Messages::get("Places")), HorizontalAlignment::CENTER));
+  split->get_right_pane()->set_border(pane_border(std::string(Messages::get("Files")), HorizontalAlignment::CENTER));
+  split->get_left_pane()->invalidate();
+  split->get_right_pane()->invalidate();
   split->set_left_component(places_panel);
   split->set_right_component(view_host);
 

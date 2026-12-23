@@ -10,6 +10,7 @@
 #include <tui++/Char.h>
 #include <tui++/FileChooser.h>
 #include <tui++/Frame.h>
+#include <tui++/HorizontalAlignment.h>
 #include <tui++/KeyStroke.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/Menu.h>
@@ -30,7 +31,6 @@
 #include <tui++/event/WindowEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
-#include <tui++/lookandfeel/SplitPaneUI.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/tree/DefaultTreeModel.h>
 
@@ -381,8 +381,33 @@ void DemoApp::apply_pane_borders() {
   if (not this->split) {
     return;
   }
-  this->split->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*this->split, "Components"));
-  this->split->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*this->split, this->active ? this->active->get_title() : std::string { }));
+  auto pane_border = [this](std::string title) {
+    auto line = std::dynamic_pointer_cast<LineBorder>(laf::LookAndFeel::get_border(this->split.get(), "SplitPane.Pane.Border"));
+    if (not line) {
+      auto color = laf::LookAndFeel::get<std::optional<Color>>(this->split.get(), "SplitPane.ForegroundColor");
+      if (not color) {
+        color = this->split->get_foreground_color();
+      }
+      line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
+    }
+    auto alignment = parse_horizontal_alignment(laf::LookAndFeel::get<std::string>(this->split.get(), "SplitPane.Pane.TitleAlignment", "LEFT"));
+    return std::make_shared<TitledBorder>(
+        std::move(line),
+        laf::LookAndFeel::get<std::optional<Color>>(this->split.get(), "SplitPane.Pane.FocusedColor"),
+        std::move(title),
+        laf::LookAndFeel::get<std::optional<Color>>(this->split.get(), "SplitPane.Pane.TitleForegroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(this->split.get(), "SplitPane.Pane.FocusedTitleForegroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(this->split.get(), "SplitPane.Pane.TitleBackgroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(this->split.get(), "SplitPane.Pane.FocusedTitleBackgroundColor"),
+        alignment);
+  };
+  this->split->get_left_pane()->set_border(pane_border("Components"));
+  this->split->get_right_pane()->set_border(pane_border(this->active ? this->active->get_title() : std::string { }));
+  this->split->get_left_pane()->invalidate();
+  this->split->get_right_pane()->invalidate();
+  this->split->get_left_pane()->revalidate();
+  this->split->get_right_pane()->revalidate();
+  this->split->repaint();
 }
 
 void DemoApp::refresh_theme_overrides() {

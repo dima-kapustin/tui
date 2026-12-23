@@ -8,7 +8,6 @@
 #include <tui++/Symbols.h>
 #include <tui++/TextMetrics.h>
 
-#include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/SplitPaneUI.h>
 
@@ -18,57 +17,26 @@
 
 namespace tui {
 
-// Drags (and the release that ends them) are retargeted to the component that
-// received the press, but a Component dispatches them only to screen
-// listeners; see WindowMouseEventDispatcher. This observer is registered on
-// the screen while the divider is dragged and translates nothing: the
-// dispatcher already delivers drag coordinates in the pane's local space.
-class SplitPaneDragObserver final: public EventListener<Event>, public std::enable_shared_from_this<SplitPaneDragObserver> {
-  std::weak_ptr<SplitPane> pane;
-
-public:
-  explicit SplitPaneDragObserver(std::weak_ptr<SplitPane> const &pane) :
-      pane(pane) {
-  }
-
-  void event_dispatched(Event &e) override {
-    auto pane = this->pane.lock();
-    if (not pane) {
-      // The pane died while being dragged: stop observing.
-      screen.remove_listener(shared_from_this());
-      return;
-    }
-    if (std::dynamic_pointer_cast<Component>(e.source) != pane) {
-      return;
-    }
-    if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
-      auto &mouse = static_cast<MouseDragEvent &>(e);
-      pane->drag_to(mouse.x, mouse.y);
-      e.consume();
-    } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
-      pane->end_drag();
-      e.consume();
-    }
-  }
-};
-
 SplitPane::SplitPane() = default;
 
 void SplitPane::init() {
+  auto create_pane = [this](char const *name) {
+    auto pane = make_component<Panel>();
+    pane->set_name(name);
+    pane->set_layout(std::make_shared<BorderLayout>());
+    pane->set_visible(false);
+    add(pane);
+    return pane;
+  };
+  this->left_pane = create_pane("left pane");
+  this->right_pane = create_pane("right pane");
+  // Creating the wrappers before base::init() lets the look-and-feel install
+  // the theme border on both panes from its install_ui hook.
   base::init();
   set_focusable(false);
   set_layout(std::make_shared<SplitPaneLayout>(*this));
-  add_listener([this](MousePressEvent &e) {
-    if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      if (on_press(e.x, e.y)) {
-        e.consume();
-      }
-    } else {
-      end_drag();
-    }
-  });
   // The window forwards drags to the press target only when the target
-  // enables them; the screen observer above receives the rest.
+  // enables them; the look-and-feel's drag observer receives the rest.
   enable_events(EventType::MOUSE_DRAG);
 }
 
@@ -86,10 +54,8 @@ void SplitPane::set_orientation(Orientation orientation) {
     return;
   }
   this->orientation = orientation;
-  if (auto ui = get_ui()) {
-    ui->install_panes();
-  }
   this->last_extent = -1;
+  invalidate();
   revalidate();
   repaint();
 }
@@ -98,23 +64,18 @@ void SplitPane::set_left_component(std::shared_ptr<Component> const &component) 
   if (this->left == component or (component and component == this->right)) {
     return;
   }
-  if (this->left_pane) {
-    remove(this->left_pane);
+  if (this->left) {
+    this->left_pane->remove(this->left);
   }
   this->left = component;
   if (component) {
-    this->left_pane = make_component<Panel>();
-    this->left_pane->set_name("left pane");
-    this->left_pane->set_layout(std::make_shared<BorderLayout>());
     this->left_pane->add(component, BorderLayout::CENTER);
-    add(this->left_pane);
+    this->left_pane->set_visible(true);
   } else {
-    this->left_pane.reset();
-  }
-  if (auto ui = get_ui()) {
-    ui->install_panes();
+    this->left_pane->set_visible(false);
   }
   this->last_extent = -1;
+  invalidate();
   revalidate();
   repaint();
 }
@@ -123,23 +84,18 @@ void SplitPane::set_right_component(std::shared_ptr<Component> const &component)
   if (this->right == component or (component and component == this->left)) {
     return;
   }
-  if (this->right_pane) {
-    remove(this->right_pane);
+  if (this->right) {
+    this->right_pane->remove(this->right);
   }
   this->right = component;
   if (component) {
-    this->right_pane = make_component<Panel>();
-    this->right_pane->set_name("right pane");
-    this->right_pane->set_layout(std::make_shared<BorderLayout>());
     this->right_pane->add(component, BorderLayout::CENTER);
-    add(this->right_pane);
+    this->right_pane->set_visible(true);
   } else {
-    this->right_pane.reset();
-  }
-  if (auto ui = get_ui()) {
-    ui->install_panes();
+    this->right_pane->set_visible(false);
   }
   this->last_extent = -1;
+  invalidate();
   revalidate();
   repaint();
 }
@@ -150,50 +106,6 @@ std::shared_ptr<Component> SplitPane::get_left_pane() const {
 
 std::shared_ptr<Component> SplitPane::get_right_pane() const {
   return this->right_pane;
-}
-
-void SplitPane::set_left_pane_border(std::shared_ptr<Border> const &border) {
-  this->left_border = std::make_optional(border);
-  if (this->orientation == Orientation::HORIZONTAL) {
-    if (auto ui = get_ui()) {
-      ui->install_panes();
-    }
-    revalidate();
-    repaint();
-  }
-}
-
-void SplitPane::set_right_pane_border(std::shared_ptr<Border> const &border) {
-  this->right_border = std::make_optional(border);
-  if (this->orientation == Orientation::HORIZONTAL) {
-    if (auto ui = get_ui()) {
-      ui->install_panes();
-    }
-    revalidate();
-    repaint();
-  }
-}
-
-void SplitPane::set_top_pane_border(std::shared_ptr<Border> const &border) {
-  this->top_border = std::make_optional(border);
-  if (this->orientation == Orientation::VERTICAL) {
-    if (auto ui = get_ui()) {
-      ui->install_panes();
-    }
-    revalidate();
-    repaint();
-  }
-}
-
-void SplitPane::set_bottom_pane_border(std::shared_ptr<Border> const &border) {
-  this->bottom_border = std::make_optional(border);
-  if (this->orientation == Orientation::VERTICAL) {
-    if (auto ui = get_ui()) {
-      ui->install_panes();
-    }
-    revalidate();
-    repaint();
-  }
 }
 
 void SplitPane::set_divider_rendered(bool rendered) {
@@ -211,7 +123,7 @@ bool SplitPane::can_drag() const {
     return true;
   }
   auto has_border = [](std::shared_ptr<Panel> const &pane) {
-    return pane and pane->get_border();
+    return pane->is_visible() and pane->get_border();
   };
   return has_border(this->left_pane) or has_border(this->right_pane);
 }
@@ -263,7 +175,7 @@ int SplitPane::snap_location(int location) const {
 }
 
 Rectangle SplitPane::get_divider_bounds() const {
-  if (not this->left_pane or not this->right_pane or not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
+  if (not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
     return { };
   }
   auto thickness = get_divider_width();
@@ -306,7 +218,7 @@ Rectangle SplitPane::get_divider_hit_bounds() const {
   auto cell = screen.get_mouse_cell_size();
   if (get_divider_width() == 0) {
     // The frames meet; the seam keeps a one-cell drag target around it.
-    if (not can_drag() or not this->left_pane or not this->right_pane) {
+    if (not can_drag() or not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
       return { };
     }
     auto insets = get_insets();
@@ -365,7 +277,7 @@ Component::MouseHit SplitPane::find_mouse_event_target(Rectangle const &cell) co
 }
 
 std::optional<SplitPane::OneTouch> SplitPane::get_one_touch() const {
-  if (not this->one_touch or this->last_extent <= 0 or not this->left_pane or not this->right_pane or not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
+  if (not this->one_touch or this->last_extent <= 0 or not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
     return std::nullopt;
   }
   auto metrics = screen.get_text_metrics();
@@ -447,7 +359,7 @@ std::optional<SplitPane::OneTouch> SplitPane::get_one_touch() const {
 }
 
 void SplitPane::toggle_leading() {
-  if (not this->left_pane or not this->right_pane) {
+  if (not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
     return;
   }
   auto available = std::max(0, content_extent() - get_divider_width());
@@ -465,7 +377,7 @@ void SplitPane::toggle_leading() {
 }
 
 void SplitPane::toggle_trailing() {
-  if (not this->left_pane or not this->right_pane) {
+  if (not this->left_pane->is_visible() or not this->right_pane->is_visible()) {
     return;
   }
   auto available = std::max(0, content_extent() - get_divider_width());
@@ -482,90 +394,12 @@ void SplitPane::toggle_trailing() {
   set_divider_location(std::min(restore, available));
 }
 
-bool SplitPane::on_press(int x, int y) {
-  if (not this->can_drag()) {
-    return false;
-  }
-  auto divider = get_divider_bounds();
-  auto hit = get_divider_hit_bounds();
-  if (auto touch = get_one_touch()) {
-    auto leading_hit = touch->leading.contains(x, y);
-    auto trailing_hit = touch->trailing.contains(x, y);
-    if (touch->leading_collapsed) {
-      // A collapsed side leaves the divider at its edge; the whole band and
-      // the arrow on its border restore it.
-      if (leading_hit or (not hit.empty() and hit.contains(x, y))) {
-        toggle_leading();
-        return true;
-      }
-    } else if (touch->trailing_collapsed) {
-      if (trailing_hit or (not hit.empty() and hit.contains(x, y))) {
-        toggle_trailing();
-        return true;
-      }
-    } else if (leading_hit) {
-      toggle_leading();
-      return true;
-    } else if (trailing_hit) {
-      toggle_trailing();
-      return true;
-    }
-  }
-  if (hit.empty() or not hit.contains(x, y)) {
-    return false;
-  }
-  auto horizontal = this->orientation == Orientation::HORIZONTAL;
-  auto seam = 0;
-  if (divider.empty()) {
-    if (not this->left_pane) {
-      return false;
-    }
-    seam = horizontal ? this->left_pane->get_x() + this->left_pane->get_width() : this->left_pane->get_y() + this->left_pane->get_height();
-  } else {
-    seam = horizontal ? divider.x : divider.y;
-  }
-  this->grab_offset = (horizontal ? x : y) - seam;
-  this->dragging = true;
-  register_drag_observer();
-  return true;
-}
-
 void SplitPane::paint(Graphics &g) {
   Component::paint(g);
   if (not this->divider_rendered) {
     if (auto ui = get_ui()) {
       ui->paint_one_touch(g, *this);
     }
-  }
-}
-
-void SplitPane::drag_to(int x, int y) {
-  if (not this->dragging) {
-    return;
-  }
-  auto location = (this->orientation == Orientation::HORIZONTAL ? x : y) - this->grab_offset;
-  set_divider_location(location);
-}
-
-void SplitPane::end_drag() {
-  if (not this->dragging) {
-    return;
-  }
-  this->dragging = false;
-  unregister_drag_observer();
-}
-
-void SplitPane::register_drag_observer() {
-  if (not this->drag_observer) {
-    this->drag_observer = std::make_shared<SplitPaneDragObserver>(std::static_pointer_cast<SplitPane>(shared_from_this()));
-    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
-  }
-}
-
-void SplitPane::unregister_drag_observer() {
-  if (this->drag_observer) {
-    screen.remove_listener(this->drag_observer);
-    this->drag_observer.reset();
   }
 }
 
@@ -577,8 +411,8 @@ void SplitPane::layout_split() {
   auto width = std::max(0, get_width() - insets.left - insets.right);
   auto height = std::max(0, get_height() - insets.top - insets.bottom);
 
-  auto leading = this->left_pane and this->left_pane->is_visible() ? this->left_pane : nullptr;
-  auto trailing = this->right_pane and this->right_pane->is_visible() ? this->right_pane : nullptr;
+  auto leading = this->left_pane->is_visible() ? this->left_pane : nullptr;
+  auto trailing = this->right_pane->is_visible() ? this->right_pane : nullptr;
   if (not leading or not trailing) {
     if (leading) {
       leading->set_bounds(x0, y0, width, height);
@@ -634,8 +468,8 @@ std::optional<Dimension> SplitPaneLayout::get_preferred_layout_size(const std::s
   auto insets = target->get_insets();
   auto width = insets.left + insets.right;
   auto height = insets.top + insets.bottom;
-  auto leading = this->pane.left_pane and this->pane.left_pane->is_visible() ? this->pane.left_pane : nullptr;
-  auto trailing = this->pane.right_pane and this->pane.right_pane->is_visible() ? this->pane.right_pane : nullptr;
+  auto leading = this->pane.left_pane->is_visible() ? this->pane.left_pane : nullptr;
+  auto trailing = this->pane.right_pane->is_visible() ? this->pane.right_pane : nullptr;
   if (not leading and not trailing) {
     return Dimension { std::max(1, width), std::max(1, height) };
   }
@@ -656,8 +490,8 @@ std::optional<Dimension> SplitPaneLayout::get_minimum_layout_size(const std::sha
   auto insets = target->get_insets();
   auto width = insets.left + insets.right;
   auto height = insets.top + insets.bottom;
-  auto leading = this->pane.left_pane and this->pane.left_pane->is_visible() ? this->pane.left_pane : nullptr;
-  auto trailing = this->pane.right_pane and this->pane.right_pane->is_visible() ? this->pane.right_pane : nullptr;
+  auto leading = this->pane.left_pane->is_visible() ? this->pane.left_pane : nullptr;
+  auto trailing = this->pane.right_pane->is_visible() ? this->pane.right_pane : nullptr;
   if (not leading and not trailing) {
     return Dimension { std::max(1, width), std::max(1, height) };
   }

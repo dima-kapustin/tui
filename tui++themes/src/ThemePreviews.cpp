@@ -7,6 +7,7 @@
 #include <tui++/CheckBox.h>
 #include <tui++/ComboBox.h>
 #include <tui++/Component.h>
+#include <tui++/HorizontalAlignment.h>
 #include <tui++/List.h>
 #include <tui++/ListModel.h>
 #include <tui++/MarkdownView.h>
@@ -37,7 +38,6 @@
 
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
-#include <tui++/lookandfeel/SplitPaneUI.h>
 
 #include <algorithm>
 #include <initializer_list>
@@ -64,10 +64,35 @@ int line_height() {
 
 // The split sample names its panes, so its borders are explicit rather than
 // the UI's untitled default. Recreate them whenever the preview theme changes:
-// install_panes() reuses an explicit border verbatim.
+// the pane keeps an explicit border verbatim.
 void install_split_pane_borders(SplitPane &pane) {
-  pane.set_left_pane_border(laf::SplitPaneUI::create_pane_border(pane, "Left"));
-  pane.set_right_pane_border(laf::SplitPaneUI::create_pane_border(pane, "Right"));
+  auto pane_border = [&pane](std::string title) {
+    auto line = std::dynamic_pointer_cast<LineBorder>(laf::LookAndFeel::get_border(&pane, "SplitPane.Pane.Border"));
+    if (not line) {
+      auto color = laf::LookAndFeel::get<std::optional<Color>>(&pane, "SplitPane.ForegroundColor");
+      if (not color) {
+        color = pane.get_foreground_color();
+      }
+      line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
+    }
+    auto alignment = parse_horizontal_alignment(laf::LookAndFeel::get<std::string>(&pane, "SplitPane.Pane.TitleAlignment", "LEFT"));
+    return std::make_shared<TitledBorder>(
+        std::move(line),
+        laf::LookAndFeel::get<std::optional<Color>>(&pane, "SplitPane.Pane.FocusedColor"),
+        std::move(title),
+        laf::LookAndFeel::get<std::optional<Color>>(&pane, "SplitPane.Pane.TitleForegroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(&pane, "SplitPane.Pane.FocusedTitleForegroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(&pane, "SplitPane.Pane.TitleBackgroundColor"),
+        laf::LookAndFeel::get<std::optional<Color>>(&pane, "SplitPane.Pane.FocusedTitleBackgroundColor"),
+        alignment);
+  };
+  pane.get_left_pane()->set_border(pane_border("Left"));
+  pane.get_right_pane()->set_border(pane_border("Right"));
+  pane.get_left_pane()->invalidate();
+  pane.get_right_pane()->invalidate();
+  pane.get_left_pane()->revalidate();
+  pane.get_right_pane()->revalidate();
+  pane.repaint();
 }
 
 Color face_color(std::string const &path, Color fallback) {

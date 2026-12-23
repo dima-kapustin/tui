@@ -17,13 +17,13 @@
 #include <tui++/util/PaintSnapshot.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
-#include <tui++/lookandfeel/SplitPaneUI.h>
 
 #include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,6 +52,33 @@ void layout(std::shared_ptr<SplitPane> const &pane, int width, int height) {
 void relayout(std::shared_ptr<SplitPane> const &pane) {
   pane->invalidate();
   pane->validate();
+}
+
+void set_pane_border(std::shared_ptr<Component> const &pane, std::shared_ptr<Border> const &border) {
+  pane->set_border(border);
+  pane->invalidate();
+  pane->revalidate();
+  pane->repaint();
+}
+
+std::shared_ptr<TitledBorder> make_titled_border(Component const &scope, std::string title, HorizontalAlignment alignment) {
+  auto line = std::dynamic_pointer_cast<LineBorder>(laf::LookAndFeel::get_border(&scope, "SplitPane.Pane.Border"));
+  if (not line) {
+    auto color = laf::LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.ForegroundColor");
+    if (not color) {
+      color = scope.get_foreground_color();
+    }
+    line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
+  }
+  return std::make_shared<TitledBorder>(
+      std::move(line),
+      laf::LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.FocusedColor"),
+      std::move(title),
+      laf::LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.TitleForegroundColor"),
+      laf::LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.FocusedTitleForegroundColor"),
+      laf::LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.TitleBackgroundColor"),
+      laf::LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.FocusedTitleBackgroundColor"),
+      alignment);
 }
 
 void test_horizontal() {
@@ -105,7 +132,8 @@ void test_one_child_fills() {
   assert(only->get_bounds().width == 28 and only->get_bounds().height == 6);
   assert(pane->get_divider_bounds().empty());
 
-  // Moving the only child to the trailing side keeps the full area.
+  // Moving the only child to the trailing side keeps the full area and the
+  // left wrapper keeps its identity while it is hidden.
   pane->set_left_component({});
   pane->set_right_component(only);
   relayout(pane);
@@ -113,6 +141,7 @@ void test_one_child_fills() {
   assert(trailing);
   assert(trailing->get_bounds().width == 30 and trailing->get_bounds().height == 8);
   assert(only->get_bounds().width == 28 and only->get_bounds().height == 6);
+  assert(pane->get_left_pane() == pane_component);
 }
 
 void test_vertical() {
@@ -230,37 +259,31 @@ void test_pane_borders() {
   assert(std::dynamic_pointer_cast<TitledBorder>(leading->get_border()));
   assert(std::dynamic_pointer_cast<TitledBorder>(trailing->get_border()));
 
+  // A custom border belongs to its pane and survives an orientation change:
+  // orientation only lays the two panes out differently.
   auto custom = std::make_shared<LineBorder>(Stroke::LIGHT, Color { 1, 2, 3 });
-  pane->set_left_pane_border(custom);
+  set_pane_border(leading, custom);
   relayout(pane);
   assert(leading->get_border() == custom);
   assert(std::dynamic_pointer_cast<TitledBorder>(trailing->get_border()));
+  pane->set_orientation(Orientation::VERTICAL);
+  relayout(pane);
+  assert(leading->get_border() == custom);
+  assert(std::dynamic_pointer_cast<TitledBorder>(trailing->get_border()));
+  pane->set_orientation(Orientation::HORIZONTAL);
+  relayout(pane);
+  assert(leading->get_border() == custom);
 
   // A null border clears that side: the content reaches the pane edge.
-  pane->set_right_pane_border(nullptr);
+  set_pane_border(trailing, nullptr);
   relayout(pane);
   assert(trailing->get_border() == nullptr);
   assert(right->get_bounds().x == 0);
   assert(right->get_bounds().width == trailing->get_bounds().width);
 
-  // The four slots follow the orientation: top/bottom apply to a vertical
-  // split, and the left/right overrides return when it is horizontal again.
-  auto top = std::make_shared<LineBorder>(Stroke::DOUBLE, Color { 4, 5, 6 });
-  auto bottom = std::make_shared<LineBorder>(Stroke::LIGHT, Color { 7, 8, 9 });
-  pane->set_top_pane_border(top);
-  pane->set_bottom_pane_border(bottom);
-  pane->set_orientation(Orientation::VERTICAL);
-  relayout(pane);
-  assert(leading->get_border() == top);
-  assert(trailing->get_border() == bottom);
-  pane->set_orientation(Orientation::HORIZONTAL);
-  relayout(pane);
-  assert(leading->get_border() == custom);
-  assert(trailing->get_border() == nullptr);
-
-  // A titled border keeps its title; the bottom/right line remains one cell.
-  auto titled = laf::SplitPaneUI::create_pane_border(*pane, "Title");
-  pane->set_left_pane_border(titled);
+  // A titled border keeps its title; the line remains one cell.
+  auto titled = make_titled_border(*pane, "Title", HorizontalAlignment::LEFT);
+  set_pane_border(leading, titled);
   relayout(pane);
   assert(leading->get_border() == titled);
   auto insets = titled->get_border_insets(*leading);
@@ -271,9 +294,23 @@ void test_pane_borders() {
   pane->set_divider_rendered(false);
   assert(pane->can_drag());
   assert(not pane->get_one_touch());
-  pane->set_left_pane_border(nullptr);
+  set_pane_border(leading, nullptr);
   relayout(pane);
   assert(not pane->can_drag());
+
+  // A UI install replaces the theme border but keeps a custom one.
+  auto fresh = make_split(left, right);
+  layout(fresh, 40, 10);
+  auto fresh_leading = fresh->get_left_pane();
+  auto theme_border = fresh_leading->get_border();
+  assert(std::dynamic_pointer_cast<TitledBorder>(theme_border));
+  fresh->update_ui();
+  assert(fresh_leading->get_border() != theme_border);
+  assert(std::dynamic_pointer_cast<TitledBorder>(fresh_leading->get_border()));
+  auto fresh_custom = std::make_shared<LineBorder>(Stroke::DOUBLE, Color { 4, 5, 6 });
+  set_pane_border(fresh_leading, fresh_custom);
+  fresh->update_ui();
+  assert(fresh_leading->get_border() == fresh_custom);
 }
 
 void drain() {
@@ -354,8 +391,11 @@ void test_pane_focus_color() {
   auto pane = make_component<SplitPane>();
   pane->set_name("split");
   pane->set_divider_location(20);
-  pane->set_left_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Left", HorizontalAlignment::CENTER));
-  pane->set_right_pane_border(laf::SplitPaneUI::create_pane_border(*pane, "Right", HorizontalAlignment::RIGHT));
+  auto left_pane = pane->get_left_pane();
+  auto right_pane = pane->get_right_pane();
+  assert(left_pane and right_pane);
+  set_pane_border(left_pane, make_titled_border(*pane, "Left", HorizontalAlignment::CENTER));
+  set_pane_border(right_pane, make_titled_border(*pane, "Right", HorizontalAlignment::RIGHT));
   pane->set_left_component(left);
   pane->set_right_component(right);
   content->add(pane, BorderLayout::CENTER);
@@ -395,9 +435,6 @@ void test_pane_focus_color() {
 
   // A centered title leaves equal padding on both sides (within a cell); a
   // right-aligned one ends in the padding cell before the right border.
-  auto left_pane = pane->get_left_pane();
-  auto right_pane = pane->get_right_pane();
-  assert(left_pane and right_pane);
   auto left_position = left_pane->get_location_on_screen();
   auto right_position = right_pane->get_location_on_screen();
   auto left_title_x = find(snapshot, "Left").first;
@@ -432,6 +469,98 @@ void test_pane_focus_color() {
   drain();
 }
 
+void test_pane_click_focus() {
+  auto dimension = screen.get_size();
+  auto frame = make_component<Frame>();
+  frame->set_name("split pane click focus frame");
+  frame->set_size(dimension);
+  auto content = frame->get_content_pane();
+  content->set_layout(std::make_shared<BorderLayout>());
+
+  auto split = make_component<SplitPane>();
+  split->set_name("split click focus");
+  split->set_divider_location(40);
+
+  auto left = make_component<Panel>();
+  left->set_layout(std::make_shared<BorderLayout>());
+  auto left_row = make_component<Panel>();
+  left_row->set_layout(std::make_shared<BorderLayout>());
+  auto first = make_component<Button>("first");
+  auto second = make_component<Button>("second");
+  left_row->add(first, BorderLayout::WEST);
+  left_row->add(second, BorderLayout::EAST);
+  left->add(left_row, BorderLayout::NORTH);
+
+  auto right = make_component<Panel>();
+  right->set_layout(std::make_shared<BorderLayout>());
+  auto right_button = make_component<Button>("right");
+  right->add(right_button, BorderLayout::NORTH);
+
+  split->set_left_component(left);
+  split->set_right_component(right);
+  content->add(split, BorderLayout::CENTER);
+  frame->set_visible(true);
+  drain();
+
+  auto left_pane = split->get_left_pane();
+  auto right_pane = split->get_right_pane();
+  assert(left_pane and right_pane);
+
+  auto click_pane = [&](std::shared_ptr<Component> const &pane) {
+    auto bounds = pane->get_bounds();
+    auto x = bounds.x + bounds.width / 2;
+    auto y = bounds.y + bounds.height - 2;
+    assert(bounds.contains(x, y));
+    screen.post<MousePressEvent>(split, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, x, y, false);
+    split->dispatch_event(*screen.get_event_queue().pop());
+    drain();
+  };
+
+  right_button->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  assert(right_button->is_focus_owner());
+
+  // A click on the left pane moves focus to its first focusable descendant,
+  // skipping the structural panels between it and the buttons.
+  click_pane(left_pane);
+  assert(first->is_focus_owner());
+
+  // A pane that already holds the focus keeps its focus owner when its empty
+  // area is clicked: the second button stays focused, not the first.
+  second->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  assert(second->is_focus_owner());
+  click_pane(left_pane);
+  assert(second->is_focus_owner());
+
+  // A click on the other pane moves focus into that pane.
+  click_pane(right_pane);
+  assert(right_button->is_focus_owner());
+
+  // A pane content that accepts presses itself (a panel with a context menu)
+  // is still a click on the pane: the observer behind the split focuses the
+  // pane's first focusable child.
+  right->add_listener([](MousePressEvent &) {
+  });
+  second->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  assert(second->is_focus_owner());
+  screen.post<MousePressEvent>(right, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, right->get_height() - 1, false);
+  right->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+  assert(right_button->is_focus_owner());
+
+  // A press directly on a focusable child leaves that child to request its
+  // own focus.
+  screen.post<MousePressEvent>(first, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, false);
+  first->dispatch_event(*screen.get_event_queue().pop());
+  drain();
+  assert(first->is_focus_owner());
+
+  frame->set_visible(false);
+  drain();
+}
+
 void test_theme() {
   auto theme = laf::LookAndFeel::get_current_theme();
   auto background = theme->get<std::optional<Color>>("SplitPane.BackgroundColor");
@@ -459,6 +588,7 @@ void test_SplitPane() {
   test_pane_borders();
   test_one_touch_on_borders();
   test_pane_focus_color();
+  test_pane_click_focus();
   test_theme();
   std::fprintf(stderr, "test_SplitPane: ok\n");
 }

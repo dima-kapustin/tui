@@ -15,10 +15,8 @@ namespace laf {
 class SplitPaneUI;
 }
 
-class Border;
 class Graphics;
 class Panel;
-class SplitPaneDragObserver;
 
 // Two components separated by a draggable divider. A horizontal split puts the
 // components side by side (a vertical divider); a vertical split stacks them
@@ -30,9 +28,14 @@ class SplitPaneDragObserver;
 //     "SplitPane.BackgroundColor" fills the band. Hiding it removes the band;
 //     the seam between the panes stays a one-cell drag target while a pane is
 //     framed (see can_drag()).
-//   - Each side is hosted in a pane wrapper that carries that pane's border.
-//     Left unset, the wrapper draws the theme's "SplitPane.Pane" single-line
-//     border, whose color follows the focus inside the pane.
+//   - Each side is hosted in a stable pane wrapper that owns its border. The
+//     look-and-feel installs the theme's "SplitPane.Pane" single-line border,
+//     whose color follows the focus inside the pane; a custom border set on
+//     the wrapper replaces it and stays with the wrapper across orientation
+//     changes.
+//   - A press on a pane that does not contain the focus owner moves focus to
+//     the pane's first focusable descendant, chosen by the focus traversal
+//     policy.
 //   - The divider location is the leading component's extent in screen units.
 //     It is clamped only to the pane's extent, so either side can be dragged
 //     to zero (collapsed) and the components' minimum sizes do not limit the
@@ -73,18 +76,9 @@ public:
     return this->right;
   }
 
-  // Each pane may carry its own border. The split installs the left/right
-  // pair for a horizontal split and the top/bottom pair for a vertical one;
-  // changing the orientation re-maps the same slots. A null border clears
-  // that side's frame. Left unset, the side uses the theme's focus-aware
-  // single-line border.
-  void set_left_pane_border(std::shared_ptr<Border> const &border);
-  void set_right_pane_border(std::shared_ptr<Border> const &border);
-  void set_top_pane_border(std::shared_ptr<Border> const &border);
-  void set_bottom_pane_border(std::shared_ptr<Border> const &border);
-
-  // The wrapper that hosts the pane's content (the pane's own border/insets
-  // live here); the content is returned by get_left_component().
+  // The wrapper that hosts the pane's content and owns its border/insets; the
+  // content is returned by get_left_component(). The wrapper persists while
+  // no component is set and is hidden then.
   std::shared_ptr<Component> get_left_pane() const;
   std::shared_ptr<Component> get_right_pane() const;
 
@@ -97,7 +91,7 @@ public:
   }
   bool can_drag() const;
 
-  // The pane's look delegate, so a border change can reinstall the panes.
+  // The pane's look delegate.
   std::shared_ptr<laf::SplitPaneUI> get_ui() const;
 
   // The look-and-feel paints the face and the divider; the one-touch arrows on
@@ -157,22 +151,12 @@ private:
   // centres, so a divider between cells could not be clicked on sixel.
   int snap_location(int location) const;
   Rectangle get_divider_hit_bounds() const;
-  bool on_press(int x, int y);
-  void drag_to(int x, int y);
-  void end_drag();
-  void register_drag_observer();
-  void unregister_drag_observer();
 
   Orientation orientation = Orientation::HORIZONTAL;
   std::shared_ptr<Component> left;
   std::shared_ptr<Component> right;
   std::shared_ptr<Panel> left_pane;
   std::shared_ptr<Panel> right_pane;
-  // nullopt: the theme default; an engaged null: no border; a value: custom.
-  std::optional<std::shared_ptr<Border>> left_border;
-  std::optional<std::shared_ptr<Border>> right_border;
-  std::optional<std::shared_ptr<Border>> top_border;
-  std::optional<std::shared_ptr<Border>> bottom_border;
   int divider_location = 0;
   double resize_weight = 0;
   bool one_touch = false;
@@ -185,12 +169,7 @@ private:
   bool location_overridden = false;
   int leading_restore = 0;
   int trailing_restore = 0;
-  // The pointer's offset inside the divider while it is dragged.
-  bool dragging = false;
-  int grab_offset = 0;
-  std::shared_ptr<SplitPaneDragObserver> drag_observer;
 
-  friend class SplitPaneDragObserver;
   friend class SplitPaneLayout;
   friend class laf::SplitPaneUI;
 

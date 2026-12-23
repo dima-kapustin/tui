@@ -1,7 +1,9 @@
 #include <tui++/lookandfeel/SplitPaneUI.h>
 
 #include <tui++/Border.h>
+#include <tui++/FocusTraversalPolicy.h>
 #include <tui++/Graphics.h>
+#include <tui++/HorizontalAlignment.h>
 #include <tui++/Insets.h>
 #include <tui++/KeyboardFocusManager.h>
 #include <tui++/Panel.h>
@@ -12,6 +14,8 @@
 
 #include <tui++/border/LineBorder.h>
 #include <tui++/border/TitledBorder.h>
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 
 namespace tui::laf {
@@ -39,28 +43,73 @@ void draw_arrow(Graphics &g, Rectangle const &bounds, Char const &glyph) {
 
 }
 
-std::shared_ptr<TitledBorder> SplitPaneUI::create_pane_border(Component const &scope, std::string title, std::optional<HorizontalAlignment> alignment) {
-  auto line = std::dynamic_pointer_cast<LineBorder>(LookAndFeel::get_border(&scope, "SplitPane.Pane.Border"));
-  if (not line) {
-    auto color = LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.ForegroundColor");
-    if (not color) {
-      color = scope.get_foreground_color();
+// Drags (and the release that ends them) are retargeted to the component that
+// received the press, but a Component dispatches them only to screen
+// listeners; see WindowMouseEventDispatcher. Registered while the divider is
+// dragged; the dispatcher already delivers drag coordinates in the pane's
+// local space.
+class SplitPaneUI::DragObserver final: public EventListener<Event>, public std::enable_shared_from_this<DragObserver> {
+  std::weak_ptr<SplitPane> pane;
+
+public:
+  explicit DragObserver(std::weak_ptr<SplitPane> const &pane) :
+      pane(pane) {
+  }
+
+  void event_dispatched(Event &e) override {
+    auto pane = this->pane.lock();
+    if (not pane) {
+      // The split died while being dragged: stop observing.
+      screen.remove_listener(shared_from_this());
+      return;
     }
-    line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
+    if (std::dynamic_pointer_cast<Component>(e.source) != pane) {
+      return;
+    }
+    auto ui = pane->get_ui();
+    if (not ui) {
+      return;
+    }
+    if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
+      auto &mouse = static_cast<MouseDragEvent &>(e);
+      ui->drag_to(mouse.x, mouse.y);
+      e.consume();
+    } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+      ui->end_drag();
+      e.consume();
+    }
   }
-  if (not alignment) {
-    alignment = parse_horizontal_alignment(LookAndFeel::get<std::string>(&scope, "SplitPane.Pane.TitleAlignment", "LEFT"));
+};
+
+// Watches presses that reach a child of the split (a pane content that accepts
+// mouse events, such as a panel with a context menu): the split itself only
+// receives presses no child took, so a screen observer is what sees every one.
+class SplitPaneUI::FocusObserver final: public EventListener<Event>, public std::enable_shared_from_this<FocusObserver> {
+  std::weak_ptr<SplitPane> split;
+
+public:
+  explicit FocusObserver(std::weak_ptr<SplitPane> const &split) :
+      split(split) {
   }
-  return std::make_shared<TitledBorder>(
-      std::move(line),
-      LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.FocusedColor"),
-      std::move(title),
-      LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.TitleForegroundColor"),
-      LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.FocusedTitleForegroundColor"),
-      LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.TitleBackgroundColor"),
-      LookAndFeel::get<std::optional<Color>>(&scope, "SplitPane.Pane.FocusedTitleBackgroundColor"),
-      *alignment);
-}
+
+  void event_dispatched(Event &e) override {
+    auto split = this->split.lock();
+    if (not split) {
+      screen.remove_listener(shared_from_this());
+      return;
+    }
+    if (e.id != MousePressEvent::MOUSE_PRESSED) {
+      return;
+    }
+    auto source = std::dynamic_pointer_cast<Component>(e.source);
+    if (not source or source.get() == split.get()) {
+      return;
+    }
+    if (auto ui = split->get_ui()) {
+      ui->pane_pressed(source);
+    }
+  }
+};
 
 SplitPaneUI::~SplitPaneUI() {
   if (this->focus_listening) {
@@ -79,10 +128,12 @@ void SplitPaneUI::install_ui(std::shared_ptr<Component> const &c) {
   KeyboardFocusManager::single->add_property_change_listener("focusOwner", this->focus_listener);
   this->focus_listening = true;
 
-  install_panes();
+  install_pane_borders();
+  install_listeners();
 }
 
 void SplitPaneUI::uninstall_ui(std::shared_ptr<Component> const &) {
+  uninstall_listeners();
   if (this->focus_listening) {
     KeyboardFocusManager::single->remove_property_change_listener("focusOwner", this->focus_listener);
     this->focus_listening = false;
@@ -90,29 +141,210 @@ void SplitPaneUI::uninstall_ui(std::shared_ptr<Component> const &) {
   this->split_pane = nullptr;
 }
 
-void SplitPaneUI::install_panes() {
+void SplitPaneUI::install_pane_borders() {
   if (not this->split_pane) {
     return;
   }
-  auto install = [this](std::shared_ptr<Panel> const &pane, std::optional<std::shared_ptr<Border>> const &override) {
-    if (not pane) {
+  auto install = [this](std::shared_ptr<Panel> const &pane) {
+    if (auto border = pane->get_border(); border and not is_theme_resource(border)) {
       return;
     }
-    auto border = std::shared_ptr<Border> { };
-    if (override) {
-      border = *override;
-    } else {
-      border = create_pane_border(*this->split_pane);
+    auto line = std::dynamic_pointer_cast<LineBorder>(LookAndFeel::get_border(this->split_pane, "SplitPane.Pane.Border"));
+    if (not line) {
+      auto color = LookAndFeel::get<std::optional<Color>>(this->split_pane, "SplitPane.ForegroundColor");
+      if (not color) {
+        color = this->split_pane->get_foreground_color();
+      }
+      line = std::make_shared<LineBorder>(Stroke::LIGHT, color);
     }
+    auto alignment = parse_horizontal_alignment(LookAndFeel::get<std::string>(this->split_pane, "SplitPane.Pane.TitleAlignment", "LEFT"));
+    auto border = LookAndFeel::make_theme_resource<TitledBorder>(
+        std::move(line),
+        LookAndFeel::get<std::optional<Color>>(this->split_pane, "SplitPane.Pane.FocusedColor"),
+        std::string { },
+        LookAndFeel::get<std::optional<Color>>(this->split_pane, "SplitPane.Pane.TitleForegroundColor"),
+        LookAndFeel::get<std::optional<Color>>(this->split_pane, "SplitPane.Pane.FocusedTitleForegroundColor"),
+        LookAndFeel::get<std::optional<Color>>(this->split_pane, "SplitPane.Pane.TitleBackgroundColor"),
+        LookAndFeel::get<std::optional<Color>>(this->split_pane, "SplitPane.Pane.FocusedTitleBackgroundColor"),
+        alignment);
     pane->set_border(border);
+    pane->invalidate();
     pane->revalidate();
     pane->repaint();
   };
 
-  auto horizontal = this->split_pane->orientation == Orientation::HORIZONTAL;
-  install(this->split_pane->left_pane, horizontal ? this->split_pane->left_border : this->split_pane->top_border);
-  install(this->split_pane->right_pane, horizontal ? this->split_pane->right_border : this->split_pane->bottom_border);
+  install(this->split_pane->left_pane);
+  install(this->split_pane->right_pane);
   this->split_pane->invalidate();
+}
+
+void SplitPaneUI::install_listeners() {
+  this->split_pane->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+  this->split_pane->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
+  this->focus_observer = std::make_shared<FocusObserver>(std::weak_ptr<SplitPane> { std::static_pointer_cast<SplitPane>(this->split_pane->shared_from_this()) });
+  screen.add_listener(EventType::MOUSE_PRESS, this->focus_observer);
+}
+
+void SplitPaneUI::uninstall_listeners() {
+  if (this->split_pane) {
+    this->split_pane->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+    this->split_pane->remove_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
+  }
+  if (this->focus_observer) {
+    screen.remove_listener(this->focus_observer);
+    this->focus_observer.reset();
+  }
+  unregister_drag_observer();
+  this->dragging = false;
+}
+
+void SplitPaneUI::mouse_pressed(MousePressEvent &e) {
+  if (not this->split_pane) {
+    return;
+  }
+  if (on_press(e.x, e.y)) {
+    e.consume();
+  } else {
+    focus_pane_at(e.x, e.y);
+  }
+}
+
+void SplitPaneUI::mouse_released(MousePressEvent &) {
+  end_drag();
+}
+
+bool SplitPaneUI::on_press(int x, int y) {
+  auto &pane = *this->split_pane;
+  if (not pane.can_drag()) {
+    return false;
+  }
+  auto divider = pane.get_divider_bounds();
+  auto hit = pane.get_divider_hit_bounds();
+  if (auto touch = pane.get_one_touch()) {
+    auto leading_hit = touch->leading.contains(x, y);
+    auto trailing_hit = touch->trailing.contains(x, y);
+    if (touch->leading_collapsed) {
+      // A collapsed side leaves the divider at its edge; the whole band and
+      // the arrow on its border restore it.
+      if (leading_hit or (not hit.empty() and hit.contains(x, y))) {
+        pane.toggle_leading();
+        return true;
+      }
+    } else if (touch->trailing_collapsed) {
+      if (trailing_hit or (not hit.empty() and hit.contains(x, y))) {
+        pane.toggle_trailing();
+        return true;
+      }
+    } else if (leading_hit) {
+      pane.toggle_leading();
+      return true;
+    } else if (trailing_hit) {
+      pane.toggle_trailing();
+      return true;
+    }
+  }
+  if (hit.empty() or not hit.contains(x, y)) {
+    return false;
+  }
+  auto horizontal = pane.orientation == Orientation::HORIZONTAL;
+  auto seam = 0;
+  if (divider.empty()) {
+    if (not pane.left_pane->is_visible()) {
+      return false;
+    }
+    seam = horizontal ? pane.left_pane->get_x() + pane.left_pane->get_width() : pane.left_pane->get_y() + pane.left_pane->get_height();
+  } else {
+    seam = horizontal ? divider.x : divider.y;
+  }
+  this->grab_offset = (horizontal ? x : y) - seam;
+  this->dragging = true;
+  register_drag_observer();
+  return true;
+}
+
+void SplitPaneUI::drag_to(int x, int y) {
+  if (not this->dragging or not this->split_pane) {
+    return;
+  }
+  auto location = (this->split_pane->orientation == Orientation::HORIZONTAL ? x : y) - this->grab_offset;
+  this->split_pane->set_divider_location(location);
+}
+
+void SplitPaneUI::end_drag() {
+  if (not this->dragging) {
+    return;
+  }
+  this->dragging = false;
+  unregister_drag_observer();
+}
+
+void SplitPaneUI::register_drag_observer() {
+  if (not this->drag_observer) {
+    this->drag_observer = std::make_shared<DragObserver>(std::weak_ptr<SplitPane> { std::static_pointer_cast<SplitPane>(this->split_pane->shared_from_this()) });
+    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
+  }
+}
+
+void SplitPaneUI::unregister_drag_observer() {
+  if (this->drag_observer) {
+    screen.remove_listener(this->drag_observer);
+    this->drag_observer.reset();
+  }
+}
+
+void SplitPaneUI::focus_pane_at(int x, int y) {
+  auto pane = std::shared_ptr<Panel> { };
+  if (this->split_pane->left_pane->is_visible() and this->split_pane->left_pane->get_bounds().contains(x, y)) {
+    pane = this->split_pane->left_pane;
+  } else if (this->split_pane->right_pane->is_visible() and this->split_pane->right_pane->get_bounds().contains(x, y)) {
+    pane = this->split_pane->right_pane;
+  }
+  if (pane) {
+    focus_pane(pane, nullptr);
+  }
+}
+
+void SplitPaneUI::focus_pane(std::shared_ptr<Panel> const &pane, std::shared_ptr<Component> const &clicked) {
+  if (not pane->is_visible() or pane->contains_focus()) {
+    return;
+  }
+  auto root = pane->get_focus_cycle_root_ancestor();
+  auto policy = root ? root->get_focus_traversal_policy() : KeyboardFocusManager::single->get_default_focus_traversal_policy();
+  if (not policy) {
+    return;
+  }
+  // A click on a focus traversal stop (a button, field, list) lets that
+  // component request its own focus; only a click on a non-stop descendant
+  // (the pane's breathing space, a plain panel) moves focus into the pane.
+  if (clicked and policy->get_first_component(clicked) == clicked) {
+    return;
+  }
+  if (auto target = policy->get_first_component(pane); target and not target->is_focus_owner()) {
+    target->request_focus(FocusEvent::Cause::MOUSE_EVENT);
+  }
+}
+
+void SplitPaneUI::pane_pressed(std::shared_ptr<Component> const &source) {
+  if (not this->split_pane) {
+    return;
+  }
+  auto pane = std::shared_ptr<Panel> { };
+  for (auto c = source; c and c.get() != this->split_pane; c = c->get_parent()) {
+    if (auto other = std::dynamic_pointer_cast<SplitPane>(c); other and other.get() != this->split_pane) {
+      return;
+    }
+    if (c.get() == this->split_pane->left_pane.get()) {
+      pane = this->split_pane->left_pane;
+      break;
+    }
+    if (c.get() == this->split_pane->right_pane.get()) {
+      pane = this->split_pane->right_pane;
+      break;
+    }
+  }
+  if (pane) {
+    focus_pane(pane, source);
+  }
 }
 
 void SplitPaneUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
