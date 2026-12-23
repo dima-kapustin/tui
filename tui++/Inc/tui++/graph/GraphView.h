@@ -3,7 +3,6 @@
 #include <tui++/Component.h>
 #include <tui++/event/ChangeEvent.h>
 #include <tui++/graph/GraphHighlight.h>
-#include <tui++/graph/GraphNavigation.h>
 
 #include <cstddef>
 #include <memory>
@@ -14,10 +13,6 @@ namespace tui {
 
 struct GraphScene;
 class GraphPopupMenu;
-class GraphViewDragObserver;
-class GraphViewKeyForwarder;
-class KeyEvent;
-class MousePressEvent;
 class Viewport;
 
 namespace laf {
@@ -148,9 +143,9 @@ public:
 
   Point get_popup_menu_location() const override;
 
-protected:
   std::shared_ptr<laf::GraphViewUI> get_ui() const;
 
+protected:
   virtual void init() override;
   virtual void add_notify() override;
   virtual void remove_notify() override;
@@ -161,23 +156,10 @@ private:
   void repaint_grid(Rectangle const &rect);
 
   LabelTarget label_at(int gx, int gy) const;
+  std::optional<LabelTarget> label_at_point(int x, int y) const;
   void set_selection(LabelTarget anchor, LabelTarget caret);
-  std::optional<std::size_t> current_selected_node() const;
-  std::vector<std::size_t> outgoing_edges(GraphScene const &scene, std::size_t node) const;
-  bool navigate_node(GraphDirection direction, bool extend);
-  bool select_boundary_node(bool last);
-  bool enter_edge_choice();
-  bool cycle_pending_edge(int delta);
-  bool follow_pending_edge();
   std::shared_ptr<Viewport> get_viewport() const;
   void reveal_selection();
-  void on_mouse_pressed(MousePressEvent &e);
-  void on_mouse_drag(int x, int y);
-  void on_mouse_release();
-  void on_key_pressed(KeyEvent &e);
-  void on_key_typed(KeyEvent &e);
-  void register_drag_observer();
-  void unregister_drag_observer();
 
   std::shared_ptr<GraphScene const> scene;
   GraphHighlight highlight;
@@ -190,16 +172,13 @@ private:
   Point context_point;
   bool context_point_set = false;
   bool keyboard_navigation = true;
-  std::shared_ptr<GraphViewKeyForwarder> key_forwarder;
-  std::shared_ptr<GraphViewDragObserver> drag_observer;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);
 
   friend class GraphPopupMenu;
-  friend class GraphViewDragObserver;
-  friend class GraphViewKeyForwarder;
+  friend class laf::GraphViewUI;
 };
 
 }

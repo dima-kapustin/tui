@@ -27,6 +27,8 @@
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/graph/GraphScene.h>
+#include <tui++/graph/GraphView.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 
@@ -265,5 +267,46 @@ void test_LiveReinstall() {
   CHECK(viewport->get_view_position().y > 0);
 
   md_frame->set_visible(false);
+  drain();
+
+  // ---- GraphView: the press still takes the focus and selects the label, and
+  // the key forwarder still navigates after a reinstall ----
+  auto graph_frame = make_component<Frame>();
+  graph_frame->set_size({ 40, 10 });
+  auto graph_pane = make_component<ScrollPane>();
+  graph_frame->add(graph_pane);
+  auto graph_view = make_component<GraphView>();
+  graph_pane->set_viewport_view(graph_view);
+  auto graph_scene = std::make_shared<GraphScene>();
+  graph_scene->size = { 30, 8 };
+  auto first = GraphSceneNode { };
+  first.bounds = { 1, 1, 7, 3 };
+  first.label = "first";
+  graph_scene->nodes.push_back(first);
+  auto second = GraphSceneNode { };
+  second.bounds = { 12, 1, 7, 3 };
+  second.label = "second";
+  graph_scene->nodes.push_back(second);
+  graph_view->set_scene(graph_scene);
+  graph_frame->set_visible(true);
+  graph_frame->validate();
+  drain();
+
+  std::function<void(MousePressEvent &)> graph_reinstall;
+  reinstall_on_first_event(*graph_view, graph_reinstall);
+  laf::update_ui_tree(*graph_view);
+  drain();
+  press(*graph_view, 2, 2);
+  CHECK(graph_view->is_focus_owner());
+  CHECK((graph_view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 0 }));
+
+  laf::update_ui_tree(*graph_view);
+  drain();
+  graph_view->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  key(graph_frame, KeyEvent::VK_RIGHT);
+  CHECK((graph_view->get_selection_caret() == GraphView::LabelTarget { GraphView::LabelKind::NODE, 1 }));
+
+  graph_frame->set_visible(false);
   drain();
 }

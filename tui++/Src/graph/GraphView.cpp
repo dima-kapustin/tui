@@ -3,14 +3,9 @@
 #include <tui++/Clipboard.h>
 #include <tui++/graph/GraphPopupMenu.h>
 #include <tui++/graph/GraphScene.h>
-#include <tui++/KeyboardFocusManager.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
-#include <tui++/Window.h>
-#include <tui++/event/FocusEvent.h>
-#include <tui++/event/KeyEvent.h>
-#include <tui++/event/MouseEvent.h>
 #include <tui++/graph/GraphViewUI.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 
@@ -60,28 +55,6 @@ std::string const& label_text(GraphScene const &scene, GraphView::LabelTarget ta
   return empty;
 }
 
-// The node an edge leads to when followed from `node`, or nullopt when the
-// edge does not originate at `node` (or is untraversable in an undirected
-// scene). Self-loops target the same node.
-std::optional<std::size_t> edge_target_node(GraphScene const &scene, GraphSceneEdge const &edge,
-                                            std::size_t node) {
-  if (not edge.source_node or not edge.target_node) {
-    return std::nullopt;
-  }
-  if (scene.directed) {
-    if (*edge.source_node != node) {
-      return std::nullopt;
-    }
-    return edge.target_node;
-  }
-  if (*edge.source_node == node) {
-    return edge.target_node;
-  }
-  if (*edge.target_node == node) {
-    return edge.source_node;
-  }
-  return std::nullopt;
-}
 
 // Labels in visual reading order: top to bottom, then left to right. Ties
 // keep node labels before edge labels and each kind in scene order.
@@ -138,59 +111,6 @@ bool grid_point(int x, int y, int &gx, int &gy) {
 
 }
 
-// A Component does not receive MOUSE_DRAG itself: the window dispatcher
-// retargets drags to the press target for screen listeners. GraphView
-// registers this observer for the duration of one press.
-class GraphViewDragObserver final: public EventListener<Event>, public std::enable_shared_from_this<GraphViewDragObserver> {
-  std::weak_ptr<GraphView> view;
-
-public:
-  explicit GraphViewDragObserver(std::weak_ptr<GraphView> const &view) :
-      view(view) {
-  }
-
-  void event_dispatched(Event &e) override {
-    if (auto view = this->view.lock()) {
-      auto from_view = std::dynamic_pointer_cast<Component>(e.source) == view;
-      if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
-        if (from_view) {
-          auto &mouse = static_cast<MouseDragEvent&>(e);
-          view->on_mouse_drag(mouse.x, mouse.y);
-        }
-      } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_view) {
-        view->on_mouse_release();
-        view->unregister_drag_observer();
-      }
-      return;
-    }
-    screen.remove_listener(shared_from_this());
-  }
-};
-
-class GraphViewKeyForwarder final: public EventListener<KeyEvent> {
-  std::weak_ptr<GraphView> view;
-
-public:
-  explicit GraphViewKeyForwarder(std::weak_ptr<GraphView> const &view) :
-      view(view) {
-  }
-
-  void key_pressed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto view = this->view.lock(); view and KeyboardFocusManager::single->get_focus_owner() == view) {
-        view->on_key_pressed(e);
-      }
-    }
-  }
-
-  void key_typed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto view = this->view.lock(); view and KeyboardFocusManager::single->get_focus_owner() == view) {
-        view->on_key_typed(e);
-      }
-    }
-  }
-};
 
 GraphView::GraphView() {
   set_name("graph view");
@@ -218,7 +138,9 @@ void GraphView::set_scene_with_selection(std::shared_ptr<GraphScene const> new_s
     this->selection_anchor = selection_anchor;
     this->selection_caret = selection_caret;
   }
-  unregister_drag_observer();
+  if (auto ui = get_ui()) {
+    ui->unregister_drag_observer();
+  }
   if (request_revalidate) {
     revalidate();
   } else {
@@ -314,6 +236,14 @@ void GraphView::set_hover_target(LabelTarget target) {
     auto const damage = hover_damage(*this->scene, old) | hover_damage(*this->scene, target);
     repaint_grid(damage);
   }
+}
+
+std::optional<GraphView::LabelTarget> GraphView::label_at_point(int x, int y) const {
+  auto gx = 0, gy = 0;
+  if (not grid_point(x, y, gx, gy)) {
+    return std::nullopt;
+  }
+  return label_at(gx, gy);
 }
 
 GraphView::LabelTarget GraphView::hit_test(int x, int y) const {
@@ -530,292 +460,6 @@ Point GraphView::get_popup_menu_location() const {
   return { bounds.x * cw, bounds.y * ch };
 }
 
-void GraphView::on_mouse_pressed(MousePressEvent &e) {
-  if (e.id != MousePressEvent::MOUSE_PRESSED) {
-    return;
-  }
-  auto gx = 0, gy = 0;
-  auto const has_point = grid_point(e.x, e.y, gx, gy);
-  this->context_point = { e.x, e.y };
-  this->context_point_set = true;
-  this->context_target = has_point ? label_at(gx, gy) : LabelTarget { };
-  if (e.is_popup_trigger) {
-    return;
-  }
-  if (e.button != MouseEvent::LEFT_BUTTON) {
-    return;
-  }
-  request_focus(FocusEvent::Cause::ACTIVATION);
-  if (not has_point or this->context_target.kind == LabelKind::NONE) {
-    unregister_drag_observer();
-    clear_selection();
-    return;
-  }
-  auto const shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-  if (shift and has_selection()) {
-    set_selection(this->selection_anchor, this->context_target);
-  } else {
-    set_selection(this->context_target, this->context_target);
-  }
-  register_drag_observer();
-  e.consume();
-}
-
-void GraphView::on_mouse_drag(int x, int y) {
-  if (not this->drag_observer) {
-    return;
-  }
-  auto gx = 0, gy = 0;
-  if (not grid_point(x, y, gx, gy)) {
-    return;
-  }
-  auto const target = label_at(gx, gy);
-  if (target.kind == LabelKind::NONE) {
-    return;
-  }
-  set_selection(this->selection_anchor, target);
-}
-
-void GraphView::on_mouse_release() {
-  unregister_drag_observer();
-}
-
-void GraphView::on_key_pressed(KeyEvent &e) {
-  auto const ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
-  auto const code = e.get_key_code();
-  if (ctrl and code == KeyEvent::VK_A) {
-    select_all();
-    e.consume();
-    return;
-  }
-  if (ctrl and (code == KeyEvent::VK_C or code == KeyEvent::VK_INSERT)) {
-    copy();
-    e.consume();
-    return;
-  }
-  if (not this->keyboard_navigation) {
-    return;
-  }
-  if (e.modifiers & (InputEvent::ALT_DOWN | InputEvent::META_DOWN)) {
-    return;
-  }
-  if (ctrl) {
-    auto handled = true;
-    switch (code) {
-      case KeyEvent::VK_RIGHT:
-        if (this->pending_edge.kind == LabelKind::EDGE) {
-          follow_pending_edge();
-        } else {
-          enter_edge_choice();
-        }
-        break;
-      case KeyEvent::VK_LEFT:
-        set_pending_edge({ });
-        break;
-      case KeyEvent::VK_DOWN:
-        cycle_pending_edge(1);
-        break;
-      case KeyEvent::VK_UP:
-        cycle_pending_edge(-1);
-        break;
-      default:
-        handled = false;
-        break;
-    }
-    if (handled) {
-      e.consume();
-    }
-    return;
-  }
-  auto const shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-  auto handled = false;
-  switch (code) {
-    case KeyEvent::VK_LEFT:
-      handled = navigate_node(GraphDirection::LEFT, shift);
-      break;
-    case KeyEvent::VK_RIGHT:
-      handled = navigate_node(GraphDirection::RIGHT, shift);
-      break;
-    case KeyEvent::VK_UP:
-      handled = navigate_node(GraphDirection::UP, shift);
-      break;
-    case KeyEvent::VK_DOWN:
-      handled = navigate_node(GraphDirection::DOWN, shift);
-      break;
-    case KeyEvent::VK_HOME:
-      handled = select_boundary_node(false);
-      break;
-    case KeyEvent::VK_END:
-      handled = select_boundary_node(true);
-      break;
-    default:
-      break;
-  }
-  if (handled) {
-    e.consume();
-  }
-}
-
-std::optional<std::size_t> GraphView::current_selected_node() const {
-  if (not this->scene) {
-    return std::nullopt;
-  }
-  auto const valid_node = [this](LabelTarget target) {
-    return target.kind == LabelKind::NODE and target.index < this->scene->nodes.size() and
-           not this->scene->nodes[target.index].label.empty();
-  };
-  if (valid_node(this->selection_caret)) {
-    return this->selection_caret.index;
-  }
-  if (valid_node(this->selection_anchor)) {
-    return this->selection_anchor.index;
-  }
-  return std::nullopt;
-}
-
-std::vector<std::size_t> GraphView::outgoing_edges(GraphScene const &scene, std::size_t node) const {
-  auto result = std::vector<std::size_t> { };
-  for (auto i = std::size_t { 0 }; i < scene.edges.size(); ++i) {
-    if (edge_target_node(scene, scene.edges[i], node)) {
-      result.push_back(i);
-    }
-  }
-  return result;
-}
-
-bool GraphView::navigate_node(GraphDirection direction, bool extend) {
-  if (not this->scene) {
-    return false;
-  }
-  auto boxes = std::vector<Rectangle> { };
-  auto nodes = std::vector<std::size_t> { };
-  for (auto i = std::size_t { 0 }; i < this->scene->nodes.size(); ++i) {
-    auto const &node = this->scene->nodes[i];
-    if (node.label.empty()) {
-      continue;
-    }
-    boxes.push_back(node.bounds);
-    nodes.push_back(i);
-  }
-  if (boxes.empty()) {
-    return false;
-  }
-  auto current = std::optional<std::size_t> { };
-  if (auto selected = current_selected_node()) {
-    for (auto i = std::size_t { 0 }; i < nodes.size(); ++i) {
-      if (nodes[i] == *selected) {
-        current = i;
-        break;
-      }
-    }
-  }
-  auto next = std::optional<std::size_t> { };
-  if (not current) {
-    auto const reverse = direction == GraphDirection::UP or direction == GraphDirection::LEFT;
-    next = first_box_in_reading_order(boxes, reverse);
-  } else {
-    next = nearest_box_in_direction(boxes, *current, direction);
-  }
-  if (next) {
-    select(LabelTarget { LabelKind::NODE, nodes[*next] }, extend);
-    reveal_selection();
-  } else if (this->pending_edge.kind != LabelKind::NONE) {
-    set_pending_edge({ });
-  }
-  return true;
-}
-
-bool GraphView::select_boundary_node(bool last) {
-  if (not this->scene) {
-    return false;
-  }
-  auto boxes = std::vector<Rectangle> { };
-  auto nodes = std::vector<std::size_t> { };
-  for (auto i = std::size_t { 0 }; i < this->scene->nodes.size(); ++i) {
-    auto const &node = this->scene->nodes[i];
-    if (node.label.empty()) {
-      continue;
-    }
-    boxes.push_back(node.bounds);
-    nodes.push_back(i);
-  }
-  if (boxes.empty()) {
-    return false;
-  }
-  if (auto next = first_box_in_reading_order(boxes, last)) {
-    select(LabelTarget { LabelKind::NODE, nodes[*next] }, false);
-    reveal_selection();
-  }
-  return true;
-}
-
-bool GraphView::enter_edge_choice() {
-  if (not this->scene) {
-    return false;
-  }
-  auto const node = current_selected_node();
-  if (not node) {
-    return false;
-  }
-  auto const edges = outgoing_edges(*this->scene, *node);
-  if (edges.empty()) {
-    return false;
-  }
-  set_pending_edge(LabelTarget { LabelKind::EDGE, edges.front() });
-  return true;
-}
-
-bool GraphView::cycle_pending_edge(int delta) {
-  if (not this->scene) {
-    return false;
-  }
-  auto const node = current_selected_node();
-  if (not node) {
-    return false;
-  }
-  auto const edges = outgoing_edges(*this->scene, *node);
-  if (edges.empty()) {
-    return false;
-  }
-  auto position = std::optional<std::size_t> { };
-  if (this->pending_edge.kind == LabelKind::EDGE) {
-    for (auto i = std::size_t { 0 }; i < edges.size(); ++i) {
-      if (edges[i] == this->pending_edge.index) {
-        position = i;
-        break;
-      }
-    }
-  }
-  std::size_t next = 0;
-  if (position) {
-    auto const count = static_cast<long long>(edges.size());
-    auto const step = static_cast<long long>(*position) + delta;
-    next = std::size_t((step % count + count) % count);
-  } else {
-    next = delta < 0 ? edges.size() - 1 : 0;
-  }
-  set_pending_edge(LabelTarget { LabelKind::EDGE, edges[next] });
-  return true;
-}
-
-bool GraphView::follow_pending_edge() {
-  if (not this->scene or this->pending_edge.kind != LabelKind::EDGE or
-      this->pending_edge.index >= this->scene->edges.size()) {
-    return false;
-  }
-  auto const node = current_selected_node();
-  if (not node) {
-    return false;
-  }
-  auto const target = edge_target_node(*this->scene, this->scene->edges[this->pending_edge.index], *node);
-  if (not target or *target >= this->scene->nodes.size() or this->scene->nodes[*target].label.empty()) {
-    return false;
-  }
-  select(LabelTarget { LabelKind::NODE, *target }, false);
-  reveal_selection();
-  return true;
-}
-
 std::shared_ptr<Viewport> GraphView::get_viewport() const {
   for (auto parent = get_parent(); parent; parent = parent->get_parent()) {
     if (auto viewport = std::dynamic_pointer_cast<Viewport>(parent)) {
@@ -838,74 +482,26 @@ void GraphView::reveal_selection() {
   }
 }
 
-void GraphView::on_key_typed(KeyEvent &e) {
-  switch (e.get_key_char().get_code()) {
-    case 0x01:
-      select_all();
-      e.consume();
-      break;
-    case 0x03:
-      copy();
-      e.consume();
-      break;
-    default:
-      break;
-  }
-}
-
-void GraphView::register_drag_observer() {
-  if (not this->drag_observer) {
-    this->drag_observer = std::make_shared<GraphViewDragObserver>(std::static_pointer_cast<GraphView>(shared_from_this()));
-    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
-  }
-}
-
-void GraphView::unregister_drag_observer() {
-  if (this->drag_observer) {
-    screen.remove_listener(this->drag_observer);
-    this->drag_observer.reset();
-  }
-}
-
 void GraphView::init() {
   base::init();
   set_focusable(true);
-
-  add_listener([this](MouseMoveEvent &e) {
-    if (this->scene) {
-      set_hover_target(hit_test(e.x, e.y));
-    }
-  });
-  add_listener({ MouseOverEvent::MOUSE_ENTERED, MouseOverEvent::MOUSE_EXITED }, [this](MouseOverEvent &e) {
-    if (e.type() == MouseOverEvent::MOUSE_EXITED) {
-      set_hover_target({ });
-    }
-  });
-  add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
-    on_mouse_pressed(e);
-  });
-  add_listener(MousePressEvent::MOUSE_RELEASED, [this](MousePressEvent &) {
-    on_mouse_release();
-  });
 
   set_component_popup_menu(create_graph_popup_menu(std::static_pointer_cast<GraphView>(shared_from_this())));
 }
 
 void GraphView::add_notify() {
-  base::add_notify();
-  if (auto window = get_containing_window()) {
-    this->key_forwarder = std::make_shared<GraphViewKeyForwarder>(std::static_pointer_cast<GraphView>(shared_from_this()));
-    window->add_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->attach_to_window();
   }
+  base::add_notify();
 }
 
 void GraphView::remove_notify() {
-  unregister_drag_observer();
   this->hover = { };
-  if (auto window = get_containing_window(); window and this->key_forwarder) {
-    window->remove_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->detach_from_window();
+    ui->unregister_drag_observer();
   }
-  this->key_forwarder.reset();
   base::remove_notify();
 }
 

@@ -344,6 +344,20 @@ void test_GraphView() {
   view->clear_selection();
   drain();
 
+  // A drag from the pressed label extends the selection through the screen
+  // drag observer until the release.
+  view->dispatch_event<MousePressEvent>(MousePressEvent::MOUSE_PRESSED, MouseEvent::LEFT_BUTTON,
+                                        InputEvent::LEFT_BUTTON_DOWN, 8, 2, false);
+  auto drag = MouseDragEvent { view, MouseEvent::LEFT_BUTTON, InputEvent::LEFT_BUTTON_DOWN, 25, 2 };
+  view->dispatch_event(drag);
+  CHECK((view->get_selected_labels() ==
+         std::vector<GraphView::LabelTarget> { { GraphView::LabelKind::NODE, 0 },
+                                                { GraphView::LabelKind::NODE, 1 } }));
+  view->dispatch_event<MousePressEvent>(MousePressEvent::MOUSE_RELEASED, MouseEvent::LEFT_BUTTON,
+                                        InputEvent::NO_MODIFIERS, 25, 2, false);
+  view->clear_selection();
+  drain();
+
   frame->set_visible(false);
   drain();
   laf->load_theme({ });
