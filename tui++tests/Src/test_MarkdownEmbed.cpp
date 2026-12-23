@@ -12,6 +12,7 @@
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/markdown/EmbedPlugin.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
@@ -373,6 +374,10 @@ void test_embed_maximize() {
   auto viewport = c.pane->get_viewport();
   CHECK(viewport != nullptr);
   CHECK(frame_paint().find("[↑]") != std::string::npos);
+
+  // A live UI reinstall keeps the glyph press and wheel listeners.
+  laf::update_ui_tree(*embed);
+  settle(c.frame);
 
   click_caption_glyph(embed, c.frame);
   CHECK(c.view->is_block_maximized(*block));

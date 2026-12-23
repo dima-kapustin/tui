@@ -30,15 +30,35 @@ std::string bracket(Char const &symbol) {
 
 }
 
-// The embed box's look: the caption row paints the title left and the
-// maximize/restore glyph right; the border is installed from the theme, so a
-// title shorter than the column is elided before the glyph.
+// The embed box's look and interactions: the caption row paints the title left
+// and the maximize/restore glyph right; the border is installed from the
+// theme, so a title shorter than the column is elided before the glyph. The
+// delegate also owns:
+//   - the left press on the glyph that toggles the host's maximized block;
+//   - the wheel that scrolls the content pane and is consumed at its limit
+//     while maximized, so the host pane stays still.
 class EmbedViewUI final: public laf::ComponentUI {
+  EmbedView *view = nullptr;
+  MousePressedListener mouse_pressed_listener;
+  MouseWheeledListener mouse_wheel_listener;
+
 public:
   void install_ui(std::shared_ptr<Component> const &c) override {
     ComponentUI::install_ui(c);
+    this->view = static_cast<EmbedView *>(c.get());
     laf::LookAndFeel::install(c.get(), "Opaque", true);
     laf::LookAndFeel::install_border(c.get(), "EmbedView.Border");
+    auto weak_component = std::weak_ptr<Component> { c };
+    this->mouse_pressed_listener = forward_to_ui<EmbedViewUI>(weak_component, &EmbedViewUI::mouse_pressed);
+    this->mouse_wheel_listener = forward_to_ui<EmbedViewUI>(weak_component, &EmbedViewUI::mouse_wheel);
+    c->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+    c->add_listener(this->mouse_wheel_listener);
+  }
+
+  void uninstall_ui(std::shared_ptr<Component> const &c) override {
+    c->remove_listener(this->mouse_wheel_listener);
+    c->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+    this->view = nullptr;
   }
 
 protected:
@@ -77,6 +97,31 @@ protected:
       g.draw_string(glyph, caption.x + std::max(0, caption.width - pad - glyph_width), caption.y);
     }
   }
+
+private:
+  void mouse_pressed(MousePressEvent &e) {
+    if (not this->view or e.button != MouseEvent::LEFT_BUTTON or e.is_popup_trigger) {
+      return;
+    }
+    if (this->view->glyph_rect().contains(e.x, e.y)) {
+      e.consume();
+      this->view->toggle_maximized();
+    }
+  }
+
+  void mouse_wheel(MouseWheelEvent &e) {
+    if (not this->view) {
+      return;
+    }
+    // A wheel over the caption belongs to the content pane; while maximized
+    // the block consumes it at the content's limit so the host pane stays
+    // still.
+    if (this->view->pane and this->view->pane->scroll_on_wheel(e)) {
+      e.consume();
+    } else if (this->view->is_maximized()) {
+      e.consume();
+    }
+  }
 };
 
 EmbedView::EmbedView(markdown::Block const *block, std::string title, std::string source, std::string body, std::shared_ptr<EmbedState> state, markdown::EmbedOptions options) :
@@ -109,26 +154,6 @@ void EmbedView::init() {
     bar->set_focusable(false);
   }
   add(this->pane);
-
-  add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
-    if (e.button != MouseEvent::LEFT_BUTTON or e.is_popup_trigger) {
-      return;
-    }
-    if (this->glyph_rect().contains(e.x, e.y)) {
-      e.consume();
-      this->toggle_maximized();
-    }
-  });
-
-  // A wheel over the caption belongs to the content pane; while maximized the
-  // block consumes it at the content's limit so the host pane stays still.
-  add_listener([this](MouseWheelEvent &e) {
-    if (this->pane and this->pane->scroll_on_wheel(e)) {
-      e.consume();
-    } else if (this->is_maximized()) {
-      e.consume();
-    }
-  });
 
   if (this->state and this->state->loaded) {
     this->show_content();
