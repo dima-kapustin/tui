@@ -56,15 +56,14 @@ class ComboBoxUI;
 // The editable field is a TextField child laid out over the field area: it
 // owns the text, the caret and the selection, so the editing keys, the
 // selection gestures and the clipboard commands in the editor are the text
-// component's. The combo keeps the keyboard focus and forwards its keys to
-// the editor (see on_key_pressed), drives the editor's caret through
-// set_editing_focus, and reads the editor's text for the live lookup and the
-// Enter commits.
+// component's. The combo keeps the keyboard focus and its UI forwards the
+// keys to the editor, drives the editor's caret through set_editing_focus, and
+// reads the editor's text for the live lookup and the Enter commits.
 //
-// The structure: the look is a ComboBoxUI delegate, the arrow is a
-// DropDownButton child that toggles the dropdown, and the dropdown is a
-// Popup shown under the field. The combo keeps the behavior -- model,
-// editor, selection, lookup and keyboard -- in the component itself.
+// The structure: the look and interactions are a ComboBoxUI delegate, the
+// arrow is a DropDownButton child that toggles the dropdown, and the dropdown
+// is a Popup shown under the field. The combo keeps the model, editor,
+// selection, lookup and open state.
 class ComboBox: public ComponentExtension<Component, ActionEvent> {
   using base = ComponentExtension<Component, ActionEvent>;
 
@@ -106,16 +105,7 @@ private:
   // itself (a programmatic set_text must not run the lookup as a user edit).
   bool setting_editor_text = false;
 
-  // The UTF-8 characters a non-editable combo collected for its prefix lookup;
-  // stale once the combo's "type-ahead" delay has passed.
-  std::string lookup_buffer;
-  EventClock::time_point lookup_buffer_time;
-
-  friend class ComboBoxKeyForwarder;
-  friend class ComboBoxDismissObserver;
-
-  std::shared_ptr<class ComboBoxKeyForwarder> key_forwarder;
-  std::shared_ptr<class ComboBoxDismissObserver> dismiss_observer;
+  friend class laf::ComboBoxUI;
 
 public:
   std::shared_ptr<laf::ComboBoxUI> get_ui() const;
@@ -244,25 +234,8 @@ private:
   std::optional<size_t> lookup(std::string_view prefix) const;
   void set_lookup_prefix(std::string_view prefix);
 
-  // Whether a key event that reached the combo's window belongs to the combo:
-  // the combo is the focus owner, or its dropdown is open.
-  bool key_events_belong_to_self() const;
-
-  // The window the dropdown currently lives in (the popup's containing
-  // window), or null when no dropdown is shown.
-  std::shared_ptr<Window> popup_window() const;
-
   void commit_selection(std::optional<size_t> index);
   void fire_action_event(std::string const &text);
-
-  void move_popup_selection(int direction);
-  void page_popup_selection(int direction);
-  void jump_popup_selection(bool to_end);
-
-  void on_key_pressed(KeyEvent &e);
-  void on_key_typed(KeyEvent &e);
-  void on_mouse_pressed(MousePressEvent &e);
-  void on_focus_changed(bool gained);
 };
 
 }

@@ -18,8 +18,11 @@
 
 namespace tui {
 
+namespace laf {
+class TreeUI;
+}
+
 class Viewport;
-class TreeKeyForwarder;
 class TreeCellEditor;
 
 // The visible rows of a TreeModel in preorder. A node's
@@ -69,6 +72,8 @@ public:
   // editor ends the edit in flight without committing it.
   void set_cell_editor(std::shared_ptr<TreeCellEditor> editor);
   std::shared_ptr<TreeCellEditor> get_cell_editor() const;
+
+  std::shared_ptr<laf::TreeUI> get_ui() const;
 
   // Starts editing the selected node, or `node`. A null node, a hidden node
   // and a node outside the model are rejected. F2 is the keyboard gesture.
@@ -153,22 +158,14 @@ private:
   ChangeListener model_listener = std::bind(&Tree::model_changed, this, std::placeholders::_1);
   std::function<void(TreeSelectionEvent &)> selection_listener = std::bind(&Tree::selection_changed, this, std::placeholders::_1);
 
-  std::shared_ptr<TreeKeyForwarder> key_forwarder;
-
   void rebuild_rows();
   void refresh_content_size();
   void model_changed(ChangeEvent &e);
   void selection_changed(TreeSelectionEvent &e);
   void notify_scroll_pane();
   std::shared_ptr<Viewport> get_viewport() const;
-  void on_key_pressed(KeyEvent &e);
-  void on_mouse_pressed(MousePressEvent &e);
-  void on_mouse_clicked(MouseClickEvent &e);
-  void move_selection(int delta);
-  void toggle_row(size_t row);
-  bool handle_hit(int x, int y, size_t row) const;
 
-  friend class TreeKeyForwarder;
+  friend class laf::TreeUI;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )

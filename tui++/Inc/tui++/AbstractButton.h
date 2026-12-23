@@ -16,6 +16,10 @@ namespace tui {
 
 class Icon;
 
+namespace laf {
+class ButtonUI;
+}
+
 class AbstractButton: public ComponentExtension<Component, ChangeEvent, ItemEvent, ActionEvent>, public MarginContainer {
   using base = ComponentExtension<Component, ChangeEvent, ItemEvent, ActionEvent>;
 
@@ -318,6 +322,8 @@ public:
   void set_icon_text_gap(unsigned gap);
 
 private:
+  friend class laf::ButtonUI;
+
   bool focus_from_mouse = false;
 
   void update_mnemonic_properties();

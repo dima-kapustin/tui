@@ -52,9 +52,8 @@
 
 namespace tui {
 
-class ComboBox;
-
 namespace laf {
+class ComboBoxUI;
 class TextFieldUI;
 }
 
@@ -132,8 +131,8 @@ private:
   friend class TextFieldDragObserver;
   friend class laf::TextFieldUI;
 
-  // The combo box forwards its keys here while it owns the focus.
-  friend class ComboBox;
+  // The combo box's UI forwards its keys here while it owns the focus.
+  friend class laf::ComboBoxUI;
 
 public:
   std::shared_ptr<laf::TextFieldUI> get_ui() const;

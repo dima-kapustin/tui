@@ -265,9 +265,11 @@ void ButtonUI::install_listeners() {
   this->button->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->button->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
   this->button->add_listener(this->mouse_overed_listener);
+  this->button->add_listener(this->focus_listener);
 }
 
 void ButtonUI::uninstall_listeners() {
+  this->button->remove_listener(this->focus_listener);
   this->button->remove_listener(this->mouse_overed_listener);
   this->button->remove_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
   this->button->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
@@ -350,6 +352,16 @@ void ButtonUI::mouse_overed(MouseOverEvent &e) {
   // the "down" look follows the pointer, and only a release over the button
   // fires its action.
   model->set_armed(e.type() == MouseOverEvent::MOUSE_ENTERED);
+}
+
+void ButtonUI::focus_changed(FocusEvent &e) {
+  // Remember whether the focus came from a click (see is_focus_from_mouse),
+  // and repaint as the underline comes and goes: focus events do not repaint
+  // by themselves.
+  if (e.id == FocusEvent::FOCUS_GAINED) {
+    this->button->focus_from_mouse = e.cause == FocusEvent::Cause::MOUSE_EVENT;
+  }
+  this->button->repaint();
 }
 
 std::optional<Dimension> ButtonUI::get_preferred_size(std::shared_ptr<const Component> const &c) const {

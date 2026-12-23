@@ -7,21 +7,16 @@
 #include <tui++/CharIterator.h>
 #include <tui++/DropDownButton.h>
 #include <tui++/Insets.h>
-#include <tui++/KeyboardFocusManager.h>
 #include <tui++/List.h>
 #include <tui++/ListSelectionModel.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TextField.h>
 #include <tui++/Viewport.h>
-#include <tui++/Window.h>
 
-#include <tui++/event/FocusEvent.h>
 #include <tui++/lookandfeel/ComboBoxUI.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
-#include <tui++/util/utf-8.h>
 
-#include <cassert>
 #include <cstddef>
 #include <limits>
 
@@ -36,95 +31,13 @@ namespace {
 constexpr int ARROW_GAP_COLUMNS = 1;
 constexpr int ARROW_GLYPH_COLUMNS = 1;
 
-constexpr auto TYPE_AHEAD_DELAY = std::chrono::milliseconds(800);
-
 // ASCII case folding, as the rest of the toolkit folds mnemonic letters. The
 // bytes of a multi-byte UTF-8 sequence are left unchanged.
 char fold_case(char code) {
   return code >= 'A' and code <= 'Z' ? char(code - 'A' + 'a') : code;
 }
 
-// A character the editor accepts: plain (optionally shifted) printable
-// characters; Ctrl/Alt/Meta chords belong to action maps.
-bool is_printable(KeyEvent const &e) {
-  if (e.modifiers & (InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN)) {
-    return false;
-  }
-  auto code = e.get_key_char().get_code();
-  return code >= 0x20 and code != 0x7f and code <= 0x10FFFF //
-      and (code < 0xD800 or code > 0xDFFF);
 }
-
-}
-
-// ---------------------------------------------------------------------------
-// Key forwarder. A key event is dispatched to the focused *window*; the
-// combo listens on its window and takes the events while it is the focus
-// owner or its dropdown is open (the combo owns the keys of its popup).
-class ComboBoxKeyForwarder final: public EventListener<KeyEvent> {
-  std::weak_ptr<ComboBox> combo;
-
-public:
-  explicit ComboBoxKeyForwarder(std::weak_ptr<ComboBox> const &combo) :
-      combo(combo) {
-  }
-
-  virtual void key_pressed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto combo = this->combo.lock(); combo and combo->key_events_belong_to_self()) {
-        combo->on_key_pressed(e);
-      }
-    }
-  }
-
-  virtual void key_typed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto combo = this->combo.lock(); combo and combo->key_events_belong_to_self()) {
-        combo->on_key_typed(e);
-      }
-    }
-  }
-};
-
-// Watches mouse presses while the dropdown is open: a press anywhere outside
-// the combo and its dropdown dismisses the popup.
-class ComboBoxDismissObserver final: public EventListener<Event> {
-  std::weak_ptr<ComboBox> combo;
-
-public:
-  explicit ComboBoxDismissObserver(std::weak_ptr<ComboBox> const &combo) :
-      combo(combo) {
-  }
-
-  virtual void event_dispatched(Event &e) override {
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    auto combo = this->combo.lock();
-    if (not combo or not combo->popup_visible) {
-      return;
-    }
-    auto &press = static_cast<MousePressEvent&>(e);
-    auto source = std::dynamic_pointer_cast<Component>(press.source);
-    if (not source) {
-      return;
-    }
-
-    // A press on the combo or one of its children (the editor field) leaves
-    // the popup alone: the combo's own handler toggles it, and a press in the
-    // editor only moves the caret. A press inside the dropdown's window is a
-    // row pick or a wheel-free scroll; everything else dismisses the popup.
-    for (auto c = source; c; c = c->get_parent()) {
-      if (c.get() == combo.get()) {
-        return;
-      }
-    }
-    if (source->get_containing_window() == combo->popup_window()) {
-      return;
-    }
-    combo->set_popup_visible(false);
-  }
-};
 
 // ---------------------------------------------------------------------------
 
@@ -146,23 +59,18 @@ void ComboBox::init() {
   // A theme nests the combo's children (the arrow, the editor and the
   // dropdown) under ComboBox { ... }.
   set_client_property(laf::LookAndFeel::SCOPE_PROPERTY, std::string("ComboBox"));
-  base::init();
 
-  this->model->add_listener(this->model_change_listener);
   this->popup = make_component<ComboBox::Popup>();
 
   // The editor field of an editable combo: a TextField child laid out over the
   // field area. It stays hidden until set_editable(true). The combo keeps the
-  // keyboard focus and forwards its keys to the editor; the editor is not
-  // focusable itself, so a press in it focuses the combo.
+  // keyboard focus and its UI forwards its keys to the editor; the editor is
+  // not focusable itself, so a press in it focuses the combo.
   this->editor = make_component<TextField>();
   this->editor->set_name("combo editor");
   this->editor->set_focusable(false);
   this->editor->set_editable(false);
   this->editor->set_visible(false);
-  this->editor->add_listener([this](ChangeEvent &) {
-    editor_changed();
-  });
   add(this->editor);
 
   // The drop-down arrow child: no button behavior of its own, just a press
@@ -170,68 +78,13 @@ void ComboBox::init() {
   // it.
   this->drop_down_button = make_component<DropDownButton>();
   this->drop_down_button->set_name("combo drop-down");
-  this->drop_down_button->add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
-    if (e.is_popup_trigger and get_component_popup_menu()) {
-      return;
-    }
-    request_focus(false, true, FocusEvent::Cause::ACTIVATION);
-    set_popup_visible(not is_popup_visible());
-    e.consume();
-  });
   add(this->drop_down_button);
 
-  // The dropdown's row under the pointer is its highlight: the menu rows used
-  // to arm themselves on enter/exit, and a single list has no per-row
-  // components to enter, so the combo follows the moved pointer.
-  this->popup->get_list()->add_listener([this](MouseMoveEvent &e) {
-    if (this->popup_visible) {
-      if (auto index = this->popup->get_list()->get_index_at(e.y)) {
-        this->popup->get_list()->set_selected_index(index);
-      }
-    }
-  });
+  // Creating the children before base::init() lets the look-and-feel install
+  // the combo's and the children's listeners from its install_ui hook.
+  base::init();
 
-  // A click on a row picks it: the list has already moved its selection there,
-  // so the release's ActionEvent commits that row.
-  this->popup->get_list()->add_listener([this](ActionEvent &) {
-    if (this->popup_visible) {
-      if (auto index = this->popup->get_list()->get_selected_index()) {
-        commit_selection(index);
-      }
-    }
-  });
-
-  // The dropdown's window can close behind the combo's back: opening another
-  // combo's dropdown (or any other popup session) replaces the menu
-  // selection path, and the manager hides this popup with it. Resync the
-  // combo's state then, so it neither keeps the armed row of a dropdown that
-  // is gone nor keeps holding the window's keys (a combo whose dropdown was
-  // closed this way used to stay "open" in its own bookkeeping, deadlocking
-  // the arrows and the keyboard of every combo around it). The window itself
-  // is hidden by whoever dismissed it -- never re-hide it from inside its own
-  // hide, or the hide recurses.
-  this->popup->add_listener([this](PopupMenuEvent &e) {
-    if (e.id == PopupMenuEvent::BECOMES_INVISIBLE and this->popup_visible) {
-      this->popup_visible = false;
-      this->popup->get_list()->get_selection_model()->clear_selection();
-      if (this->dismiss_observer) {
-        screen.remove_listener(this->dismiss_observer);
-        this->dismiss_observer.reset();
-      }
-      repaint();
-    }
-  });
-
-  // A press that reaches the combo is on its face or margin: it focuses the
-  // combo and toggles the dropdown. The editor and the drop-down button are
-  // children, so a press on the field or the arrow never reaches this handler.
-  add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
-    on_mouse_pressed(e);
-  });
-  add_listener([this](FocusEvent &e) {
-    on_focus_changed(e.id == FocusEvent::FOCUS_GAINED);
-  });
-
+  this->model->add_listener(this->model_change_listener);
   set_editor_text(selected_item_text());
   update_preferred_size();
   layout_children();
@@ -246,31 +99,18 @@ void ComboBox::update_ui() {
 }
 
 void ComboBox::add_notify() {
-  if (auto window = get_containing_window()) {
-    this->key_forwarder = std::make_shared<ComboBoxKeyForwarder>(std::static_pointer_cast<ComboBox>(shared_from_this()));
-    window->add_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->attach_to_window();
   }
   base::add_notify();
 }
 
 void ComboBox::remove_notify() {
   hide_popup(false);
-  if (auto window = get_containing_window(); window and this->key_forwarder) {
-    window->remove_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->detach_from_window();
   }
-  this->key_forwarder.reset();
   base::remove_notify();
-}
-
-bool ComboBox::key_events_belong_to_self() const {
-  return this->popup_visible or (is_showing() and is_focus_owner());
-}
-
-std::shared_ptr<Window> ComboBox::popup_window() const {
-  if (this->popup) {
-    return this->popup->get_containing_window();
-  }
-  return {};
 }
 
 // ---- model and items ------------------------------------------------------
@@ -523,8 +363,9 @@ void ComboBox::show_popup() {
   }
   list->scroll_to_selected();
 
-  this->dismiss_observer = std::make_shared<ComboBoxDismissObserver>(std::static_pointer_cast<ComboBox>(shared_from_this()));
-  screen.add_listener(EventType::MOUSE_PRESS, this->dismiss_observer);
+  if (auto ui = get_ui()) {
+    ui->install_dismiss_observer();
+  }
 
   repaint();
 }
@@ -541,9 +382,8 @@ void ComboBox::hide_popup(bool revert_edit) {
   if (this->popup and this->popup->is_popup_showing()) {
     this->popup->set_visible(false);
   }
-  if (this->dismiss_observer) {
-    screen.remove_listener(this->dismiss_observer);
-    this->dismiss_observer.reset();
+  if (auto ui = get_ui()) {
+    ui->uninstall_dismiss_observer();
   }
   if (revert_edit) {
     // Escape: cancel the edit in flight and restore the combo's own value
@@ -636,230 +476,6 @@ void ComboBox::fire_action_event(std::string const &text) {
     }
   }
   fire_event<ActionEvent>(shared_from_this(), text, modifiers, when);
-}
-
-// ---- popup navigation --------------------------------------------------------
-
-void ComboBox::move_popup_selection(int direction) {
-  auto count = this->model->get_size();
-  if (count == 0) {
-    return;
-  }
-  auto list = this->popup->get_list();
-  auto current = list->get_selected_index().value_or(this->model->get_selected_index().value_or(0));
-  list->set_selected_index((current + count + direction) % count);
-}
-
-void ComboBox::page_popup_selection(int direction) {
-  auto list = this->popup->get_list();
-  auto current = list->get_selected_index();
-  if (not current) {
-    move_popup_selection(direction);
-    return;
-  }
-  auto rows = size_t(this->maximum_row_count);
-  auto count = this->model->get_size();
-  auto target = direction > 0 ? std::min(*current + rows, count - 1) : (*current >= rows ? *current - rows : 0);
-  list->set_selected_index(target);
-}
-
-void ComboBox::jump_popup_selection(bool to_end) {
-  if (this->model->get_size() == 0) {
-    return;
-  }
-  this->popup->get_list()->set_selected_index(to_end ? this->model->get_size() - 1 : 0);
-}
-
-// ---- keyboard ---------------------------------------------------------------
-
-// The combo's keys, split between the popup, the editor and the combo:
-// Up/Down/Page/Home/End drive the open dropdown, Enter picks or commits and
-// Escape cancels; every other key of an editable combo belongs to the editor
-// field -- the caret and selection commands, the deletions, the clipboard
-// chords, and Home/End while the dropdown is closed. The editor's ChangeEvent
-// drives the live lookup.
-void ComboBox::on_key_pressed(KeyEvent &e) {
-  auto code = e.get_key_code();
-
-  if (this->popup_visible) {
-    switch (code) {
-    case KeyEvent::VK_UP:
-      move_popup_selection(-1);
-      e.consume();
-      return;
-    case KeyEvent::VK_DOWN:
-      move_popup_selection(+1);
-      e.consume();
-      return;
-    case KeyEvent::VK_PAGE_UP:
-      page_popup_selection(-1);
-      e.consume();
-      return;
-    case KeyEvent::VK_PAGE_DOWN:
-      page_popup_selection(+1);
-      e.consume();
-      return;
-    case KeyEvent::VK_HOME:
-      jump_popup_selection(false);
-      e.consume();
-      return;
-    case KeyEvent::VK_END:
-      jump_popup_selection(true);
-      e.consume();
-      return;
-    case KeyEvent::VK_ENTER: {
-      auto index = this->popup->get_list()->get_selected_index();
-      if (not index and this->lookup_index) {
-        index = this->lookup_index;
-      }
-      if (index) {
-        commit_selection(index);
-      } else if (is_editable() and editor_modified()) {
-        // Enter with an open dropdown, no row highlighted and an edit in
-        // flight commits the field's text as the custom value.
-        commit_selection(std::nullopt);
-      } else {
-        // Nothing to pick or commit: Enter simply dismisses the dropdown. It
-        // never touches the field or the selection, so a stray or repeated
-        // Enter after a commit cannot discard them.
-        hide_popup(false);
-      }
-      e.consume();
-      return;
-    }
-    case KeyEvent::VK_ESCAPE:
-      // Cancel the popup and any uncommitted edit.
-      hide_popup(true);
-      e.consume();
-      return;
-    default:
-      break;
-    }
-  } else if (code == KeyEvent::VK_UP or code == KeyEvent::VK_DOWN) {
-    // The arrow keys open the dropdown (editable and non-editable alike).
-    show_popup();
-    e.consume();
-    return;
-  } else if (is_editable()) {
-    switch (code) {
-    case KeyEvent::VK_ENTER: {
-      // Commit: the item the typed text matched -- or, when nothing matches
-      // and the field was edited, keep the typed text as the combo's custom
-      // value (it stays in the field). Enter with nothing to commit -- no
-      // match, no edit -- is a no-op, so a repeated Enter after a commit
-      // cannot wipe the selection or the field.
-      if (auto index = this->lookup_index) {
-        commit_selection(index);
-      } else if (editor_modified()) {
-        commit_selection(std::nullopt);
-      }
-      e.consume();
-      return;
-    }
-    case KeyEvent::VK_ESCAPE:
-      // Revert an uncommitted edit.
-      if (editor_modified()) {
-        this->lookup_index = std::nullopt;
-        set_editor_text(this->editor_baseline);
-      }
-      e.consume();
-      return;
-    default:
-      break;
-    }
-  } else {
-    // A non-editable combo's type-ahead buffer expires after a delay.
-    auto now = EventClock::now();
-    if (now - this->lookup_buffer_time > TYPE_AHEAD_DELAY) {
-      this->lookup_buffer.clear();
-    }
-  }
-
-  // Everything else belongs to the editor of an editable combo: the caret and
-  // selection commands, the deletions, the clipboard chords and Home/End
-  // (when the dropdown is closed; with it open they drive the popup above).
-  // The editor's ChangeEvent drives the live lookup.
-  if (is_editable() and this->editor) {
-    this->editor->on_key_pressed(e);
-  }
-}
-
-void ComboBox::on_key_typed(KeyEvent &e) {
-  if (is_editable()) {
-    // "Lookup editing": the character goes into the editor, and the dropdown
-    // (when open) follows the typed prefix; the match is committed by Enter.
-    if (this->editor) {
-      this->editor->on_key_typed(e);
-    }
-    return;
-  }
-
-  if (not is_printable(e)) {
-    return;
-  }
-  auto code = e.get_key_char().get_code();
-
-  // Type-ahead lookup on a non-editable combo. Characters that stop matching
-  // drop the buffer's first character until a match is found again (a sliding
-  // window).
-  auto typed = util::to_utf8(code);
-  this->lookup_buffer += typed;
-  if (this->popup_visible) {
-    set_lookup_prefix(typed);
-  } else {
-    while (not this->lookup_buffer.empty()) {
-      set_lookup_prefix(this->lookup_buffer);
-      if (this->lookup_index) {
-        break;
-      }
-      auto length = std::size_t(util::utf8_char_length(this->lookup_buffer.data(), this->lookup_buffer.size()));
-      this->lookup_buffer.erase(0, length);
-    }
-  }
-  this->lookup_buffer_time = EventClock::now();
-  e.consume();
-}
-
-// ---- mouse ---------------------------------------------------------------
-
-void ComboBox::on_mouse_pressed(MousePressEvent &e) {
-  if (e.id != MousePressEvent::MOUSE_PRESSED) {
-    return;
-  }
-
-  // The popup trigger is the context menu's gesture: it must not toggle the
-  // dropdown underneath the menu that is about to open.
-  if (e.is_popup_trigger and get_component_popup_menu()) {
-    return;
-  }
-
-  request_focus(false, true, FocusEvent::Cause::ACTIVATION);
-
-  // The editor child owns the field's presses (the caret and the selection
-  // gestures) and the drop-down button child owns the arrow's; a press that
-  // reaches the combo is on the face or margin around them, which toggles the
-  // dropdown.
-  set_popup_visible(not is_popup_visible());
-  e.consume();
-}
-
-void ComboBox::on_focus_changed(bool gained) {
-  if (this->editor) {
-    this->editor->set_editing_focus(gained and is_editable());
-  }
-  if (gained) {
-    // An editable combo selects the editor's text when it takes the focus, so
-    // the first typed letter replaces the field's value instead of appending
-    // to it (the type-to-look-up gesture).
-    if (is_editable() and this->editor) {
-      this->editor->select_all();
-    }
-    repaint();
-  } else {
-    // Losing the focus closes the dropdown. An uncommitted edit survives so
-    // the user can come back to it; Escape reverts it explicitly.
-    hide_popup(false);
-  }
 }
 
 // ---- layout, preferred size and painting --------------------------------------

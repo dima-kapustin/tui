@@ -2,48 +2,18 @@
 
 #include <tui++/tree/DefaultTreeModel.h>
 #include <tui++/tree/TreeCellEditor.h>
-#include <tui++/KeyboardFocusManager.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Viewport.h>
-#include <tui++/Window.h>
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TreeUI.h>
-
-#include <tui++/event/FocusEvent.h>
-#include <tui++/event/KeyEvent.h>
-#include <tui++/event/MouseEvent.h>
 
 #include <algorithm>
 #include <utility>
 
 namespace tui {
-
-// The framework dispatches key events to windows, not to the focus owner, so
-// the tree registers a forwarder on its owning window while it is displayable.
-// It stays in the tui namespace, not a nested one, so the friend declaration
-// in the header names this class.
-class TreeKeyForwarder final: public EventListener<KeyEvent> {
-  std::weak_ptr<Tree> tree;
-
-public:
-  explicit TreeKeyForwarder(std::weak_ptr<Tree> const &tree) :
-      tree(tree) {
-  }
-
-  void key_pressed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto tree = this->tree.lock(); tree and KeyboardFocusManager::single->get_focus_owner() == tree) {
-        tree->on_key_pressed(e);
-      }
-    }
-  }
-
-  void key_typed(KeyEvent &) override {
-  }
-};
 
 Tree::Tree() :
     model(std::make_shared<DefaultTreeModel>()),
@@ -62,22 +32,6 @@ void Tree::init() {
 
   this->model->add_listener(this->model_listener);
   this->selection_model->add_listener(this->selection_listener);
-
-  add_listener(MousePressEvent::MOUSE_PRESSED, [this](MousePressEvent &e) {
-    on_mouse_pressed(e);
-  });
-  add_listener(MouseClickEvent::MOUSE_CLICKED, [this](MouseClickEvent &e) {
-    on_mouse_clicked(e);
-  });
-  // The cell renderer paints the selection differently while the tree owns the
-  // focus, so a focus change has to repaint the selected row.
-  add_listener({ FocusEvent::FOCUS_GAINED, FocusEvent::FOCUS_LOST }, [this](FocusEvent &) {
-    if (auto selected = this->selection_model->get_selected_node()) {
-      if (auto row = get_row_for_node(selected); row >= 0) {
-        repaint(get_row_bounds(size_t(row)));
-      }
-    }
-  });
 
   rebuild_rows();
   refresh_content_size();
@@ -107,19 +61,21 @@ void Tree::do_layout() {
 }
 
 void Tree::add_notify() {
-  if (auto window = get_containing_window()) {
-    this->key_forwarder = std::make_shared<TreeKeyForwarder>(std::static_pointer_cast<Tree>(shared_from_this()));
-    window->add_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->attach_to_window();
   }
   base::add_notify();
 }
 
 void Tree::remove_notify() {
-  if (auto window = get_containing_window(); window and this->key_forwarder) {
-    window->remove_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->detach_from_window();
   }
-  this->key_forwarder.reset();
   base::remove_notify();
+}
+
+std::shared_ptr<laf::TreeUI> Tree::get_ui() const {
+  return std::static_pointer_cast<laf::TreeUI>(this->ui.value());
 }
 
 std::shared_ptr<laf::ComponentUI> Tree::create_ui() {
@@ -588,152 +544,6 @@ bool Tree::get_scrollable_tracks_viewport_height() const {
 
 std::string Tree::to_string() const {
   return describe("tree");
-}
-
-// ---- keyboard --------------------------------------------------------------
-
-void Tree::move_selection(int delta) {
-  if (this->rows.empty()) {
-    return;
-  }
-  auto selected = this->selection_model->get_selected_node();
-  auto row = selected ? get_row_for_node(selected) : -1;
-  auto target = row < 0 ? (delta > 0 ? 0 : int(this->rows.size()) - 1) : std::clamp(row + delta, 0, int(this->rows.size()) - 1);
-  select_row(size_t(target));
-}
-
-void Tree::toggle_row(size_t row) {
-  if (row >= this->rows.size()) {
-    return;
-  }
-  auto node = this->rows[row].node;
-  if (not node->is_leaf()) {
-    set_expanded(node, not is_expanded(node));
-  }
-}
-
-void Tree::on_key_pressed(KeyEvent &e) {
-  auto page = std::max(1, this->visible_row_count - 1);
-  if (auto viewport = get_viewport()) {
-    page = std::max(1, viewport->get_height() / get_row_height() - 1);
-  }
-
-  switch (e.get_key_code()) {
-  case KeyEvent::VK_UP:
-    move_selection(-1);
-    e.consume();
-    return;
-  case KeyEvent::VK_DOWN:
-    move_selection(1);
-    e.consume();
-    return;
-  case KeyEvent::VK_PAGE_UP:
-    move_selection(-page);
-    e.consume();
-    return;
-  case KeyEvent::VK_PAGE_DOWN:
-    move_selection(page);
-    e.consume();
-    return;
-  case KeyEvent::VK_HOME:
-    if (not this->rows.empty()) {
-      select_row(0);
-    }
-    e.consume();
-    return;
-  case KeyEvent::VK_END:
-    if (not this->rows.empty()) {
-      select_row(this->rows.size() - 1);
-    }
-    e.consume();
-    return;
-  case KeyEvent::VK_RIGHT: {
-    auto node = this->selection_model->get_selected_node();
-    if (node and not node->is_leaf()) {
-      if (not is_expanded(node)) {
-        set_expanded(node, true);
-      } else {
-        auto row = get_row_for_node(node);
-        if (row >= 0 and row + 1 < int(this->rows.size())) {
-          select_row(size_t(row + 1)); // the first child follows an expanded node
-        }
-      }
-    }
-    e.consume();
-    return;
-  }
-  case KeyEvent::VK_LEFT: {
-    auto node = this->selection_model->get_selected_node();
-    if (node) {
-      if (is_expanded(node)) {
-        set_expanded(node, false);
-      } else if (auto parent = node->get_parent()) {
-        auto row = get_row_for_node(parent);
-        if (row >= 0) {
-          select_row(size_t(row));
-        }
-      }
-    }
-    e.consume();
-    return;
-  }
-  case KeyEvent::VK_F2:
-    start_editing();
-    e.consume();
-    return;
-  case KeyEvent::VK_ENTER: {
-    auto node = this->selection_model->get_selected_node();
-    if (node) {
-      auto row = get_row_for_node(node);
-      if (row >= 0) {
-        toggle_row(size_t(row));
-      }
-    }
-    e.consume();
-    return;
-  }
-  default:
-    return;
-  }
-}
-
-// ---- mouse -----------------------------------------------------------------
-
-void Tree::on_mouse_pressed(MousePressEvent &e) {
-  if (e.button != MouseEvent::LEFT_BUTTON) {
-    return;
-  }
-  // A press on another row (or on the handle next to the field) commits the
-  // row being edited before the press selects its own.
-  if (is_editing()) {
-    stop_editing(true);
-  }
-  request_focus(false, true, FocusEvent::Cause::MOUSE_EVENT);
-  auto row = get_row_at(e.y);
-  if (row >= 0) {
-    select_row(size_t(row));
-    if (handle_hit(e.x, e.y, size_t(row))) {
-      toggle_row(size_t(row));
-    }
-    e.consume();
-  }
-}
-
-void Tree::on_mouse_clicked(MouseClickEvent &e) {
-  if (e.button != MouseEvent::LEFT_BUTTON) {
-    return;
-  }
-  if (e.click_count >= 2) {
-    auto row = get_row_at(e.y);
-    if (row >= 0) {
-      toggle_row(size_t(row));
-      e.consume();
-    }
-  }
-}
-
-bool Tree::handle_hit(int x, int y, size_t row) const {
-  return get_handle_bounds(row).contains(x, y);
 }
 
 // ---- layout ----------------------------------------------------------------
