@@ -3,19 +3,13 @@
 #include <tui++/TextPopupMenu.h>
 #include <tui++/Viewport.h>
 #include <tui++/ScrollPane.h>
-#include <tui++/Window.h>
-#include <tui++/Graphics.h>
-#include <tui++/Attributes.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
-#include <tui++/KeyboardFocusManager.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TextAreaUI.h>
 #include <tui++/syntax/Syntax.h>
 #include <tui++/util/utf-8.h>
 #include <tui++/util/unicode.h>
-#include <tui++/event/KeyEvent.h>
-#include <tui++/event/MouseEvent.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -27,13 +21,6 @@
 namespace tui {
 
 namespace {
-
-// The library reports the Alt key as META_DOWN in mouse reports (the SGR
-// modifier bit 8 is "meta") and as ALT_DOWN in CSI key sequences (xterm's
-// modifier parameter); either one marks a column gesture here.
-bool is_column_modifier(InputEvent::Modifiers modifiers) {
-  return bool(modifiers & (InputEvent::ALT_DOWN | InputEvent::META_DOWN));
-}
 
 // A word character for the occurrence highlight and the double-click gesture:
 // the same rule as TextField's word commands (underscores, digits, ASCII
@@ -60,72 +47,6 @@ bool is_utf8_continuation(char byte) {
 constexpr std::uint64_t MAX_WORD_SCAN = 4096;
 
 }
-
-// The framework dispatches key events to windows, not to the focus owner, so
-// the area registers a forwarder on its owning window while it is displayable.
-// Defined outside the anonymous namespace so the friend declaration in the
-// header (tui::TextAreaKeyForwarder) names the same class.
-class TextAreaKeyForwarder final: public EventListener<KeyEvent> {
-  std::weak_ptr<TextArea> area;
-
-public:
-  explicit TextAreaKeyForwarder(std::weak_ptr<TextArea> const &area) :
-      area(area) {
-  }
-
-  virtual void key_pressed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto area = this->area.lock(); area and KeyboardFocusManager::single->get_focus_owner() == area) {
-        area->on_key_pressed(e);
-      }
-    }
-  }
-
-  virtual void key_typed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto area = this->area.lock(); area and KeyboardFocusManager::single->get_focus_owner() == area) {
-        area->on_key_typed(e);
-      }
-    }
-  }
-};
-
-// Drags (and the release that ends them) are retargeted to the component that
-// received the press, but a Component dispatches them only to screen
-// listeners; see WindowMouseEventDispatcher and ScrollBarUI. This
-// observer is registered on the screen while the left button is down on the
-// area and translates nothing: the dispatcher already delivers drag
-// coordinates in the press target's (the area's) local space. Defined outside
-// the anonymous namespace so the friend declaration in the header
-// (tui::TextAreaDragObserver) names the same class.
-class TextAreaDragObserver final: public EventListener<Event>, public std::enable_shared_from_this<TextAreaDragObserver> {
-  std::weak_ptr<TextArea> area;
-
-public:
-  explicit TextAreaDragObserver(std::weak_ptr<TextArea> const &area) :
-      area(area) {
-  }
-
-  virtual void event_dispatched(Event &e) override {
-    if (auto area = this->area.lock()) {
-      auto from_area = std::dynamic_pointer_cast<Component>(e.source) == area;
-      if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
-        if (from_area) {
-          auto &mouse = static_cast<MouseDragEvent&>(e);
-          area->on_mouse_drag(mouse.x, mouse.y);
-        }
-      } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_area) {
-        // The release ends the drag; drop the observer (the next press
-        // registers it again).
-        area->on_mouse_release();
-        area->unregister_drag_observer();
-      }
-      return;
-    }
-    // The area died while being dragged (window closed): stop observing.
-    screen.remove_listener(shared_from_this());
-  }
-};
 
 TextArea::TextArea() {
   set_name("text area");
@@ -164,82 +85,41 @@ void TextArea::init() {
   // is the cycle's first accepted component), it just never leaves it with Tab.
   set_focus_traversal_keys_enabled(false);
 
-  // The event coordinates are translated into this component's own space,
-  // which is the *file* space (the viewport places the view at
-  // -view_position), so a click row is already a file line. A Shift+click
-  // extends the selection to the clicked spot instead of moving the caret; a
-  // click with Alt (or Meta: the mouse reports encode Alt that way) parks a
-  // column-block corner there. A left press also registers the drag observer
-  // (drags are retargeted to this area but delivered to screen listeners, so
-  // the area cannot listen for them directly) and the drags that follow
-  // extend the selection from the press point in the press's shape: a plain
-  // drag selects a byte range, an Alt+drag selects a column block.
-  add_listener([this](MousePressEvent &e) {
-    if (e.id == MousePressEvent::MOUSE_RELEASED) {
-      // The release that the drag observer missed (e.g. the pointer left the
-      // window, or the observer already ended on a routed release).
-      on_mouse_release();
-      return;
-    }
-    if (e.id != MousePressEvent::MOUSE_PRESSED) {
-      return;
-    }
-    // The popup trigger opens the context menu (see TextPopupMenu); it is not
-    // the area's own gesture, so the caret stays and the selection survives
-    // for the menu's Cut and Copy rows.
-    if (e.is_popup_trigger and get_component_popup_menu()) {
-      return;
-    }
-    auto line = std::uint64_t(std::max(0, e.y) / cell_height());
-    if (this->buffer->known_line_count() > line) {
-      auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-      place_caret(cell_to_offset(line, std::max(0, e.x) / cell_width()), shift, is_column_modifier(e.modifiers));
-      // The press starts a drag selection: the press left a fresh selection
-      // anchor (or a block corner) at the click, and the drags extend it.
-      this->mouse_dragging = true;
-      this->mouse_drag_block = is_column_modifier(e.modifiers);
-      register_drag_observer();
-    }
-    request_input_focus();
-    e.consume();
-  });
-
-  // The classic click gestures (see TextField): a double-click selects the
-  // word under the pointer, a triple-click the whole line. The press above
-  // already placed the caret and left an anchor; the click lays the selection
-  // over it.
-  add_listener(MouseClickEvent::MOUSE_CLICKED, [this](MouseClickEvent &e) {
-    on_mouse_click(e);
-  });
-
   // The wheel is handled by the enclosing ScrollPane (see
   // ScrollPane::process_wheel): the pane scrolls by this area's unit
   // increment wherever the pointer is over it, the view's background
   // included, and gives the area a chance to extend its lazy line index
   // first (scrollable_prepare_wheel_scroll below).
 
-  // The caret follows the keyboard focus: it is only painted while the area
-  // is the focus owner, and regaining the focus restarts its blink. The id
-  // tells the direction (the FOCUS_LOST event is dispatched to the old owner
-  // before the focus manager records the switch).
-  add_listener([this](FocusEvent &e) {
-    focus_changed(e.id == FocusEvent::FOCUS_GAINED);
-  });
-
-  // A bracketed paste is data, not keys: insert the whole block through the
-  // normal edit path, newlines included. A read-only area ignores it.
-  add_listener([this](PasteEvent &e) {
-    if (this->readonly) {
-      return;
-    }
-    insert_text(e.text);
-    e.consume();
-  });
-
   // The standard text popup of a text component (see TextPopupMenu). On a
   // read-only area its editing rows disable themselves; Copy and Select All
   // stay available.
   set_component_popup_menu(create_text_popup_menu(std::dynamic_pointer_cast<TextComponent>(shared_from_this())));
+}
+
+void TextArea::set_buffer(std::shared_ptr<TextBuffer> const &buffer) {
+  if (this->buffer and this->buffer_listener) {
+    this->buffer->remove_listener(this->buffer_listener);
+  }
+  this->buffer = buffer;
+  if (this->buffer and this->buffer_listener) {
+    this->buffer->add_listener(this->buffer_listener);
+  }
+  if (auto ui = get_ui()) {
+    ui->cancel_drag();
+  }
+  this->caret = 0;
+  this->sel_anchor = 0;
+  this->sel_block = false;
+  this->undo_stack.clear();
+  this->redo_stack.clear();
+  this->max_line_width = 0;
+  this->max_line_width_stale = true;
+  this->syntax_states.clear();
+  invalidate_match();
+  refresh_caret_geometry();
+  refresh_view_size();
+  repaint();
 }
 
 std::string TextArea::get_text() const {
@@ -287,77 +167,6 @@ TextArea::~TextArea() {
   if (this->buffer and this->buffer_listener) {
     this->buffer->remove_listener(this->buffer_listener);
   }
-}
-
-void TextArea::register_drag_observer() {
-  if (not this->drag_observer) {
-    this->drag_observer = std::make_shared<TextAreaDragObserver>(std::static_pointer_cast<TextArea>(shared_from_this()));
-    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
-  }
-}
-
-void TextArea::unregister_drag_observer() {
-  if (this->drag_observer) {
-    screen.remove_listener(this->drag_observer);
-    this->drag_observer.reset();
-  }
-}
-
-void TextArea::on_mouse_release() {
-  this->mouse_dragging = false;
-}
-
-void TextArea::on_mouse_drag(int x, int y) {
-  if (not this->mouse_dragging) {
-    return;
-  }
-  // The target row is clamped to the content: a drag past the scanned
-  // frontier extends the lazy line index, one past the content end selects
-  // to the last line. The caret is scrolled into view after every step (see
-  // place_caret), so dragging past the viewport edge scrolls the pane
-  // behind the pointer.
-  auto line = std::uint64_t(std::max(0, y) / cell_height());
-  if (this->buffer->known_line_count() <= line) {
-    this->buffer->ensure_line(line + 1);
-  }
-  if (this->buffer->known_line_count() <= line) {
-    line = this->buffer->known_line_count() - 1;
-  }
-  place_caret(cell_to_offset(line, std::max(0, x) / cell_width()), true, this->mouse_drag_block or this->column_select_mode);
-}
-
-void TextArea::on_mouse_click(MouseClickEvent &e) {
-  if (e.click_count < 2) {
-    return;
-  }
-  auto line = std::uint64_t(std::max(0, e.y) / cell_height());
-  if (this->buffer->known_line_count() <= line) {
-    return;
-  }
-
-  // The gesture's range: the whole line for a triple-click, the word (or the
-  // run of separators) under the pointer for a double-click. place_caret puts
-  // the anchor at the range's start and the caret at its end, so the selection
-  // reads forwards, as TextField::select lays it out.
-  auto start = std::uint64_t { };
-  auto end = std::uint64_t { };
-  if (e.click_count >= 3) {
-    auto ranges = this->buffer->read_line_ranges(line, 1);
-    if (ranges.empty()) {
-      return;
-    }
-    start = ranges[0].start;
-    end = ranges[0].end;
-  } else {
-    std::tie(start, end) = word_bounds(line, std::max(0, e.x) / cell_width());
-  }
-  place_caret(start, false);
-  place_caret(end, true);
-  // The word gesture always lays a byte-range selection: extending from the
-  // collapsed caret follows the column-select mode, which would turn the
-  // word into a block, but a double-click means "this word", not "a column".
-  this->sel_block = false;
-  e.consume();
 }
 
 std::pair<std::uint64_t, std::uint64_t> TextArea::word_bounds(std::uint64_t line, int cell) const {
@@ -465,10 +274,17 @@ int TextArea::get_top_line() const {
 }
 
 void TextArea::add_notify() {
-  if (auto window = get_containing_window()) {
-    window->add_listener(std::make_shared<TextAreaKeyForwarder>(std::static_pointer_cast<TextArea>(shared_from_this())));
+  if (auto ui = get_ui()) {
+    ui->attach_to_window();
   }
   base::add_notify();
+}
+
+void TextArea::remove_notify() {
+  if (auto ui = get_ui()) {
+    ui->detach_from_window();
+  }
+  base::remove_notify();
 }
 
 void TextArea::notify_window() {
@@ -543,9 +359,9 @@ void TextArea::refresh_caret_geometry() {
 
 Point TextArea::get_popup_menu_location() const {
   // The caret in the area's own coordinates -- which are the file's, the
-  // viewport places the view at -view_position (see init) -- converted from
-  // cells to the screen's units, so the menu opens over the caret wherever
-  // the view is scrolled. Every caret move scrolls the caret into view
+  // viewport places the view at -view_position -- converted from cells to the
+  // screen's units, so the menu opens over the caret wherever the view is
+  // scrolled. Every caret move scrolls the caret into view
   // (scroll_caret_to_visible), so this is on screen in the common case.
   auto line = int(std::min<std::uint64_t>(this->caret_line, std::uint64_t(std::numeric_limits<int>::max() / cell_height())));
   return { this->caret_cell * cell_width(), line * cell_height() };
@@ -1549,266 +1365,6 @@ void TextArea::redo() {
   }
   repaint_if_occurrence_changed(old_occurrence);
   restart_caret_blink();
-}
-
-// ---------------------------------------------------------------------------
-// key handling
-
-void TextArea::on_key_pressed(KeyEvent &e) {
-  auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
-  auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-  // A column gesture: Alt (the terminal reports Alt on arrow chords as
-  // ALT_DOWN in CSI sequences) or Meta (mouse reports and some hosts encode
-  // Alt as meta). Alt+Shift+arrow selects a column block; Alt+arrow alone
-  // moves the caret and parks a block corner where it lands.
-  auto column = is_column_modifier(e.modifiers);
-  switch (e.get_key_code()) {
-  case KeyEvent::VK_LEFT:
-    if (not this->search_mode) {
-      if (ctrl) {
-        // Ctrl+Left: the start of the caret's line (like Home).
-        place_caret(this->buffer->line_start(this->caret_line), shift, column);
-      } else {
-        auto offset = this->caret;
-        move_caret_left(offset);
-        place_caret(offset, shift, column); // Shift+Left extends the selection
-      }
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_RIGHT:
-    if (not this->search_mode) {
-      if (ctrl) {
-        // Ctrl+Right: the end of the caret's line (like End): the byte
-        // before its newline, or the content end when the line is the last
-        // one.
-        this->buffer->ensure_line(this->caret_line + 2);
-        auto known = this->buffer->known_line_count();
-        auto end = this->caret_line + 1 < known ? this->buffer->line_start(this->caret_line + 1) - 1 : this->buffer->length();
-        place_caret(end, shift, column);
-      } else {
-        auto offset = this->caret;
-        move_caret_right(offset);
-        place_caret(offset, shift, column);
-      }
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_UP:
-    if (not this->search_mode) {
-      if (ctrl) {
-        page(-1, shift, column); // Ctrl+Up pages up (like Page Up)
-      } else {
-        move_caret_line(-1, this->caret_cell, shift, column);
-      }
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_DOWN:
-    if (not this->search_mode) {
-      if (ctrl) {
-        page(1, shift, column); // Ctrl+Down pages down (like Page Down)
-      } else {
-        move_caret_line(1, this->caret_cell, shift, column);
-      }
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_PAGE_UP:
-    if (not this->search_mode) {
-      page(-1, shift, column);
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_PAGE_DOWN:
-    if (not this->search_mode) {
-      page(1, shift, column);
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_HOME:
-    if (not this->search_mode) {
-      if (ctrl) {
-        place_caret(0, shift, column);
-      } else {
-        place_caret(this->buffer->line_start(this->caret_line), shift, column);
-      }
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_END:
-    if (not this->search_mode) {
-      if (ctrl) {
-        // Ctrl+End: the very end of the content (a full scan of the lazy
-        // line index is the price of knowing where that is).
-        this->buffer->scan_to_end();
-        refresh_view_size();
-        place_caret(this->buffer->length(), shift, column);
-      } else {
-        // End of the text of the caret's line: the byte before its newline,
-        // or the content end when the line is the last one. An empty final
-        // line (after a trailing newline) is "its own end": the content end.
-        this->buffer->ensure_line(this->caret_line + 2);
-        auto known = this->buffer->known_line_count();
-        auto end = this->caret_line + 1 < known ? this->buffer->line_start(this->caret_line + 1) - 1 : this->buffer->length();
-        place_caret(end, shift, column);
-      }
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_DELETE:
-    if (this->search_mode) {
-      if (not this->search_pattern.empty()) {
-        this->search_pattern.pop_back();
-      }
-      repaint_message_row();
-    } else {
-      delete_forward(); // deletes the selection when there is one
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_BACK_SPACE:
-    if (this->search_mode) {
-      if (not this->search_pattern.empty()) {
-        this->search_pattern.pop_back();
-      }
-      repaint_message_row();
-    } else {
-      delete_backward();
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_C:
-    // Ctrl+C copies where the terminal delivers it as a key (see
-    // Terminal::set_ctrl_c_as_key); Ctrl+Insert copies everywhere.
-    if (ctrl) {
-      copy();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_INSERT:
-    // Ctrl+Insert copies, Shift+Insert pastes (the Windows clipboard chords).
-    // The host claims Ctrl+C by default, so Ctrl+Insert is the chord that
-    // always arrives.
-    if (ctrl) {
-      copy();
-      e.consume();
-    } else if (shift) {
-      paste();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_ENTER:
-    if (this->search_mode) {
-      if (not this->search_pattern.empty()) {
-        find_next(this->search_pattern, this->search_regexp, true);
-      } else {
-        this->message.clear();
-      }
-      this->search_mode = false;
-      // The search entry row gives way to the file row beneath it, and the
-      // document caret is drawn again.
-      repaint_message_row();
-      repaint_caret_cell();
-    } else if (not ctrl) {
-      insert_text("\n");
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_SPACE:
-    // The terminal reports the space bar (like Enter and Tab) as a pressed
-    // key, not a typed character, so it never reaches on_key_typed; insert it
-    // here the way Enter is handled. In search mode the space goes into the
-    // search entry (insert_text routes it there).
-    insert_text(" ");
-    e.consume();
-    break;
-  case KeyEvent::VK_TAB:
-    // Same delivery as space: the parser reports Tab as a pressed key, so the
-    // typed-character handler below never sees '\t'.
-    insert_text("\t");
-    e.consume();
-    break;
-  case KeyEvent::VK_ESCAPE:
-    close_search_entry();
-    e.consume();
-    break;
-  case KeyEvent::VK_F3:
-    if (this->search_mode) {
-      // F3 in the search entry: close it and jump to the next match of the
-      // current pattern (repeat last search).
-      this->search_mode = false;
-      if (not this->search_pattern.empty()) {
-        find_next(this->search_pattern, this->search_regexp, true);
-      } else {
-        this->message.clear();
-        repaint_message_row();
-        repaint_caret_cell();
-      }
-    } else {
-      this->search_mode = true;
-      this->search_pattern.clear();
-      this->message.clear();
-      repaint_message_row();
-      // The document caret is not drawn while the search entry is edited.
-      repaint_caret_cell();
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_F4:
-    this->search_regexp = not this->search_regexp;
-    show_message(std::string("regexp search ") + (this->search_regexp ? "on" : "off") + " (F3 to search)");
-    e.consume();
-    break;
-  default:
-    break;
-  }
-}
-
-void TextArea::on_key_typed(KeyEvent &e) {
-  auto code = e.get_key_char().get_code();
-  switch (code) {
-  case '\t':
-    insert_text("\t");
-    e.consume();
-    break;
-  // Control characters arrive for Ctrl+letter chords (the console delivers
-  // Ctrl+A as 0x01, Ctrl+V as 0x16, ...). Ctrl+C (0x03) arrives when the
-  // terminal is configured with set_ctrl_c_as_key(true) (some terminals
-  // deliver it as a typed character); the canonical Copy chord is Ctrl+Insert
-  // (see VK_INSERT above). In search mode a paste goes into the search pattern
-  // (insert_text) instead of the document.
-  case 0x01: // Ctrl+A
-    select_all();
-    e.consume();
-    break;
-  case 0x03: // Ctrl+C
-    copy();
-    e.consume();
-    break;
-  case 0x16: // Ctrl+V
-    paste();
-    e.consume();
-    break;
-  case 0x18: // Ctrl+X
-    cut();
-    e.consume();
-    break;
-  case 0x19: // Ctrl+Y
-    redo();
-    e.consume();
-    break;
-  case 0x1A: // Ctrl+Z
-    undo();
-    e.consume();
-    break;
-  default:
-    if (code >= 0x20 and code != 0x7F) {
-      insert_text(util::to_utf8(code));
-      e.consume();
-    }
-    break;
-  }
 }
 
 // ---------------------------------------------------------------------------

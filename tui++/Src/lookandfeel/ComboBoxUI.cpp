@@ -15,6 +15,7 @@
 #include <tui++/event/EventListener.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/TextFieldUI.h>
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
@@ -460,7 +461,9 @@ void ComboBoxUI::key_pressed(KeyEvent &e) {
   // (when the dropdown is closed; with it open they drive the popup above).
   // The editor's ChangeEvent drives the live lookup.
   if (combo.is_editable() and combo.editor) {
-    combo.editor->on_key_pressed(e);
+    if (auto editor_ui = combo.editor->get_ui()) {
+      editor_ui->key_pressed(e);
+    }
   }
 }
 
@@ -473,7 +476,9 @@ void ComboBoxUI::key_typed(KeyEvent &e) {
     // "Lookup editing": the character goes into the editor, and the dropdown
     // (when open) follows the typed prefix; the match is committed by Enter.
     if (combo.editor) {
-      combo.editor->on_key_typed(e);
+      if (auto editor_ui = combo.editor->get_ui()) {
+        editor_ui->key_typed(e);
+      }
     }
     return;
   }

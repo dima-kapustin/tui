@@ -17,11 +17,11 @@
 //   * undo/redo: Ctrl+Z, Ctrl+Y
 //   * Enter fires an ActionEvent
 //
-// The field listens on its owning window for keys and takes them while it is
-// the focus owner (the framework dispatches keys to windows, not to the focus
-// owner). A host widget that keeps the focus while the field edits on its
-// behalf -- an editable combo box -- drives set_editing_focus() and forwards
-// its keys to the key handlers instead.
+// The field's look-and-feel listens on its owning window for keys and takes
+// them while it is the focus owner (the framework dispatches keys to windows,
+// not to the focus owner). A host widget that keeps the focus while the field
+// edits on its behalf -- an editable combo box -- drives set_editing_focus()
+// and forwards its keys to the field's UI instead.
 //
 // The content is stored as UTF-8, the application's interchange form; the
 // caret and the selection are byte offsets. The commands step by whole
@@ -53,19 +53,8 @@
 namespace tui {
 
 namespace laf {
-class ComboBoxUI;
 class TextFieldUI;
 }
-
-// The field receives keys through this forwarder (see TextField.cpp): it is
-// registered on the field's owning window and forwards to the field while the
-// field is the keyboard focus owner.
-class TextFieldKeyForwarder;
-
-// Receives the drags that follow a press on the field (see TextField.cpp): a
-// Component does not process MOUSE_DRAG events itself, the window dispatcher
-// retargets them to the press target for screen listeners only.
-class TextFieldDragObserver;
 
 class TextField: public ComponentExtension<Component, ActionEvent, ChangeEvent>, public TextComponent {
   using base = ComponentExtension<Component, ActionEvent, ChangeEvent>;
@@ -117,22 +106,10 @@ private:
   // this field edits on its behalf; see set_editing_focus.
   bool editing_focus = false;
 
-  // Whether a press began a drag selection (the drags themselves arrive
-  // through the screen listener registered for their duration).
-  bool mouse_dragging = false;
-
   std::vector<Snapshot> undo_stack;
   std::vector<Snapshot> redo_stack;
 
-  std::shared_ptr<TextFieldKeyForwarder> key_forwarder;
-  std::shared_ptr<TextFieldDragObserver> drag_observer;
-
-  friend class TextFieldKeyForwarder;
-  friend class TextFieldDragObserver;
   friend class laf::TextFieldUI;
-
-  // The combo box's UI forwards its keys here while it owns the focus.
-  friend class laf::ComboBoxUI;
 
 public:
   std::shared_ptr<laf::TextFieldUI> get_ui() const;
@@ -334,6 +311,7 @@ private:
   void replace_range(std::size_t start, std::size_t end, std::string_view inserted);
 
   void insert_typed(char32_t code);
+  void paste_text(std::string_view text);
   void delete_backward(bool word); // Backspace: the selection, or the previous char/word
   void delete_forward(bool word);  // Delete: the selection, or the next char/word
 
@@ -365,24 +343,6 @@ private:
 
   bool is_focused_owner() const;
 
-protected:
-
-  // ---- input ----
-
-  // The key entry points the window's forwarder calls. A subclass that owns
-  // the keys of its own gesture (a completion popup, a submit key) overrides
-  // one and calls the base for the rest.
-  virtual void on_key_pressed(KeyEvent &e);
-  virtual void on_key_typed(KeyEvent &e);
-
-private:
-
-  void on_mouse_pressed(MousePressEvent &e);
-  void on_mouse_click(MouseClickEvent &e);
-  void on_mouse_drag(int x);
-  void on_mouse_release();
-  void register_drag_observer();
-  void unregister_drag_observer();
 };
 
 }

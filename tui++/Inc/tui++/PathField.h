@@ -22,6 +22,10 @@
 
 namespace tui {
 
+namespace laf {
+class PathFieldUI;
+}
+
 class DefaultListModel;
 class List;
 class Popup;
@@ -70,13 +74,15 @@ protected:
   explicit PathField(int columns = 0);
 
   void init() override;
-  void on_key_pressed(KeyEvent &e) override;
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )
   friend auto make_component(Args&&...);
 
 private:
+  friend class laf::PathFieldUI;
+
   void refresh_completion();
   void choose(std::size_t index);
   void hide_completion();

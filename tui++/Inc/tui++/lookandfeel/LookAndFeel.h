@@ -38,6 +38,7 @@ class TabbedPane;
 class StatusBar;
 class TextArea;
 class TextField;
+class PathField;
 class ToggleButton;
 class Switch;
 class Tree;
@@ -88,6 +89,7 @@ class TabbedPaneUI;
 class StatusBarUI;
 class TextAreaUI;
 class TextFieldUI;
+class PathFieldUI;
 class ToolTipUI;
 
 // Interface for a look-and-feel. The concrete instance is created by (and
@@ -169,6 +171,7 @@ public:
   virtual std::shared_ptr<StatusBarUI> create_status_bar_ui(StatusBar *c) = 0;
   virtual std::shared_ptr<ListUI> create_list_ui(List *c) = 0;
   virtual std::shared_ptr<TextFieldUI> create_text_field_ui(TextField *c) = 0;
+  virtual std::shared_ptr<PathFieldUI> create_path_field_ui(PathField *c) = 0;
   virtual std::shared_ptr<TextAreaUI> create_text_area_ui(TextArea *c) = 0;
   virtual std::shared_ptr<ToolTipUI> create_tool_tip_ui(ToolTip *c) = 0;
 
@@ -381,6 +384,9 @@ public:
   }
   static std::shared_ptr<TextFieldUI> create_ui(TextField *c) {
     return get_current()->create_text_field_ui(c);
+  }
+  static std::shared_ptr<PathFieldUI> create_ui(PathField *c) {
+    return get_current()->create_path_field_ui(c);
   }
   static std::shared_ptr<TextAreaUI> create_ui(TextArea *c) {
     return get_current()->create_text_area_ui(c);

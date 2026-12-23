@@ -58,16 +58,6 @@ namespace laf {
 class TextAreaUI;
 }
 
-// The area receives keys through this forwarder (see TextArea.cpp): it is
-// registered on the area's owning window and forwards to the area while the
-// area is the keyboard focus owner. Declared here so TextArea can grant it
-// access to the key handlers.
-class TextAreaKeyForwarder;
-
-// Receives the drags that follow a press on the area (see TextArea.cpp): a
-// Component does not process MOUSE_DRAG events itself, the window dispatcher
-// retargets them to the press target for screen listeners only.
-class TextAreaDragObserver;
 
 class TextArea: public Component, public Scrollable, public TextComponent {
   using base = Component;
@@ -78,28 +68,7 @@ public:
 
   std::shared_ptr<laf::TextAreaUI> get_ui() const;
 
-  void set_buffer(std::shared_ptr<TextBuffer> const &buffer) {
-    if (this->buffer and this->buffer_listener) {
-      this->buffer->remove_listener(this->buffer_listener);
-    }
-    this->buffer = buffer;
-    if (this->buffer and this->buffer_listener) {
-      this->buffer->add_listener(this->buffer_listener);
-    }
-    this->caret = 0;
-    this->sel_anchor = 0;
-    this->sel_block = false;
-    this->mouse_dragging = false;
-    this->undo_stack.clear();
-    this->redo_stack.clear();
-    this->max_line_width = 0;
-    this->max_line_width_stale = true;
-    this->syntax_states.clear();
-    invalidate_match();
-    refresh_caret_geometry();
-    refresh_view_size();
-    repaint();
-  }
+  void set_buffer(std::shared_ptr<TextBuffer> const &buffer);
 
   std::shared_ptr<TextBuffer> get_buffer() const {
     return this->buffer;
@@ -470,22 +439,20 @@ public:
 
 protected:
   virtual void add_notify() override;
+  virtual void remove_notify() override;
 
   // The content size is carried in the screen's units (lines times the cell
   // height), so a look-and-feel switch must measure it again with the
   // reinstalled UI's metrics; the explicit preferred size survives invalidate().
   virtual void update_ui() override;
 
-  // Called by make_component once the area is owned by a shared pointer:
-  // mouse listeners are registered here (add_listener needs shared ownership
-  // to reach the containing window).
+  // Called by make_component once the area is owned by a shared pointer: the
+  // caret theme defaults and the text popup menu are installed here.
   void init() override;
 
   virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
-  friend class TextAreaKeyForwarder;
-  friend class TextAreaDragObserver;
   friend class laf::TextAreaUI;
 
   template<typename T, typename ... Args>
@@ -503,20 +470,6 @@ private:
   int cell_height() const;
   int columns() const; // visible cells across the component
   int rows() const;    // visible rows down the component
-
-  void on_key_pressed(KeyEvent &e);
-  void on_key_typed(KeyEvent &e);
-
-  // --- click gestures -------------------------------------------------------
-
-  // The classic click gestures of a text component (see TextField): a
-  // double-click selects the word under the pointer -- or the run of
-  // separators, when the click lands on one -- and a triple-click the whole
-  // line. The press that precedes the click already placed the caret and left
-  // a fresh selection anchor; the click lays the selection over it. A word
-  // gesture always selects a byte range, even in the column-select mode: a
-  // column is the shape of drags and Shift gestures, not of a word click.
-  void on_mouse_click(MouseClickEvent &e);
 
   // The byte range of the word (or of the run of separators the clicked
   // character belongs to) around cell `cell` of `line`. A click past the
@@ -775,32 +728,6 @@ private:
   // makes a block.
   bool sel_block = false;
   bool column_select_mode = false;
-
-  // --- mouse drag selection ------------------------------------------------
-
-  // A drag extends the selection from the press point (the anchor the press
-  // left behind) to wherever the pointer went. The target row is clamped to
-  // the content: a drag past the scanned frontier extends the lazy line
-  // index, and one past the content end selects to the last line. The caret
-  // is scrolled into view after every drag step, so dragging past the
-  // viewport edge scrolls the pane behind the pointer.
-  void on_mouse_drag(int x, int y);
-
-  // Ends the drag: the button went up (the observer unregisters itself).
-  void on_mouse_release();
-
-  // The screen-level drag observer (see TextArea.cpp), registered while the
-  // left button is down on this area; drags and the release that ends them
-  // are retargeted to the area that received the press.
-  void register_drag_observer();
-  void unregister_drag_observer();
-
-  // The left button is down on this area (a press was seen) and a drag is in
-  // progress. `mouse_drag_block` is the press's column gesture: drags extend
-  // the selection from wherever the press left it, in that shape.
-  bool mouse_dragging = false;
-  bool mouse_drag_block = false;
-  std::shared_ptr<TextAreaDragObserver> drag_observer;
 
   std::uint64_t match_start = UINT64_MAX;
   std::uint64_t match_end = UINT64_MAX;

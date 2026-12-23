@@ -3,9 +3,9 @@
 #include <tui++/List.h>
 #include <tui++/ListModel.h>
 #include <tui++/Popup.h>
-#include <tui++/event/ActionEvent.h>
-#include <tui++/event/ChangeEvent.h>
 #include <tui++/event/FocusEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/PathFieldUI.h>
 
 #include <algorithm>
 #include <cctype>
@@ -39,27 +39,17 @@ PathField::PathField(int columns) :
 PathField::~PathField() = default;
 
 void PathField::init() {
-  base::init();
-
   this->candidate_model = std::make_shared<DefaultListModel>();
   this->candidate_list = make_component<List>(this->candidate_model);
   this->candidate_list->set_focusable(false);
-  this->candidate_list->add_listener([this](ActionEvent &) {
-    if (auto index = this->candidate_list->get_selected_index()) {
-      choose(*index);
-    }
-  });
 
-  add_listener([this](ChangeEvent &) {
-    if (not this->applying and is_focus_owner()) {
-      refresh_completion();
-    }
-  });
-  add_listener([this](FocusEvent &e) {
-    if (e.id == FocusEvent::FOCUS_LOST) {
-      hide_completion();
-    }
-  });
+  // Creating the candidate list before base::init() lets the look-and-feel
+  // attach its completion listeners from install_ui.
+  base::init();
+}
+
+std::shared_ptr<laf::ComponentUI> PathField::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
 }
 
 void PathField::set_kind(Kind kind) {
@@ -96,41 +86,6 @@ void PathField::set_path(std::filesystem::path const& path) {
   set_caret_position(get_text().size());
 }
 
-void PathField::on_key_pressed(KeyEvent &e) {
-  if (e.id == KeyEvent::KEY_PRESSED and not e.consumed) {
-    if (this->completion_open) {
-      switch (e.get_key_code()) {
-      case KeyEvent::VK_ESCAPE:
-        hide_completion();
-        e.consume();
-        return;
-      case KeyEvent::VK_UP:
-        move_completion(-1);
-        e.consume();
-        return;
-      case KeyEvent::VK_DOWN:
-        move_completion(1);
-        e.consume();
-        return;
-      case KeyEvent::VK_ENTER:
-        if (auto index = this->candidate_list->get_selected_index()) {
-          choose(*index);
-          e.consume();
-          return;
-        }
-        break;
-      default:
-        break;
-      }
-    }
-    if (e.get_key_code() == KeyEvent::VK_ENTER and this->submit_handler) {
-      this->submit_handler(get_path());
-      e.consume();
-      return;
-    }
-  }
-  base::on_key_pressed(e);
-}
 
 bool PathField::accepts(std::filesystem::path const &path, bool directory) const {
   if (directory) {

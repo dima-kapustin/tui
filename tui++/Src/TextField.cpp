@@ -4,7 +4,6 @@
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/TextPopupMenu.h>
-#include <tui++/Window.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/TextFieldUI.h>
 #include <tui++/util/utf-8.h>
@@ -21,16 +20,6 @@ constexpr auto DEFAULT_BLINK_RATE = std::chrono::milliseconds { 530 };
 
 // The most undoable steps a field keeps; each one is a whole-line snapshot.
 constexpr size_t MAX_UNDO_STEPS = 100;
-
-// A character the field accepts from typing: plain (optionally shifted)
-// printable characters; Ctrl/Alt/Meta chords are commands, not content.
-bool is_printable(KeyEvent const &e) {
-  if (e.modifiers & (InputEvent::CTRL_DOWN | InputEvent::ALT_DOWN | InputEvent::META_DOWN)) {
-    return false;
-  }
-  auto code = e.get_key_char().get_code();
-  return code >= 0x20 and code != 0x7f;
-}
 
 // The paste of a multi-line text into a single-line field: the line breaks
 // are flattened to spaces; a space keeps the run's words apart, the way a
@@ -138,68 +127,6 @@ char32_t TextField::code_at(std::string_view text, std::size_t index) {
   return code_at(text, index, length);
 }
 
-// The framework dispatches key events to windows, not to the focus owner, so
-// the field registers a forwarder on its owning window while it is
-// displayable. Defined outside the anonymous namespace so the friend
-// declaration in the header (tui::TextFieldKeyForwarder) names the same class.
-class TextFieldKeyForwarder final: public EventListener<KeyEvent> {
-  std::weak_ptr<TextField> field;
-
-public:
-  explicit TextFieldKeyForwarder(std::weak_ptr<TextField> const &field) :
-      field(field) {
-  }
-
-  virtual void key_pressed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto field = this->field.lock(); field and field->is_focus_owner()) {
-        field->on_key_pressed(e);
-      }
-    }
-  }
-
-  virtual void key_typed(KeyEvent &e) override {
-    if (not e.consumed) {
-      if (auto field = this->field.lock(); field and field->is_focus_owner()) {
-        field->on_key_typed(e);
-      }
-    }
-  }
-};
-
-// Drags (and the release that ends them) are retargeted to the component that
-// received the press, but a Component dispatches them only to screen
-// listeners; see WindowMouseEventDispatcher and TextAreaDragObserver. This
-// observer is registered on the screen while the left button is down on the
-// field and extends the selection to every dragged-over cell.
-class TextFieldDragObserver final: public EventListener<Event>, public std::enable_shared_from_this<TextFieldDragObserver> {
-  std::weak_ptr<TextField> field;
-
-public:
-  explicit TextFieldDragObserver(std::weak_ptr<TextField> const &field) :
-      field(field) {
-  }
-
-  virtual void event_dispatched(Event &e) override {
-    if (auto field = this->field.lock()) {
-      auto from_field = std::dynamic_pointer_cast<Component>(e.source) == field;
-      if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
-        if (from_field) {
-          field->on_mouse_drag(static_cast<MouseDragEvent&>(e).x);
-        }
-      } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_field) {
-        // The release ends the drag; drop the observer (the next press
-        // registers it again).
-        field->on_mouse_release();
-        field->unregister_drag_observer();
-      }
-      return;
-    }
-    // The field died while being dragged (its window closed): stop observing.
-    screen.remove_listener(shared_from_this());
-  }
-};
-
 // ---- construction ----------------------------------------------------------
 
 TextField::TextField() {
@@ -243,25 +170,6 @@ std::shared_ptr<laf::ComponentUI> TextField::create_ui() {
 void TextField::init() {
   base::init();
 
-  add_listener([this](FocusEvent &e) {
-    focus_changed(e.id == FocusEvent::FOCUS_GAINED);
-  });
-  add_listener([this](PasteEvent &e) {
-    if (not this->editable) {
-      return;
-    }
-    // A field is one line: a pasted block folds its line breaks to spaces,
-    // exactly as the clipboard path does.
-    this->replace_range(get_selection_start(), get_selection_end(), valid_utf8(single_line(e.text)));
-    e.consume();
-  });
-  add_listener([this](MousePressEvent &e) {
-    on_mouse_pressed(e);
-  });
-  add_listener(MouseClickEvent::MOUSE_CLICKED, [this](MouseClickEvent &e) {
-    on_mouse_click(e);
-  });
-
   // The standard text popup of a text component: the editing and clipboard
   // commands over a menu the popup trigger opens (see TextPopupMenu). A program
   // replaces it by setting its own component popup menu.
@@ -271,19 +179,16 @@ void TextField::init() {
 }
 
 void TextField::add_notify() {
-  if (auto window = get_containing_window()) {
-    this->key_forwarder = std::make_shared<TextFieldKeyForwarder>(std::static_pointer_cast<TextField>(shared_from_this()));
-    window->add_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->attach_to_window();
   }
   base::add_notify();
 }
 
 void TextField::remove_notify() {
-  unregister_drag_observer();
-  if (auto window = get_containing_window(); window and this->key_forwarder) {
-    window->remove_listener(this->key_forwarder);
+  if (auto ui = get_ui()) {
+    ui->detach_from_window();
   }
-  this->key_forwarder.reset();
   base::remove_notify();
 }
 
@@ -436,7 +341,7 @@ void TextField::paste() {
   if (not this->editable or not Clipboard::has_text()) {
     return;
   }
-  replace_range(get_selection_start(), get_selection_end(), valid_utf8(single_line(Clipboard::get_text())));
+  paste_text(Clipboard::get_text());
 }
 
 void TextField::undo() {
@@ -486,6 +391,10 @@ void TextField::set_editing_focus(bool value) {
 }
 
 // ---- edits -------------------------------------------------------------------
+
+void TextField::paste_text(std::string_view text) {
+  replace_range(get_selection_start(), get_selection_end(), valid_utf8(single_line(text)));
+}
 
 void TextField::replace_range(std::size_t start, std::size_t end, std::string_view inserted) {
   auto size = this->text.size();
@@ -834,244 +743,6 @@ void TextField::focus_changed(bool gained) {
     this->caret_on = true;
     repaint();
   }
-}
-
-// ---- mouse -----------------------------------------------------------------------
-
-void TextField::on_mouse_pressed(MousePressEvent &e) {
-  if (e.id == MousePressEvent::MOUSE_RELEASED) {
-    // The release the drag observer missed (the pointer left the window, or
-    // the observer already ended on a routed release).
-    on_mouse_release();
-    return;
-  }
-  if (e.id != MousePressEvent::MOUSE_PRESSED) {
-    return;
-  }
-
-  // The popup trigger is the context menu's gesture, not the field's: the
-  // caret stays where it is and the selection survives, so the menu's Cut and
-  // Copy rows act on what the click was aiming at (the platform text
-  // components behave the same way: a right click on a selection keeps it).
-  if (e.is_popup_trigger and get_component_popup_menu()) {
-    return;
-  }
-
-  // Focus: the field itself, or the host that keeps the focus for it (an
-  // editable combo box, which forwards its keys here). The focus request runs
-  // before the caret is placed: a host may select all on focus gain (the
-  // type-to-replace gesture), and the click must override that.
-  if (is_focusable()) {
-    request_input_focus();
-  } else if (auto host = get_parent()) {
-    host->request_focus(FocusEvent::Cause::ACTIVATION);
-  }
-
-  auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-  auto index = index_at(e.x);
-  if (shift and has_selection()) {
-    // Shift+click extends the selection to the clicked spot.
-    move_dot(index, true);
-  } else {
-    move_dot(index, false);
-  }
-
-  // The press starts a drag selection: the drags that follow extend it from
-  // the press point.
-  this->mouse_dragging = true;
-  register_drag_observer();
-  e.consume();
-}
-
-void TextField::on_mouse_click(MouseClickEvent &e) {
-  // The classic click gestures: a double-click selects the word, a
-  // triple-click the whole line (which, in a single-line field, is all of it).
-  if (e.click_count >= 3) {
-    select_all();
-    e.consume();
-  } else if (e.click_count == 2) {
-    select_word_at(index_at(e.x));
-    e.consume();
-  }
-}
-
-void TextField::on_mouse_drag(int x) {
-  if (not this->mouse_dragging) {
-    return;
-  }
-  move_dot(index_at(x), true);
-}
-
-void TextField::on_mouse_release() {
-  this->mouse_dragging = false;
-}
-
-void TextField::register_drag_observer() {
-  if (not this->drag_observer) {
-    this->drag_observer = std::make_shared<TextFieldDragObserver>(std::static_pointer_cast<TextField>(shared_from_this()));
-    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
-  }
-}
-
-void TextField::unregister_drag_observer() {
-  if (this->drag_observer) {
-    screen.remove_listener(this->drag_observer);
-    this->drag_observer.reset();
-  }
-}
-
-// ---- keyboard ---------------------------------------------------------------------
-
-void TextField::on_key_pressed(KeyEvent &e) {
-  auto code = e.get_key_code();
-  auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
-  auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-
-  switch (code) {
-  case KeyEvent::VK_LEFT:
-    move_dot_arrow(-1, shift, ctrl);
-    e.consume();
-    break;
-  case KeyEvent::VK_RIGHT:
-    move_dot_arrow(+1, shift, ctrl);
-    e.consume();
-    break;
-  case KeyEvent::VK_HOME:
-    move_dot_home(shift);
-    e.consume();
-    break;
-  case KeyEvent::VK_END:
-    move_dot_end(shift);
-    e.consume();
-    break;
-  case KeyEvent::VK_BACK_SPACE:
-    if (this->editable) {
-      delete_backward(ctrl);
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_DELETE:
-    // Shift+Delete cuts to the clipboard; plain and Ctrl+Delete delete
-    // forward.
-    if (shift and not ctrl) {
-      cut();
-    } else if (this->editable) {
-      delete_forward(ctrl);
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_INSERT:
-    // The Windows clipboard chords: Ctrl+Insert copies, Shift+Insert pastes.
-    if (ctrl) {
-      copy();
-      e.consume();
-    } else if (shift) {
-      paste();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_ENTER:
-    // Field accept, with the enablement rule of the action it is bound to: a
-    // field with nobody to notify (no ActionEvent listeners) leaves the stroke
-    // to the window, so Enter clicks the default button as a dialog submits
-    // from a text field. A field with a listener keeps the key, and the combo
-    // box's editor never sees it at all (the combo is the focus owner, and
-    // Enter picks the highlighted item).
-    post_action_event();
-    if (get_event_listener_count<ActionEvent>() > 0) {
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_SPACE:
-    // The input parser reports the space bar as a pressed key, not a typed
-    // character (TextArea handles the same delivery): insert it here.
-    if (this->editable) {
-      insert_typed(' ');
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_A:
-    if (ctrl) {
-      select_all();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_C:
-    if (ctrl) {
-      copy();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_X:
-    if (ctrl) {
-      cut();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_V:
-    if (ctrl) {
-      paste();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_Z:
-    if (ctrl) {
-      shift ? redo() : undo();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_Y:
-    if (ctrl) {
-      redo();
-      e.consume();
-    }
-    break;
-  default:
-    break;
-  }
-}
-
-void TextField::on_key_typed(KeyEvent &e) {
-  auto code = e.get_key_char().get_code();
-
-  // Some terminals deliver a Ctrl+letter chord as the control character
-  // itself (Ctrl+A = 0x01), with no modifier bit set: run the same command.
-  if (code > 0 and code < 0x20 and not (e.modifiers & InputEvent::CTRL_DOWN)) {
-    switch (code) {
-    case 0x01:
-      select_all();
-      e.consume();
-      return;
-    case 0x03:
-      copy();
-      e.consume();
-      return;
-    case 0x16:
-      paste();
-      e.consume();
-      return;
-    case 0x18:
-      cut();
-      e.consume();
-      return;
-    case 0x1a:
-      undo();
-      e.consume();
-      return;
-    case 0x19:
-      redo();
-      e.consume();
-      return;
-    default:
-      return;
-    }
-  }
-
-  if (not this->editable or not is_printable(e)) {
-    return;
-  }
-  insert_typed(code);
-  e.consume();
 }
 
 }
