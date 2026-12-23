@@ -14,9 +14,12 @@
 #include <tui++/TextField.h>
 #include <tui++/Timer.h>
 #include <tui++/Viewport.h>
+#include <tui++/event/ActionEvent.h>
 #include <tui++/event/ChangeEvent.h>
+#include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/PaintSnapshot.h>
 
@@ -25,6 +28,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -38,6 +42,16 @@ using namespace tui;
       std::abort();                                                                                                    \
     }                                                                                                                  \
   } while (0)
+
+static void dispatch_key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code) {
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+  screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, InputEvent::NO_MODIFIERS);
+  auto event = screen.get_event_queue().pop();
+  frame->dispatch_event(*event);
+  while (screen.get_event_queue().pop(std::chrono::milliseconds::zero())) {
+  }
+}
 
 void test_ColorChooser() {
   terminal.set_type("text");
@@ -126,6 +140,33 @@ void test_ColorChooser() {
   // bar's down arrow) out of the window.
   auto ansi_height = chooser->get_preferred_size().height;
 
+  // A live UI reinstall keeps the fields and the sliders wired to the
+  // chooser.
+  laf::update_ui_tree(*chooser);
+  hex_field->set_text("#123456");
+  CHECK((chooser->get_color() == Color { 0x12, 0x34, 0x56 }));
+  red_slider->set_value(200);
+  CHECK(chooser->get_color().red() == 200);
+  CHECK(red_field->get_text() == "200");
+
+  // A listener that reinstalls the UI during the dispatch still reaches the
+  // new delegate: the hex edit updates the chooser.
+  auto armed = std::make_shared<bool>(true);
+  auto weak_chooser = std::weak_ptr<ColorChooser> { chooser };
+  auto reinstall_hex = std::function<void(ChangeEvent &)> { [weak_chooser, armed](ChangeEvent &) {
+    if (*armed) {
+      *armed = false;
+      if (auto chooser = weak_chooser.lock()) {
+        laf::update_ui_tree(*chooser);
+      }
+    }
+  } };
+  hex_field->add_listener(reinstall_hex);
+  laf::update_ui_tree(*chooser); // move the delegate's listener after the app listener
+  hex_field->set_text("#00ff00");
+  CHECK((chooser->get_color() == Color { 0, 255, 0 }));
+  hex_field->remove_listener(reinstall_hex);
+
   // The dense 88-color table paints one-cell swatches and scrolls its rows.
   chooser->set_palette_index(4);
   CHECK(grid->get_component_count() == 88);
@@ -170,6 +211,22 @@ void test_ColorChooser() {
     }
     CHECK(normal_row_width <= grid->get_width());
 
+    // The palette combo's listener survives a live reinstall: Down opens the
+    // dropdown on the selected palette, the arrows move the highlight and
+    // Enter commits the pick.
+    laf::update_ui_tree(*chooser);
+    palette_combo->request_focus(FocusEvent::Cause::ACTIVATION);
+    CHECK(palette_combo->is_focus_owner());
+    dispatch_key(stretch_frame, KeyEvent::VK_DOWN);
+    for (auto i = 0; i != 4; ++i) {
+      dispatch_key(stretch_frame, KeyEvent::VK_DOWN);
+    }
+    dispatch_key(stretch_frame, KeyEvent::VK_ENTER);
+    CHECK(chooser->get_palette_index() == 4);
+    CHECK(grid->get_component_count() == 88);
+    chooser->set_palette_index(0);
+    chooser->validate();
+
     // True Color shows the plane; a press and a drag through the screen
     // observer pick the red and green of the point, keeping the blue.
     chooser->set_palette_index(6);
@@ -189,6 +246,7 @@ void test_ColorChooser() {
     CHECK((marker.background == Color { 255, 128, 0 }));
 
     auto blue = chooser->get_color().blue();
+    laf::update_ui_tree(*plane);
     auto press = MousePressEvent { plane, MousePressEvent::MOUSE_PRESSED, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, plane->get_width() / 4, plane->get_height() / 2, false };
     plane->dispatch_event(press);
     auto drag = MouseDragEvent { plane, MousePressEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, plane->get_width() * 3 / 4, 0 };
@@ -241,6 +299,7 @@ void test_ColorChooser() {
 
   // A double click on a swatch picks it and accepts it in one gesture.
   auto first = grid->get_component(0);
+  laf::update_ui_tree(*first);
   changes_before = changes;
   auto accepts_before = accepts;
   auto click = MouseClickEvent { first, MouseEvent::LEFT_BUTTON, InputEvent::NO_MODIFIERS, 0, 0, 2, false };

@@ -15,6 +15,10 @@
 
 namespace tui {
 
+namespace laf {
+class ColorChooserUI;
+}
+
 class ComboBox;
 class Component;
 class Frame;
@@ -122,6 +126,12 @@ private:
   void on_palette_changed();
   void on_swatch_pressed(Color color, bool accepted);
 
+  // The true-color plane is private to the chooser's source file; the UI
+  // reaches its ChangeEvent source and reports a change through
+  // on_plane_changed().
+  std::shared_ptr<ComponentExtension<Component, ChangeEvent>> get_plane() const;
+  void on_plane_changed();
+
   // Drops the grid's swatches and populates it from the current palette.
   void rebuild_swatches();
 
@@ -153,6 +163,8 @@ private:
   std::vector<std::shared_ptr<ColorSwatch>> swatches;
   std::vector<ColorPalette> palettes;
   std::size_t palette_index = 0;
+
+  friend class laf::ColorChooserUI;
 };
 
 }

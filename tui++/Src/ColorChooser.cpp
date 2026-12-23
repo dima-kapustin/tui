@@ -26,7 +26,6 @@
 #include <tui++/Char.h>
 
 #include <tui++/event/ActionEvent.h>
-#include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 
@@ -199,6 +198,52 @@ public:
 // reports the swatch's color; a double click reports it as accepted, which
 // closes a host dialog or popup.
 class ColorSwatch: public Component {
+  class UI final: public laf::ComponentUI {
+    ColorSwatch *swatch = nullptr;
+    MousePressedListener mouse_pressed_listener;
+    MouseClickedListener mouse_clicked_listener;
+
+    void mouse_pressed(MousePressEvent &e) {
+      if (this->swatch and e.id == MousePressEvent::MOUSE_PRESSED) {
+        this->swatch->on_press(this->swatch->color, false);
+        e.consume();
+      }
+    }
+
+    void mouse_clicked(MouseClickEvent &e) {
+      if (not this->swatch) {
+        return;
+      }
+      if (e.click_count >= 2) {
+        this->swatch->on_press(this->swatch->color, true);
+      }
+      e.consume();
+    }
+
+  public:
+    void install_ui(std::shared_ptr<Component> const &c) override {
+      this->swatch = static_cast<ColorSwatch *>(c.get());
+      auto weak_component = std::weak_ptr<Component> { c };
+      this->mouse_pressed_listener = forward_to_ui<UI>(weak_component, &UI::mouse_pressed);
+      this->mouse_clicked_listener = forward_to_ui<UI>(weak_component, &UI::mouse_clicked);
+      c->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+      c->add_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
+    }
+
+    void uninstall_ui(std::shared_ptr<Component> const &c) override {
+      c->remove_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
+      c->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+      this->swatch = nullptr;
+    }
+
+  protected:
+    void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
+      auto const &swatch = static_cast<ColorSwatch const &>(*c);
+      g.set_background_color(swatch.color);
+      g.fill_rect(0, 0, swatch.get_width(), swatch.get_height());
+    }
+  };
+
   Color color;
   int columns;
   std::function<void(Color, bool)> on_press;
@@ -211,14 +256,13 @@ public:
     }
   }
 
-  void paint(Graphics &g) override {
-    g.set_background_color(this->color);
-    g.fill_rect(0, 0, get_width(), get_height());
-  }
-
 protected:
   ColorSwatch(Color color, int columns, std::function<void(Color, bool)> on_press) :
       color(color), columns(columns), on_press(std::move(on_press)) {
+  }
+
+  std::shared_ptr<laf::ComponentUI> create_ui() override {
+    return std::make_shared<UI>();
   }
 
   // set_focusable and enable_events resolve shared_from_this (the focus map,
@@ -231,27 +275,12 @@ protected:
     set_preferred_size(Dimension { columns * cell, metrics->get_line_height() });
     set_focusable(false);
     enable_events(EventType::MOUSE_PRESS | EventType::MOUSE_CLICK);
-    add_listener([this](MousePressEvent &e) {
-      if (e.id == MousePressEvent::MOUSE_PRESSED) {
-        this->on_press(this->color, false);
-        e.consume();
-      }
-    });
-    add_listener([this](MouseClickEvent &e) {
-      if (e.click_count >= 2) {
-        this->on_press(this->color, true);
-      }
-      e.consume();
-    });
   }
 
   template<typename T, typename ... Args>
   requires (is_component_v<T>)
   friend auto make_component(Args&&...);
 };
-
-class ColorPlane;
-class ColorPlaneDragObserver;
 
 // The true-color palette: red across, green up, blue from the current color.
 // A press or drag picks the red and green of the point; a circle in the
@@ -261,37 +290,148 @@ class ColorPlaneDragObserver;
 class ColorPlane: public ComponentExtension<Component, ChangeEvent> {
   using base = ComponentExtension<Component, ChangeEvent>;
 
-  Color color { 255, 255, 255 };
-  std::shared_ptr<Image> image;
-  int image_blue = -1;
-  std::shared_ptr<EventListener<Event>> drag_observer;
+  class UI final: public laf::ComponentUI {
+    // The drags and the release that follow a press on the plane, delivered
+    // through the screen because a Component does not receive MOUSE_DRAG itself
+    // (see WindowMouseEventDispatcher).
+    class DragObserver final: public EventListener<Event>, public std::enable_shared_from_this<DragObserver> {
+      std::weak_ptr<ColorPlane> plane;
 
-  void ensure_image(int width, int height) {
-    auto image_width = std::clamp(width, 2, 256);
-    auto image_height = std::clamp(height, 2, 256);
-    if (this->image and this->image->get_width() == image_width and this->image->get_height() == image_height and this->image_blue == this->color.blue()) {
-      return;
+    public:
+      explicit DragObserver(std::weak_ptr<ColorPlane> const &plane) :
+          plane(plane) {
+      }
+
+      void event_dispatched(Event &e) override {
+        auto plane = this->plane.lock();
+        if (not plane) {
+          screen.remove_listener(shared_from_this());
+          return;
+        }
+        auto ui = std::static_pointer_cast<UI>(plane->get_component_ui());
+        if (not ui) {
+          return;
+        }
+        auto from_plane = std::dynamic_pointer_cast<Component>(e.source) == plane;
+        if (e.id == MouseDragEvent::MOUSE_DRAGGED and from_plane) {
+          auto &mouse = static_cast<MouseDragEvent&>(e);
+          plane->drag_to(mouse.x, mouse.y);
+        } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_plane) {
+          ui->unregister_drag_observer();
+        }
+      }
+    };
+
+    ColorPlane *plane = nullptr;
+    MousePressedListener mouse_pressed_listener;
+    mutable std::shared_ptr<Image> image;
+    mutable int image_blue = -1;
+    std::shared_ptr<DragObserver> drag_observer;
+
+    void ensure_image(int width, int height) const {
+      auto color = this->plane->get_color();
+      auto image_width = std::clamp(width, 2, 256);
+      auto image_height = std::clamp(height, 2, 256);
+      if (this->image and this->image->get_width() == image_width and this->image->get_height() == image_height and this->image_blue == color.blue()) {
+        return;
+      }
+      auto pixels = std::vector<std::uint8_t>(std::size_t(image_width) * image_height * 4);
+      for (auto y = 0; y < image_height; ++y) {
+        auto green = std::uint8_t(255 - y * 255 / (image_height - 1));
+        for (auto x = 0; x < image_width; ++x) {
+          auto red = std::uint8_t(x * 255 / (image_width - 1));
+          auto *pixel = pixels.data() + (std::size_t(y) * image_width + x) * 4;
+          pixel[0] = red;
+          pixel[1] = green;
+          pixel[2] = color.blue();
+          pixel[3] = 255;
+        }
+      }
+      this->image = Image::from_rgba(image_width, image_height, std::move(pixels));
+      this->image_blue = color.blue();
     }
-    auto pixels = std::vector<std::uint8_t>(std::size_t(image_width) * image_height * 4);
-    for (auto y = 0; y < image_height; ++y) {
-      auto green = std::uint8_t(255 - y * 255 / (image_height - 1));
-      for (auto x = 0; x < image_width; ++x) {
-        auto red = std::uint8_t(x * 255 / (image_width - 1));
-        auto *pixel = pixels.data() + (std::size_t(y) * image_width + x) * 4;
-        pixel[0] = red;
-        pixel[1] = green;
-        pixel[2] = this->color.blue();
-        pixel[3] = 255;
+
+    void mouse_pressed(MousePressEvent &e) {
+      if (not this->plane) {
+        return;
+      }
+      if (e.id == MousePressEvent::MOUSE_PRESSED) {
+        this->plane->drag_to(e.x, e.y);
+        this->register_drag_observer();
+      } else {
+        this->unregister_drag_observer();
+      }
+      e.consume();
+    }
+
+    void register_drag_observer() {
+      if (this->plane and not this->drag_observer) {
+        this->drag_observer = std::make_shared<DragObserver>(std::weak_ptr<ColorPlane> { std::static_pointer_cast<ColorPlane>(this->plane->shared_from_this()) });
+        screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
       }
     }
-    this->image = Image::from_rgba(image_width, image_height, std::move(pixels));
-    this->image_blue = this->color.blue();
-  }
 
-  void register_drag_observer();
-  void unregister_drag_observer();
+    void unregister_drag_observer() {
+      if (this->drag_observer) {
+        screen.remove_listener(this->drag_observer);
+        this->drag_observer.reset();
+      }
+    }
 
-  friend class ColorPlaneDragObserver;
+  public:
+    ~UI() override {
+      this->unregister_drag_observer();
+    }
+
+    void install_ui(std::shared_ptr<Component> const &c) override {
+      this->plane = static_cast<ColorPlane *>(c.get());
+      this->plane->set_opaque(true);
+      this->mouse_pressed_listener = forward_to_ui<UI>(std::weak_ptr<Component> { c }, &UI::mouse_pressed);
+      c->add_listener(this->mouse_pressed_listener);
+    }
+
+    void uninstall_ui(std::shared_ptr<Component> const &c) override {
+      c->remove_listener(this->mouse_pressed_listener);
+      this->unregister_drag_observer();
+      this->plane = nullptr;
+    }
+
+  protected:
+    void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
+      auto const &plane = static_cast<ColorPlane const &>(*c);
+      auto width = plane.get_width();
+      auto height = plane.get_height();
+      if (width <= 0 or height <= 0) {
+        return;
+      }
+      this->ensure_image(width, height);
+      if (this->image) {
+        g.draw_image(*this->image, 0, 0, width, height);
+      } else {
+        g.set_background_color(plane.get_color());
+        g.fill_rect(0, 0, width, height);
+      }
+
+      auto color = plane.get_color();
+      auto x = int(color.red()) * (width - 1) / 255;
+      auto y = (255 - int(color.green())) * (height - 1) / 255;
+      auto point = Color {
+          std::uint8_t(x * 255 / std::max(1, width - 1)),
+          std::uint8_t(255 - y * 255 / std::max(1, height - 1)),
+          color.blue() };
+      auto inverse = Color { std::uint8_t(255 - point.red()), std::uint8_t(255 - point.green()), std::uint8_t(255 - point.blue()) };
+      // The exact inverse of mid-gray is mid-gray; a contrasting face keeps the
+      // marker visible there.
+      if (std::abs(relative_luminance(inverse) - relative_luminance(point)) < 0.1) {
+        inverse = contrasting_foreground(point);
+      }
+      g.set_background_color(point);
+      g.set_foreground_color(inverse);
+      g.draw_char(Symbols::CIRCLE_BLACK, x, y);
+    }
+  };
+
+  Color color { 255, 255, 255 };
 
 public:
   Color get_color() const {
@@ -323,54 +463,17 @@ public:
 protected:
   ColorPlane() = default;
 
+  std::shared_ptr<laf::ComponentUI> create_ui() override {
+    return std::make_shared<UI>();
+  }
+
   void init() override {
     base::init();
-    set_opaque(true);
     set_focusable(false);
     // The window dispatcher retargets MOUSE_DRAG to the press target only
     // when the target enables it; the drags themselves arrive through the
     // screen observer registered on press.
     enable_events(EventType::MOUSE_DRAG);
-    add_listener([this](MousePressEvent &e) {
-      if (e.id == MousePressEvent::MOUSE_PRESSED) {
-        drag_to(e.x, e.y);
-        register_drag_observer();
-      } else {
-        unregister_drag_observer();
-      }
-      e.consume();
-    });
-  }
-
-  void paint(Graphics &g) override {
-    auto width = get_width();
-    auto height = get_height();
-    if (width <= 0 or height <= 0) {
-      return;
-    }
-    ensure_image(width, height);
-    if (this->image) {
-      g.draw_image(*this->image, 0, 0, width, height);
-    } else {
-      g.set_background_color(this->color);
-      g.fill_rect(0, 0, width, height);
-    }
-
-    auto x = int(this->color.red()) * (width - 1) / 255;
-    auto y = (255 - int(this->color.green())) * (height - 1) / 255;
-    auto point = Color {
-        std::uint8_t(x * 255 / std::max(1, width - 1)),
-        std::uint8_t(255 - y * 255 / std::max(1, height - 1)),
-        this->color.blue() };
-    auto inverse = Color { std::uint8_t(255 - point.red()), std::uint8_t(255 - point.green()), std::uint8_t(255 - point.blue()) };
-    // The exact inverse of mid-gray is mid-gray; a contrasting face keeps the
-    // marker visible there.
-    if (std::abs(relative_luminance(inverse) - relative_luminance(point)) < 0.1) {
-      inverse = contrasting_foreground(point);
-    }
-    g.set_background_color(point);
-    g.set_foreground_color(inverse);
-    g.draw_char(Symbols::CIRCLE_BLACK, x, y);
   }
 
 private:
@@ -378,47 +481,6 @@ private:
   requires (is_component_v<T>)
   friend auto make_component(Args&&...);
 };
-
-// The drags and the release that follow a press on the plane, delivered
-// through the screen because a Component does not receive MOUSE_DRAG itself
-// (see WindowMouseEventDispatcher).
-class ColorPlaneDragObserver final: public EventListener<Event>, public std::enable_shared_from_this<ColorPlaneDragObserver> {
-  std::weak_ptr<ColorPlane> plane;
-
-public:
-  explicit ColorPlaneDragObserver(std::weak_ptr<ColorPlane> const &plane) :
-      plane(plane) {
-  }
-
-  void event_dispatched(Event &e) override {
-    auto plane = this->plane.lock();
-    if (not plane) {
-      screen.remove_listener(shared_from_this());
-      return;
-    }
-    auto from_plane = std::dynamic_pointer_cast<Component>(e.source) == plane;
-    if (e.id == MouseDragEvent::MOUSE_DRAGGED and from_plane) {
-      auto &mouse = static_cast<MouseDragEvent&>(e);
-      plane->drag_to(mouse.x, mouse.y);
-    } else if (e.id == MousePressEvent::MOUSE_RELEASED and from_plane) {
-      plane->unregister_drag_observer();
-    }
-  }
-};
-
-void ColorPlane::register_drag_observer() {
-  if (not this->drag_observer) {
-    this->drag_observer = std::make_shared<ColorPlaneDragObserver>(std::weak_ptr<ColorPlane> { std::static_pointer_cast<ColorPlane>(shared_from_this()) });
-    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
-  }
-}
-
-void ColorPlane::unregister_drag_observer() {
-  if (this->drag_observer) {
-    screen.remove_listener(this->drag_observer);
-    this->drag_observer.reset();
-  }
-}
 
 // The swatch grid lays its cells out itself: a normal palette shows 2-cell
 // swatches with one-cell gaps and scales them up, by whole factors, to use the
@@ -540,6 +602,13 @@ protected:
 // A single line of text (an R/G/B label or the hex spelling), sized to its
 // content from the text metrics.
 class ColorTextLine: public Component {
+  class UI final: public laf::ComponentUI {
+  protected:
+    void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
+      g.draw_string(static_cast<ColorTextLine const &>(*c).text, 0, 0);
+    }
+  };
+
   std::string text;
 
 public:
@@ -551,14 +620,14 @@ public:
     }
   }
 
-  void paint(Graphics &g) override {
-    g.draw_string(this->text, 0, 0);
-  }
-
 protected:
   ColorTextLine(std::string const &text = "") :
       text(text) {
     update_preferred_size();
+  }
+
+  std::shared_ptr<laf::ComponentUI> create_ui() override {
+    return std::make_shared<UI>();
   }
 
   template<typename T, typename ... Args>
@@ -584,8 +653,6 @@ void ColorChooser::update_ui() {
 }
 
 void ColorChooser::init() {
-  base::init();
-
   if (this->palettes.empty()) {
     this->palettes = default_palettes();
   }
@@ -652,9 +719,6 @@ void ColorChooser::init() {
     palette_combo->add_item(palette.name);
   }
   palette_combo->set_selected_index(0);
-  palette_combo->add_listener([this](ActionEvent &) {
-    on_palette_changed();
-  });
   pin_palette_width();
   content->add(palette_combo);
 
@@ -670,32 +734,10 @@ void ColorChooser::init() {
 
   this->plane = make_component<ColorPlane>();
   this->plane->set_visible(false);
-  this->plane->add_listener([this](ChangeEvent &) {
-    set_color(this->plane->get_color());
-  });
   content->add(this->plane);
 
-  for (auto field : { red_field, green_field, blue_field }) {
-    field->add_listener([this](ChangeEvent &) {
-      on_fields_changed();
-    });
-  }
-  for (auto slider : { red_slider, green_slider, blue_slider }) {
-    slider->get_model()->add_listener([this](ChangeEvent &) {
-      on_sliders_changed();
-    });
-  }
-  hex_field->add_listener([this](ChangeEvent &) {
-    on_hex_changed();
-  });
-  hex_field->add_listener([this](ActionEvent &) {
-    update_preview();
-  });
-  hex_field->add_listener([this](FocusEvent &e) {
-    if (e.id == FocusEvent::FOCUS_LOST) {
-      update_preview();
-    }
-  });
+  // The UI installs its listeners on the controls built above.
+  base::init();
 
   update_controls();
   update_preview();
@@ -720,6 +762,14 @@ void ColorChooser::set_color(Color const &color) {
     update_preview();
     fire_event<ChangeEvent>(shared_from_this());
   }
+}
+
+std::shared_ptr<ComponentExtension<Component, ChangeEvent>> ColorChooser::get_plane() const {
+  return this->plane;
+}
+
+void ColorChooser::on_plane_changed() {
+  set_color(this->plane->get_color());
 }
 
 void ColorChooser::accept() {
