@@ -19,6 +19,10 @@
 
 namespace tui {
 
+namespace laf {
+class ScrollPaneUI;
+}
+
 class ScrollPane: public Component {
   using base = Component;
 
@@ -78,9 +82,13 @@ public:
     return this->horizontal_visible;
   }
 
-  // Applies one wheel event as the pane's own wheel listener does and returns
-  // whether the viewport moved. A host view whose maximized child sits outside
-  // the pane (an embed block's caption) forwards a wheel over that child here.
+  // Scrolls the viewport by one wheel event; one notch scrolls by 3 times the
+  // view's unit increment, Shift+wheel scrolls horizontally, and the wheel
+  // falls back to the horizontal bar when the vertical one is not visible.
+  // Returns whether the viewport moved; a call that cannot move it leaves the
+  // event unconsumed for the ancestor pane. A host view whose maximized child
+  // sits outside the pane (an embed block's caption) forwards a wheel over
+  // that child here.
   bool scroll_on_wheel(MouseWheelEvent &e);
 
   // Locks the pane's own scrolling: the wheel and scroll bar models leave the
@@ -95,6 +103,8 @@ public:
   std::string to_string() const override {
     return describe("scroll pane");
   }
+
+  std::shared_ptr<laf::ScrollPaneUI> get_ui() const;
 
   friend class ScrollPaneLayout;
 
@@ -114,6 +124,8 @@ protected:
   virtual MouseHit find_mouse_event_target(Rectangle const &cell) const override;
 
 private:
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
+
   // The layout entry point (invoked by ScrollPaneLayout::layout).
   void layout_pane();
 
@@ -126,13 +138,6 @@ private:
 
   void hook_vertical_bar();
   void hook_horizontal_bar();
-
-  // Wheel scrolling: one notch scrolls by 3 times the view's unit increment.
-  // Shift+wheel scrolls horizontally, and the wheel falls back to the
-  // horizontal bar when the vertical one is not visible. Returns whether the
-  // viewport moved; a call that cannot move it leaves the event unconsumed
-  // for the ancestor pane.
-  bool process_wheel(MouseWheelEvent &e);
 
   std::shared_ptr<Viewport> viewport;
   std::shared_ptr<ScrollBar> vertical_bar;

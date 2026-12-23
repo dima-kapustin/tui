@@ -28,6 +28,7 @@ class RootPane;
 class PopupMenu;
 class PopupMenuSeparator;
 class ScrollBar;
+class ScrollPane;
 class Slider;
 class LevelBar;
 class ProgressBar;
@@ -87,6 +88,7 @@ class VideoViewUI;
 class FileChooserUI;
 class ListUI;
 class ScrollBarUI;
+class ScrollPaneUI;
 class SliderUI;
 class LevelBarUI;
 class ProgressBarUI;
@@ -173,6 +175,7 @@ public:
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) = 0;
   virtual std::shared_ptr<ColorChooserUI> create_color_chooser_ui(ColorChooser *c) = 0;
   virtual std::shared_ptr<ScrollBarUI> create_scroll_bar_ui(ScrollBar *c) = 0;
+  virtual std::shared_ptr<ScrollPaneUI> create_scroll_pane_ui(ScrollPane *c) = 0;
   virtual std::shared_ptr<SliderUI> create_slider_ui(Slider *c) = 0;
   virtual std::shared_ptr<LevelBarUI> create_level_bar_ui(LevelBar *c) = 0;
   virtual std::shared_ptr<ProgressBarUI> create_progress_bar_ui(ProgressBar *c) = 0;
@@ -378,6 +381,9 @@ public:
   }
   static std::shared_ptr<ScrollBarUI> create_ui(ScrollBar *c) {
     return get_current()->create_scroll_bar_ui(c);
+  }
+  static std::shared_ptr<ScrollPaneUI> create_ui(ScrollPane *c) {
+    return get_current()->create_scroll_pane_ui(c);
   }
   static std::shared_ptr<SliderUI> create_ui(Slider *c) {
     return get_current()->create_slider_ui(c);

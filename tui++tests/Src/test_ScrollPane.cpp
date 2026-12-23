@@ -12,6 +12,7 @@
 #include <tui++/TextArea.h>
 #include <tui++/TextBuffer.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 
@@ -436,7 +437,7 @@ void test_text_area_external_append_follows_tail() {
 
 } // namespace
 
-// The wheel scrolls wherever it lands on the pane (the pane installs its own
+// The wheel scrolls wherever it lands on the pane (ScrollPaneUI installs the
 // wheel handler): over the view's own background (when the content does not
 // fill the viewport), over the view (the event bubbles from the view to the
 // pane), and even over the scroll bars (the pane's handler shadows the bars'
@@ -469,6 +470,10 @@ void test_pane_wheel_scroll() {
   assert(viewport->get_view_position().y == 0);
   // The content is narrow: the area right of the text is viewport background.
   assert(area->get_width() < viewport->get_width());
+
+  // A live UI reinstall keeps the wheel listener.
+  laf::update_ui_tree(*pane);
+  drain();
 
   // Wheel over the background (the black area right of the text): three
   // units per notch.

@@ -4,6 +4,9 @@
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
 
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/ScrollPaneUI.h>
+
 #include <algorithm>
 
 namespace tui {
@@ -59,18 +62,6 @@ void ScrollPane::init() {
 
   hook_vertical_bar();
   hook_horizontal_bar();
-
-  // The pane installs the wheel handler on itself, so the wheel scrolls
-  // wherever it lands on the pane -- the viewport background (the view may not
-  // cover it) included. A bar inside the pane defers its own wheel handler to
-  // the pane; a standalone bar keeps it. The event bubbles innermost-first,
-  // and a call that cannot move the viewport leaves the event unconsumed for
-  // the pane around this one.
-  add_listener([this](MouseWheelEvent &e) {
-    if (this->process_wheel(e)) {
-      e.consume();
-    }
-  });
 }
 
 void ScrollPane::hook_vertical_bar() {
@@ -107,10 +98,6 @@ void ScrollPane::hook_horizontal_bar() {
   });
 }
 
-bool ScrollPane::scroll_on_wheel(MouseWheelEvent &e) {
-  return this->process_wheel(e);
-}
-
 void ScrollPane::set_scroll_locked(bool locked) {
   if (this->scroll_locked == locked) {
     return;
@@ -122,7 +109,7 @@ void ScrollPane::set_scroll_locked(bool locked) {
   revalidate();
 }
 
-bool ScrollPane::process_wheel(MouseWheelEvent &e) {
+bool ScrollPane::scroll_on_wheel(MouseWheelEvent &e) {
   auto rotation = e.wheel_rotation;
   if (this->scroll_locked or rotation == 0) {
     return false;
@@ -330,7 +317,15 @@ void ScrollPaneLayout::remove_layout_component(const std::shared_ptr<Component> 
   (void)component;
 }
 
-std::optional<Dimension> ScrollPaneLayout::get_preferred_layout_size(const std::shared_ptr<const Component> &target) {
+std::shared_ptr<laf::ScrollPaneUI> ScrollPane::get_ui() const {
+  return std::static_pointer_cast<laf::ScrollPaneUI>(this->ui.value());
+}
+
+std::shared_ptr<laf::ComponentUI> ScrollPane::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
+std::optional<Dimension> ScrollPaneLayout::get_preferred_layout_size(std::shared_ptr<const Component> const &target) {
   auto insets = target->get_insets();
   auto width = insets.left + insets.right;
   auto height = insets.top + insets.bottom;
