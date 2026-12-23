@@ -25,8 +25,10 @@ namespace tui::laf {
 // its theme colors, and the interactions -- the mouse press and focus change
 // that toggle the dropdown, the drop-down arrow's press, the editor's live
 // lookup and the popup list's hover and pick, the dropdown-dismiss observer,
-// and the window key forwarder that runs the popup, lookup and editor keys.
-// The combo keeps the model, editor, selection, lookup and open state.
+// and the window key forwarder that runs the popup, lookup and commit keys.
+// An editable combo's editor owns the keyboard focus and handles its own
+// editing keys. The combo keeps the model, editor, selection, lookup and open
+// state.
 class ComboBoxUI: public ComponentUI {
   class KeyForwarder;
   class DismissObserver;
@@ -35,6 +37,7 @@ class ComboBoxUI: public ComponentUI {
   MousePressedListener mouse_pressed_listener = std::bind(&ComboBoxUI::mouse_pressed, this, std::placeholders::_1);
   MousePressedListener drop_down_listener = std::bind(&ComboBoxUI::drop_down_pressed, this, std::placeholders::_1);
   std::function<void(FocusEvent &)> focus_listener = std::bind(&ComboBoxUI::focus_changed, this, std::placeholders::_1);
+  std::function<void(FocusEvent &)> editor_focus_listener = std::bind(&ComboBoxUI::editor_focus_changed, this, std::placeholders::_1);
   ChangeListener editor_listener = std::bind(&ComboBoxUI::editor_changed, this, std::placeholders::_1);
   MouseMovedListener list_move_listener = std::bind(&ComboBoxUI::list_mouse_moved, this, std::placeholders::_1);
   ActionListener list_action_listener = std::bind(&ComboBoxUI::list_action, this, std::placeholders::_1);
@@ -50,6 +53,7 @@ public:
 
   virtual void install_ui(std::shared_ptr<Component> const &c) override;
   virtual void uninstall_ui(std::shared_ptr<Component> const &c) override;
+  virtual bool is_focus_traversable(std::shared_ptr<const Component> const &c) const override;
 
   // Attaches the window key forwarder when the combo becomes displayable, or
   // when the look-and-feel is installed while the combo already has a window.
@@ -67,7 +71,9 @@ protected:
 private:
   void mouse_pressed(MousePressEvent &e);
   void drop_down_pressed(MousePressEvent &e);
+  void request_focus_for_input();
   void focus_changed(FocusEvent &e);
+  void editor_focus_changed(FocusEvent &e);
   void editor_changed(ChangeEvent &e);
   void list_mouse_moved(MouseMoveEvent &e);
   void list_action(ActionEvent &e);

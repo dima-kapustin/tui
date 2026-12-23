@@ -15,7 +15,7 @@ namespace tui {
 bool DefaultFocusTraversalPolicy::accept(const std::shared_ptr<Component> &candidate) const {
   // The new focus owner must be showing, displayable, enabled and focusable,
   // and every ancestor up to the window must be enabled.
-  if (not candidate->can_be_focus_owner()) {
+  if (not candidate->can_be_focus_owner() or not candidate->is_focus_traversable()) {
     return false;
   }
 

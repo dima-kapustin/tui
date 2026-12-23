@@ -63,9 +63,9 @@ void ComboBox::init() {
   this->popup = make_component<ComboBox::Popup>();
 
   // The editor field of an editable combo: a TextField child laid out over the
-  // field area. It stays hidden until set_editable(true). The combo keeps the
-  // keyboard focus and its UI forwards its keys to the editor; the editor is
-  // not focusable itself, so a press in it focuses the combo.
+  // field area. It stays hidden and non-focusable until set_editable(true),
+  // which makes it the focusable child that owns the keyboard focus for
+  // editing; a press on it then focuses it directly.
   this->editor = make_component<TextField>();
   this->editor->set_name("combo editor");
   this->editor->set_focusable(false);
@@ -191,9 +191,18 @@ void ComboBox::set_editable(bool value) {
     // editor over the field area.
     this->lookup_index = std::nullopt;
     if (this->editor) {
+      if (not value and this->editor->is_focus_owner()) {
+        // Hand the focus back before the editor stops being focusable:
+        // set_focusable(false) would otherwise transfer it to the next
+        // traversal candidate instead of the combo.
+        request_focus(FocusEvent::Cause::ACTIVATION);
+      }
       this->editor->set_editable(value);
       this->editor->set_visible(value);
-      this->editor->set_editing_focus(value and is_focus_owner());
+      this->editor->set_focusable(value);
+      if (value and is_focus_owner()) {
+        this->editor->request_focus(FocusEvent::Cause::ACTIVATION);
+      }
     }
     if (value) {
       set_editor_text(selected_item_text());

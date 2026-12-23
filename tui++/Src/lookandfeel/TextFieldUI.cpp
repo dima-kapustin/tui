@@ -1,11 +1,15 @@
 #include <tui++/lookandfeel/TextFieldUI.h>
 
+#include <tui++/ActionMap.h>
 #include <tui++/CharIterator.h>
+#include <tui++/InputMap.h>
 #include <tui++/Insets.h>
+#include <tui++/KeyStroke.h>
 #include <tui++/Screen.h>
 #include <tui++/TextField.h>
 #include <tui++/TextMetrics.h>
 #include <tui++/Window.h>
+#include <tui++/event/ActionEvent.h>
 #include <tui++/event/EventListener.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
@@ -16,6 +20,9 @@ namespace tui::laf {
 
 namespace {
 
+constexpr std::string_view ACTION_MAP_KEY = "TextField.ActionMap";
+constexpr std::string_view FOCUS_INPUT_MAP_KEY = "TextField.FocusInputMap";
+
 // A character the field accepts from typing: plain (optionally shifted)
 // printable characters; Ctrl/Alt/Meta chords are commands, not content.
 bool is_printable(KeyEvent const &e) {
@@ -24,6 +31,14 @@ bool is_printable(KeyEvent const &e) {
   }
   auto code = e.get_key_char().get_code();
   return code >= 0x20 and code != 0x7f;
+}
+
+bool has_shift(ActionEvent const &e) {
+  return bool(e.modifiers & InputEvent::SHIFT_DOWN);
+}
+
+bool has_ctrl(ActionEvent const &e) {
+  return bool(e.modifiers & InputEvent::CTRL_DOWN);
 }
 
 }
@@ -119,6 +134,7 @@ void TextFieldUI::install_ui(std::shared_ptr<Component> const &c) {
   this->field->add_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
   this->field->add_listener(this->focus_listener);
   this->field->add_listener(this->paste_listener);
+  install_key_bindings();
   attach_to_window();
 }
 
@@ -129,8 +145,138 @@ void TextFieldUI::uninstall_ui(std::shared_ptr<Component> const &) {
     this->field->remove_listener(this->focus_listener);
     this->field->remove_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
     this->field->remove_listener(this->mouse_pressed_listener);
+    LookAndFeel::replace_action_map(this->field, nullptr);
+    LookAndFeel::replace_input_map(this->field, Component::WHEN_FOCUSED, nullptr);
   }
   this->field = nullptr;
+}
+
+void TextFieldUI::install_key_bindings() {
+  auto action_map = LookAndFeel::get<std::shared_ptr<ActionMap>>(ACTION_MAP_KEY);
+  if (not action_map) {
+    action_map = LookAndFeel::make_theme_resource<ActionMap>();
+    action_map->emplace("move-left", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->move_dot_arrow(-1, has_shift(e), has_ctrl(e));
+    });
+    action_map->emplace("move-right", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->move_dot_arrow(+1, has_shift(e), has_ctrl(e));
+    });
+    action_map->emplace("move-home", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->move_dot_home(has_shift(e));
+    });
+    action_map->emplace("move-end", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->move_dot_end(has_shift(e));
+    });
+    action_map->emplace("delete-backward", [](ActionEvent &e) {
+      auto field = std::static_pointer_cast<TextField>(e.source);
+      if (field->is_editable()) {
+        field->delete_backward(has_ctrl(e));
+      }
+    });
+    action_map->emplace("delete", [](ActionEvent &e) {
+      auto field = std::static_pointer_cast<TextField>(e.source);
+      auto shift = has_shift(e);
+      auto ctrl = has_ctrl(e);
+      if (shift and not ctrl) {
+        field->cut();
+      } else if (field->is_editable()) {
+        field->delete_forward(ctrl);
+      }
+    });
+    action_map->emplace("insert", [](ActionEvent &e) {
+      auto field = std::static_pointer_cast<TextField>(e.source);
+      if (has_ctrl(e)) {
+        field->copy();
+      } else if (has_shift(e)) {
+        field->paste();
+      }
+    });
+    action_map->emplace("insert-space", [](ActionEvent &e) {
+      auto field = std::static_pointer_cast<TextField>(e.source);
+      if (field->is_editable()) {
+        field->insert_typed(' ');
+      }
+    });
+    action_map->emplace("select-all", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->select_all();
+    });
+    action_map->emplace("copy", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->copy();
+    });
+    action_map->emplace("cut", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->cut();
+    });
+    action_map->emplace("paste", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->paste();
+    });
+    action_map->emplace("undo-redo", [](ActionEvent &e) {
+      auto field = std::static_pointer_cast<TextField>(e.source);
+      has_shift(e) ? field->redo() : field->undo();
+    });
+    action_map->emplace("redo", [](ActionEvent &e) {
+      std::static_pointer_cast<TextField>(e.source)->redo();
+    });
+    LookAndFeel::put(ACTION_MAP_KEY, action_map);
+  }
+  LookAndFeel::replace_action_map(this->field, action_map);
+
+  auto input_map = LookAndFeel::get<std::shared_ptr<InputMap>>(FOCUS_INPUT_MAP_KEY);
+  if (not input_map) {
+    input_map = LookAndFeel::make_theme_resource<InputMap>();
+    auto bind_with_modifiers = [&input_map](KeyEvent::KeyCode code, InputEvent::Modifiers modifiers, const char *action) {
+      // InputMap keys match modifiers exactly. Alt/Meta do not change the text
+      // command, so every Alt/Meta combination binds the same action.
+      for (auto alt : { false, true }) {
+        for (auto meta : { false, true }) {
+          auto all = modifiers;
+          if (alt) {
+            all |= InputEvent::ALT_DOWN;
+          }
+          if (meta) {
+            all |= InputEvent::META_DOWN;
+          }
+          input_map->emplace(KeyStroke { code, all }, action);
+        }
+      }
+    };
+    auto bind_any = [&bind_with_modifiers](KeyEvent::KeyCode code, const char *action) {
+      for (auto shift : { false, true }) {
+        for (auto ctrl : { false, true }) {
+          auto modifiers = InputEvent::Modifiers { };
+          if (shift) {
+            modifiers |= InputEvent::SHIFT_DOWN;
+          }
+          if (ctrl) {
+            modifiers |= InputEvent::CTRL_DOWN;
+          }
+          bind_with_modifiers(code, modifiers, action);
+        }
+      }
+    };
+    auto bind_ctrl = [&bind_with_modifiers](KeyEvent::KeyCode code, const char *action) {
+      bind_with_modifiers(code, InputEvent::CTRL_DOWN, action);
+      bind_with_modifiers(code, InputEvent::CTRL_DOWN | InputEvent::SHIFT_DOWN, action);
+    };
+    bind_any(KeyEvent::VK_LEFT, "move-left");
+    bind_any(KeyEvent::VK_RIGHT, "move-right");
+    bind_any(KeyEvent::VK_HOME, "move-home");
+    bind_any(KeyEvent::VK_END, "move-end");
+    bind_any(KeyEvent::VK_BACK_SPACE, "delete-backward");
+    bind_any(KeyEvent::VK_DELETE, "delete");
+    bind_any(KeyEvent::VK_SPACE, "insert-space");
+    bind_ctrl(KeyEvent::VK_A, "select-all");
+    bind_ctrl(KeyEvent::VK_C, "copy");
+    bind_ctrl(KeyEvent::VK_X, "cut");
+    bind_ctrl(KeyEvent::VK_V, "paste");
+    bind_ctrl(KeyEvent::VK_Z, "undo-redo");
+    bind_ctrl(KeyEvent::VK_Y, "redo");
+    // Ctrl+Insert copies, Shift+Insert pastes (Ctrl wins when both are down).
+    bind_with_modifiers(KeyEvent::VK_INSERT, InputEvent::CTRL_DOWN, "insert");
+    bind_with_modifiers(KeyEvent::VK_INSERT, InputEvent::CTRL_DOWN | InputEvent::SHIFT_DOWN, "insert");
+    bind_with_modifiers(KeyEvent::VK_INSERT, InputEvent::SHIFT_DOWN, "insert");
+    LookAndFeel::put(FOCUS_INPUT_MAP_KEY, input_map);
+  }
+  LookAndFeel::replace_input_map(this->field, Component::WHEN_FOCUSED, input_map);
 }
 
 void TextFieldUI::attach_to_window() {
@@ -196,7 +342,7 @@ void TextFieldUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) 
   // An unfocused field keeps its selection internally (the host's next typed
   // letter still replaces it), but paints its text plain: only a focused text
   // component shows the selection highlight.
-  auto show_selection = field.is_focused_owner();
+  auto show_selection = field.is_focus_owner();
 
   auto cell = delta;
   auto unit = metrics->get_char_width('M');
@@ -286,10 +432,11 @@ void TextFieldUI::mouse_pressed(MousePressEvent &e) {
     return;
   }
 
-  // Focus: the field itself, or the host that keeps the focus for it (an
-  // editable combo box, which forwards its keys here). The focus request runs
-  // before the caret is placed: a host may select all on focus gain (the
-  // type-to-replace gesture), and the click must override that.
+  // Focus: the field itself (an editable combo's editor is the focus owner),
+  // or the host when the field cannot take the focus. The focus request runs
+  // before the caret is placed: a host or the combo's editor listener may
+  // select all on focus gain (the type-to-replace gesture), and the click
+  // must override that.
   if (field->is_focusable()) {
     field->request_input_focus();
   } else if (auto host = field->get_parent()) {
@@ -372,112 +519,14 @@ void TextFieldUI::key_pressed(KeyEvent &e) {
   if (not this->field) {
     return;
   }
-  auto *field = this->field;
-  auto code = e.get_key_code();
-  auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
-  auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
-
-  switch (code) {
-  case KeyEvent::VK_LEFT:
-    field->move_dot_arrow(-1, shift, ctrl);
-    e.consume();
-    break;
-  case KeyEvent::VK_RIGHT:
-    field->move_dot_arrow(+1, shift, ctrl);
-    e.consume();
-    break;
-  case KeyEvent::VK_HOME:
-    field->move_dot_home(shift);
-    e.consume();
-    break;
-  case KeyEvent::VK_END:
-    field->move_dot_end(shift);
-    e.consume();
-    break;
-  case KeyEvent::VK_BACK_SPACE:
-    if (field->editable) {
-      field->delete_backward(ctrl);
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_DELETE:
-    // Shift+Delete cuts to the clipboard; plain and Ctrl+Delete delete
-    // forward.
-    if (shift and not ctrl) {
-      field->cut();
-    } else if (field->editable) {
-      field->delete_forward(ctrl);
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_INSERT:
-    // The Windows clipboard chords: Ctrl+Insert copies, Shift+Insert pastes.
-    if (ctrl) {
-      field->copy();
-      e.consume();
-    } else if (shift) {
-      field->paste();
+  if (e.get_key_code() == KeyEvent::VK_ENTER) {
+    // Enter fires the field's action and leaves the stroke to the window's
+    // default button when nobody listens: a matching key binding would always
+    // claim the stroke, so the conditional consume stays in the handler.
+    this->field->post_action_event();
+    if (this->field->get_event_listener_count<ActionEvent>() > 0) {
       e.consume();
     }
-    break;
-  case KeyEvent::VK_ENTER:
-    // Field accept, with the enablement rule of the action it is bound to: a
-    // field with nobody to notify (no ActionEvent listeners) leaves the stroke
-    // to the window, so Enter clicks the default button as a dialog submits
-    // from a text field. A field with a listener keeps the key, and the combo
-    // box's editor never sees it at all (the combo is the focus owner, and
-    // Enter picks the highlighted item).
-    field->post_action_event();
-    if (field->get_event_listener_count<ActionEvent>() > 0) {
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_SPACE:
-    // The input parser reports the space bar as a pressed key, not a typed
-    // character (TextArea handles the same delivery): insert it here.
-    if (field->editable) {
-      field->insert_typed(' ');
-    }
-    e.consume();
-    break;
-  case KeyEvent::VK_A:
-    if (ctrl) {
-      field->select_all();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_C:
-    if (ctrl) {
-      field->copy();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_X:
-    if (ctrl) {
-      field->cut();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_V:
-    if (ctrl) {
-      field->paste();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_Z:
-    if (ctrl) {
-      shift ? field->redo() : field->undo();
-      e.consume();
-    }
-    break;
-  case KeyEvent::VK_Y:
-    if (ctrl) {
-      field->redo();
-      e.consume();
-    }
-    break;
-  default:
-    break;
   }
 }
 

@@ -64,7 +64,7 @@ std::shared_ptr<Component> ContainerOrderFocusTraversalPolicy::get_component_dow
 }
 
 bool ContainerOrderFocusTraversalPolicy::accept(const std::shared_ptr<Component> &aComponent) const {
-  if (not aComponent->can_be_focus_owner()) {
+  if (not aComponent->can_be_focus_owner() or not aComponent->is_focus_traversable()) {
     return false;
   }
 

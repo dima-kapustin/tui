@@ -707,6 +707,10 @@ public:
     return this->focusable;
   }
 
+  // Whether focus traversal may stop on this component: focusable and not
+  // excluded by its UI delegate.
+  bool is_focus_traversable() const;
+
   void set_focusable(bool value);
 
   bool is_showing() const;

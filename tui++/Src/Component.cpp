@@ -315,6 +315,10 @@ bool Component::is_focus_owner() const {
   return KeyboardFocusManager::single->get_focus_owner().get() == this;
 }
 
+bool Component::is_focus_traversable() const {
+  return is_focusable() and (not this->ui or this->ui->is_focus_traversable(shared_from_this()));
+}
+
 bool Component::request_focus(bool temporary, bool focused_window_change_allowed, FocusEvent::Cause cause) {
   // 1) Check if the event being dispatched is a system-generated mouse event.
   if (auto current_event = screen.get_event_queue().get_current_event(); current_event and current_event->system_generated) {

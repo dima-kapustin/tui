@@ -15,7 +15,6 @@
 #include <tui++/event/EventListener.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
-#include <tui++/lookandfeel/TextFieldUI.h>
 #include <tui++/util/utf-8.h>
 
 #include <algorithm>
@@ -40,8 +39,8 @@ bool is_printable(KeyEvent const &e) {
 }
 
 // A key event is dispatched to the focused window; the combo listens on its
-// window and takes the events while it is the focus owner or its dropdown is
-// open (the combo owns the keys of its popup).
+// window and takes its own keys while the combo or its editor holds the focus,
+// or while its dropdown is open (the combo owns the keys of its popup).
 class ComboBoxUI::KeyForwarder final: public EventListener<KeyEvent> {
   std::weak_ptr<ComboBox> combo;
 
@@ -115,6 +114,7 @@ void ComboBoxUI::install_ui(std::shared_ptr<Component> const &c) {
   this->combo->add_listener(this->focus_listener);
   if (this->combo->editor) {
     this->combo->editor->add_listener(this->editor_listener);
+    this->combo->editor->add_listener(this->editor_focus_listener);
   }
   if (this->combo->drop_down_button) {
     this->combo->drop_down_button->add_listener(MousePressEvent::MOUSE_PRESSED, this->drop_down_listener);
@@ -147,6 +147,7 @@ void ComboBoxUI::uninstall_ui(std::shared_ptr<Component> const &c) {
       this->combo->drop_down_button->remove_listener(MousePressEvent::MOUSE_PRESSED, this->drop_down_listener);
     }
     if (this->combo->editor) {
+      this->combo->editor->remove_listener(this->editor_focus_listener);
       this->combo->editor->remove_listener(this->editor_listener);
     }
     this->combo->remove_listener(this->focus_listener);
@@ -155,6 +156,12 @@ void ComboBoxUI::uninstall_ui(std::shared_ptr<Component> const &c) {
   this->lookup_buffer.clear();
   this->combo = nullptr;
   ComponentUI::uninstall_ui(c);
+}
+
+bool ComboBoxUI::is_focus_traversable(std::shared_ptr<const Component> const &c) const {
+  // An editable combo hands Tab traversal to its editor; a read-only combo is
+  // the traversal stop itself (Swing's BasicComboBoxUI.isFocusTraversable).
+  return not static_cast<ComboBox const &>(*c).is_editable();
 }
 
 void ComboBoxUI::attach_to_window() {
@@ -254,7 +261,7 @@ void ComboBoxUI::mouse_pressed(MousePressEvent &e) {
     return;
   }
 
-  this->combo->request_focus(FocusEvent::Cause::ACTIVATION);
+  this->request_focus_for_input();
 
   // The editor child owns the field's presses (the caret and the selection
   // gestures) and the drop-down button child owns the arrow's; a press that
@@ -271,30 +278,58 @@ void ComboBoxUI::drop_down_pressed(MousePressEvent &e) {
   if (e.is_popup_trigger and this->combo->get_component_popup_menu()) {
     return;
   }
-  this->combo->request_focus(FocusEvent::Cause::ACTIVATION);
+  this->request_focus_for_input();
   this->combo->set_popup_visible(not this->combo->is_popup_visible());
   e.consume();
+}
+
+void ComboBoxUI::request_focus_for_input() {
+  // An editable combo's editor is its focusable child: a press on the face or
+  // arrow focuses it without moving focus through the combo (Swing's
+  // BasicComboPopup.delegateFocus).
+  if (this->combo->is_editable() and this->combo->editor) {
+    this->combo->editor->request_input_focus();
+  } else {
+    this->combo->request_focus(FocusEvent::Cause::ACTIVATION);
+  }
 }
 
 void ComboBoxUI::focus_changed(FocusEvent &e) {
   if (not this->combo) {
     return;
   }
-  auto gained = e.id == FocusEvent::FOCUS_GAINED;
-  if (this->combo->editor) {
-    this->combo->editor->set_editing_focus(gained and this->combo->is_editable());
-  }
-  if (gained) {
-    // An editable combo selects the editor's text when it takes the focus, so
-    // the first typed letter replaces the field's value instead of appending
-    // to it (the type-to-look-up gesture).
-    if (this->combo->is_editable() and this->combo->editor) {
-      this->combo->editor->select_all();
+  if (e.id == FocusEvent::FOCUS_GAINED) {
+    // An editable combo forwards the focus to its editor, which owns the
+    // editing keys and caret (Swing's BasicComboBoxUI.Handler.focusGained).
+    if (this->combo->is_editable() and this->combo->editor and not this->combo->editor->is_focus_owner()) {
+      this->combo->editor->request_focus(e.cause);
     }
     this->combo->repaint();
   } else {
+    // The handoff to the editor is the combo's own; the editor's listener
+    // closes the dropdown when the focus really leaves the combo.
+    if (this->combo->editor and e.opposite.get() == this->combo->editor.get()) {
+      return;
+    }
     // Losing the focus closes the dropdown. An uncommitted edit survives so
     // the user can come back to it; Escape reverts it explicitly.
+    this->combo->hide_popup(false);
+  }
+}
+
+void ComboBoxUI::editor_focus_changed(FocusEvent &e) {
+  if (not this->combo or not this->combo->editor) {
+    return;
+  }
+  if (e.id == FocusEvent::FOCUS_GAINED) {
+    // The combo's value arrives selected, so the first typed letter replaces
+    // it (the type-to-look-up gesture); a click places the caret after this
+    // request and collapses the selection.
+    if (this->combo->is_editable()) {
+      this->combo->editor->select_all();
+      this->combo->repaint();
+    }
+  } else if (e.opposite.get() != this->combo) {
     this->combo->hide_popup(false);
   }
 }
@@ -456,15 +491,9 @@ void ComboBoxUI::key_pressed(KeyEvent &e) {
     }
   }
 
-  // Everything else belongs to the editor of an editable combo: the caret and
-  // selection commands, the deletions, the clipboard chords and Home/End
-  // (when the dropdown is closed; with it open they drive the popup above).
-  // The editor's ChangeEvent drives the live lookup.
-  if (combo.is_editable() and combo.editor) {
-    if (auto editor_ui = combo.editor->get_ui()) {
-      editor_ui->key_pressed(e);
-    }
-  }
+  // The remaining keys belong to the editor of an editable combo: it owns
+  // the focus, its own UI handles them, and its ChangeEvent drives the live
+  // lookup.
 }
 
 void ComboBoxUI::key_typed(KeyEvent &e) {
@@ -473,13 +502,8 @@ void ComboBoxUI::key_typed(KeyEvent &e) {
   }
   auto &combo = *this->combo;
   if (combo.is_editable()) {
-    // "Lookup editing": the character goes into the editor, and the dropdown
-    // (when open) follows the typed prefix; the match is committed by Enter.
-    if (combo.editor) {
-      if (auto editor_ui = combo.editor->get_ui()) {
-        editor_ui->key_typed(e);
-      }
-    }
+    // "Lookup editing": the editor owns the focus, inserts the character
+    // itself, and its ChangeEvent updates the dropdown's live prefix match.
     return;
   }
 
@@ -510,7 +534,7 @@ void ComboBoxUI::key_typed(KeyEvent &e) {
 }
 
 bool ComboBoxUI::key_events_belong_to_self() const {
-  return this->combo and (this->combo->popup_visible or (this->combo->is_showing() and this->combo->is_focus_owner()));
+  return this->combo and (this->combo->popup_visible or (this->combo->is_showing() and this->combo->contains_focus()));
 }
 
 void ComboBoxUI::dismiss_check(MousePressEvent &e) {

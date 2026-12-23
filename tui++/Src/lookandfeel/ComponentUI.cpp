@@ -35,6 +35,10 @@ std::optional<Dimension> ComponentUI::get_maximum_size(std::shared_ptr<const Com
   return std::nullopt;
 }
 
+bool ComponentUI::is_focus_traversable(std::shared_ptr<const Component> const &) const {
+  return true;
+}
+
 bool ComponentUI::contains(std::shared_ptr<const Component> const &c, int x, int y) const {
   return x >= 0 and x < c->get_width() and y >= 0 and y < c->get_height();
 }

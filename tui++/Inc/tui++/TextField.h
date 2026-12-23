@@ -17,11 +17,11 @@
 //   * undo/redo: Ctrl+Z, Ctrl+Y
 //   * Enter fires an ActionEvent
 //
-// The field's look-and-feel listens on its owning window for keys and takes
-// them while it is the focus owner (the framework dispatches keys to windows,
-// not to the focus owner). A host widget that keeps the focus while the field
-// edits on its behalf -- an editable combo box -- drives set_editing_focus()
-// and forwards its keys to the field's UI instead.
+// The field's look-and-feel installs its navigation, editing and clipboard
+// commands as WHEN_FOCUSED key bindings and listens on its owning window for
+// typed characters and Enter while the field is the focus owner (the framework
+// dispatches keys to windows, not to the focus owner). An editable combo box
+// makes this field its focusable editor, so the field owns the focus directly.
 //
 // The content is stored as UTF-8, the application's interchange form; the
 // caret and the selection are byte offsets. The commands step by whole
@@ -101,10 +101,6 @@ private:
   Timer blink_timer { std::chrono::milliseconds(530), [this] {
                         blink_tick();
                       } };
-
-  // The host widget (an editable combo box) holds the keyboard focus while
-  // this field edits on its behalf; see set_editing_focus.
-  bool editing_focus = false;
 
   std::vector<Snapshot> undo_stack;
   std::vector<Snapshot> redo_stack;
@@ -229,17 +225,6 @@ public:
 
   void request_input_focus();
 
-  // ---- host integration ----
-
-  // An editable combo box keeps the keyboard focus and forwards its keys to
-  // this field; the field then shows and blinks its caret while the host is
-  // focused, exactly as if it owned the focus.
-  void set_editing_focus(bool value);
-
-  bool is_editing_focus() const {
-    return this->editing_focus;
-  }
-
   virtual ~TextField();
 
 protected:
@@ -340,8 +325,6 @@ private:
   void restart_caret_blink();
   void blink_tick();
   void focus_changed(bool gained);
-
-  bool is_focused_owner() const;
 
 };
 

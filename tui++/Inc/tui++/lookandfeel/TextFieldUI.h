@@ -20,9 +20,9 @@ namespace tui::laf {
 // The look and feel of a TextField: the themed face, the text with its
 // selection highlight, the placeholder hint and the caret, plus the
 // interactions -- the mouse press, click and drag that place the caret and
-// select, the focus and paste listeners, the window key forwarder and the
-// editing, navigation, clipboard and undo keys. The field keeps its content,
-// caret, selection and undo state.
+// select, the focus and paste listeners, the editing, navigation, clipboard
+// and undo key bindings, and the window key forwarder for typing and Enter.
+// The field keeps its content, caret, selection and undo state.
 class TextFieldUI: public ComponentUI {
   class KeyForwarder;
   class DragObserver;
@@ -58,6 +58,7 @@ protected:
   virtual void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override;
 
 private:
+  void install_key_bindings();
   void mouse_pressed(MousePressEvent &e);
   void mouse_clicked(MouseClickEvent &e);
   void focus_changed(FocusEvent &e);

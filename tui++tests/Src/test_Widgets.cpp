@@ -595,10 +595,13 @@ static void test_combo_box() {
   // The editor ends where the arrow button begins.
   auto editor = combo->get_editor();
   CHECK(editor);
+  CHECK(editor->is_focus_owner());
+  CHECK(combo->contains_focus());
   CHECK(editor->get_bounds().x + editor->get_bounds().width == arrow->get_bounds().x);
   CHECK(arrow->get_bounds().x + arrow->get_bounds().width <= combo->get_width());
 
-  // The pressed space reaches the editor through the combo's forwarder.
+  // The pressed space reaches the editor through its own key binding while
+  // the editor owns the focus.
   editor->set_text("");
   editor->set_caret_position(0);
   dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_SPACE);
@@ -929,9 +932,17 @@ static void test_combo_dropdown() {
   // the live lookup ----
   {
     city->request_focus(FocusEvent::Cause::ACTIVATION);
-    CHECK(city->is_focus_owner());
+    CHECK(city->get_editor()->is_focus_owner());
+    CHECK(city->contains_focus());
     dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_DOWN); // opens the dropdown
     CHECK(city->is_popup_visible());
+
+    // The combo's window forwarder claims the popup navigation keys before
+    // the editor's input map sees them.
+    dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_END);
+    CHECK(armed_row(city) == 8); // Vienna
+    dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_HOME);
+    CHECK(armed_row(city) == 0); // Barcelona
 
     // "be" highlights Berlin (the first "be" from the top); Backspace
     // reverts the draft to "b" and the highlight jumps back to Barcelona,
@@ -985,6 +996,19 @@ static void test_combo_dropdown() {
       CHECK(not field->has_selection()); // the click collapsed the selection
       CHECK(field->get_caret_position() == 0); // and placed the caret on the click
     }
+  }
+
+  // ---- the editable combo is one Tab stop, its editor; asking the combo for
+  // focus hands it to the editor ----
+  {
+    auto editor = city->get_editor();
+    CHECK(editor);
+    city->request_focus(FocusEvent::Cause::ACTIVATION);
+    CHECK(editor->is_focus_owner());
+    dispatch_key(frame, KeyEvent::KEY_PRESSED, KeyEvent::VK_TAB);
+    CHECK(size->is_focus_owner());
+    city->request_focus(FocusEvent::Cause::ACTIVATION);
+    CHECK(editor->is_focus_owner());
   }
 
   // ---- hiding the frame takes an open dropdown down with it ----
@@ -1687,6 +1711,15 @@ static void test_theme_action_maps() {
   second->update_ui();
   third->update_ui();
   CHECK(action_map->get_parent() != action_map);
+
+  // The text field's shared key maps carry the same mark.
+  auto field = make_component<TextField>();
+  CHECK(field);
+  auto field_action_map = laf::LookAndFeel::get<std::shared_ptr<ActionMap>>("TextField.ActionMap");
+  auto field_input_map = laf::LookAndFeel::get<std::shared_ptr<InputMap>>("TextField.FocusInputMap");
+  CHECK(field_action_map and field_input_map);
+  CHECK(is_theme_resource(field_action_map));
+  CHECK(is_theme_resource(field_input_map));
 }
 
 void test_Widgets() {

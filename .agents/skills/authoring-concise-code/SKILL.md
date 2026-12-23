@@ -111,16 +111,20 @@ behind that says what enforces the invariant now.
 16. **All look and feel belongs to the `laf::ComponentUI` delegate; design in Swing's shape,
     adapted to tui++.** Visuals (theme defaults, `paint`) and interactions (mouse/key handlers,
     drag/toggle/focus behaviour and their listeners or observers, like Swing's
-    `BasicSplitPaneUI.Handler`) are owned by the UI delegate: `install_ui` installs the defaults and
-    attaches the listeners, `uninstall_ui` detaches them. The component keeps its state, model and
-    layout, not its interaction handlers: a pane-click focus rule or a divider drag lives in
-    `SplitPaneUI`, not `SplitPane`. Behaviour another component needs notification of is attached
-    through the component's event listeners (`add_listener`/`remove_listener`, `ChangeListener`),
-    not a new virtual on an unrelated interface; a model (`*Model`) owns shared state and fires
-    `ChangeEvent`; `Viewport` is the viewport-change source (Swing's `JViewport`);
-    `ScrollPane`/`ScrollBar` keep their Swing responsibilities. Theme values go through
-    `LookAndFeel`/`Theme` and per-component client properties, and listeners are installed and
-    removed in `add_notify`/`remove_notify`.
+    `BasicSplitPaneUI.Handler`) are owned by the UI delegate: `install_ui` installs the defaults,
+    key bindings (`InputMap`/`ActionMap`) and listeners, and `uninstall_ui` detaches them. A UI never
+    calls another component's UI event handler (`editor_ui->key_pressed(e)`): input reaches a
+    component through the framework's dispatch - focus ownership, a component or window listener,
+    or its input maps - and a UI's own handlers are called only by its own forwarder/observer. The
+    component keeps its state, model and layout, not its interaction handlers: a pane-click focus
+    rule or a divider drag lives in `SplitPaneUI`, not `SplitPane`. Behaviour another component
+    needs notification of is attached through the component's event listeners
+    (`add_listener`/`remove_listener`, `ChangeListener`), not a new virtual on an unrelated
+    interface; a model (`*Model`) owns shared state and fires `ChangeEvent`; `Viewport` is the
+    viewport-change source (Swing's `JViewport`); `ScrollPane`/`ScrollBar` keep their Swing
+    responsibilities. Theme values go through `LookAndFeel`/`Theme` and per-component client
+    properties; a window listener follows displayability through
+    `attach_to_window`/`detach_from_window` called from `add_notify`/`remove_notify`.
 
 17. **A new component carries its theme, the way it carries its look.** A component is not finished
     when it paints. In the same change:
@@ -181,6 +185,8 @@ Shape:
 - Do the component's visuals and interactions both live in its `ComponentUI` delegate - theme
   defaults, painting, mouse/key handlers, drag/toggle/focus observers - with the component keeping
   only state, model and layout (rule 16)?
+- Does any UI call another component's UI handler directly or bypass focus/listener/input-map
+  dispatch (rule 16)?
 - Does a new component have its built-in theme defaults, a block in every theme file, a UI that
   installs those values, and a `test_Theme` check (rule 17)?
 - Did each deletion leave a comment or `static_assert` where the code used to enforce it (rule 11)?

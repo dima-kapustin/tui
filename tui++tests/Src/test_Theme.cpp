@@ -1053,6 +1053,10 @@ void test_theme_switch_on_a_frame() {
   // The click on the row closes the popup before the action stops the loop.
   MenuSelectionManager::single->clear_selected_path();
 
+  // The editable combo's editor owns the focus across the tree walk.
+  city->request_focus(FocusEvent::Cause::ACTIVATION);
+  assert(city->get_editor() and city->get_editor()->is_focus_owner());
+
   auto dark = find_theme_file("dark");
   assert(not dark.empty());
   assert(laf->load_theme(dark));
@@ -1060,6 +1064,7 @@ void test_theme_switch_on_a_frame() {
   laf::update_ui_tree(*dialog);
   laf::reattach_frame(frame);
   assert(frame->get_background_color() == laf::LookAndFeel::get<std::optional<Color>>("Frame.BackgroundColor"));
+  assert(city->get_editor() and city->get_editor()->is_focus_owner());
 
   bold->dispatch_event<MouseOverEvent>(MouseOverEvent::MOUSE_EXITED, InputEvent::NO_MODIFIERS, 0, 0);
   frame->set_visible(false);

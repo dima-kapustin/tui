@@ -54,11 +54,11 @@ class ComboBoxUI;
 // user picks and Enter commits do.
 //
 // The editable field is a TextField child laid out over the field area: it
-// owns the text, the caret and the selection, so the editing keys, the
-// selection gestures and the clipboard commands in the editor are the text
-// component's. The combo keeps the keyboard focus and its UI forwards the
-// keys to the editor, drives the editor's caret through set_editing_focus, and
-// reads the editor's text for the live lookup and the Enter commits.
+// owns the text, the caret and the selection, and takes the keyboard focus
+// while the combo is editable, so the editing keys, the selection gestures and
+// the clipboard commands are the text component's. The combo's UI handles only
+// the popup and commit keys and reads the editor's text for the live lookup
+// and the Enter commits.
 //
 // The structure: the look and interactions are a ComboBoxUI delegate, the
 // arrow is a DropDownButton child that toggles the dropdown, and the dropdown

@@ -27,6 +27,11 @@ public:
   virtual std::optional<Dimension> get_minimum_size(std::shared_ptr<const Component> const &c) const;
   virtual std::optional<Dimension> get_maximum_size(std::shared_ptr<const Component> const &c) const;
 
+  // Whether focus traversal may stop on the component; a component can stay
+  // focusable for direct requests while its UI keeps it out of the Tab cycle
+  // (an editable combo box hands traversal to its editor, as in Swing).
+  virtual bool is_focus_traversable(std::shared_ptr<const Component> const &c) const;
+
   virtual bool contains(std::shared_ptr<const Component> const &c, int x, int y) const;
 
   bool contains(std::shared_ptr<const Component> const &c, Point const &p) const {

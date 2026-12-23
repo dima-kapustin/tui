@@ -309,7 +309,7 @@ void TextField::set_caret_visible(bool value) {
 void TextField::set_caret_blink_rate(std::chrono::milliseconds rate) {
   if (this->caret_blink_rate != rate) {
     this->caret_blink_rate = rate;
-    if (rate > std::chrono::milliseconds::zero() and is_focused_owner() and this->caret_visible) {
+    if (rate > std::chrono::milliseconds::zero() and is_focus_owner() and this->caret_visible) {
       this->blink_timer.set_period(rate);
       this->blink_timer.start();
     } else {
@@ -375,19 +375,6 @@ void TextField::post_action_event() {
     }
   }
   fire_event<ActionEvent>(shared_from_this(), this->text, modifiers, when);
-}
-
-void TextField::set_editing_focus(bool value) {
-  if (this->editing_focus != value) {
-    this->editing_focus = value;
-    if (value) {
-      restart_caret_blink();
-    } else {
-      this->blink_timer.stop();
-      this->caret_on = true;
-      repaint();
-    }
-  }
 }
 
 // ---- edits -------------------------------------------------------------------
@@ -706,18 +693,14 @@ void TextField::update_preferred_size() {
   set_preferred_size(Dimension { width, height });
 }
 
-bool TextField::is_focused_owner() const {
-  return is_focus_owner() or this->editing_focus;
-}
-
 bool TextField::is_caret_showing() const {
-  return this->caret_visible and is_focused_owner() and screen.is_terminal_focused()
+  return this->caret_visible and is_focus_owner() and screen.is_terminal_focused()
          and (this->caret_blink_rate <= std::chrono::milliseconds::zero() or this->caret_on);
 }
 
 void TextField::restart_caret_blink() {
   this->caret_on = true;
-  if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focused_owner() and this->caret_visible
+  if (this->caret_blink_rate > std::chrono::milliseconds::zero() and is_focus_owner() and this->caret_visible
       and screen.is_terminal_focused()) {
     this->blink_timer.start();
   }
@@ -729,7 +712,7 @@ void TextField::blink_tick() {
     // The whole terminal is inactive: nothing on screen is being watched.
     return;
   }
-  if (is_focused_owner() and this->caret_visible and is_showing()) {
+  if (is_focus_owner() and this->caret_visible and is_showing()) {
     this->caret_on = not this->caret_on;
     repaint();
   }
