@@ -17,9 +17,11 @@
 #include <tui++/ScrollBar.h>
 #include <tui++/ScrollPane.h>
 #include <tui++/SearchField.h>
+#include <tui++/Table.h>
 #include <tui++/Slider.h>
 #include <tui++/TextArea.h>
 #include <tui++/TextField.h>
+#include <tui++/TextMetrics.h>
 #include <tui++/Tree.h>
 #include <tui++/Viewport.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
@@ -34,6 +36,7 @@
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -267,6 +270,27 @@ void test_LiveReinstall() {
   CHECK(viewport and viewport->get_view_position().y == 0);
   key(md_frame, KeyEvent::VK_DOWN);
   CHECK(viewport->get_view_position().y > 0);
+
+  // A table child's press still reaches the view's context across a child UI
+  // reinstall.
+  view->set_markdown("| H |\n| --- |\n| [cell](https://cell.example) |");
+  md_frame->validate();
+  drain();
+  md_frame->validate();
+  drain();
+  auto table = std::dynamic_pointer_cast<Table>(view->get_component(0));
+  CHECK(table != nullptr);
+  auto table_metrics = screen.get_text_metrics();
+  CHECK(table_metrics != nullptr);
+  auto table_cell = table->get_cell_bounds(0, 0);
+  auto table_link_x = table_cell.x + table->get_cell_text_x(0, 0) + std::max(1, table_metrics->get_char_width('M') / 2);
+  auto table_link_y = table_cell.y + std::max(1, table_metrics->get_line_height()) / 2;
+  std::function<void(MousePressEvent &)> table_reinstall;
+  reinstall_on_first_event(*table, table_reinstall);
+  laf::update_ui_tree(*table);
+  drain();
+  press(*table, table_link_x, table_link_y);
+  CHECK(view->context_link() == "https://cell.example");
 
   md_frame->set_visible(false);
   drain();

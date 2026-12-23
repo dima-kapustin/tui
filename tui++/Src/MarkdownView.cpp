@@ -1108,9 +1108,9 @@ public:
 
 class MarkdownTable final: public Table {
 public:
-  // Called with the target of an activated link in a cell; returns whether
-  // the program handled it. The view filters javascript: targets.
-  std::function<bool(std::string const &)> on_link;
+  // The view that built the table; the delegate forwards the press point,
+  // hovered link and selected cell to it.
+  std::weak_ptr<MarkdownView> owner;
 
   // Whether a plain click (without a drag) activates a cell link; mirrors the
   // owning MarkdownView's LinkActivation mode.
@@ -1174,12 +1174,56 @@ protected:
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 };
 
+}
+
+// The interactions of a MarkdownTable: the link activation gestures and the
+// forwarding of the press point, hovered link and selected cell to the owning
+// MarkdownView, whose context, pointer and scrolling they drive.
 class MarkdownTableUI final: public laf::TableUI {
+  std::weak_ptr<TableSelectionModel> selection_model;
+  MouseMovedListener mouse_moved_listener;
+  MouseOveredListener mouse_overed_listener;
+  std::function<void (TableSelectionEvent &)> selection_listener;
   bool link_press = false;
+
+public:
+  void install_ui(std::shared_ptr<Component> const &c) override {
+    TableUI::install_ui(c);
+    auto &table = static_cast<MarkdownTable &>(*this->table);
+    auto weak_component = std::weak_ptr<Component> { c };
+    this->mouse_moved_listener = forward_to_ui<MarkdownTableUI>(weak_component, &MarkdownTableUI::mouse_moved);
+    this->mouse_overed_listener = forward_to_ui<MarkdownTableUI>(weak_component, &MarkdownTableUI::mouse_overed);
+    this->selection_listener = forward_to_ui<MarkdownTableUI>(weak_component, &MarkdownTableUI::selection_changed);
+    table.add_listener(this->mouse_moved_listener);
+    table.add_listener(this->mouse_overed_listener);
+    this->selection_model = table.get_selection_model();
+    if (auto model = this->selection_model.lock()) {
+      model->add_listener(this->selection_listener);
+    }
+  }
+
+  void uninstall_ui(std::shared_ptr<Component> const &c) override {
+    if (this->table) {
+      auto &table = static_cast<MarkdownTable &>(*this->table);
+      table.remove_listener(this->mouse_overed_listener);
+      table.remove_listener(this->mouse_moved_listener);
+      if (auto model = this->selection_model.lock()) {
+        model->remove_listener(this->selection_listener);
+      }
+      this->selection_model.reset();
+    }
+    TableUI::uninstall_ui(c);
+  }
 
 protected:
   void mouse_pressed(MousePressEvent &e) override {
     auto &table = static_cast<MarkdownTable &>(*this->table);
+    if (e.id == MousePressEvent::MOUSE_PRESSED) {
+      if (auto owner = table.owner.lock()) {
+        owner->context_point = { table.get_x() + e.x, table.get_y() + e.y };
+        owner->context_point_set = true;
+      }
+    }
     this->link_press = false;
     if (e.id == MousePressEvent::MOUSE_PRESSED and e.button == MouseEvent::LEFT_BUTTON) {
       if (e.modifiers & InputEvent::CTRL_DOWN) {
@@ -1210,19 +1254,66 @@ protected:
   }
 
 private:
+  void mouse_moved(MouseMoveEvent &e) {
+    auto &table = static_cast<MarkdownTable &>(*this->table);
+    auto link = std::string { table.link_at(e.x, e.y) };
+    if (link != table.hovered_link) {
+      table.hovered_link = std::move(link);
+      table.repaint();
+    }
+    if (auto owner = table.owner.lock()) {
+      owner->set_hovered_link(table.hovered_link);
+    }
+  }
+
+  void mouse_overed(MouseOverEvent &e) {
+    if (e.type() != MouseOverEvent::MOUSE_EXITED) {
+      return;
+    }
+    auto &table = static_cast<MarkdownTable &>(*this->table);
+    if (not table.hovered_link.empty()) {
+      table.hovered_link.clear();
+      table.repaint();
+    }
+    if (auto owner = table.owner.lock()) {
+      owner->set_hovered_link({ });
+    }
+  }
+
+  void selection_changed(TableSelectionEvent &e) {
+    if (not e.new_cell) {
+      return;
+    }
+    auto &table = static_cast<MarkdownTable &>(*this->table);
+    auto owner = table.owner.lock();
+    if (not owner) {
+      return;
+    }
+    auto viewport = owner->get_viewport();
+    if (not viewport) {
+      return;
+    }
+    auto bounds = table.get_cell_bounds(e.new_cell->row, e.new_cell->column);
+    if (bounds.empty()) {
+      return;
+    }
+    bounds.x += table.get_x();
+    bounds.y += table.get_y();
+    viewport->scroll_rect_to_visible(bounds);
+  }
+
   static bool activate(MarkdownTable &table, int x, int y) {
     auto link = std::string { table.link_at(x, y) };
     if (link.empty()) {
       return false;
     }
-    return table.on_link ? table.on_link(link) : false;
+    auto owner = table.owner.lock();
+    return owner and owner->activate_target(link);
   }
 };
 
 std::shared_ptr<laf::ComponentUI> MarkdownTable::create_ui() {
   return std::make_shared<MarkdownTableUI>();
-}
-
 }
 
 DetailsOpenEvent::DetailsOpenEvent(std::shared_ptr<MarkdownView> source, markdown::Block const *block) :
@@ -2011,6 +2102,7 @@ std::shared_ptr<Table> MarkdownView::make_table(markdown::Block const &block) {
   }
 
   auto table = make_component<MarkdownTable>();
+  table->owner = std::static_pointer_cast<MarkdownView>(shared_from_this());
   // The table is an element of the document: its face is the document's
   // face, not the theme's generic table background (which can differ from
   // the view color and show through wrapped cells' blank space).
@@ -2021,53 +2113,10 @@ std::shared_ptr<Table> MarkdownView::make_table(markdown::Block const &block) {
   renderer->hovered_link = &table->hovered_link;
   renderer->osc8_links = &this->osc8_links;
   table->set_cell_renderer(std::move(renderer));
-  table->on_link = [this](std::string const &uri) {
-    return this->activate_target(uri);
-  };
   table->activate_links_on_click = this->link_activation == LinkActivation::CLICK;
-  // The table is the pointer's target inside its bounds, so it forwards the
-  // press point to the view's context and the hover state to the view for the
-  // pointer shape; inheriting the menu lets a right-click on a cell open the
-  // view's context menu at that cell.
-  auto *table_ptr = table.get();
+  // Inheriting the menu lets a right-click on a cell open the view's context
+  // menu at that cell.
   table->set_inherits_popup_menu(true);
-  table->add_listener(MousePressEvent::MOUSE_PRESSED, [this, table_ptr](MousePressEvent &e) {
-    this->context_point = { table_ptr->get_x() + e.x, table_ptr->get_y() + e.y };
-    this->context_point_set = true;
-  });
-  table->add_listener([this, table_ptr](MouseMoveEvent &e) {
-    auto link = table_ptr->link_at(e.x, e.y);
-    if (link != table_ptr->hovered_link) {
-      table_ptr->hovered_link = link;
-      table_ptr->repaint();
-    }
-    set_hovered_link(table_ptr->hovered_link);
-  });
-  table->add_listener([this, table_ptr](MouseOverEvent &e) {
-    if (e.type() == MouseOverEvent::MOUSE_EXITED) {
-      if (not table_ptr->hovered_link.empty()) {
-        table_ptr->hovered_link.clear();
-        table_ptr->repaint();
-      }
-      set_hovered_link({ });
-    }
-  });
-  table->get_selection_model()->add_listener([this, table = table.get()](TableSelectionEvent &e) {
-    if (not e.new_cell) {
-      return;
-    }
-    auto viewport = get_viewport();
-    if (not viewport) {
-      return;
-    }
-    auto bounds = table->get_cell_bounds(e.new_cell->row, e.new_cell->column);
-    if (bounds.empty()) {
-      return;
-    }
-    bounds.x += table->get_x();
-    bounds.y += table->get_y();
-    viewport->scroll_rect_to_visible(bounds);
-  });
   return table;
 }
 

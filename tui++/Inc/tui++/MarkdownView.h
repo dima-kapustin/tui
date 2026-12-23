@@ -41,6 +41,7 @@ class TextMetrics;
 class Viewport;
 
 struct MarkdownViewLayout;
+class MarkdownTableUI;
 
 // Fired when a collapsed DETAILS block is opened. A listener that loads the
 // body lazily calls defer() and completes the returned callback later on the
@@ -124,7 +125,8 @@ public:
 //     recreated when they re-enter it. A nested or standalone view materializes
 //     the whole document.
 //   - A TABLE block becomes a real read-only Table child, so its header and
-//     cells are painted and selected by the Table's own UI.
+//     cells are painted and selected by the Table's own UI, which forwards the
+//     press point, hovered link and selected cell to the view.
 //   - A link span is a hit rectangle and paints underlined: a Ctrl+click runs
 //     the handler set by set_link_handler (a javascript: target is never
 //     handed over), while a plain click stays the text-selection gesture by
@@ -718,6 +720,7 @@ private:
   friend class DetailsOpenEvent;
   friend class MarkdownPopupMenu;
   friend struct MarkdownViewLayout;
+  friend class MarkdownTableUI;
   friend class laf::MarkdownViewUI;
 
   template<typename T, typename ... Args>
