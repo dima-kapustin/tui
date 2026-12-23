@@ -10,6 +10,7 @@
 namespace tui {
 
 class Button;
+class Panel;
 
 namespace laf {
 class DialogUI;
@@ -173,6 +174,8 @@ protected:
   virtual void show() override;
 
 private:
+  class Caption;
+
   void finish(StandardButton button);
 
   StandardButton get_cancel_button() const;
@@ -180,10 +183,10 @@ private:
   ButtonSet button_set = ButtonSet::NONE;
   StandardButton result = StandardButton::NONE;
   bool positioned = false;
-  std::shared_ptr<Component> button_row;
+  std::shared_ptr<Panel> button_row;
   std::vector<std::pair<StandardButton, std::shared_ptr<Button>>> buttons;
   std::string caption;
-  std::shared_ptr<Component> caption_row;
+  std::shared_ptr<Caption> caption_row;
 };
 
 }

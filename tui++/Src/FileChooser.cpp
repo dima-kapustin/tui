@@ -362,11 +362,13 @@ public:
   std::filesystem::path path;
 };
 
+}
+
 // A screen-wide press listener: a press outside the path tree's popup and its
 // arrow dismisses it. The same shape ComboBox uses for its dropdown.
-class MousePressDismiss final: public EventListener<Event> {
+class FileChooser::PathDismissObserver final: public EventListener<Event> {
 public:
-  explicit MousePressDismiss(std::function<void(MousePressEvent &)> handler) :
+  explicit PathDismissObserver(std::function<void(MousePressEvent &)> handler) :
       handler(std::move(handler)) {
   }
 
@@ -379,8 +381,6 @@ public:
 private:
   std::function<void(MousePressEvent &)> handler;
 };
-
-}
 
 FileChooser::FileChooser(std::shared_ptr<Window> const &owner, std::string const &title, Options options) :
     base(owner, title, ModalityType::MODELESS), options(std::move(options)), mode(this->options.mode) {
@@ -1035,7 +1035,7 @@ void FileChooser::show_path_tree() {
     screen.remove_listener(this->path_dismiss);
     this->path_dismiss.reset();
   }
-  this->path_dismiss = std::make_shared<MousePressDismiss>([this](MousePressEvent &e) {
+  this->path_dismiss = std::make_shared<PathDismissObserver>([this](MousePressEvent &e) {
     auto source = std::dynamic_pointer_cast<Component>(e.source);
     if (not source) {
       return;

@@ -162,6 +162,8 @@ protected:
   friend auto make_component(Args&&...);
 
 private:
+  class PathDismissObserver;
+
   struct Entry {
     std::filesystem::path path;
     std::string name;
@@ -201,7 +203,7 @@ private:
   std::shared_ptr<Tree> path_tree;
   std::shared_ptr<ScrollPane> path_tree_scroll;
   std::unique_ptr<Popup> path_popup;
-  std::shared_ptr<EventListener<Event>> path_dismiss;
+  std::shared_ptr<PathDismissObserver> path_dismiss;
   std::shared_ptr<DefaultListModel> list_model;
   std::shared_ptr<List> list;
   // The one viewport both modes share; its view is the list or the table.

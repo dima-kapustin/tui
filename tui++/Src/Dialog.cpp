@@ -23,7 +23,7 @@ namespace tui {
 // The caption line inside a dialog: the title a decoration would show, drawn
 // as a row of the content instead. The padding below the text keeps the
 // content clear of it on both screens.
-class DialogCaption: public Component {
+class Dialog::Caption final: public Component {
   std::string text;
 
 public:
@@ -47,7 +47,7 @@ public:
   }
 
 protected:
-  explicit DialogCaption(std::string text = "") :
+  explicit Caption(std::string text = "") :
       text(std::move(text)) {
     update_size();
   }
@@ -302,11 +302,11 @@ void Dialog::set_caption(std::string const &caption) {
     if (caption.empty()) {
       return;
     }
-    auto row = make_component<DialogCaption>(caption);
+    auto row = make_component<Caption>(caption);
     this->caption_row = row;
     get_content_pane()->add(row, BorderLayout::NORTH);
   } else {
-    std::static_pointer_cast<DialogCaption>(this->caption_row)->set_text(caption);
+    this->caption_row->set_text(caption);
     this->caption_row->set_visible(not caption.empty());
   }
   revalidate();
