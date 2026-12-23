@@ -15,6 +15,7 @@ void test_Sweep();
 void test_Decrypt();
 void test_TextEffectView();
 void test_TextEffectPlugins();
+void test_MarkdownEffectPlugin();
 
 int main() {
   test_EffectHelpers();
@@ -25,6 +26,7 @@ int main() {
   test_Decrypt();
   test_TextEffectView();
   test_TextEffectPlugins();
+  test_MarkdownEffectPlugin();
   std::fprintf(stderr, "tui++effects-tests: all suites passed\n");
   return 0;
 }

@@ -2,8 +2,9 @@
 // the MarkdownView, with a one-line status panel under it. The built-in sample
 // covers H1/H2/H3 headings, bold/italic/strike/inline code/link spans, bullet
 // and task lists, a nested quote, a fenced code block, a thematic break, a GFM
-// table, collapsible `<details>` blocks, basic HTML (h2/b/a) and a local BMP
-// image. File > Open loads a document and resolves its relative images against
+// table, collapsible `<details>` blocks, basic HTML (h2/b/a), a local BMP image
+// and an inline effect fence when tui++effects is linked. File > Open loads a
+// document and resolves its relative images against
 // the file's directory. An activated link hands its target to the status line;
 // a '#fragment' link matching a heading scrolls to it instead. A right press
 // (or Shift+F10) opens the view's context menu: Copy, Copy Block, Select
@@ -67,6 +68,9 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/markdown/EmbedPlugin.h>
 #include <tui++/markdown/Outline.h>
+#if defined(TUI_DEMO_EFFECTS)
+#include <tui++/effects/MarkdownPlugin.h>
+#endif
 #if defined(TUI_DEMO_MERMAID)
 #include <tui++/mermaid/MermaidPlugin.h>
 #endif
@@ -120,6 +124,7 @@ A paragraph with **bold**, *italic*, ~~struck~~ and `inline code` text plus a
 - [Quotes](#quotes)
 - [Code](#code)
 - [Diagrams](#diagrams)
+- [Effects](#effects)
 - [Tables](#tables)
 - [Details](#details)
 - [Basic HTML](#basic-html)
@@ -266,6 +271,17 @@ The block scrolls when its document is taller than `height`.
 ```
 
 ```embed demo.lazy height=5 title="Loaded on demand"
+```
+
+## Effects
+
+A ```effect fence names a TTE effect and plays it over the fence body when the
+block paints; the text below is a `TextEffectView` owned by the block plugin.
+
+```effect matrix order=center_out duration=1600 seed=7
+T U I + +   E F F E C T S
+37 TTE text effects inline
+opacity, colour and noise
 ```
 
 ## Details
@@ -790,6 +806,9 @@ void build_markdown_content(DemoPage &page, std::shared_ptr<DemoState> const &st
   view->set_base_path(std::move(base_path));
 #if defined(TUI_DEMO_MERMAID)
   view->add_block_plugin(mermaid::create_mermaid_plugin());
+#endif
+#if defined(TUI_DEMO_EFFECTS)
+  view->add_block_plugin(effects::create_markdown_effect_plugin());
 #endif
 
   // Embed blocks: an inline fence renders its own body; a fence naming a

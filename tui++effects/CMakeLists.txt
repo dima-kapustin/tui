@@ -3,9 +3,10 @@ cmake_minimum_required(VERSION 3.25)
 # tui++effects - the effect runtime and its plugins: EffectManager drives
 # EffectPlugin instances on a 16 ms timer, the TTE-style CellGrid and
 # TextEffectView animate text cells, and the built-in plugins cover component
-# opacity (fade, cross-fade) and all 37 TTE-style cell effects listed by
-# text_effect_names(). It is a standalone CMake project that depends on tui++;
-# the core library never includes a tui++/effects/ header.
+# opacity (fade, cross-fade), all 37 TTE-style cell effects listed by
+# text_effect_names(), and the MarkdownView effect block plugin. It is a
+# standalone CMake project that depends on tui++; the core library never
+# includes a tui++/effects/ header.
 #
 #     cmake -S tui++effects -B build-effects -G Ninja
 #     cmake --build build-effects --parallel 16
