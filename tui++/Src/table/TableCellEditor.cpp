@@ -8,47 +8,12 @@
 
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/FocusEvent.h>
-#include <tui++/event/KeyEvent.h>
 
 #include <algorithm>
 #include <string>
 #include <utility>
 
 namespace tui {
-
-// The component is the focus owner while it edits, so its own key handling
-// covers typing and Enter; the window still offers the key to every listener,
-// and this one is the editor's Escape: a component with a popup closes it
-// first, anything else cancels the edit.
-class TableCellEditorKeyForwarder final: public EventListener<KeyEvent> {
-  std::weak_ptr<TableCellEditor> editor;
-
-public:
-  explicit TableCellEditorKeyForwarder(std::weak_ptr<TableCellEditor> const &editor) :
-      editor(editor) {
-  }
-
-  void key_pressed(KeyEvent &e) override {
-    if (e.consumed or e.get_key_code() != KeyEvent::VK_ESCAPE) {
-      return;
-    }
-    auto editor = this->editor.lock();
-    if (not editor or not editor->is_editing()) {
-      return;
-    }
-    if (not editor->handle_escape()) {
-      if (auto table = editor->get_table()) {
-        table->stop_editing(false);
-      } else {
-        editor->stop_editing(false);
-      }
-    }
-    e.consume();
-  }
-
-  void key_typed(KeyEvent &) override {
-  }
-};
 
 TableCellEditor::TableCellEditor() = default;
 
@@ -84,7 +49,6 @@ void TableCellEditor::start_editing(Table &table, size_t row, size_t column) {
       this->table.reset();
       return;
     }
-    wire_component();
   }
 
   // A shared editor can be installed on a second table while its component is
@@ -102,10 +66,6 @@ void TableCellEditor::start_editing(Table &table, size_t row, size_t column) {
   this->component->request_focus(FocusEvent::Cause::ACTIVATION);
   editor_started();
 
-  if (auto window = table.get_containing_window()) {
-    this->key_forwarder = std::make_shared<TableCellEditorKeyForwarder>(weak_from_this());
-    window->add_listener(this->key_forwarder);
-  }
   // A program can start the editor without going through Table::start_editing;
   // the table still has to own the edit for its commit and focus paths.
   auto self_editor = shared_from_this();
@@ -132,13 +92,6 @@ void TableCellEditor::stop_editing(bool commit, bool restore_focus) {
   // The exchange above is what keeps a focus-loss listener fired by the
   // teardown from committing the same edit again.
 
-  if (table) {
-    if (auto window = table->get_containing_window(); window and this->key_forwarder) {
-      window->remove_listener(this->key_forwarder);
-    }
-  }
-  this->key_forwarder.reset();
-
   if (component) {
     component->set_visible(false);
     if (table and component->get_parent().get() == table.get()) {
@@ -156,6 +109,9 @@ void TableCellEditor::stop_editing(bool commit, bool restore_focus) {
   // A commit listener can start a new edit; that edit owns the component and
   // the focus, so the old teardown must not take either back.
   if (this->cell) {
+    if (table) {
+      table->sync_editor_ui();
+    }
     return;
   }
 
@@ -178,6 +134,9 @@ void TableCellEditor::stop_editing(bool commit, bool restore_focus) {
   }
   // A listener fired by the focus request can start one too; keep its table.
   if (not this->cell) {
+    if (table) {
+      table->sync_editor_ui();
+    }
     this->table.reset();
   }
 }
@@ -232,20 +191,6 @@ std::shared_ptr<Component> TableCellEditor::create_component() {
   return field;
 }
 
-void TableCellEditor::wire_component() {
-  auto weak_editor = weak_from_this();
-  this->component->add_listener(FocusEvent::FOCUS_LOST, [weak_editor](FocusEvent &) {
-    if (auto editor = weak_editor.lock(); editor and editor->is_editing() and not editor->is_popup_open()) {
-      // The component that took the focus keeps it; taking it back here would
-      // undo the menu or dialog click that caused the loss.
-      if (auto table = editor->get_table()) {
-        table->stop_editing(true, false);
-      } else {
-        editor->stop_editing(true, false);
-      }
-    }
-  });
-}
 
 void TableCellEditor::prepare_component(CellValue const &, std::string_view text) {
   if (auto field = get_text_field()) {

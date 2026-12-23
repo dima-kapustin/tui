@@ -20,6 +20,7 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/event/TreeExpansionEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
 
@@ -330,6 +331,21 @@ void test_TreeTable() {
   CHECK(tree_table->is_expanded(src));
   CHECK(not tree_table->is_editing());
 
+  // ---- a live UI reinstall keeps the TreeTableUI override: keyboard and
+  // handle gestures still toggle through the tree delegate ----
+  laf::update_ui_tree(*tree_table);
+  drain();
+  CHECK(tree_table->is_focus_owner());
+  tree_table->select_cell(src_row, 0);
+  tree_table->set_expanded(src, true);
+  dispatch_key(frame, KeyEvent::VK_LEFT);
+  CHECK(not tree_table->is_expanded(src));
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK(tree_table->is_expanded(src));
+  tree_table->set_expanded(src, false);
+  dispatch_press(tree_table, handle.x + handle.width / 2, handle.y + handle.height / 2);
+  CHECK(tree_table->is_expanded(src));
+
   // ---- editing the tree column and an extra column ----
   tree_table->select_cell(main_row, 0);
   tree_table->start_editing();
@@ -385,6 +401,9 @@ void test_TreeTable() {
   CHECK(field->get_x() == cell_bounds.x);
   CHECK(field->get_width() == cell_bounds.width - tree_table->get_cell_width());
   auto before_edit = make_tree_table_node("before-edit");
+  laf::update_ui_tree(*tree_table);
+  drain();
+  CHECK(tree_table->is_editing());
   model->insert_node(root, before_edit, 0);
   CHECK(tree_table->is_editing());
   CHECK((editor->get_cell() == TableCell { size_t(tree_table->get_row_for_node(main)), 0 }));

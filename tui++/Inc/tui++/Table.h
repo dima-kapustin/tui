@@ -24,9 +24,11 @@
 
 namespace tui {
 
+namespace laf {
+class TableUI;
+}
+
 class TableCellEditor;
-class TableColumnResizeObserver;
-class TableKeyForwarder;
 class Viewport;
 
 // The cells of a TableModel laid out by a TableColumnModel, with a pinned
@@ -289,6 +291,8 @@ public:
 
   std::string to_string() const override;
 
+  std::shared_ptr<laf::TableUI> get_ui() const;
+
 protected:
   Table();
 
@@ -299,11 +303,8 @@ protected:
   void remove_notify() override;
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 
-  // Interaction seams: TreeTable adds expansion gestures on its tree column
-  // and follows the edited node through a model change.
-  virtual void on_key_pressed(KeyEvent &e);
-  virtual void on_mouse_pressed(MousePressEvent &e);
-  virtual void on_mouse_clicked(MouseClickEvent &e);
+  // Model changes: Table cancels an edit in flight; TreeTable follows its
+  // edited node through the rebuilt rows. Input gestures live in TableUI.
   virtual void model_changed(ChangeEvent &e);
 
   // Structural-column hooks, called before the table remaps its own indices,
@@ -356,15 +357,6 @@ private:
   bool row_selection = false;
   int visible_row_count = 10;
 
-  // The column-resize gesture: the column whose right edge was grabbed, the
-  // x it started at, and the delta already applied in cells. The press also
-  // swallows the click that would otherwise sort the header.
-  std::optional<size_t> resizing_column;
-  int resize_start_x = 0;
-  int resize_applied_cells = 0;
-  bool suppress_header_click = false;
-  std::shared_ptr<TableColumnResizeObserver> resize_observer;
-
   // Set while the table scrolls a cell into view itself: the viewport
   // listener must not read an intermediate position as the user scrolling the
   // edit under the pinned header.
@@ -377,8 +369,6 @@ private:
   std::weak_ptr<Viewport> scroll_viewport;
   std::function<void(TableColumnModelEvent &)> column_model_listener = std::bind(&Table::column_model_changed, this, std::placeholders::_1);
   std::function<void(TableSelectionEvent &)> selection_listener = std::bind(&Table::selection_changed, this, std::placeholders::_1);
-
-  std::shared_ptr<TableKeyForwarder> key_forwarder;
 
   // The effective layout: column widths, per-row heights and the row prefix
   // sums (index 0 is the header height). Rebuilt by refresh_content_size,
@@ -422,21 +412,18 @@ private:
   void notify_scroll_pane();
   std::shared_ptr<Viewport> get_viewport() const;
   bool is_header_at(int y) const;
-  // The column whose right edge is the header boundary under `x`, if any.
-  std::optional<size_t> get_resize_column_at(int x) const;
-  void begin_column_resize(size_t column, int x);
-  void drag_column_resize(int x);
-  void end_column_resize();
   void clear_header_focus();
-  void move_selection(int row_delta, int column_delta);
   void repaint_cell(std::optional<TableCell> const &cell);
+
+  // Tells the look-and-feel delegate that the active cell-editing session may
+  // have changed, so it attaches or drops its editing input and focus policy.
+  void sync_editor_ui();
 
   // A component editor started directly (not through start_editing) registers
   // itself so the table's commit, focus and Escape paths can end the edit.
   void adopt_editor(std::shared_ptr<TableCellEditor> const &editor);
 
-  friend class TableKeyForwarder;
-  friend class TableColumnResizeObserver;
+  friend class laf::TableUI;
   friend class TableCellEditor;
 
   template<typename T, typename ... Args>

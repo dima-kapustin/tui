@@ -19,6 +19,7 @@
 
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/MarkdownViewUI.h>
+#include <tui++/lookandfeel/TableUI.h>
 #include <tui++/syntax/Syntax.h>
 
 #include <tui++/table/DefaultTableColumnModel.h>
@@ -1232,46 +1233,57 @@ public:
   }
 
 protected:
-  void on_mouse_pressed(MousePressEvent &e) override {
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
+};
+
+class MarkdownTableUI final: public laf::TableUI {
+  bool link_press = false;
+
+protected:
+  void mouse_pressed(MousePressEvent &e) override {
+    auto &table = static_cast<MarkdownTable &>(*this->table);
     this->link_press = false;
     if (e.id == MousePressEvent::MOUSE_PRESSED and e.button == MouseEvent::LEFT_BUTTON) {
       if (e.modifiers & InputEvent::CTRL_DOWN) {
-        if (activate(e.x, e.y)) {
+        if (activate(table, e.x, e.y)) {
           e.consume();
           return;
         }
-      } else if (this->activate_links_on_click) {
-        this->link_press = not link_at(e.x, e.y).empty();
+      } else if (table.activate_links_on_click) {
+        this->link_press = not table.link_at(e.x, e.y).empty();
       }
     }
-    Table::on_mouse_pressed(e);
+    TableUI::mouse_pressed(e);
   }
 
-  void on_mouse_clicked(MouseClickEvent &e) override {
+  void mouse_clicked(MouseClickEvent &e) override {
+    auto &table = static_cast<MarkdownTable &>(*this->table);
     auto const clicked = this->link_press;
     this->link_press = false;
-    if (clicked and this->activate_links_on_click and e.button == MouseEvent::LEFT_BUTTON) {
-      if (activate(e.x, e.y)) {
+    if (clicked and table.activate_links_on_click and e.button == MouseEvent::LEFT_BUTTON) {
+      if (activate(table, e.x, e.y)) {
         e.consume();
         return;
       }
     }
     // The Ctrl+press already ran the link; a plain click belongs to the
     // table's selection and edit gestures unless the click mode handled it.
-    Table::on_mouse_clicked(e);
+    TableUI::mouse_clicked(e);
   }
 
 private:
-  bool link_press = false;
-
-  bool activate(int x, int y) {
-    auto link = std::string { link_at(x, y) };
+  static bool activate(MarkdownTable &table, int x, int y) {
+    auto link = std::string { table.link_at(x, y) };
     if (link.empty()) {
       return false;
     }
-    return this->on_link ? this->on_link(link) : false;
+    return table.on_link ? table.on_link(link) : false;
   }
 };
+
+std::shared_ptr<laf::ComponentUI> MarkdownTable::create_ui() {
+  return std::make_shared<MarkdownTableUI>();
+}
 
 }
 

@@ -2,6 +2,8 @@
 // the typed commit of the default text editor, and the combo box and check box
 // gestures. The table geometry and the default editor are covered by test_Table;
 // this file drives the editor gestures only.
+#include <tui++/BorderLayout.h>
+#include <tui++/Button.h>
 #include <tui++/CheckBox.h>
 #include <tui++/ComboBox.h>
 #include <tui++/Frame.h>
@@ -18,6 +20,7 @@
 
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <chrono>
@@ -396,6 +399,58 @@ void test_TableEditor() {
   CHECK(field->get_height() < tall_cell.height);
   CHECK(field->get_y() == tall_cell.y);
   table->stop_editing(false);
+
+  // ---- losing the focus commits a plain edit and leaves the focus with the
+  // component that took it; an open dropdown closes and commits the same way ----
+  auto focus_frame = make_component<Frame>();
+  focus_frame->set_size(screen.get_size());
+  auto focus_sink = make_component<Button>("Sink");
+  focus_frame->add(focus_sink, BorderLayout::SOUTH);
+  auto focus_pane = make_component<ScrollPane>();
+  focus_frame->add(focus_pane);
+  auto focus_table = make_component<Table>();
+  focus_pane->set_viewport_view(focus_table);
+  focus_table->set_model(std::make_shared<DefaultTableModel>(std::vector<std::vector<CellValue>> {
+      { "text", int64_t { 3 } },
+  }));
+  focus_table->set_column_model(std::make_shared<DefaultTableColumnModel>(std::initializer_list<TableColumn> {
+      { "Text", 6, { } },
+      { "Status", 6, { }, TableColumn::UNASSIGNED_MODEL_COLUMN, combo_editor },
+  }));
+  focus_frame->set_visible(true);
+  focus_frame->validate();
+  drain();
+
+  focus_table->start_editing(0, 0);
+  CHECK(focus_table->is_editing());
+  auto focus_field = focus_table->get_cell_editor()->get_text_field();
+  CHECK(focus_field and focus_field->is_focus_owner());
+  focus_field->set_text("77");
+  laf::update_ui_tree(*focus_table);
+  drain();
+  CHECK(focus_table->is_editing());
+  focus_sink->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  CHECK(not focus_table->is_editing());
+  CHECK((value_at(*focus_table->get_model(), 0, 0) == CellValue { "77" }));
+  CHECK(focus_sink->is_focus_owner());
+
+  focus_table->start_editing(0, 1);
+  CHECK(focus_table->is_editing());
+  drain();
+  CHECK(combo->is_popup_visible());
+  CHECK(combo->get_selected_item() == "Done");
+  combo->set_selected_index(1); // Busy
+  focus_sink->request_focus(FocusEvent::Cause::ACTIVATION);
+  drain();
+  // Losing the focus closes the dropdown and commits the pick.
+  CHECK(not focus_table->is_editing());
+  CHECK(not combo->is_popup_visible());
+  CHECK((value_at(*focus_table->get_model(), 0, 1) == CellValue { int64_t { 2 } }));
+  CHECK(focus_sink->is_focus_owner());
+
+  focus_frame->set_visible(false);
+  drain();
 
   frame->set_visible(false);
   drain();

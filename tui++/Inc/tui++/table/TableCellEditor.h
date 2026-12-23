@@ -11,9 +11,12 @@
 
 namespace tui {
 
+namespace laf {
+class TableUI;
+}
+
 class Component;
 class Table;
-class TableCellEditorKeyForwarder;
 class TextField;
 
 // Edits one visible table cell in place: a component laid over the cell while
@@ -22,9 +25,10 @@ class TextField;
 // keeps its type; a subclass overrides create_component, prepare_component
 // and get_value for a combo box, a check box or another editor.
 //
-// The Table owns the editor and is held weakly here: the component's listeners
-// and the Escape forwarder capture the editor weakly, so an editor retained by
-// a program after the table is gone is inert rather than dangling.
+// The Table owns the editor and is held weakly here: the component's action
+// listeners capture the editor weakly, so an editor retained by a program
+// after the table is gone is inert rather than dangling. Escape and the
+// focus-loss policy belong to the table's TableUI.
 class TableCellEditor: public std::enable_shared_from_this<TableCellEditor> {
 public:
   TableCellEditor();
@@ -100,12 +104,9 @@ private:
   std::weak_ptr<Table> table;
   std::optional<TableCell> cell;
   std::shared_ptr<Component> component;
-  std::shared_ptr<TableCellEditorKeyForwarder> key_forwarder;
   unsigned click_count_to_start = 2;
 
-  void wire_component();
-
-  friend class TableCellEditorKeyForwarder;
+  friend class laf::TableUI;
 };
 
 }

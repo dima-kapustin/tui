@@ -19,6 +19,7 @@
 #include <tui++/event/FocusEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
 
 #include <charconv>
@@ -401,6 +402,55 @@ void test_Table() {
   CHECK((table->get_value_at(0, 0) == CellValue { "committed" }));
   model->remove_row(3);
   drain();
+
+  // ---- a UI reinstall while focused keeps the delegate's keys, mouse and
+  // header focus, and an edit in flight keeps its observer ----
+  laf::update_ui_tree(*table);
+  drain();
+  CHECK(table->is_focus_owner());
+  table->select_cell(0, 0);
+  dispatch_key(frame, KeyEvent::VK_DOWN);
+  CHECK((table->get_selection_model()->get_selected_cell() == TableCell { 1, 0 }));
+  dispatch_press(table, cell, row_height / 2);
+  CHECK(table->is_header_focused());
+  dispatch_key(frame, KeyEvent::VK_RIGHT);
+  CHECK(table->get_header_focused_column() == 1);
+  table->focus_body();
+  table->select_cell(2, 0);
+  table->start_editing();
+  CHECK(table->is_editing());
+  laf::update_ui_tree(*table);
+  drain();
+  CHECK(table->is_editing());
+  field->set_text("kept");
+  dispatch_key(frame, KeyEvent::VK_ENTER);
+  CHECK(not table->is_editing());
+  CHECK((table->get_value_at(2, 0) == CellValue { "kept" }));
+  table->select_cell(2, 0);
+  table->start_editing();
+  field->set_text("dropped");
+  laf::update_ui_tree(*table);
+  drain();
+  dispatch_key(frame, KeyEvent::VK_ESCAPE);
+  CHECK(not table->is_editing());
+  CHECK((table->get_value_at(2, 0) == CellValue { "kept" }));
+
+  // ---- a listener that reinstalls the UI in the middle of a click dispatch:
+  // the event still reaches the live delegate, so the double-click starts its
+  // edit on the new UI instead of a destroyed one ----
+  auto reinstall = [&table](MouseClickEvent &) {
+    laf::update_ui_tree(*table);
+  };
+  table->add_listener(reinstall);
+  laf::update_ui_tree(*table); // move the delegate's listener after the application listener
+  drain();
+  table->select_cell(0, 0);
+  dispatch_click(table, cell, row_height + row_height / 2, 2);
+  CHECK(table->is_editing());
+  dispatch_key(frame, KeyEvent::VK_ESCAPE);
+  CHECK(not table->is_editing());
+  table->remove_listener(reinstall);
+  table->select_cell(0, 1); // the selection the column checks below start from
 
   // A column width change rewrites the content size and the editor bounds.
   auto width_before = table->get_preferred_size().width;

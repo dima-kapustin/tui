@@ -31,6 +31,7 @@
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/TableUI.h>
 #include <tui++/table/DefaultTableColumnModel.h>
 #include <tui++/table/DefaultTableModel.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
@@ -310,28 +311,45 @@ public:
     this->activation = std::move(handler);
   }
 
-protected:
-  void on_key_pressed(KeyEvent &e) override {
-    if (e.get_key_code() == KeyEvent::VK_ENTER and not is_header_focused() and this->activation) {
-      this->activation();
-      e.consume();
-      return;
+  bool activate() const {
+    if (not this->activation) {
+      return false;
     }
-    Table::on_key_pressed(e);
+    this->activation();
+    return true;
   }
 
-  void on_mouse_clicked(MouseClickEvent &e) override {
-    if (e.button == MouseEvent::LEFT_BUTTON and e.click_count >= 2 and this->activation and get_cell_at(e.x, e.y)) {
-      this->activation();
-      e.consume();
-      return;
-    }
-    Table::on_mouse_clicked(e);
-  }
+protected:
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   std::function<void()> activation;
 };
+
+class FileTableUI final: public laf::TableUI {
+protected:
+  void key_pressed(KeyEvent &e) override {
+    auto &table = static_cast<FileTable &>(*this->table);
+    if (not table.is_editing() and e.get_key_code() == KeyEvent::VK_ENTER and not table.is_header_focused() and table.activate()) {
+      e.consume();
+      return;
+    }
+    TableUI::key_pressed(e);
+  }
+
+  void mouse_clicked(MouseClickEvent &e) override {
+    auto &table = static_cast<FileTable &>(*this->table);
+    if (e.button == MouseEvent::LEFT_BUTTON and e.click_count >= 2 and table.get_cell_at(e.x, e.y) and table.activate()) {
+      e.consume();
+      return;
+    }
+    TableUI::mouse_clicked(e);
+  }
+};
+
+std::shared_ptr<laf::ComponentUI> FileTable::create_ui() {
+  return std::make_shared<FileTableUI>();
+}
 
 // One row of the path popup: the component's name is the value the tree draws,
 // and the full path is what a pick navigates to.

@@ -90,11 +90,6 @@ protected:
   void init() override;
   std::shared_ptr<laf::ComponentUI> create_ui() override;
 
-  // Tree gestures apply while the selected cell is in the tree column; every
-  // other key keeps the table's behavior.
-  void on_key_pressed(KeyEvent &e) override;
-  void on_mouse_pressed(MousePressEvent &e) override;
-  void on_mouse_clicked(MouseClickEvent &e) override;
   void model_changed(ChangeEvent &e) override;
   void column_moved(size_t from, size_t to) override;
   void column_inserted(size_t index) override;
@@ -129,8 +124,6 @@ private:
   // the selection by node identity, or land on `fallback_row` when the
   // selected node is gone (a collapsed branch).
   void sync_rows(std::shared_ptr<TreeNode> const &selected_node, size_t selected_column, std::optional<TableCell> edited, std::shared_ptr<TreeNode> const &edited_node, int fallback_row);
-  void toggle_row(size_t row);
-  bool handle_hit(int x, int y, size_t row) const;
 
   template<typename T, typename ... Args>
   requires (is_component_v<T> )

@@ -9,31 +9,64 @@
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/table/TableCellRenderer.h>
 
+#include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
+#include <tui++/event/MouseEvent.h>
+
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 
 namespace tui::laf {
 
-// Paints a Table on either backend: the pinned column header, the visible
-// rows and cells, the selection band and the column separators. Every
-// primitive (draw_string, draw_vline, fill_rect, a clipped sub-graphics) is
-// backend-neutral, so there is no separate sixel table delegate. TreeTable
-// subclasses this delegate and overrides paint_cell for its tree column.
+// The look and feel of a Table: painting on either backend (the pinned
+// column header, visible rows and cells, selection band and separators) and
+// the interactions -- window key forwarder, mouse press/click, header focus,
+// column-resize drag, and the cell-editing Escape and focus-loss policy. The
+// table keeps its models, selection, header state and layout; TreeTable
+// subclasses this delegate for its tree gestures and cell painting.
 // An optional Table.AlternateRowBackgroundColor stripes odd display rows; the
 // selection and focus faces still take precedence.
 class TableUI: public ComponentUI {
-public:
-  void install_ui(std::shared_ptr<Component> const &c) override {
-    LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>("Table.Opaque", true));
-    LookAndFeel::install_colors(c.get(), "Table.BackgroundColor", "Table.ForegroundColor");
-  }
+  class KeyForwarder;
+  class ColumnResizeObserver;
 
-  void uninstall_ui(std::shared_ptr<Component> const &) override {
-  }
+  MousePressedListener mouse_pressed_listener;
+  MouseClickedListener mouse_clicked_listener;
+  std::function<void(FocusEvent &)> focus_listener;
+  std::function<void(FocusEvent &)> editing_focus_listener;
+  std::shared_ptr<KeyForwarder> key_forwarder;
+  std::weak_ptr<Window> key_window;
+  std::optional<size_t> resizing_column;
+  int resize_start_x = 0;
+  int resize_applied_cells = 0;
+  bool suppress_header_click = false;
+  std::shared_ptr<ColumnResizeObserver> resize_observer;
+  std::weak_ptr<Component> editing_component;
+
+public:
+  virtual ~TableUI() override;
+
+  void install_ui(std::shared_ptr<Component> const &c) override;
+  void uninstall_ui(std::shared_ptr<Component> const &c) override;
+
+  // Attaches the window key forwarder when the table becomes displayable, or
+  // when the look-and-feel is installed while the table already has a window.
+  void attach_to_window();
+  void detach_from_window();
+
+  // Called by the table when the active cell-editing session may have
+  // started, stopped or moved to another editor component.
+  void editing_changed();
 
 protected:
+  Table *table = nullptr;
+
+  virtual void key_pressed(KeyEvent &e);
+  virtual void mouse_pressed(MousePressEvent &e);
+  virtual void mouse_clicked(MouseClickEvent &e);
   void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
     auto const &table = static_cast<Table const &>(*c);
     auto rows = int(table.get_row_count());
@@ -267,6 +300,16 @@ protected:
     table.get_cell_renderer(column)->paint_cell(g, //
         TableCellContext { table, { 0, 0, cell_bounds.width, cell_bounds.height }, table.get_cell_text_x(row, column), table.get_cell_text_width(row, column), row, column, value, text, selected, has_focus, span.horizontal, span.vertical });
   }
+
+private:
+  void focus_changed(FocusEvent &e);
+  void editing_focus_lost(FocusEvent &e);
+  void uninstall_editing_observer();
+  std::optional<size_t> get_resize_column_at(int x) const;
+  void begin_column_resize(size_t column, int x);
+  void drag_column_resize(int x);
+  void end_column_resize();
+  void move_selection(int row_delta, int column_delta);
 
   void paint_header(Graphics &g, Table const &table, int header_top, int header_height, size_t columns) const {
     auto header_background = LookAndFeel::get<Color>(&table, "Table.HeaderBackgroundColor", Color { 64, 64, 64 });

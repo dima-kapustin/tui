@@ -45,6 +45,11 @@
 #include <tui++/event/TableSelectionEvent.h>
 #include <tui++/event/TreeExpansionEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/lookandfeel/TableUI.h>
+#include <tui++/lookandfeel/TreeTableUI.h>
+#include <tui++/lookandfeel/sixel/SixelLookAndFeel.h>
+#include <tui++/lookandfeel/sixel/SixelTreeTableUI.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/util/log.h>
 
@@ -264,64 +269,86 @@ ProjectTable make_project_table() {
 }
 
 // A Table/TreeTable that reports every gesture the status line follows. The
-// header focus and the sort key change inside the protected interaction hooks
-// and fire no event of their own, so the demo refreshes after the base class
-// has handled the gesture.
+// header focus and the sort key change inside the look-and-feel delegate and
+// fire no event of their own, so the demo refreshes after the delegate has
+// handled the gesture.
 class DemoTable final: public Table {
 public:
   std::function<void()> interaction;
 
 protected:
-  void on_key_pressed(KeyEvent &e) override {
-    Table::on_key_pressed(e);
-    notify();
-  }
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
+};
 
-  void on_mouse_pressed(MousePressEvent &e) override {
-    Table::on_mouse_pressed(e);
-    notify();
-  }
-
-  void on_mouse_clicked(MouseClickEvent &e) override {
-    Table::on_mouse_clicked(e);
-    notify();
-  }
-
-private:
+class DemoTableUI final: public laf::TableUI {
   void notify() {
-    if (this->interaction) {
-      this->interaction();
+    auto &table = static_cast<DemoTable &>(*this->table);
+    if (table.interaction) {
+      table.interaction();
     }
   }
+
+protected:
+  void key_pressed(KeyEvent &e) override {
+    TableUI::key_pressed(e);
+    notify();
+  }
+
+  void mouse_pressed(MousePressEvent &e) override {
+    TableUI::mouse_pressed(e);
+    notify();
+  }
+
+  void mouse_clicked(MouseClickEvent &e) override {
+    TableUI::mouse_clicked(e);
+    notify();
+  }
 };
+
+std::shared_ptr<laf::ComponentUI> DemoTable::create_ui() {
+  return std::make_shared<DemoTableUI>();
+}
 
 class DemoTreeTable final: public TreeTable {
 public:
   std::function<void()> interaction;
 
 protected:
-  void on_key_pressed(KeyEvent &e) override {
-    TreeTable::on_key_pressed(e);
-    notify();
-  }
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
+};
 
-  void on_mouse_pressed(MousePressEvent &e) override {
-    TreeTable::on_mouse_pressed(e);
-    notify();
-  }
-
-  void on_mouse_clicked(MouseClickEvent &e) override {
-    TreeTable::on_mouse_clicked(e);
-    notify();
-  }
-
-private:
+template<typename Base>
+class DemoTreeTableUI final: public Base {
   void notify() {
-    if (this->interaction) {
-      this->interaction();
+    auto &table = static_cast<DemoTreeTable &>(*this->table);
+    if (table.interaction) {
+      table.interaction();
     }
   }
+
+protected:
+  void key_pressed(KeyEvent &e) override {
+    Base::key_pressed(e);
+    notify();
+  }
+
+  void mouse_pressed(MousePressEvent &e) override {
+    Base::mouse_pressed(e);
+    notify();
+  }
+
+  void mouse_clicked(MouseClickEvent &e) override {
+    Base::mouse_clicked(e);
+    notify();
+  }
 };
+
+std::shared_ptr<laf::ComponentUI> DemoTreeTable::create_ui() {
+  if (dynamic_cast<laf::SixelLookAndFeel const *>(laf::LookAndFeel::get_current().get())) {
+    return std::make_shared<DemoTreeTableUI<laf::SixelTreeTableUI>>();
+  }
+  return std::make_shared<DemoTreeTableUI<laf::TreeTableUI>>();
+}
 
 enum class View {
   TABLE,

@@ -15,6 +15,10 @@ namespace tui::laf {
 // paint_guides with pixel lines.
 class TreeTableUI: public TableUI {
 protected:
+  void key_pressed(KeyEvent &e) override;
+  void mouse_pressed(MousePressEvent &e) override;
+  void mouse_clicked(MouseClickEvent &e) override;
+
   void paint_cell(Graphics &g, Table const &table, size_t row, size_t column, Rectangle const &cell_bounds, bool selected) const override {
     auto const &tree_table = static_cast<TreeTable const &>(table);
     if (column != tree_table.get_tree_column()) {

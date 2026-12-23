@@ -6,9 +6,6 @@
 #include <tui++/table/DefaultTreeTableModel.h>
 #include <tui++/table/TableCellEditor.h>
 
-#include <tui++/event/KeyEvent.h>
-#include <tui++/event/MouseEvent.h>
-
 #include <algorithm>
 #include <utility>
 
@@ -363,92 +360,6 @@ void TreeTable::sync_rows(std::shared_ptr<TreeNode> const &selected_node, size_t
   } else {
     get_selection_model()->clear_selection();
   }
-}
-
-void TreeTable::toggle_row(size_t row) {
-  if (row >= this->rows.size()) {
-    return;
-  }
-  auto node = this->rows[row].node;
-  if (not node->is_leaf()) {
-    set_expanded(node, not is_expanded(node));
-  }
-}
-
-bool TreeTable::handle_hit(int x, int y, size_t row) const {
-  return get_handle_bounds(row).contains(x, y);
-}
-
-// ---- interaction ------------------------------------------------------------
-
-void TreeTable::on_key_pressed(KeyEvent &e) {
-  if (is_header_focused()) {
-    Table::on_key_pressed(e);
-    return;
-  }
-
-  auto selected = get_selection_model()->get_selected_cell();
-  if (selected and selected->column == get_tree_column()) {
-    auto node = get_node_at_row(selected->row);
-    if (node) {
-      switch (e.get_key_code()) {
-      case KeyEvent::VK_LEFT:
-        if (not node->is_leaf() and is_expanded(node)) {
-          set_expanded(node, false);
-          e.consume();
-          return;
-        }
-        if (auto parent = node->get_parent()) {
-          auto row = get_row_for_node(parent);
-          if (row >= 0) {
-            select_cell(size_t(row), get_tree_column());
-            e.consume();
-            return;
-          }
-        }
-        break;
-      case KeyEvent::VK_RIGHT:
-        if (not node->is_leaf() and not is_expanded(node)) {
-          set_expanded(node, true);
-          e.consume();
-          return;
-        }
-        break;
-      default:
-        break;
-      }
-    }
-  }
-
-  // A root or a leaf has no tree gesture of its own, and an expanded branch
-  // leaves Right to the table: it moves to the next cell of the row. Both fall
-  // through to the table's column movement.
-  Table::on_key_pressed(e);
-}
-
-void TreeTable::on_mouse_pressed(MousePressEvent &e) {
-  Table::on_mouse_pressed(e);
-  if (e.button != MouseEvent::LEFT_BUTTON) {
-    return;
-  }
-  if (auto cell = get_cell_at(e.x, e.y); cell and cell->column == get_tree_column() and handle_hit(e.x, e.y, cell->row)) {
-    toggle_row(cell->row);
-    e.consume();
-  }
-}
-
-void TreeTable::on_mouse_clicked(MouseClickEvent &e) {
-  if (e.button == MouseEvent::LEFT_BUTTON and e.click_count >= 2) {
-    if (auto cell = get_cell_at(e.x, e.y); cell and cell->column == get_tree_column()) {
-      // A double click posts a second press as well, which toggles through the
-      // handle; this click is what makes the net gesture one toggle even when
-      // the pointer is on the handle.
-      toggle_row(cell->row);
-      e.consume();
-      return;
-    }
-  }
-  Table::on_mouse_clicked(e);
 }
 
 void TreeTable::model_changed(ChangeEvent &) {
