@@ -28,10 +28,10 @@ class TextAreaUI: public ComponentUI {
   class DragObserver;
 
   TextArea *area = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&TextAreaUI::mouse_pressed, this, std::placeholders::_1);
-  MouseClickedListener mouse_clicked_listener = std::bind(&TextAreaUI::mouse_clicked, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> focus_listener = std::bind(&TextAreaUI::focus_changed, this, std::placeholders::_1);
-  std::function<void(PasteEvent &)> paste_listener = std::bind(&TextAreaUI::pasted, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MouseClickedListener mouse_clicked_listener;
+  std::function<void(FocusEvent &)> focus_listener;
+  std::function<void(PasteEvent &)> paste_listener;
   bool mouse_dragging = false;
   bool mouse_drag_block = false;
   std::shared_ptr<KeyForwarder> key_forwarder;

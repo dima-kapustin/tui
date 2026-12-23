@@ -25,7 +25,7 @@ class ListUI: public ComponentUI {
   class KeyForwarder;
 
   List *list = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&ListUI::mouse_pressed, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
   std::shared_ptr<KeyForwarder> key_forwarder;
   std::weak_ptr<Window> key_window;
   // The row under the press and the press's modifiers: the release over the

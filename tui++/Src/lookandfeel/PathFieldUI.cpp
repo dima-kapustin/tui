@@ -11,6 +11,10 @@ PathFieldUI::~PathFieldUI() = default;
 void PathFieldUI::install_ui(std::shared_ptr<Component> const &c) {
   this->path_field = static_cast<PathField*>(c.get());
   TextFieldUI::install_ui(c);
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->candidate_action_listener = forward_to_ui<PathFieldUI>(weak_component, &PathFieldUI::candidate_action);
+  this->change_listener = forward_to_ui<PathFieldUI>(weak_component, &PathFieldUI::field_changed);
+  this->completion_focus_listener = forward_to_ui<PathFieldUI>(weak_component, &PathFieldUI::completion_focus_changed);
   if (this->path_field->candidate_list) {
     this->path_field->candidate_list->add_listener(this->candidate_action_listener);
   }

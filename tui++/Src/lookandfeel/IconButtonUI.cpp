@@ -16,13 +16,19 @@ namespace tui::laf {
 
 void IconButtonUI::install_ui(std::shared_ptr<Component> const &c) {
   this->button = static_cast<IconButton*>(c.get());
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<IconButtonUI>(weak_component, &IconButtonUI::mouse_pressed);
+  this->mouse_clicked_listener = forward_to_ui<IconButtonUI>(weak_component, &IconButtonUI::mouse_clicked);
+  this->focus_listener = forward_to_ui<IconButtonUI>(weak_component, &IconButtonUI::focus_changed);
   this->button->add_listener(this->mouse_pressed_listener);
   this->button->add_listener(this->mouse_clicked_listener);
   this->button->add_listener(this->focus_listener);
 
   auto action_map = std::make_shared<ActionMap>();
-  action_map->emplace("activate", [this](ActionEvent &) {
-    this->button->activate();
+  action_map->emplace("activate", [weak_component](ActionEvent &) {
+    if (auto component = weak_component.lock()) {
+      static_cast<IconButton &>(*component).activate();
+    }
   });
   LookAndFeel::replace_action_map(this->button, action_map);
 

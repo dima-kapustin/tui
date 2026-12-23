@@ -24,13 +24,13 @@ class MenuItemUI: public ComponentUI {
   std::shared_ptr<Icon> arrow_icon;
 
 protected:
-  MouseOveredListener mouse_overed_listener = std::bind(&MenuItemUI::mouse_overed, this, std::placeholders::_1);
-  MousePressedListener mouse_pressed_listener = std::bind(&MenuItemUI::mouse_pressed, this, std::placeholders::_1);
-  MousePressedListener mouse_released_listener = std::bind(&MenuItemUI::mouse_released, this, std::placeholders::_1);
-  MenuDragMouseOveredListener menu_drag_mouse_overed_listener = std::bind(&MenuItemUI::menu_drag_mouse_overed, this, std::placeholders::_1);
-  MenuDragMouseDraggedListener menu_drag_mouse_dragged_listener = std::bind(&MenuItemUI::menu_drag_mouse_dragged, this, std::placeholders::_1);
-  MenuDragMousePressedListener menu_drag_mouse_released_listener = std::bind(&MenuItemUI::menu_drag_mouse_released, this, std::placeholders::_1);
-  PropertyChangeListener property_change_listener = std::bind(&MenuItemUI::property_changed, this, std::placeholders::_1);
+  MouseOveredListener mouse_overed_listener;
+  MousePressedListener mouse_pressed_listener;
+  MousePressedListener mouse_released_listener;
+  MenuDragMouseOveredListener menu_drag_mouse_overed_listener;
+  MenuDragMouseDraggedListener menu_drag_mouse_dragged_listener;
+  MenuDragMousePressedListener menu_drag_mouse_released_listener;
+  PropertyChangeListener property_change_listener;
 
 public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override;

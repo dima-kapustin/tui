@@ -84,10 +84,10 @@ void SliderUI::install_ui(std::shared_ptr<Component> const &c) {
   // color fields of its own.
   LookAndFeel::install_colors(c.get(), "Slider.ThumbColor", "Slider.TrackColor");
 
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<SliderUI>(weak_component, &SliderUI::mouse_pressed);
+  this->model_listener = forward_to_ui<SliderUI>(weak_component, &SliderUI::model_changed);
   this->slider->add_listener(this->mouse_pressed_listener);
-  this->model_listener = [this](ChangeEvent &) {
-    this->model_changed();
-  };
   this->slider->get_model()->add_listener(this->model_listener);
   attach_to_window();
 }
@@ -255,7 +255,7 @@ void SliderUI::unregister_drag_observer() {
   }
 }
 
-void SliderUI::model_changed() {
+void SliderUI::model_changed(ChangeEvent &) {
   if (not this->slider) {
     return;
   }

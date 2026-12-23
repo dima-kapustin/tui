@@ -118,6 +118,7 @@ private:
 
   void on_mouse_press(MousePressEvent &e);
   void on_mouse_release(MousePressEvent &e);
+  void mouse_pressed(MousePressEvent &e);
   void on_mouse_drag(MouseDragEvent &e);
 };
 

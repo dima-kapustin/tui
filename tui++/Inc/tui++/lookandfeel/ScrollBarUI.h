@@ -33,8 +33,8 @@ class ScrollBarUI: public ComponentUI {
   };
 
   ScrollBar *scroll_bar = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&ScrollBarUI::mouse_pressed, this, std::placeholders::_1);
-  MouseWheeledListener mouse_wheeled_listener = std::bind(&ScrollBarUI::mouse_wheeled, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MouseWheeledListener mouse_wheeled_listener;
   ChangeListener model_listener;
   DragMode drag_mode = DragMode::NONE;
   int grab_offset = 0; // drag anchor: pointer offset inside the thumb
@@ -62,7 +62,7 @@ private:
   void on_wheel(int rotation);
   void register_drag_observer();
   void unregister_drag_observer();
-  void model_changed();
+  void model_changed(ChangeEvent &e);
 };
 
 }

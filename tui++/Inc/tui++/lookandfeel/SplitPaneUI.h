@@ -27,8 +27,8 @@ class SplitPaneUI: public ComponentUI {
   SplitPane *split_pane = nullptr;
   PropertyChangeListener focus_listener;
   bool focus_listening = false;
-  MousePressedListener mouse_pressed_listener = std::bind(&SplitPaneUI::mouse_pressed, this, std::placeholders::_1);
-  MousePressedListener mouse_released_listener = std::bind(&SplitPaneUI::mouse_released, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MousePressedListener mouse_released_listener;
   bool dragging = false;
   int grab_offset = 0;
   std::shared_ptr<DragObserver> drag_observer;
@@ -54,6 +54,7 @@ private:
   void uninstall_listeners();
   void mouse_pressed(MousePressEvent &e);
   void mouse_released(MousePressEvent &e);
+  void focus_changed(PropertyChangeEvent &e);
   bool on_press(int x, int y);
   void drag_to(int x, int y);
   void end_drag();

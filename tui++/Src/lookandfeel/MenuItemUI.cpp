@@ -176,6 +176,14 @@ void MenuItemUI::install_defaults() {
 }
 
 void MenuItemUI::install_listeners() {
+  auto weak_component = this->menu_item->weak_from_this();
+  this->mouse_overed_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::mouse_overed);
+  this->mouse_pressed_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::mouse_pressed);
+  this->mouse_released_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::mouse_released);
+  this->menu_drag_mouse_overed_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::menu_drag_mouse_overed);
+  this->menu_drag_mouse_dragged_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::menu_drag_mouse_dragged);
+  this->menu_drag_mouse_released_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::menu_drag_mouse_released);
+  this->property_change_listener = forward_to_ui<MenuItemUI>(weak_component, &MenuItemUI::property_changed);
   this->menu_item->add_listener(this->mouse_overed_listener);
   this->menu_item->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->menu_item->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);

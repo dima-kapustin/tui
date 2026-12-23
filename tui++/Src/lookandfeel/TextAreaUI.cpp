@@ -131,6 +131,11 @@ void TextAreaUI::install_ui(std::shared_ptr<Component> const &c) {
   // set_foreground_color.
   LookAndFeel::install_colors(c.get(), "TextArea.BackgroundColor", "TextArea.ForegroundColor");
 
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<TextAreaUI>(weak_component, &TextAreaUI::mouse_pressed);
+  this->mouse_clicked_listener = forward_to_ui<TextAreaUI>(weak_component, &TextAreaUI::mouse_clicked);
+  this->focus_listener = forward_to_ui<TextAreaUI>(weak_component, &TextAreaUI::focus_changed);
+  this->paste_listener = forward_to_ui<TextAreaUI>(weak_component, &TextAreaUI::pasted);
   this->area->add_listener(this->mouse_pressed_listener);
   this->area->add_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
   this->area->add_listener(this->focus_listener);

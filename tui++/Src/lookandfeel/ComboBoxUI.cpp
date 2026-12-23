@@ -110,6 +110,15 @@ void ComboBoxUI::install_ui(std::shared_ptr<Component> const &c) {
   LookAndFeel::install_colors(c.get(), "ComboBox.BackgroundColor", "ComboBox.ForegroundColor");
   LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "ComboBox.CornerRadius", 0));
 
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::mouse_pressed);
+  this->drop_down_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::drop_down_pressed);
+  this->focus_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::focus_changed);
+  this->editor_focus_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::editor_focus_changed);
+  this->editor_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::editor_changed);
+  this->list_move_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::list_mouse_moved);
+  this->list_action_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::list_action);
+  this->popup_listener = forward_to_ui<ComboBoxUI>(weak_component, &ComboBoxUI::popup_became_invisible);
   this->combo->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->combo->add_listener(this->focus_listener);
   if (this->combo->editor) {

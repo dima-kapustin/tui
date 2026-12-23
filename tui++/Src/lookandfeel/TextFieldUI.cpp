@@ -130,6 +130,11 @@ void TextFieldUI::install_ui(std::shared_ptr<Component> const &c) {
   LookAndFeel::install_border(c.get(), "TextField.Border");
   LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "TextField.CornerRadius", 0));
 
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<TextFieldUI>(weak_component, &TextFieldUI::mouse_pressed);
+  this->mouse_clicked_listener = forward_to_ui<TextFieldUI>(weak_component, &TextFieldUI::mouse_clicked);
+  this->focus_listener = forward_to_ui<TextFieldUI>(weak_component, &TextFieldUI::focus_changed);
+  this->paste_listener = forward_to_ui<TextFieldUI>(weak_component, &TextFieldUI::pasted);
   this->field->add_listener(this->mouse_pressed_listener);
   this->field->add_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
   this->field->add_listener(this->focus_listener);

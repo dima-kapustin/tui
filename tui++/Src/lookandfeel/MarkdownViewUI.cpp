@@ -38,7 +38,7 @@ void MarkdownViewUI::install_ui(std::shared_ptr<Component> const &c) {
   // ... } }; the view's own keys keep their names through the stripped
   // scope lookup.
   c->set_client_property(LookAndFeel::SCOPE_PROPERTY, std::string("MarkdownView"));
-  this->change_listener = std::bind(&MarkdownViewUI::state_changed, this, std::placeholders::_1);
+  this->change_listener = forward_to_ui<MarkdownViewUI>(std::weak_ptr<Component> { c }, &MarkdownViewUI::state_changed);
   this->view->add_listener(this->change_listener);
   if (auto viewport = this->view->get_viewport()) {
     this->last_position = std::max(0, viewport->get_view_position().y);

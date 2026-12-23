@@ -150,14 +150,16 @@ void RootPaneUI::install_ui(std::shared_ptr<Component> const &c) {
   // pane the hit target for a press no child claims, which is exactly the
   // chrome's area: the title strip, the border rows and the controls. A root
   // pane with no decoration paints nothing and handles nothing.
-  this->mouse_press_listener = [this](MousePressEvent &e) {
-    if (e.id == MousePressEvent::MOUSE_PRESSED) {
-      on_mouse_press(e);
-    } else {
-      on_mouse_release(e);
-    }
-  };
+  this->mouse_press_listener = forward_to_ui<RootPaneUI>(std::weak_ptr<Component> { c }, &RootPaneUI::mouse_pressed);
   c->add_listener(this->mouse_press_listener);
+}
+
+void RootPaneUI::mouse_pressed(MousePressEvent &e) {
+  if (e.id == MousePressEvent::MOUSE_PRESSED) {
+    on_mouse_press(e);
+  } else {
+    on_mouse_release(e);
+  }
 }
 
 void RootPaneUI::uninstall_ui(std::shared_ptr<Component> const &c) {
@@ -171,29 +173,33 @@ RootPaneUI::~RootPaneUI() {
 }
 
 class RootPaneUI::DragObserver final: public EventListener<Event>, public std::enable_shared_from_this<DragObserver> {
-  RootPaneUI *ui;
+  std::weak_ptr<RootPane> root_pane;
 
 public:
-  explicit DragObserver(RootPaneUI *ui) :
-      ui(ui) {
+  explicit DragObserver(std::weak_ptr<RootPane> const &root_pane) :
+      root_pane(root_pane) {
   }
 
   void event_dispatched(Event &e) override {
-    auto *ui = this->ui;
-    if (not ui or not ui->root_pane) {
-      // The delegate went away while the gesture was live; stop observing.
+    auto root_pane = this->root_pane.lock();
+    if (not root_pane) {
+      // The component went away while the gesture was live; stop observing.
       screen.remove_listener(shared_from_this());
+      return;
+    }
+    auto ui = root_pane->get_ui();
+    if (not ui) {
       return;
     }
 
     auto source = std::dynamic_pointer_cast<Component>(e.source);
     if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
-      if (source.get() != ui->root_pane) {
+      if (source != root_pane) {
         return;
       }
       ui->on_mouse_drag(static_cast<MouseDragEvent&>(e));
       e.consume();
-    } else if (e.id == MousePressEvent::MOUSE_RELEASED and source.get() != ui->root_pane) {
+    } else if (e.id == MousePressEvent::MOUSE_RELEASED and source != root_pane) {
       // The release was reported to another window (the pointer left this
       // one): the pane's own listener never runs, so end the gesture here.
       ui->cancel_drag();
@@ -215,7 +221,7 @@ void RootPaneUI::start_listening_for_drags() {
     this->captured_window = window;
   }
 
-  this->drag_observer = std::make_shared<DragObserver>(this);
+  this->drag_observer = std::make_shared<DragObserver>(std::weak_ptr<RootPane> { std::static_pointer_cast<RootPane>(this->root_pane->shared_from_this()) });
   screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
 }
 

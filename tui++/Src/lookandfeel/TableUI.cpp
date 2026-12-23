@@ -15,23 +15,6 @@
 
 namespace tui::laf {
 
-namespace {
-
-// Each listener resolves the delegate through the weakly held table, so an
-// event snapshot taken before a UI reinstall still reaches the live UI.
-template<typename Event>
-std::function<void(Event &)> forward_to_table_ui(std::weak_ptr<Table> weak_table, void (TableUI::*handler)(Event &)) {
-  return [weak_table, handler](Event &e) {
-    if (auto table = weak_table.lock()) {
-      if (auto ui = table->get_ui()) {
-        std::invoke(handler, ui.get(), e);
-      }
-    }
-  };
-}
-
-}
-
 // The framework dispatches key events to windows, not to the focus owner, so
 // the table registers a forwarder on its owning window while it is displayable.
 class TableUI::KeyForwarder final: public EventListener<KeyEvent> {
@@ -108,11 +91,11 @@ TableUI::~TableUI() {
 
 void TableUI::install_ui(std::shared_ptr<Component> const &c) {
   this->table = static_cast<Table*>(c.get());
-  auto weak_table = std::weak_ptr<Table> { std::static_pointer_cast<Table>(c->shared_from_this()) };
-  this->mouse_pressed_listener = forward_to_table_ui<MousePressEvent>(weak_table, &TableUI::mouse_pressed);
-  this->mouse_clicked_listener = forward_to_table_ui<MouseClickEvent>(weak_table, &TableUI::mouse_clicked);
-  this->focus_listener = forward_to_table_ui<FocusEvent>(weak_table, &TableUI::focus_changed);
-  this->editing_focus_listener = forward_to_table_ui<FocusEvent>(weak_table, &TableUI::editing_focus_lost);
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<TableUI>(weak_component, &TableUI::mouse_pressed);
+  this->mouse_clicked_listener = forward_to_ui<TableUI>(weak_component, &TableUI::mouse_clicked);
+  this->focus_listener = forward_to_ui<TableUI>(weak_component, &TableUI::focus_changed);
+  this->editing_focus_listener = forward_to_ui<TableUI>(weak_component, &TableUI::editing_focus_lost);
   LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>("Table.Opaque", true));
   LookAndFeel::install_colors(c.get(), "Table.BackgroundColor", "Table.ForegroundColor");
   this->table->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);

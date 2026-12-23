@@ -54,11 +54,12 @@ void ScrollBarUI::install_ui(std::shared_ptr<Component> const &c) {
   this->scroll_bar = static_cast<ScrollBar*>(c.get());
   LookAndFeel::install_colors(c.get(), "ScrollBar.BackgroundColor", "ScrollBar.ForegroundColor");
 
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<ScrollBarUI>(weak_component, &ScrollBarUI::mouse_pressed);
+  this->mouse_wheeled_listener = forward_to_ui<ScrollBarUI>(weak_component, &ScrollBarUI::mouse_wheeled);
+  this->model_listener = forward_to_ui<ScrollBarUI>(weak_component, &ScrollBarUI::model_changed);
   this->scroll_bar->add_listener(this->mouse_pressed_listener);
   this->scroll_bar->add_listener(this->mouse_wheeled_listener);
-  this->model_listener = [this](ChangeEvent &) {
-    this->model_changed();
-  };
   this->scroll_bar->get_model()->add_listener(this->model_listener);
 }
 
@@ -255,7 +256,7 @@ void ScrollBarUI::unregister_drag_observer() {
   }
 }
 
-void ScrollBarUI::model_changed() {
+void ScrollBarUI::model_changed(ChangeEvent &) {
   if (not this->scroll_bar) {
     return;
   }

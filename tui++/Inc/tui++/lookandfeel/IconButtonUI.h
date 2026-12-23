@@ -20,9 +20,9 @@ namespace tui::laf {
 // Enter/Space activation.
 class IconButtonUI: public ComponentUI {
   IconButton *button = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&IconButtonUI::mouse_pressed, this, std::placeholders::_1);
-  MouseClickedListener mouse_clicked_listener = std::bind(&IconButtonUI::mouse_clicked, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> focus_listener = std::bind(&IconButtonUI::focus_changed, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MouseClickedListener mouse_clicked_listener;
+  std::function<void(FocusEvent &)> focus_listener;
 
 public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override;

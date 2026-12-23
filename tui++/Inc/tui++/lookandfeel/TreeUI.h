@@ -28,9 +28,9 @@ class TreeUI: public ComponentUI {
   class KeyForwarder;
 
   Tree *tree = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&TreeUI::mouse_pressed, this, std::placeholders::_1);
-  MouseClickedListener mouse_clicked_listener = std::bind(&TreeUI::mouse_clicked, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> focus_listener = std::bind(&TreeUI::focus_changed, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MouseClickedListener mouse_clicked_listener;
+  std::function<void(FocusEvent &)> focus_listener;
   std::shared_ptr<KeyForwarder> key_forwarder;
   std::weak_ptr<Window> key_window;
 

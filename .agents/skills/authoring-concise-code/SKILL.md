@@ -115,16 +115,19 @@ behind that says what enforces the invariant now.
     key bindings (`InputMap`/`ActionMap`) and listeners, and `uninstall_ui` detaches them. A UI never
     calls another component's UI event handler (`editor_ui->key_pressed(e)`): input reaches a
     component through the framework's dispatch - focus ownership, a component or window listener,
-    or its input maps - and a UI's own handlers are called only by its own forwarder/observer. The
-    component keeps its state, model and layout, not its interaction handlers: a pane-click focus
-    rule or a divider drag lives in `SplitPaneUI`, not `SplitPane`. Behaviour another component
-    needs notification of is attached through the component's event listeners
-    (`add_listener`/`remove_listener`, `ChangeListener`), not a new virtual on an unrelated
-    interface; a model (`*Model`) owns shared state and fires `ChangeEvent`; `Viewport` is the
-    viewport-change source (Swing's `JViewport`); `ScrollPane`/`ScrollBar` keep their Swing
-    responsibilities. Theme values go through `LookAndFeel`/`Theme` and per-component client
-    properties; a window listener follows displayability through
-    `attach_to_window`/`detach_from_window` called from `add_notify`/`remove_notify`.
+    or its input maps - and a UI's own handlers are called only by its own forwarder/observer. A
+    listener installed on a component or its model forwards through the weakly held component
+    (`ComponentUI::forward_to_ui`), never a raw `this`: an event snapshot taken before a live UI
+    reinstall must reach the current delegate, not a destroyed one. The component keeps its state,
+    model and layout, not its interaction handlers: a pane-click focus rule or a divider drag lives
+    in `SplitPaneUI`, not `SplitPane`. Behaviour another component needs notification of is
+    attached through the component's event listeners (`add_listener`/`remove_listener`,
+    `ChangeListener`), not a new virtual on an unrelated interface; a model (`*Model`) owns shared
+    state and fires `ChangeEvent`; `Viewport` is the viewport-change source (Swing's `JViewport`);
+    `ScrollPane`/`ScrollBar` keep their Swing responsibilities. Theme values go through
+    `LookAndFeel`/`Theme` and per-component client properties; a window listener follows
+    displayability through `attach_to_window`/`detach_from_window` called from
+    `add_notify`/`remove_notify`.
 
 17. **A new component carries its theme, the way it carries its look.** A component is not finished
     when it paints. In the same change:

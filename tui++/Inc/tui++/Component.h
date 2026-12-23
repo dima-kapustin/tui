@@ -468,6 +468,12 @@ public:
   // menu item's text, a window's title -- for better readability.
   virtual std::string to_string() const;
 
+  // The installed look-and-feel delegate, untyped; a widget's own get_ui()
+  // narrows it to its delegate class.
+  std::shared_ptr<laf::ComponentUI> get_component_ui() const {
+    return this->ui.value();
+  }
+
   void add(const std::shared_ptr<Component> &component) noexcept (false) {
     add(component, { }, -1);
   }

@@ -209,7 +209,7 @@ void TabbedPaneUI::install_ui(std::shared_ptr<Component> const &c) {
   LookAndFeel::install_colors(c.get(), "TabbedPane.BackgroundColor", "TabbedPane.ForegroundColor");
   LookAndFeel::install(c.get(), "TabAlignment", parse_horizontal_alignment(
       LookAndFeel::get<std::string>(c.get(), "TabbedPane.Tab.Alignment", "CENTER"), HorizontalAlignment::CENTER));
-  this->mouse_pressed_listener = std::bind(&TabbedPaneUI::on_mouse_pressed, this, std::placeholders::_1);
+  this->mouse_pressed_listener = forward_to_ui<TabbedPaneUI>(std::weak_ptr<Component> { c }, &TabbedPaneUI::on_mouse_pressed);
   this->tabbed_pane->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   install_keyboard_actions();
 }

@@ -122,9 +122,7 @@ void SplitPaneUI::install_ui(std::shared_ptr<Component> const &c) {
   LookAndFeel::install(c.get(), "Opaque", true);
   LookAndFeel::install_colors(c.get(), "SplitPane.BackgroundColor", "SplitPane.ForegroundColor");
 
-  this->focus_listener = [this](PropertyChangeEvent &) {
-    this->repaint_pane_frames();
-  };
+  this->focus_listener = forward_to_ui<SplitPaneUI>(std::weak_ptr<Component> { c }, &SplitPaneUI::focus_changed);
   KeyboardFocusManager::single->add_property_change_listener("focusOwner", this->focus_listener);
   this->focus_listening = true;
 
@@ -179,6 +177,9 @@ void SplitPaneUI::install_pane_borders() {
 }
 
 void SplitPaneUI::install_listeners() {
+  auto weak_component = this->split_pane->weak_from_this();
+  this->mouse_pressed_listener = forward_to_ui<SplitPaneUI>(weak_component, &SplitPaneUI::mouse_pressed);
+  this->mouse_released_listener = forward_to_ui<SplitPaneUI>(weak_component, &SplitPaneUI::mouse_released);
   this->split_pane->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->split_pane->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
   this->focus_observer = std::make_shared<FocusObserver>(std::weak_ptr<SplitPane> { std::static_pointer_cast<SplitPane>(this->split_pane->shared_from_this()) });
@@ -196,6 +197,10 @@ void SplitPaneUI::uninstall_listeners() {
   }
   unregister_drag_observer();
   this->dragging = false;
+}
+
+void SplitPaneUI::focus_changed(PropertyChangeEvent &) {
+  this->repaint_pane_frames();
 }
 
 void SplitPaneUI::mouse_pressed(MousePressEvent &e) {

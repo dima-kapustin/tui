@@ -54,6 +54,7 @@ void ListUI::install_ui(std::shared_ptr<Component> const &c) {
   // override either with set_background_color / set_foreground_color.
   c->set_opaque(true);
   LookAndFeel::install_colors(c.get(), "List.BackgroundColor", "List.ForegroundColor");
+  this->mouse_pressed_listener = forward_to_ui<ListUI>(std::weak_ptr<Component> { c }, &ListUI::mouse_pressed);
   this->list->add_listener(this->mouse_pressed_listener);
   attach_to_window();
 }

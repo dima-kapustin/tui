@@ -62,6 +62,7 @@ void test_List();
 void test_ColumnLayout();
 void test_Theme();
 void test_ThemeDocument();
+void test_LiveReinstall();
 void test_TextArea_editing();
 void test_TextAreaErgonomics();
 void test_TextScreen_scroll();
@@ -186,6 +187,7 @@ int main(int argc, char *argv[]) {
   test_ColumnLayout();
   test_Theme();
   test_ThemeDocument();
+  test_LiveReinstall();
   test_TextArea_editing();
   test_TextAreaErgonomics();
   test_TextScreen_scroll();

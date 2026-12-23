@@ -262,6 +262,11 @@ void ButtonUI::update(Graphics &g, std::shared_ptr<const Component> const &c) co
 }
 
 void ButtonUI::install_listeners() {
+  auto weak_component = this->button->weak_from_this();
+  this->mouse_pressed_listener = forward_to_ui<ButtonUI>(weak_component, &ButtonUI::mouse_pressed);
+  this->mouse_released_listener = forward_to_ui<ButtonUI>(weak_component, &ButtonUI::mouse_released);
+  this->mouse_overed_listener = forward_to_ui<ButtonUI>(weak_component, &ButtonUI::mouse_overed);
+  this->focus_listener = forward_to_ui<ButtonUI>(weak_component, &ButtonUI::focus_changed);
   this->button->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->button->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
   this->button->add_listener(this->mouse_overed_listener);

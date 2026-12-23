@@ -35,10 +35,10 @@ protected:
   // -- which fires the action while the button is still armed -- and a
   // pointer that leaves a held button disarms it, so the release over
   // something else does not fire.
-  MousePressedListener mouse_pressed_listener = std::bind(&ButtonUI::mouse_pressed, this, std::placeholders::_1);
-  MousePressedListener mouse_released_listener = std::bind(&ButtonUI::mouse_released, this, std::placeholders::_1);
-  MouseOveredListener mouse_overed_listener = std::bind(&ButtonUI::mouse_overed, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> focus_listener = std::bind(&ButtonUI::focus_changed, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MousePressedListener mouse_released_listener;
+  MouseOveredListener mouse_overed_listener;
+  std::function<void(FocusEvent &)> focus_listener;
 
 public:
   virtual void install_ui(std::shared_ptr<Component> const &c) override;

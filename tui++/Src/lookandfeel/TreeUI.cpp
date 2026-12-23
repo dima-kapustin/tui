@@ -51,6 +51,10 @@ void TreeUI::install_ui(std::shared_ptr<Component> const &c) {
   LookAndFeel::install(c.get(), "Opaque", LookAndFeel::get<bool>("Tree.Opaque", true));
   LookAndFeel::install_colors(c.get(), "Tree.BackgroundColor", "Tree.ForegroundColor");
 
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->mouse_pressed_listener = forward_to_ui<TreeUI>(weak_component, &TreeUI::mouse_pressed);
+  this->mouse_clicked_listener = forward_to_ui<TreeUI>(weak_component, &TreeUI::mouse_clicked);
+  this->focus_listener = forward_to_ui<TreeUI>(weak_component, &TreeUI::focus_changed);
   this->tree->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
   this->tree->add_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
   this->tree->add_listener(this->focus_listener);

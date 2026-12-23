@@ -28,7 +28,7 @@ class SliderUI: public ComponentUI {
   class KeyForwarder;
 
   Slider *slider = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&SliderUI::mouse_pressed, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
   ChangeListener model_listener;
   bool dragging = false;
   std::shared_ptr<DragObserver> drag_observer;
@@ -59,7 +59,7 @@ private:
   void set_value_from_pointer(int x, int y);
   void register_drag_observer();
   void unregister_drag_observer();
-  void model_changed();
+  void model_changed(ChangeEvent &e);
 };
 
 }

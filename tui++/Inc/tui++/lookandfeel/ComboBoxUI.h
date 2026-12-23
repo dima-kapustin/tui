@@ -34,14 +34,14 @@ class ComboBoxUI: public ComponentUI {
   class DismissObserver;
 
   ComboBox *combo = nullptr;
-  MousePressedListener mouse_pressed_listener = std::bind(&ComboBoxUI::mouse_pressed, this, std::placeholders::_1);
-  MousePressedListener drop_down_listener = std::bind(&ComboBoxUI::drop_down_pressed, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> focus_listener = std::bind(&ComboBoxUI::focus_changed, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> editor_focus_listener = std::bind(&ComboBoxUI::editor_focus_changed, this, std::placeholders::_1);
-  ChangeListener editor_listener = std::bind(&ComboBoxUI::editor_changed, this, std::placeholders::_1);
-  MouseMovedListener list_move_listener = std::bind(&ComboBoxUI::list_mouse_moved, this, std::placeholders::_1);
-  ActionListener list_action_listener = std::bind(&ComboBoxUI::list_action, this, std::placeholders::_1);
-  std::function<void(PopupMenuEvent &)> popup_listener = std::bind(&ComboBoxUI::popup_became_invisible, this, std::placeholders::_1);
+  MousePressedListener mouse_pressed_listener;
+  MousePressedListener drop_down_listener;
+  std::function<void(FocusEvent &)> focus_listener;
+  std::function<void(FocusEvent &)> editor_focus_listener;
+  ChangeListener editor_listener;
+  MouseMovedListener list_move_listener;
+  ActionListener list_action_listener;
+  std::function<void(PopupMenuEvent &)> popup_listener;
   std::shared_ptr<KeyForwarder> key_forwarder;
   std::weak_ptr<Window> key_window;
   std::shared_ptr<DismissObserver> dismiss_observer;

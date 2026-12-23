@@ -22,9 +22,9 @@ namespace tui::laf {
 // candidates, completion list, popup and filesystem lookup.
 class PathFieldUI: public TextFieldUI {
   PathField *path_field = nullptr;
-  ActionListener candidate_action_listener = std::bind(&PathFieldUI::candidate_action, this, std::placeholders::_1);
-  ChangeListener change_listener = std::bind(&PathFieldUI::field_changed, this, std::placeholders::_1);
-  std::function<void(FocusEvent &)> completion_focus_listener = std::bind(&PathFieldUI::completion_focus_changed, this, std::placeholders::_1);
+  ActionListener candidate_action_listener;
+  ChangeListener change_listener;
+  std::function<void(FocusEvent &)> completion_focus_listener;
 
 public:
   virtual ~PathFieldUI() override;
