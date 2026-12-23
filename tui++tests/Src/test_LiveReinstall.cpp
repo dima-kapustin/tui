@@ -8,20 +8,24 @@
 #include <tui++/Frame.h>
 #include <tui++/List.h>
 #include <tui++/ListModel.h>
+#include <tui++/MarkdownView.h>
 #include <tui++/Menu.h>
 #include <tui++/MenuBar.h>
 #include <tui++/MenuItem.h>
 #include <tui++/Screen.h>
 #include <tui++/ScrollBar.h>
+#include <tui++/ScrollPane.h>
 #include <tui++/Slider.h>
 #include <tui++/TextArea.h>
 #include <tui++/TextField.h>
 #include <tui++/Tree.h>
+#include <tui++/Viewport.h>
 #include <tui++/tree/DefaultMutableTreeNode.h>
 #include <tui++/tree/DefaultTreeModel.h>
 #include <tui++/tree/TreeSelectionModel.h>
 
 #include <tui++/event/FocusEvent.h>
+#include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
 #include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/terminal/Terminal.h>
@@ -77,6 +81,14 @@ void press(Component &component, int x, int y) {
 
 void press_center(Component &component) {
   press(component, component.get_width() / 2, component.get_height() / 2);
+}
+
+void key(std::shared_ptr<Frame> const &frame, KeyEvent::KeyCode code) {
+  drain();
+  screen.post<KeyEvent>(frame, KeyEvent::KEY_PRESSED, code, InputEvent::NO_MODIFIERS);
+  auto event = screen.get_event_queue().pop();
+  frame->dispatch_event(*event);
+  drain();
 }
 
 }
@@ -222,5 +234,36 @@ void test_LiveReinstall() {
   menu->set_popup_menu_visible(false);
 
   frame->set_visible(false);
+  drain();
+
+  // ---- MarkdownView: the press still sets the context and takes the focus,
+  // and the key forwarder still scrolls after a reinstall ----
+  auto md_frame = make_component<Frame>();
+  md_frame->set_size({ 40, 6 });
+  auto md_pane = make_component<ScrollPane>();
+  md_frame->add(md_pane);
+  auto view = make_component<MarkdownView>();
+  md_pane->set_viewport_view(view);
+  view->set_markdown("alpha\n\nsecond\n\nthird\n\nfourth\n\nfifth\n\nsixth\n\nseventh\n");
+  md_frame->set_visible(true);
+  md_frame->validate();
+  drain();
+
+  std::function<void(MousePressEvent &)> view_reinstall;
+  reinstall_on_first_event(*view, view_reinstall);
+  laf::update_ui_tree(*view);
+  drain();
+  press(*view, 1, 0);
+  CHECK(view->is_focus_owner());
+  CHECK(view->context_text().find("alpha") != std::string::npos);
+
+  laf::update_ui_tree(*view);
+  drain();
+  auto viewport = md_pane->get_viewport();
+  CHECK(viewport and viewport->get_view_position().y == 0);
+  key(md_frame, KeyEvent::VK_DOWN);
+  CHECK(viewport->get_view_position().y > 0);
+
+  md_frame->set_visible(false);
   drain();
 }

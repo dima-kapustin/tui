@@ -4,8 +4,45 @@
 #include <tui++/MarkdownView.h>
 
 #include <tui++/event/KeyEvent.h>
+#include <tui++/lookandfeel/PopupMenuUI.h>
+
+#include <functional>
 
 namespace tui {
+
+namespace laf {
+
+// The menu's rows ask the view for their enablement and label whenever the
+// menu is about to show, so a selection made after the popup was created is
+// reflected in the first paint.
+class MarkdownPopupMenuUI final: public PopupMenuUI {
+  MarkdownPopupMenu *menu = nullptr;
+  std::function<void(PopupMenuEvent &)> popup_listener;
+
+  void popup_event(PopupMenuEvent &e) {
+    if (this->menu and e.id == PopupMenuEvent::BECOMES_VISIBLE) {
+      this->menu->refresh_actions();
+    }
+  }
+
+public:
+  void install_ui(std::shared_ptr<Component> const &c) override {
+    PopupMenuUI::install_ui(c);
+    this->menu = static_cast<MarkdownPopupMenu *>(c.get());
+    this->popup_listener = forward_to_ui<MarkdownPopupMenuUI>(std::weak_ptr<Component> { c }, &MarkdownPopupMenuUI::popup_event);
+    this->menu->add_listener(this->popup_listener);
+  }
+
+  void uninstall_ui(std::shared_ptr<Component> const &c) override {
+    if (this->menu) {
+      this->menu->remove_listener(this->popup_listener);
+    }
+    this->menu = nullptr;
+    PopupMenuUI::uninstall_ui(c);
+  }
+};
+
+}
 
 MarkdownPopupMenu::MarkdownPopupMenu(std::shared_ptr<MarkdownView> const &view) :
     view(view) {
@@ -38,16 +75,10 @@ void MarkdownPopupMenu::init() {
   });
   auto select_all = add_action("Select All", [](MarkdownView const &) { return true; }, [](MarkdownView &view) { view.select_all(); });
   select_all->set_accelerator(KeyStroke { KeyEvent::VK_A, InputEvent::CTRL_DOWN });
+}
 
-  // The rows' enablement is a property of the moment the menu is shown: the
-  // selection Copy would copy may have been made after the popup was created.
-  // BECOMES_VISIBLE fires before the popup window is shown, so the first paint
-  // already has the right rows.
-  add_listener([this](PopupMenuEvent &e) {
-    if (e.id == PopupMenuEvent::BECOMES_VISIBLE) {
-      refresh_actions();
-    }
-  });
+std::shared_ptr<laf::ComponentUI> MarkdownPopupMenu::create_ui() {
+  return std::make_shared<laf::MarkdownPopupMenuUI>();
 }
 
 void MarkdownPopupMenu::refresh_actions() {

@@ -33,6 +33,10 @@
 
 namespace tui {
 
+namespace laf {
+class MarkdownPopupMenuUI;
+}
+
 class MarkdownView;
 
 namespace detail {
@@ -92,11 +96,14 @@ protected:
   friend auto make_component(Args&&...);
 
   virtual void init() override;
+  std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   // Asks the view what it can do right now and publishes the answers to the
   // rows' actions.
   void refresh_actions();
+
+  friend class laf::MarkdownPopupMenuUI;
 };
 
 std::shared_ptr<MarkdownPopupMenu> create_markdown_popup_menu(std::shared_ptr<MarkdownView> const &view);

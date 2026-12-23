@@ -45,8 +45,8 @@ protected:
   // A listener installed on a component or its model resolves the live
   // delegate through the weakly held component, so an event snapshot taken
   // before a UI reinstall reaches the current UI instead of a destroyed one.
-  template<typename UI, typename Event>
-  static std::function<void(Event &)> forward_to_ui(std::weak_ptr<Component> weak_component, void (UI::*handler)(Event &)) {
+  template<typename UI, typename ComponentT, typename Event>
+  static std::function<void(Event &)> forward_to_ui(std::weak_ptr<ComponentT> weak_component, void (UI::*handler)(Event &)) {
     return [weak_component, handler](Event &e) {
       if (auto component = weak_component.lock()) {
         if (auto ui = std::static_pointer_cast<UI>(component->get_component_ui())) {

@@ -33,15 +33,8 @@ class MarkdownViewUI;
 
 class BusyIndicator;
 class Image;
-class KeyEvent;
 class MarkdownView;
 class MarkdownPopupMenu;
-class MarkdownViewDragObserver;
-class MarkdownViewKeyForwarder;
-class MouseClickEvent;
-class MouseMoveEvent;
-class MouseOverEvent;
-class MousePressEvent;
 class ScrollPane;
 class Table;
 class TextMetrics;
@@ -120,9 +113,11 @@ public:
 //     the follow, and scrolling back to the end resumes it. A static document
 //     stays where it is. Call it on the event-dispatch thread; a reader thread
 //     hands chunks to a Timer.
-//   - Painting and the autoscroll policy live in the look-and-feel's
-//     MarkdownViewUI: the view fires a ChangeEvent when the viewport or the
-//     document changes, and the delegate installs a listener for it.
+//   - Painting, the interactions (mouse selection, link hits, hover and the
+//     keyboard selection, scroll and clipboard keys) and the autoscroll policy
+//     live in the look-and-feel's MarkdownViewUI: the view fires a ChangeEvent
+//     when the viewport or the document changes, and the delegate installs
+//     the listeners.
 //   - When the view is the viewport's direct view, only the visible band plus
 //     two viewport pages before and after is materialized into lines, link
 //     hits and images; tables outside that window are removed as children and
@@ -350,6 +345,8 @@ public:
 
   std::string to_string() const override;
 
+  std::shared_ptr<laf::MarkdownViewUI> get_ui() const;
+
   // ---- Scrollable ------------------------------------------------------
 
   Dimension get_preferred_scrollable_viewport_size() const override;
@@ -482,25 +479,6 @@ private:
     Rectangle bounds;
     std::string alt;
   };
-
-  void on_key_pressed(KeyEvent &e);
-  void on_key_typed(KeyEvent &e);
-  // A Ctrl+press on a link activates it; in CLICK mode the press records the
-  // link and the click that follows activates it if no drag occurred. A left
-  // press also anchors a text selection and registers the observer that
-  // receives the drags, because the window dispatcher delivers drags to screen
-  // listeners, not components.
-  void on_mouse_pressed(MousePressEvent &e);
-  void on_mouse_clicked(MouseClickEvent &e);
-  void on_mouse_moved(MouseMoveEvent &e);
-  void on_mouse_exited(MouseOverEvent &e);
-
-  // The drag/release that follow a press, delivered through the screen's
-  // listener because a Component does not receive MOUSE_DRAG itself.
-  void on_mouse_drag(int x, int y);
-  void on_mouse_release();
-  void register_drag_observer();
-  void unregister_drag_observer();
 
   // The snapped point of a click or drag: the line's top and a character
   // boundary, clamped to the document. A point in a gap selects the nearest
@@ -658,8 +636,6 @@ private:
   Rectangle visible_rect() const;
   std::shared_ptr<ScrollPane> find_scroll_pane() const;
 
-  std::shared_ptr<MarkdownViewKeyForwarder> key_forwarder;
-
   // The width and metrics the current block records were measured at;
   // invalid values force a full re-measure.
   int layout_width = -1;
@@ -729,8 +705,7 @@ private:
 
   // The text selection, in document coordinates. A left press anchors it; a
   // drag or a Shift+key extends it. Drags are delivered to a screen listener
-  // (see MarkdownViewDragObserver), which is registered only while a press is
-  // live.
+  // owned by the look-and-feel delegate, registered only while a press is live.
   SelectionPoint selection_anchor;
   SelectionPoint selection_caret;
   bool selection_dragged = false;
@@ -739,12 +714,9 @@ private:
   // trigger opens the menu there when it was set.
   SelectionPoint context_point;
   bool context_point_set = false;
-  std::shared_ptr<MarkdownViewDragObserver> drag_observer;
 
   friend class DetailsOpenEvent;
   friend class MarkdownPopupMenu;
-  friend class MarkdownViewDragObserver;
-  friend class MarkdownViewKeyForwarder;
   friend struct MarkdownViewLayout;
   friend class laf::MarkdownViewUI;
 

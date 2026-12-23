@@ -3,10 +3,14 @@
 #include <tui++/Border.h>
 #include <tui++/Graphics.h>
 #include <tui++/Insets.h>
+#include <tui++/KeyboardFocusManager.h>
 #include <tui++/MarkdownView.h>
+#include <tui++/Screen.h>
 #include <tui++/Viewport.h>
+#include <tui++/Window.h>
 
 #include <tui++/border/LineBorder.h>
+#include <tui++/event/EventListener.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/lookandfeel/SyntaxStyle.h>
 
@@ -15,6 +19,7 @@
 #include <cctype>
 #include <cstddef>
 #include <functional>
+#include <limits>
 
 namespace tui::laf {
 
@@ -32,14 +37,99 @@ std::string upper_case(std::string_view text) {
 
 }
 
+// The framework dispatches keys to windows, not to the focus owner, so the
+// view registers a forwarder on its owning window while it is displayable.
+class MarkdownViewUI::KeyForwarder final: public EventListener<KeyEvent> {
+  std::weak_ptr<MarkdownView> view;
+
+public:
+  explicit KeyForwarder(std::weak_ptr<MarkdownView> const &view) :
+      view(view) {
+  }
+
+  void key_pressed(KeyEvent &e) override {
+    if (e.consumed) {
+      return;
+    }
+    auto view = this->view.lock();
+    if (view and KeyboardFocusManager::single->get_focus_owner() == view) {
+      if (auto ui = view->get_ui()) {
+        ui->key_pressed(e);
+      }
+    }
+  }
+
+  void key_typed(KeyEvent &e) override {
+    if (e.consumed) {
+      return;
+    }
+    auto view = this->view.lock();
+    if (view and KeyboardFocusManager::single->get_focus_owner() == view) {
+      if (auto ui = view->get_ui()) {
+        ui->key_typed(e);
+      }
+    }
+  }
+};
+
+// A Component does not receive MOUSE_DRAG itself: the window dispatcher
+// retargets drags to the press target for screen listeners. The view follows
+// the text components' pattern and registers this observer for the duration
+// of one press.
+class MarkdownViewUI::DragObserver final: public EventListener<Event>, public std::enable_shared_from_this<DragObserver> {
+  std::weak_ptr<MarkdownView> view;
+
+public:
+  explicit DragObserver(std::weak_ptr<MarkdownView> const &view) :
+      view(view) {
+  }
+
+  void event_dispatched(Event &e) override {
+    auto view = this->view.lock();
+    if (not view) {
+      screen.remove_listener(shared_from_this());
+      return;
+    }
+    auto ui = view->get_ui();
+    if (not ui) {
+      return;
+    }
+    if (std::dynamic_pointer_cast<Component>(e.source) != view) {
+      return;
+    }
+    if (e.id == MouseDragEvent::MOUSE_DRAGGED) {
+      auto &mouse = static_cast<MouseDragEvent &>(e);
+      ui->mouse_drag(mouse.x, mouse.y);
+    } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+      ui->mouse_release();
+    }
+  }
+};
+
+MarkdownViewUI::~MarkdownViewUI() {
+  detach_from_window();
+  unregister_drag_observer();
+}
+
 void MarkdownViewUI::install_ui(std::shared_ptr<Component> const &c) {
   this->view = static_cast<MarkdownView *>(c.get());
   // A theme nests the tables the view paints under MarkdownView { Table {
   // ... } }; the view's own keys keep their names through the stripped
   // scope lookup.
   c->set_client_property(LookAndFeel::SCOPE_PROPERTY, std::string("MarkdownView"));
-  this->change_listener = forward_to_ui<MarkdownViewUI>(std::weak_ptr<Component> { c }, &MarkdownViewUI::state_changed);
+  auto weak_component = std::weak_ptr<Component> { c };
+  this->change_listener = forward_to_ui<MarkdownViewUI>(weak_component, &MarkdownViewUI::state_changed);
+  this->mouse_pressed_listener = forward_to_ui<MarkdownViewUI>(weak_component, &MarkdownViewUI::mouse_pressed);
+  this->mouse_released_listener = forward_to_ui<MarkdownViewUI>(weak_component, &MarkdownViewUI::mouse_released);
+  this->mouse_clicked_listener = forward_to_ui<MarkdownViewUI>(weak_component, &MarkdownViewUI::mouse_clicked);
+  this->mouse_moved_listener = forward_to_ui<MarkdownViewUI>(weak_component, &MarkdownViewUI::mouse_moved);
+  this->mouse_overed_listener = forward_to_ui<MarkdownViewUI>(weak_component, &MarkdownViewUI::mouse_overed);
   this->view->add_listener(this->change_listener);
+  this->view->add_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
+  this->view->add_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
+  this->view->add_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
+  this->view->add_listener(this->mouse_moved_listener);
+  this->view->add_listener(this->mouse_overed_listener);
   if (auto viewport = this->view->get_viewport()) {
     this->last_position = std::max(0, viewport->get_view_position().y);
     this->has_last_position = true;
@@ -47,14 +137,49 @@ void MarkdownViewUI::install_ui(std::shared_ptr<Component> const &c) {
   this->auto_scroll_was_on = this->view->auto_scroll;
   LookAndFeel::install(c.get(), "Opaque", true);
   LookAndFeel::install_colors(c.get(), "MarkdownView.BackgroundColor", "MarkdownView.ForegroundColor");
+  attach_to_window();
 }
 
 void MarkdownViewUI::uninstall_ui(std::shared_ptr<Component> const &) {
+  detach_from_window();
+  unregister_drag_observer();
   if (this->view) {
+    this->view->remove_listener(this->mouse_overed_listener);
+    this->view->remove_listener(this->mouse_moved_listener);
+    this->view->remove_listener(MouseClickEvent::MOUSE_CLICKED, this->mouse_clicked_listener);
+    this->view->remove_listener(MousePressEvent::MOUSE_RELEASED, this->mouse_released_listener);
+    this->view->remove_listener(MousePressEvent::MOUSE_PRESSED, this->mouse_pressed_listener);
     this->view->remove_listener(this->change_listener);
   }
   this->view = nullptr;
   this->change_listener = { };
+}
+
+void MarkdownViewUI::attach_to_window() {
+  if (not this->view) {
+    return;
+  }
+  auto window = this->view->get_containing_window();
+  if (not window) {
+    return;
+  }
+  if (this->key_forwarder and this->key_window.lock() == window) {
+    return;
+  }
+  detach_from_window();
+  this->key_forwarder = std::make_shared<KeyForwarder>(std::static_pointer_cast<MarkdownView>(this->view->shared_from_this()));
+  this->key_window = window;
+  window->add_listener(this->key_forwarder);
+}
+
+void MarkdownViewUI::detach_from_window() {
+  if (this->key_forwarder) {
+    if (auto window = this->key_window.lock()) {
+      window->remove_listener(this->key_forwarder);
+    }
+    this->key_forwarder.reset();
+  }
+  this->key_window.reset();
 }
 
 void MarkdownViewUI::paint(Graphics &g, std::shared_ptr<const Component> const &c) const {
@@ -389,6 +514,266 @@ void MarkdownViewUI::follow_tail() {
 
 void MarkdownViewUI::stop_following() {
   this->view->auto_scroll_active = false;
+}
+
+void MarkdownViewUI::key_pressed(KeyEvent &e) {
+  if (not this->view) {
+    return;
+  }
+  auto &view = *this->view;
+  auto viewport = view.get_viewport();
+  if (not viewport or view.maximized_block) {
+    return;
+  }
+  auto position = viewport->get_view_position();
+  auto visible = Rectangle { position.x, position.y, viewport->get_width(), viewport->get_height() };
+  auto step = std::max(1, view.line_height());
+  auto page = view.get_scrollable_block_increment(visible, Orientation::VERTICAL);
+  auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
+  auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
+  auto code = e.get_key_code();
+  if (ctrl and code == KeyEvent::VK_A) {
+    view.select_all();
+    e.consume();
+    return;
+  }
+  if (ctrl and (code == KeyEvent::VK_C or code == KeyEvent::VK_INSERT)) {
+    view.copy();
+    e.consume();
+    return;
+  }
+  if (shift) {
+    auto point = view.selection_caret;
+    if (not view.has_selection()) {
+      point = view.selection_point_at(visible.x, visible.y);
+      view.selection_anchor = point;
+    }
+    auto handled = true;
+    switch (code) {
+      case KeyEvent::VK_UP:
+        point.y -= step;
+        break;
+      case KeyEvent::VK_DOWN:
+        point.y += step;
+        break;
+      case KeyEvent::VK_PAGE_UP:
+        point.y -= page;
+        break;
+      case KeyEvent::VK_PAGE_DOWN:
+        point.y += page;
+        break;
+      case KeyEvent::VK_HOME:
+        point.x = 0;
+        break;
+      case KeyEvent::VK_END:
+        point.x = std::numeric_limits<int>::max();
+        break;
+      case KeyEvent::VK_LEFT:
+        point = view.selection_point_at(std::max(0, std::min(point.x, std::max(0, view.get_width() - 1)) - view.cell_width()), point.y);
+        break;
+      case KeyEvent::VK_RIGHT:
+        point = view.selection_point_at(std::min(std::max(0, view.get_width() - 1), point.x + view.cell_width()), point.y);
+        break;
+      default:
+        handled = false;
+        break;
+    }
+    if (handled) {
+      if (point.y > view.document_height) {
+        view.ensure_measured_below(point.y + step, std::max(1, viewport->get_height()));
+      }
+      point.y = std::clamp(point.y, 0, std::max(0, view.document_height - step));
+      view.set_selection(view.selection_anchor, point);
+      view.scroll_selection_to_visible();
+      e.consume();
+      return;
+    }
+  }
+
+  // The rows below the lazy measure frontier are not part of the content size
+  // yet; measure them before the viewport clamps the new position.
+  auto page_height = std::max(1, viewport->get_height());
+  auto ensure_scroll_target = [&](int target_y) {
+    view.ensure_measured_below(target_y, page_height);
+  };
+
+  switch (e.get_key_code()) {
+    case KeyEvent::VK_UP:
+      viewport->set_view_position(position.x, position.y - step);
+      break;
+    case KeyEvent::VK_DOWN:
+      ensure_scroll_target(position.y + step);
+      viewport->set_view_position(position.x, position.y + step);
+      break;
+    case KeyEvent::VK_PAGE_UP:
+      viewport->set_view_position(position.x, position.y - page);
+      break;
+    case KeyEvent::VK_PAGE_DOWN:
+      ensure_scroll_target(position.y + page);
+      viewport->set_view_position(position.x, position.y + page);
+      break;
+    case KeyEvent::VK_HOME:
+      viewport->set_view_position(position.x, 0);
+      break;
+    case KeyEvent::VK_END:
+      // The end is only known after measuring every block; like Ctrl+End in
+      // a text area, the explicit jump pays for the full scan. The jump alone
+      // does not opt in to following the tail.
+      view.measure_all();
+      view.refresh_view_size();
+      viewport->set_view_position(position.x, viewport->get_view_size().height);
+      break;
+    default:
+      return;
+  }
+  e.consume();
+}
+
+void MarkdownViewUI::key_typed(KeyEvent &e) {
+  if (not this->view) {
+    return;
+  }
+  switch (e.get_key_char().get_code()) {
+    case 0x01:
+      this->view->select_all();
+      e.consume();
+      break;
+    case 0x03:
+      this->view->copy();
+      e.consume();
+      break;
+    default:
+      break;
+  }
+}
+
+void MarkdownViewUI::mouse_pressed(MousePressEvent &e) {
+  if (not this->view or e.id != MousePressEvent::MOUSE_PRESSED) {
+    return;
+  }
+  auto &view = *this->view;
+  // The last press is where the keyboard popup trigger opens and where Select
+  // Block and the context accessors look; the point is kept raw so link and
+  // table hit-testing see the exact pointer cell. The popup trigger itself
+  // leaves the selection alone (the menu opens after this handler runs).
+  auto point = view.selection_point_at(e.x, e.y);
+  view.context_point = { e.x, e.y };
+  view.context_point_set = true;
+  if (e.is_popup_trigger) {
+    return;
+  }
+  if (e.button != MouseEvent::LEFT_BUTTON) {
+    return;
+  }
+  auto shift = bool(e.modifiers & InputEvent::SHIFT_DOWN);
+  auto ctrl = bool(e.modifiers & InputEvent::CTRL_DOWN);
+  view.selection_dragged = false;
+  view.link_press = false;
+  if (ctrl and view.activate_link(e.x, e.y)) {
+    // The link owns the Ctrl+click; the caret and the selection stay where
+    // they were.
+    view.request_focus(FocusEvent::Cause::ACTIVATION);
+    e.consume();
+    return;
+  }
+  auto const on_link = not view.find_link(e.x, e.y).empty();
+  if (not ctrl and not shift) {
+    if (view.link_activation == MarkdownView::LinkActivation::CLICK and on_link) {
+      view.link_press = true;
+    } else if (auto *block = view.toggle_at(e.x, e.y)) {
+      view.request_focus(FocusEvent::Cause::ACTIVATION);
+      view.set_collapsed(*block, not view.is_collapsed(*block));
+      e.consume();
+      return;
+    }
+  }
+  if (shift) {
+    view.set_selection(view.has_selection() ? view.selection_anchor : view.selection_caret, point);
+  } else {
+    view.set_selection(point, point);
+  }
+  this->register_drag_observer();
+  view.request_focus(FocusEvent::Cause::ACTIVATION);
+  e.consume();
+}
+
+void MarkdownViewUI::mouse_released(MousePressEvent &) {
+  this->mouse_release();
+}
+
+void MarkdownViewUI::mouse_clicked(MouseClickEvent &e) {
+  if (not this->view) {
+    return;
+  }
+  auto &view = *this->view;
+  view.request_focus(FocusEvent::Cause::ACTIVATION);
+  auto const pressed_on_link = view.link_press;
+  view.link_press = false;
+  if (view.selection_dragged) {
+    // The gesture was a selection drag; its release must not open a link the
+    // pointer happened to cross.
+    view.selection_dragged = false;
+    e.consume();
+    return;
+  }
+  if (view.link_activation == MarkdownView::LinkActivation::CLICK and pressed_on_link and
+      e.button == MouseEvent::LEFT_BUTTON and view.activate_link(e.x, e.y)) {
+    e.consume();
+    return;
+  }
+  // Ctrl+press already ran the link; a plain click is the selection gesture
+  // unless CLICK mode consumed it above.
+}
+
+void MarkdownViewUI::mouse_moved(MouseMoveEvent &e) {
+  if (this->view) {
+    this->view->set_hovered_link(this->view->find_link(e.x, e.y));
+  }
+}
+
+void MarkdownViewUI::mouse_overed(MouseOverEvent &e) {
+  if (this->view and e.type() == MouseOverEvent::MOUSE_EXITED) {
+    this->view->set_hovered_link({ });
+  }
+}
+
+void MarkdownViewUI::mouse_drag(int x, int y) {
+  if (not this->view or not this->drag_observer) {
+    return;
+  }
+  auto &view = *this->view;
+  view.selection_dragged = true;
+  view.link_press = false;
+  // A drag past the viewport edge scrolls one line per event; the next event's
+  // local y is already the new content position.
+  if (auto viewport = view.get_viewport()) {
+    auto position = viewport->get_view_position();
+    auto page = std::max(1, viewport->get_height());
+    if (y < position.y or y >= position.y + page) {
+      auto target = y < position.y ? position.y - view.line_height() : position.y + view.line_height();
+      view.ensure_measured_below(target, page);
+      viewport->set_view_position(position.x, std::max(0, target));
+    }
+  }
+  view.set_selection(view.selection_anchor, view.selection_point_at(x, y));
+}
+
+void MarkdownViewUI::mouse_release() {
+  this->unregister_drag_observer();
+}
+
+void MarkdownViewUI::register_drag_observer() {
+  if (not this->drag_observer and this->view) {
+    this->drag_observer = std::make_shared<DragObserver>(std::static_pointer_cast<MarkdownView>(this->view->shared_from_this()));
+    screen.add_listener(EventType::MOUSE_DRAG | EventType::MOUSE_PRESS, this->drag_observer);
+  }
+}
+
+void MarkdownViewUI::unregister_drag_observer() {
+  if (this->drag_observer) {
+    screen.remove_listener(this->drag_observer);
+    this->drag_observer.reset();
+  }
 }
 
 }
