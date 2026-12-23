@@ -13,35 +13,22 @@
 #include <tui++/Component.h>
 #include <tui++/Orientation.h>
 
+#include <memory>
+
 namespace tui {
 
 namespace laf {
 class ScrollBarUI;
 }
 
-// Observes screen-level drag events while a scroll bar thumb is dragged (see
-// ScrollBar.cpp); declared here so ScrollBar can grant it access.
-class ScrollBarDragObserver;
-
 class ScrollBar: public Component {
   using base = Component;
-
-public:
-  enum class DragMode {
-    NONE,
-    ARROW_DEC, // the "up/left" arrow
-    ARROW_INC, // the "down/right" arrow
-    THUMB,
-    TRACK_DEC,
-    TRACK_INC
-  };
 
 public:
   // Orientation and how far one unit/block step scrolls. The model holds the
   // value in [minimum, maximum - extent].
   ScrollBar(Orientation orientation);
 
-  friend class ScrollBarDragObserver;
   friend class laf::ScrollBarUI;
 
   template<typename T, typename ... Args>
@@ -87,21 +74,23 @@ public:
   }
 
 protected:
-  // Called by make_component once the bar is owned by a shared pointer:
-  // listeners are registered here (add_listener needs shared ownership to
-  // reach the containing window).
+  // Called by make_component once the bar is owned by a shared pointer: the
+  // window is told to forward drags to the look-and-feel's observer.
   void init() override;
 
   virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
-  void on_press(int x, int y);
-  void on_drag(int x, int y);
-  void on_release();
-  void on_wheel(int rotation);
-  // The drag mode at (x, y); when the thumb is hit, `grab_offset` receives
-  // the pointer's offset inside the thumb.
-  DragMode hit_test(int x, int y, int &grab_offset) const;
+  // The track and thumb geometry in screen units: the track between the arrow
+  // cells, the thumb length (at least one cell) and its origin inside the
+  // track, and the scrollable range.
+  struct BarGeometry {
+    int span;
+    int thumb_len;
+    int thumb_origin;
+    int range;
+  };
+  BarGeometry get_bar_geometry() const;
 
   // The screen's cell box in its own units (1x1 on the text screen, the glyph
   // box in pixels on the graphic screen): one arrow at each end and a thumb
@@ -109,27 +98,10 @@ private:
   int cell_width() const;
   int cell_height() const;
 
-  // While the thumb is dragged the bar observes MOUSE_DRAG / MOUSE_RELEASED
-  // events on the screen: the dispatcher retargets drags to the component
-  // that received the press, but components dispatch drags only to screen
-  // listeners (see WindowMouseEventDispatcher), not to local listeners.
-  void register_drag_observer();
-  void unregister_drag_observer();
-
   std::shared_ptr<DefaultBoundedRangeModel> model = std::make_shared<DefaultBoundedRangeModel>();
   Orientation orientation;
   int unit_increment = 1;
   int block_increment = 10;
-
-  // The thumb rect as it was last painted (local coordinates): the model
-  // listener damages this and the new thumb rect, so a value/range change
-  // repaints only the thumb instead of the whole bar. The UI updates it while
-  // painting, so a const paint can write it.
-  mutable Rectangle last_thumb_rect { };
-
-  DragMode drag_mode = DragMode::NONE;
-  int grab_offset = 0; // drag anchor: pointer offset inside the thumb
-  std::shared_ptr<EventListener<Event>> drag_observer;
 };
 
 }

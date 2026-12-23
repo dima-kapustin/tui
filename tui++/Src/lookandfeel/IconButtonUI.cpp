@@ -1,11 +1,47 @@
 #include <tui++/lookandfeel/IconButtonUI.h>
 
+#include <tui++/ActionMap.h>
+#include <tui++/Component.h>
 #include <tui++/Graphics.h>
 #include <tui++/IconButton.h>
+#include <tui++/InputMap.h>
+#include <tui++/KeyStroke.h>
 #include <tui++/Screen.h>
 #include <tui++/TextMetrics.h>
+#include <tui++/event/ActionEvent.h>
+#include <tui++/event/KeyEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
 
 namespace tui::laf {
+
+void IconButtonUI::install_ui(std::shared_ptr<Component> const &c) {
+  this->button = static_cast<IconButton*>(c.get());
+  this->button->add_listener(this->mouse_pressed_listener);
+  this->button->add_listener(this->mouse_clicked_listener);
+  this->button->add_listener(this->focus_listener);
+
+  auto action_map = std::make_shared<ActionMap>();
+  action_map->emplace("activate", [this](ActionEvent &) {
+    this->button->activate();
+  });
+  LookAndFeel::replace_action_map(this->button, action_map);
+
+  auto input_map = std::make_shared<InputMap>();
+  input_map->emplace(KeyStroke(KeyEvent::VK_ENTER, InputEvent::NO_MODIFIERS), "activate");
+  input_map->emplace(KeyStroke(KeyEvent::VK_SPACE, InputEvent::NO_MODIFIERS), "activate");
+  LookAndFeel::replace_input_map(this->button, Component::WHEN_FOCUSED, input_map);
+}
+
+void IconButtonUI::uninstall_ui(std::shared_ptr<Component> const &) {
+  if (this->button) {
+    this->button->remove_listener(this->mouse_pressed_listener);
+    this->button->remove_listener(this->mouse_clicked_listener);
+    this->button->remove_listener(this->focus_listener);
+    LookAndFeel::replace_action_map(this->button, nullptr);
+    LookAndFeel::replace_input_map(this->button, Component::WHEN_FOCUSED, nullptr);
+  }
+  this->button = nullptr;
+}
 
 std::optional<Dimension> IconButtonUI::get_preferred_size(std::shared_ptr<const Component> const &c) const {
   auto const &button = static_cast<IconButton const &>(*c);
@@ -29,6 +65,62 @@ void IconButtonUI::paint(Graphics &g, std::shared_ptr<const Component> const &c)
     g.set_foreground_color(foreground);
   }
   g.draw_string(button.glyph, 0, 0);
+}
+
+void IconButtonUI::mouse_pressed(MousePressEvent &e) {
+  auto *button = this->button;
+  if (not button or e.button != MouseEvent::LEFT_BUTTON) {
+    return;
+  }
+  if (e.id == MousePressEvent::MOUSE_PRESSED) {
+    if (not button->is_enabled()) {
+      return;
+    }
+    button->pressed = true;
+    button->request_focus(FocusEvent::Cause::MOUSE_EVENT);
+    if (button->gesture_handler) {
+      button->request_mouse_capture();
+    }
+    button->repaint();
+    e.consume();
+    if (button->gesture_handler) {
+      auto handler = button->gesture_handler;
+      handler(IconButton::GestureInfo { IconButton::Gesture::PRESSED, 0 });
+    }
+  } else if (e.id == MousePressEvent::MOUSE_RELEASED) {
+    auto const was_pressed = button->pressed;
+    button->pressed = false;
+    if (was_pressed) {
+      button->release_mouse_capture();
+    }
+    button->repaint();
+    if (was_pressed and button->gesture_handler) {
+      auto handler = button->gesture_handler;
+      handler(IconButton::GestureInfo { IconButton::Gesture::RELEASED, 0 });
+    }
+  }
+}
+
+void IconButtonUI::mouse_clicked(MouseClickEvent &e) {
+  auto *button = this->button;
+  if (not button) {
+    return;
+  }
+  button->pressed = false;
+  button->release_mouse_capture();
+  button->repaint();
+  if (button->gesture_handler) {
+    auto handler = button->gesture_handler;
+    handler(IconButton::GestureInfo { IconButton::Gesture::CLICKED, e.click_count });
+  }
+  e.consume();
+  button->activate();
+}
+
+void IconButtonUI::focus_changed(FocusEvent &) {
+  if (this->button) {
+    this->button->repaint();
+  }
 }
 
 }

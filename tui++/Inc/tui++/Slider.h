@@ -8,16 +8,9 @@
 
 namespace tui {
 
-class KeyEvent;
-
 namespace laf {
 class SliderUI;
 }
-
-// Observes screen-level drag events while the slider's thumb is dragged (see
-// Slider.cpp); declared here so Slider can grant it access.
-class SliderDragObserver;
-class SliderKeyForwarder;
 
 // A slider: the model's value on a track with a one-cell thumb, horizontal or
 // vertical. A press on the track moves the thumb to the pointer and drags it;
@@ -30,8 +23,6 @@ class Slider: public Component {
 public:
   explicit Slider(int minimum = 0, int maximum = 100);
 
-  friend class SliderDragObserver;
-  friend class SliderKeyForwarder;
   friend class laf::SliderUI;
 
   std::shared_ptr<laf::SliderUI> get_ui() const;
@@ -70,23 +61,12 @@ protected:
   friend auto make_component(Args&&...);
 
 private:
-  void set_value_from_pointer(int x, int y);
-  void on_press(int x, int y);
-  void on_drag(int x, int y);
-  void on_release();
-  void on_key_pressed(KeyEvent &e);
-  void register_drag_observer();
-  void unregister_drag_observer();
   int cell_width() const;
   int cell_height() const;
   void update_preferred_size();
 
   std::shared_ptr<DefaultBoundedRangeModel> model = std::make_shared<DefaultBoundedRangeModel>();
   Orientation axis = Orientation::HORIZONTAL;
-  bool dragging = false;
-  std::shared_ptr<EventListener<Event>> drag_observer;
-  std::shared_ptr<EventListener<KeyEvent>> key_forwarder;
-  mutable Rectangle last_thumb_rect { };
 };
 
 }

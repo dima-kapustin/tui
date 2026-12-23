@@ -22,9 +22,6 @@
 
 #include <tui++/event/ActionEvent.h>
 #include <tui++/event/ChangeEvent.h>
-#include <tui++/event/FocusEvent.h>
-#include <tui++/event/KeyEvent.h>
-#include <tui++/event/MouseEvent.h>
 
 #include <cstddef>
 #include <memory>
@@ -38,11 +35,6 @@ class ListUI;
 
 class Viewport;
 
-// The list receives keys through this forwarder (see List.cpp): it is
-// registered on the list's owning window and forwards to the list while the
-// list is the keyboard focus owner.
-class ListKeyForwarder;
-
 class List: public ComponentExtension<Component, ActionEvent>, public Scrollable {
   using base = ComponentExtension<Component, ActionEvent>;
 
@@ -52,13 +44,6 @@ class List: public ComponentExtension<Component, ActionEvent>, public Scrollable
 
   ChangeListener model_listener;
   ChangeListener selection_listener;
-
-  std::shared_ptr<ListKeyForwarder> key_forwarder;
-
-  // The row under the press and the press's modifiers: the release over the
-  // same row fires the ActionEvent with them.
-  std::optional<size_t> pressed_index;
-  InputEvent::Modifiers pressed_modifiers = InputEvent::NO_MODIFIERS;
 
 public:
   std::shared_ptr<laf::ListUI> get_ui() const;
@@ -141,12 +126,10 @@ protected:
   friend auto make_component(Args&&...);
 
 private:
-  friend class ListKeyForwarder;
+  friend class laf::ListUI;
 
   void model_changed();
   void selection_changed();
-  void on_mouse_pressed(MousePressEvent &e);
-  void on_key_pressed(KeyEvent &e);
 
   int row_height() const;
   int cell_width() const;

@@ -40,12 +40,12 @@ public:
   // only takes the focus.
   void set_action(std::function<void()> action);
 
-  // Observes the left-button mouse gesture from the button's own listener: a
-  // press and release pair while enabled, then a click carrying the terminal's
-  // click_count (2 for a double click). While a handler is set the button
-  // takes mouse capture on press and releases it on release, so a release
-  // outside the button still arrives. CLICKED runs before the action; the
-  // action still runs for every click and focused Enter/Space.
+  // Observes the left-button mouse gesture: a press and release pair while
+  // enabled, then a click carrying the terminal's click_count (2 for a double
+  // click). While a handler is set the button takes mouse capture on press and
+  // releases it on release, so a release outside the button still arrives.
+  // CLICKED runs before the action; the action still runs for every click and
+  // focused Enter/Space.
   void set_gesture_handler(std::function<void(GestureInfo const &)> handler);
 
 protected:

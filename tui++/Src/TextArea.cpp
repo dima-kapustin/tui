@@ -92,7 +92,7 @@ public:
 
 // Drags (and the release that ends them) are retargeted to the component that
 // received the press, but a Component dispatches them only to screen
-// listeners; see WindowMouseEventDispatcher and ScrollBarDragObserver. This
+// listeners; see WindowMouseEventDispatcher and ScrollBarUI. This
 // observer is registered on the screen while the left button is down on the
 // area and translates nothing: the dispatcher already delivers drag
 // coordinates in the press target's (the area's) local space. Defined outside
