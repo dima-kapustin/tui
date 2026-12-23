@@ -3,7 +3,8 @@
 #include <tui++/Screen.h>
 #include <tui++/audio/AudioFormat.h>
 #include <tui++/audio/AudioPlayer.h>
-#include <tui++/event/KeyEvent.h>
+#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/video/VideoViewUI.h>
 
 #include <algorithm>
 #include <array>
@@ -482,6 +483,10 @@ VideoView::~VideoView() {
   release_decoding();
 }
 
+std::shared_ptr<laf::ComponentUI> VideoView::create_ui() {
+  return laf::LookAndFeel::create_ui(this);
+}
+
 bool VideoView::open(std::string const &path) {
   close();
 #if defined(TUI_ENABLE_VIDEO) and TUI_ENABLE_VIDEO
@@ -793,30 +798,6 @@ bool VideoView::is_looping() const {
 #else
   return false;
 #endif
-}
-
-void VideoView::on_key_pressed(KeyEvent &e) {
-  switch (e.get_key_code()) {
-  case KeyEvent::VK_SPACE:
-    toggle_pause();
-    break;
-  case KeyEvent::VK_LEFT:
-    seek(get_position() - 5);
-    break;
-  case KeyEvent::VK_RIGHT:
-    seek(get_position() + 5);
-    break;
-  case KeyEvent::VK_HOME:
-    seek(0);
-    break;
-  case KeyEvent::VK_L:
-    set_looping(not is_looping());
-    break;
-  default:
-    base::on_key_pressed(e);
-    return;
-  }
-  e.consume();
 }
 
 }

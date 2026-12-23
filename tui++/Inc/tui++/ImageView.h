@@ -7,8 +7,9 @@
 
 namespace tui {
 
-class KeyEvent;
-class ImageViewKeyForwarder;
+namespace laf {
+class ImageViewUI;
+}
 
 // Shows one decoded image scaled to fit its bounds and centered. The arrow
 // keys pan, `+`/`-` zoom and `0` returns to the fit. The image is drawn through
@@ -19,6 +20,8 @@ class ImageView: public Component {
 
 public:
   ImageView();
+
+  std::shared_ptr<laf::ImageViewUI> get_ui() const;
 
   void set_image(std::shared_ptr<Image const> image);
 
@@ -42,19 +45,15 @@ public:
   void fit();
   void pan_by(int dx, int dy);
 
-  virtual void paint(Graphics &g) override;
-
 protected:
   void add_notify() override;
   void remove_notify() override;
 
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
+
   // The image rectangle in this view's units, centered and shifted by the pan
   // offset; empty without an image or without space.
   Rectangle get_image_bounds() const;
-
-  // Handles the navigation keys; a subclass adds its own keys and leaves the
-  // rest to this.
-  virtual void on_key_pressed(KeyEvent &e);
 
   std::shared_ptr<Image const> image;
   ImageScale image_scale = ImageScale::FIT;
@@ -62,9 +61,7 @@ protected:
   Point pan_offset { };
 
 private:
-  std::shared_ptr<ImageViewKeyForwarder> key_forwarder;
-
-  friend class ImageViewKeyForwarder;
+  friend class laf::ImageViewUI;
 };
 
 }

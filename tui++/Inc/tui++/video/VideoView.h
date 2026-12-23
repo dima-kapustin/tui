@@ -8,8 +8,6 @@
 
 namespace tui {
 
-class KeyEvent;
-
 // Plays a video file into an ImageView, decoding on a worker thread through
 // the FFmpeg libraries. The view shows the latest frame; the worker paces
 // frames by their presentation time and drops a frame more than 300 ms late.
@@ -18,8 +16,6 @@ class KeyEvent;
 // flushed with the picture from the same timestamps. A file without audio, or
 // a device that cannot open, plays silently on the same clock.
 class VideoView: public ImageView {
-  using base = ImageView;
-
 public:
   enum class State {
     CLOSED,
@@ -55,7 +51,7 @@ public:
   bool is_looping() const;
 
 protected:
-  void on_key_pressed(KeyEvent &e) override;
+  virtual std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 private:
   // Stops and joins the decoder, closes the player and frees the FFmpeg

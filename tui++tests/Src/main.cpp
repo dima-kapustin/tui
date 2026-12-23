@@ -124,6 +124,7 @@ void test_Window();
 void test_TextLayout();
 void test_Hyperlink();
 void test_Image();
+void test_ImageView();
 void test_TextImageEncoder();
 void test_TextMetrics();
 void test_Markdown();
@@ -249,6 +250,7 @@ int main(int argc, char *argv[]) {
   test_TextLayout();
   test_Hyperlink();
   test_Image();
+  test_ImageView();
   test_TextImageEncoder();
   test_TextMetrics();
   test_Markdown();

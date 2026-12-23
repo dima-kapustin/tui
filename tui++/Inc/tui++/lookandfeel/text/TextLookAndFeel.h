@@ -34,6 +34,8 @@
 #include <tui++/lookandfeel/TreeUI.h>
 #include <tui++/lookandfeel/MarkdownViewUI.h>
 #include <tui++/graph/GraphViewUI.h>
+#include <tui++/lookandfeel/ImageViewUI.h>
+#include <tui++/video/VideoViewUI.h>
 
 #include <tui++/lookandfeel/MenuUI.h>
 #include <tui++/lookandfeel/MenuBarUI.h>
@@ -138,6 +140,14 @@ public:
 
   virtual std::shared_ptr<GraphViewUI> create_graph_view_ui(GraphView *c) override {
     return std::make_shared<GraphViewUI>();
+  }
+
+  virtual std::shared_ptr<ImageViewUI> create_image_view_ui(ImageView *c) override {
+    return std::make_shared<ImageViewUI>();
+  }
+
+  virtual std::shared_ptr<VideoViewUI> create_video_view_ui(VideoView *c) override {
+    return std::make_shared<VideoViewUI>();
   }
 
   virtual std::shared_ptr<ComboBoxUI> create_combo_box_ui(ComboBox *c) override {
