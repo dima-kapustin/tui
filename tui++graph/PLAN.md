@@ -23,6 +23,7 @@ tui++graph/
     LayeredLayout.h  Sugiyama-shaped layout producing GraphPlacement and GraphScene
     WindowedLayout.h viewport-sized Scene and node/edge index mappings
     WindowedGraphView.h scrollable viewport component with its scroll bars
+    WindowedGraphViewUI.h wheel/key interactions of the windowed view
     GraphBuilder.h   IndexedGraphBuilder mapping sparse source indices to Graph
     EdgeRouter.h     orthogonal A* grid router with node boxes blocked
     DotLoader.h      Graphviz DOT subset parser
@@ -34,6 +35,7 @@ tui++graph/
     LayeredLayoutDetail.h, LayeredLayoutDetail.cpp
     WindowedLayout.cpp
     WindowedGraphView.cpp
+    WindowedGraphViewUI.cpp
     EdgeRouter.cpp
     DotLoader.cpp
   tests/
@@ -83,7 +85,10 @@ tui++graph/
 - `WindowedGraphView` wraps `GraphView` in a viewport-sized window with its
   vertical and horizontal scroll bars: wheel and Alt+Arrow/Page panning, center
   operations, and graph-index highlights mapped to the current scene on every
-  rebuild. The scroll bars appear only when the placement exceeds the viewport.
+  rebuild. Its `WindowedGraphViewUI` delegate owns the wheel listener and the
+  window key forwarder, including graph-wide traversal; the component keeps the
+  graph, placement, origin, scroll bars and their model wiring. The scroll bars
+  appear only when the placement exceeds the viewport.
   Origins, viewport sizes and scrollbar ranges/unit steps stay in grid cells;
   child bounds convert to screen units through the cell metrics. Changing
   options re-places the graph while keeping the nearest visible node anchored

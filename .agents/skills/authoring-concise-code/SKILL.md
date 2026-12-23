@@ -124,7 +124,10 @@ behind that says what enforces the invariant now.
     attached through the component's event listeners (`add_listener`/`remove_listener`,
     `ChangeListener`), not a new virtual on an unrelated interface; a model (`*Model`) owns shared
     state and fires `ChangeEvent`; `Viewport` is the viewport-change source (Swing's `JViewport`);
-    `ScrollPane`/`ScrollBar` keep their Swing responsibilities. Theme values go through
+    `ScrollPane`/`ScrollBar` keep their Swing responsibilities, `AbstractButton`'s model and action
+    listeners mirror Swing's `AbstractButton.Handler`, and `List`/`Table`/`Tree` keep their model
+    and selection listeners on the component. An extension module whose UI type core `LookAndFeel`
+    cannot name constructs it in `create_ui()` (e.g. `WindowedGraphViewUI`). Theme values go through
     `LookAndFeel`/`Theme` and per-component client properties; a window listener follows
     displayability through `attach_to_window`/`detach_from_window` called from
     `add_notify`/`remove_notify`.
