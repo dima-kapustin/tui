@@ -174,6 +174,8 @@ protected:
   virtual void show() override;
 
 private:
+  friend class laf::DialogUI;
+
   class Caption;
 
   void finish(StandardButton button);

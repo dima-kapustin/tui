@@ -3,14 +3,12 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/Button.h>
 #include <tui++/FlowLayout.h>
+#include <tui++/Graphics.h>
 #include <tui++/Panel.h>
 #include <tui++/RootPane.h>
 #include <tui++/Screen.h>
 #include <tui++/Spacing.h>
 #include <tui++/TextMetrics.h>
-
-#include <tui++/event/ActionEvent.h>
-#include <tui++/event/KeyEvent.h>
 
 #include <tui++/lookandfeel/DialogUI.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
@@ -24,6 +22,19 @@ namespace tui {
 // as a row of the content instead. The padding below the text keeps the
 // content clear of it on both screens.
 class Dialog::Caption final: public Component {
+  class UI final: public laf::ComponentUI {
+  public:
+    void install_ui(std::shared_ptr<Component> const &c) override {
+      ComponentUI::install_ui(c);
+      laf::LookAndFeel::install_colors(c.get(), "Dialog.BackgroundColor", "Dialog.ForegroundColor");
+    }
+
+  protected:
+    void paint(Graphics &g, std::shared_ptr<const Component> const &c) const override {
+      g.draw_string(static_cast<Caption const &>(*c).text, 0, 0);
+    }
+  };
+
   std::string text;
 
 public:
@@ -37,19 +48,14 @@ public:
     repaint();
   }
 
-  void paint(Graphics &g) override {
-    g.draw_string(this->text, 0, 0);
-  }
-
-  void update_ui() override {
-    Component::update_ui();
-    laf::LookAndFeel::install_colors(this, "Dialog.BackgroundColor", "Dialog.ForegroundColor");
-  }
-
 protected:
   explicit Caption(std::string text = "") :
       text(std::move(text)) {
     update_size();
+  }
+
+  std::shared_ptr<laf::ComponentUI> create_ui() override {
+    return std::make_shared<UI>();
   }
 
   template<typename T, typename ... Args>
@@ -101,19 +107,8 @@ void Dialog::init() {
   // its Escape), while a plain window with nothing to focus is not.
   set_focusable_window_state(true);
 
-  // Escape dismisses a standard button set with its cancel-like choice (Cancel
-  // when it has one, else No). A dialog without the set leaves Escape alone:
-  // its program decides what closing means.
-  add_listener([this](KeyEvent &e) {
-    if (e.id != KeyEvent::KEY_PRESSED or e.get_key_code() != KeyEvent::VK_ESCAPE) {
-      return;
-    }
-    auto cancel = get_cancel_button();
-    if (cancel != StandardButton::NONE) {
-      finish(cancel);
-      e.consume();
-    }
-  });
+  // Escape and the standard buttons' choices are the look-and-feel's
+  // interactions (DialogUI).
 }
 
 std::shared_ptr<laf::ComponentUI> Dialog::create_ui() {
@@ -235,6 +230,9 @@ void Dialog::set_buttons(ButtonSet set) {
   }
   this->button_set = set;
   if (set == ButtonSet::NONE) {
+    if (auto ui = get_ui()) {
+      ui->sync_buttons();
+    }
     revalidate();
     return;
   }
@@ -248,9 +246,6 @@ void Dialog::set_buttons(ButtonSet set) {
 
   auto add = [&](StandardButton standard, std::string const &text, bool is_default) {
     auto button = make_component<Button>(text);
-    button->add_listener([this, standard](ActionEvent &) {
-      finish(standard);
-    });
     row->add(button);
     this->buttons.emplace_back(standard, button);
     if (is_default) {
@@ -281,6 +276,9 @@ void Dialog::set_buttons(ButtonSet set) {
 
   this->button_row = row;
   content->add(row, BorderLayout::SOUTH);
+  if (auto ui = get_ui()) {
+    ui->sync_buttons();
+  }
   revalidate();
 }
 

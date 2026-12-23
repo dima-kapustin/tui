@@ -23,10 +23,12 @@
 #include <tui++/BorderLayout.h>
 #include <tui++/BoxLayout.h>
 #include <tui++/border/LineBorder.h>
+#include <tui++/event/ActionEvent.h>
 #include <tui++/event/Event.h>
 #include <tui++/event/InvocationEvent.h>
 #include <tui++/event/KeyEvent.h>
 #include <tui++/event/MouseEvent.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 #include <tui++/lookandfeel/LookAndFeel.h>
 #include <tui++/terminal/Terminal.h>
 #include <tui++/terminal/text/TextScreen.h>
@@ -35,6 +37,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -771,6 +774,37 @@ static void test_dialog_buttons_and_caption() {
   pump();
   CHECK(dialog->get_result() == Dialog::StandardButton::CANCEL);
   CHECK(not dialog->is_showing());
+
+  // A live UI reinstall keeps Escape and the standard buttons wired.
+  laf::update_ui_tree(*dialog);
+  dialog->set_visible(true);
+  pump();
+  CHECK(dispatch_key(dialog, KeyEvent::KEY_PRESSED, KeyEvent::VK_ESCAPE)->consumed);
+  pump();
+  CHECK(dialog->get_result() == Dialog::StandardButton::CANCEL);
+  CHECK(not dialog->is_showing());
+
+  // A listener that reinstalls the UI during the button's ActionEvent still
+  // lets the new delegate finish the dialog.
+  dialog->set_visible(true);
+  pump();
+  auto armed = std::make_shared<bool>(true);
+  auto weak_dialog = std::weak_ptr<Dialog> { dialog };
+  auto reinstall = std::function<void(ActionEvent &)> { [weak_dialog, armed](ActionEvent &) {
+    if (*armed) {
+      *armed = false;
+      if (auto dialog = weak_dialog.lock()) {
+        laf::update_ui_tree(*dialog);
+      }
+    }
+  } };
+  ok->add_listener(reinstall);
+  laf::update_ui_tree(*dialog); // move the delegate's listener after the app listener
+  ok->do_click(std::chrono::milliseconds::zero());
+  pump();
+  CHECK(dialog->get_result() == Dialog::StandardButton::OK);
+  CHECK(not dialog->is_showing());
+  ok->remove_listener(reinstall);
 
   // Yes/No has no cancel-like button, so Escape answers No.
   auto question = make_component<Dialog>(frame, "Question", Dialog::ModalityType::MODELESS);

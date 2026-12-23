@@ -1,33 +1,47 @@
 #pragma once
 
-#include <tui++/Component.h>
-#include <tui++/lookandfeel/LookAndFeel.h>
+#include <tui++/event/ActionEvent.h>
+#include <tui++/lookandfeel/ComponentUI.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace tui {
+class Button;
+class Dialog;
+class KeyEvent;
+}
 
 namespace tui::laf {
 
 // The dialog's delegate: the dialog chrome the look-and-feel gives it -- an
 // opaque face on the system control colors and the drop shadow the theme
-// defines for dialogs (Window installs "Dialog.Shadow"). The border
-// belongs to the root pane, which owns the window decorations (Dialog::init
-// installs it) and insets the content with it.
+// defines for dialogs (Window installs "Dialog.Shadow") -- and its
+// interactions: Escape answers the cancel-like standard button and a click on
+// a standard button finishes with that button's choice. The border belongs to
+// the root pane, which owns the window decorations and insets the content with
+// it.
 class DialogUI: public ComponentUI {
+  Dialog *dialog = nullptr;
+  ActionListener button_listener;
+  std::function<void(KeyEvent &)> key_listener;
+  std::vector<std::weak_ptr<Button>> wired_buttons;
+
 public:
-  virtual void install_ui(std::shared_ptr<Component> const &c) override {
-    ComponentUI::install_ui(c);
+  virtual ~DialogUI() override;
 
-    // A theme nests the dialog's overrides under Dialog { ... }: the scope lets
-    // a Dialog block replace the window's keys for this dialog alone (a
-    // Dialog.FlashColor over Window.FlashColor) while the dialog's own keys
-    // stay reachable after the scope prefix.
-    c->set_client_property(LookAndFeel::SCOPE_PROPERTY, std::string("Dialog"));
+  virtual void install_ui(std::shared_ptr<Component> const &c) override;
+  virtual void uninstall_ui(std::shared_ptr<Component> const &c) override;
 
-    // A window is opaque when it has a background color (Window::is_opaque);
-    // installing one gives the dialog a face of its own instead of letting
-    // the windows below show through it, which is what makes the shadow and
-    // the dialog's own rectangle read as one surface.
-    LookAndFeel::install_colors(c.get(), "Dialog.BackgroundColor", "Dialog.ForegroundColor");
-    LookAndFeel::install(c.get(), "CornerRadius", LookAndFeel::get<int>(c.get(), "Dialog.CornerRadius", 0));
-  }
+  // Wires the standard button row's ActionEvents to the dialog's finish; the
+  // dialog calls this when set_buttons() rebuilds the row.
+  void sync_buttons();
+
+private:
+  void detach_buttons();
+  void escape_pressed(KeyEvent &e);
+  void button_action(ActionEvent &e);
 };
 
 }
