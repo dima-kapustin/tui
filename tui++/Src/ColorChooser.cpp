@@ -37,6 +37,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <string_view>
 #include <utility>
 
@@ -287,8 +288,8 @@ protected:
 // inverse of the point's color marks the current color. The gradient is an
 // image drawn with draw_image, so the text backend paints it as block art and
 // the pixel backend as pixels.
-class ColorPlane: public ComponentExtension<Component, ChangeEvent> {
-  using base = ComponentExtension<Component, ChangeEvent>;
+class ColorPlane: public Component {
+  using base = Component;
 
   class UI final: public laf::ComponentUI {
     // The drags and the release that follow a press on the plane, delivered
@@ -432,6 +433,7 @@ class ColorPlane: public ComponentExtension<Component, ChangeEvent> {
   };
 
   Color color { 255, 255, 255 };
+  std::function<void(Color)> on_change;
 
 public:
   Color get_color() const {
@@ -456,12 +458,14 @@ public:
     if (picked != this->color) {
       this->color = picked;
       this->repaint();
-      this->fire_event<ChangeEvent>(shared_from_this());
+      this->on_change(picked);
     }
   }
 
 protected:
-  ColorPlane() = default;
+  explicit ColorPlane(std::function<void(Color)> on_change) :
+      on_change(std::move(on_change)) {
+  }
 
   std::shared_ptr<laf::ComponentUI> create_ui() override {
     return std::make_shared<UI>();
@@ -732,7 +736,9 @@ void ColorChooser::init() {
   palette_scroll->set_horizontal_scroll_bar_policy(ScrollPane::HORIZONTAL_SCROLLBAR_NEVER);
   content->add(palette_scroll);
 
-  this->plane = make_component<ColorPlane>();
+  this->plane = make_component<ColorPlane>([this](Color color) {
+    set_color(color);
+  });
   this->plane->set_visible(false);
   content->add(this->plane);
 
@@ -762,14 +768,6 @@ void ColorChooser::set_color(Color const &color) {
     update_preview();
     fire_event<ChangeEvent>(shared_from_this());
   }
-}
-
-std::shared_ptr<ComponentExtension<Component, ChangeEvent>> ColorChooser::get_plane() const {
-  return this->plane;
-}
-
-void ColorChooser::on_plane_changed() {
-  set_color(this->plane->get_color());
 }
 
 void ColorChooser::accept() {
