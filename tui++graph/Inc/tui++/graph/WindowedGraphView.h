@@ -7,7 +7,6 @@
 #include <tui++/graph/Graph.h>
 #include <tui++/graph/GraphHighlight.h>
 #include <tui++/graph/GraphLayout.h>
-#include <tui++/graph/GraphNavigation.h>
 #include <tui++/graph/GraphPlacement.h>
 #include <tui++/graph/GraphView.h>
 
@@ -20,14 +19,15 @@
 
 namespace tui {
 
-class KeyEvent;
 class ScrollBar;
+
+namespace laf {
+class WindowedGraphViewUI;
+}
 
 } // namespace tui
 
 namespace tui::graph {
-
-class WindowedGraphViewKeyForwarder;
 
 // A scrollable window over a placed graph. The view owns a GraphView sized to
 // the visible viewport and its vertical and horizontal scroll bars; scrolling
@@ -122,11 +122,14 @@ public:
 
 	std::string to_string() const override;
 
+	std::shared_ptr<laf::WindowedGraphViewUI> get_ui() const;
+
 protected:
 	void init() override;
 	void do_layout() override;
 	void add_notify() override;
 	void remove_notify() override;
+	std::shared_ptr<laf::ComponentUI> create_ui() override;
 
 	// One graph grid cell in the screen's units (1x1 on text, the glyph cell
 	// in pixels on sixel). The viewport state stays in grid cells; this is the
@@ -149,19 +152,8 @@ private:
 	void apply_highlight();
 	void on_scrollbar_changed();
 	void on_view_selection_changed();
-	void on_key_pressed(KeyEvent &e);
-	std::optional<std::size_t> current_selected_node() const;
-	std::optional<std::size_t> edge_target(std::size_t graph_edge, std::size_t graph_node) const;
-	std::vector<std::size_t> outgoing_edges(std::size_t graph_node) const;
-	bool enter_edge_choice();
-	bool cycle_pending_edge(int delta);
-	bool follow_pending_edge();
 	void set_pending_graph_edge(std::optional<std::size_t> edge);
-	void clear_pending_edge();
 	void sync_pending_edge_to_view();
-	void collect_selectable_nodes(std::vector<Rectangle> &boxes, std::vector<std::size_t> &nodes) const;
-	bool move_selection(GraphDirection direction, bool extend);
-	bool select_boundary_node(bool last);
 	bool reveal_and_select_node(std::size_t graph_node, bool extend);
 	Point reveal_origin_for_box(Rectangle const &box) const;
 
@@ -182,9 +174,8 @@ private:
 	bool syncing_child_state = false;
 	GraphHighlight graph_highlight;
 	std::optional<std::size_t> pending_edge;
-	std::shared_ptr<WindowedGraphViewKeyForwarder> key_forwarder;
 
-	friend class WindowedGraphViewKeyForwarder;
+	friend class laf::WindowedGraphViewUI;
 
 	template <typename T, typename... Args>
 		requires(is_component_v<T>)

@@ -13,6 +13,7 @@
 #include <tui++/graph/GraphView.h>
 #include <tui++/graph/LayeredLayout.h>
 #include <tui++/graph/WindowedGraphView.h>
+#include <tui++/lookandfeel/LiveSwitch.h>
 
 #include <algorithm>
 #include <chrono>
@@ -387,6 +388,15 @@ void test_WindowedGraphViewKeyboardTraversal() {
 	view->get_view()->request_focus(FocusEvent::Cause::ACTIVATION);
 	drain();
 	CHECK(view->has_view_focus());
+
+	// A live UI reinstall keeps the wheel listener and the key forwarder.
+	laf::update_ui_tree(*view);
+	drain();
+	view->dispatch_event<MouseWheelEvent>(InputEvent::NO_MODIFIERS, 0, 0, 1);
+	drain();
+	CHECK(view->get_origin().y == 3);
+	view->pan_by(0, -3);
+	drain();
 
 	auto const placement =
 		LayeredLayout{}.place(view->get_graph(), view->get_options());

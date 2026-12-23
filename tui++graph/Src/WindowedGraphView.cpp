@@ -3,12 +3,10 @@
 #include <tui++/Screen.h>
 #include <tui++/ScrollBar.h>
 #include <tui++/TextMetrics.h>
-#include <tui++/Window.h>
 #include <tui++/event/ChangeEvent.h>
-#include <tui++/event/KeyEvent.h>
-#include <tui++/event/MouseEvent.h>
 #include <tui++/graph/GraphView.h>
 #include <tui++/graph/LayeredLayout.h>
+#include <tui++/graph/WindowedGraphViewUI.h>
 #include <tui++/graph/WindowedLayout.h>
 
 #include <algorithm>
@@ -21,8 +19,6 @@ namespace tui::graph {
 
 namespace {
 
-constexpr int PAN_STEP = 4;
-
 void normalize_indices(std::vector<std::size_t> &indices) {
 	std::sort(indices.begin(), indices.end());
 	indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
@@ -34,23 +30,6 @@ bool contains_index(std::vector<std::size_t> const &indices,
 }
 
 } // namespace
-
-class WindowedGraphViewKeyForwarder final : public EventListener<KeyEvent> {
-	std::weak_ptr<WindowedGraphView> view;
-
-public:
-	explicit WindowedGraphViewKeyForwarder(
-		std::weak_ptr<WindowedGraphView> const &view) :
-		view(view) {}
-
-	void key_pressed(KeyEvent &e) override {
-		if (auto view = this->view.lock()) {
-			view->on_key_pressed(e);
-		}
-	}
-
-	void key_typed(KeyEvent &) override {}
-};
 
 WindowedGraphView::WindowedGraphView() = default;
 
@@ -267,6 +246,14 @@ std::string WindowedGraphView::to_string() const {
 	return describe("windowed graph view");
 }
 
+std::shared_ptr<laf::WindowedGraphViewUI> WindowedGraphView::get_ui() const {
+	return std::static_pointer_cast<laf::WindowedGraphViewUI>(this->ui.value());
+}
+
+std::shared_ptr<laf::ComponentUI> WindowedGraphView::create_ui() {
+	return std::make_shared<laf::WindowedGraphViewUI>();
+}
+
 void WindowedGraphView::init() {
 	base::init();
 	set_focusable(false);
@@ -298,241 +285,22 @@ void WindowedGraphView::init() {
 		[this](ChangeEvent &) { this->on_scrollbar_changed(); });
 	this->horizontal_bar->get_model()->add_listener(
 		[this](ChangeEvent &) { this->on_scrollbar_changed(); });
-	this->add_listener([this](MouseWheelEvent &e) {
-		if (e.wheel_rotation == 0) {
-			return;
-		}
-		auto const amount = (e.wheel_rotation < 0 ? -3 : 3);
-		if ((e.modifiers & InputEvent::SHIFT_DOWN) != 0) {
-			this->pan_by(amount, 0);
-		} else {
-			this->pan_by(0, amount);
-		}
-		e.consume();
-	});
 }
 
 void WindowedGraphView::add_notify() {
-	base::add_notify();
-	if (auto window = get_containing_window()) {
-		this->key_forwarder = std::make_shared<WindowedGraphViewKeyForwarder>(
-			std::static_pointer_cast<WindowedGraphView>(shared_from_this()));
-		window->add_listener(this->key_forwarder);
+	if (auto ui = get_ui()) {
+		ui->attach_to_window();
 	}
+	base::add_notify();
 }
 
 void WindowedGraphView::remove_notify() {
-	if (auto window = get_containing_window(); window and this->key_forwarder) {
-		window->remove_listener(this->key_forwarder);
+	if (auto ui = get_ui()) {
+		ui->detach_from_window();
 	}
-	this->key_forwarder.reset();
 	base::remove_notify();
 }
 
-void WindowedGraphView::on_key_pressed(KeyEvent &e) {
-	if (e.id != KeyEvent::KEY_PRESSED or e.consumed) {
-		return;
-	}
-	if (not this->view or not this->view->is_focus_owner()) {
-		return;
-	}
-	auto const ctrl = (e.modifiers & InputEvent::CTRL_DOWN) != 0;
-	auto const alt =
-		(e.modifiers & (InputEvent::ALT_DOWN | InputEvent::META_DOWN)) != 0;
-	auto const shift = (e.modifiers & InputEvent::SHIFT_DOWN) != 0;
-	auto const code = e.get_key_code();
-	if (alt) {
-		switch (code) {
-		case KeyEvent::VK_LEFT:
-			this->pan_by(-PAN_STEP, 0);
-			break;
-		case KeyEvent::VK_RIGHT:
-			this->pan_by(PAN_STEP, 0);
-			break;
-		case KeyEvent::VK_UP:
-			this->pan_by(0, -PAN_STEP);
-			break;
-		case KeyEvent::VK_DOWN:
-			this->pan_by(0, PAN_STEP);
-			break;
-		default:
-			return;
-		}
-		e.consume();
-		return;
-	}
-	if (ctrl) {
-		switch (code) {
-		case KeyEvent::VK_RIGHT:
-			if (this->pending_edge) {
-				this->follow_pending_edge();
-			} else {
-				this->enter_edge_choice();
-			}
-			break;
-		case KeyEvent::VK_LEFT:
-			this->clear_pending_edge();
-			break;
-		case KeyEvent::VK_DOWN:
-			this->cycle_pending_edge(1);
-			break;
-		case KeyEvent::VK_UP:
-			this->cycle_pending_edge(-1);
-			break;
-		default:
-			return;
-		}
-		e.consume();
-		return;
-	}
-	auto handled = false;
-	switch (code) {
-	case KeyEvent::VK_LEFT:
-		handled = this->move_selection(GraphDirection::LEFT, shift);
-		break;
-	case KeyEvent::VK_RIGHT:
-		handled = this->move_selection(GraphDirection::RIGHT, shift);
-		break;
-	case KeyEvent::VK_UP:
-		handled = this->move_selection(GraphDirection::UP, shift);
-		break;
-	case KeyEvent::VK_DOWN:
-		handled = this->move_selection(GraphDirection::DOWN, shift);
-		break;
-	case KeyEvent::VK_HOME:
-		handled = this->select_boundary_node(false);
-		break;
-	case KeyEvent::VK_END:
-		handled = this->select_boundary_node(true);
-		break;
-	case KeyEvent::VK_PAGE_UP:
-		this->pan_by(0, -std::max(1, this->viewport_height - 1));
-		handled = true;
-		break;
-	case KeyEvent::VK_PAGE_DOWN:
-		this->pan_by(0, std::max(1, this->viewport_height - 1));
-		handled = true;
-		break;
-	default:
-		return;
-	}
-	if (handled) {
-		e.consume();
-	}
-}
-
-std::optional<std::size_t>
-WindowedGraphView::current_selected_node() const {
-	if (not this->view) {
-		return std::nullopt;
-	}
-	auto const caret = this->view->get_selection_caret();
-	if (caret.kind == GraphView::LabelKind::NODE) {
-		return this->graph_node_at(caret.index);
-	}
-	return std::nullopt;
-}
-
-std::optional<std::size_t>
-WindowedGraphView::edge_target(std::size_t graph_edge,
-							   std::size_t graph_node) const {
-	auto const &edges = this->graph.get_edges();
-	if (graph_edge >= edges.size()) {
-		return std::nullopt;
-	}
-	auto const &edge = edges[graph_edge];
-	auto const count = this->graph.get_nodes().size();
-	if (edge.from >= count or edge.to >= count) {
-		return std::nullopt;
-	}
-	if (this->graph.is_directed()) {
-		if (edge.from != graph_node) {
-			return std::nullopt;
-		}
-		return edge.to;
-	}
-	if (edge.from == graph_node) {
-		return edge.to;
-	}
-	if (edge.to == graph_node) {
-		return edge.from;
-	}
-	return std::nullopt;
-}
-
-std::vector<std::size_t>
-WindowedGraphView::outgoing_edges(std::size_t graph_node) const {
-	auto result = std::vector<std::size_t>{};
-	auto const &edges = this->graph.get_edges();
-	for (auto i = std::size_t{0}; i < edges.size(); ++i) {
-		if (this->edge_target(i, graph_node)) {
-			result.push_back(i);
-		}
-	}
-	return result;
-}
-
-bool WindowedGraphView::enter_edge_choice() {
-	auto const node = this->current_selected_node();
-	if (not node) {
-		return false;
-	}
-	auto const edges = this->outgoing_edges(*node);
-	if (edges.empty()) {
-		return false;
-	}
-	this->set_pending_graph_edge(edges.front());
-	return true;
-}
-
-bool WindowedGraphView::cycle_pending_edge(int delta) {
-	auto const node = this->current_selected_node();
-	if (not node) {
-		return false;
-	}
-	auto const edges = this->outgoing_edges(*node);
-	if (edges.empty()) {
-		return false;
-	}
-	auto position = std::optional<std::size_t>{};
-	if (this->pending_edge) {
-		for (auto i = std::size_t{0}; i < edges.size(); ++i) {
-			if (edges[i] == *this->pending_edge) {
-				position = i;
-				break;
-			}
-		}
-	}
-	std::size_t next = 0;
-	if (position) {
-		auto const count = static_cast<long long>(edges.size());
-		auto const step = static_cast<long long>(*position) + delta;
-		next = std::size_t((step % count + count) % count);
-	} else {
-		next = delta < 0 ? edges.size() - 1 : 0;
-	}
-	this->set_pending_graph_edge(edges[next]);
-	return true;
-}
-
-bool WindowedGraphView::follow_pending_edge() {
-	if (not this->pending_edge) {
-		return false;
-	}
-	auto const node = this->current_selected_node();
-	if (not node) {
-		return false;
-	}
-	auto const target = this->edge_target(*this->pending_edge, *node);
-	if (not target) {
-		return false;
-	}
-	auto const selected = this->reveal_and_select_node(*target, false);
-	if (selected and this->pending_edge) {
-		this->set_pending_graph_edge(std::nullopt);
-	}
-	return selected;
-}
 
 void WindowedGraphView::set_pending_graph_edge(std::optional<std::size_t> edge) {
 	if (edge and *edge >= this->graph.get_edges().size()) {
@@ -544,10 +312,6 @@ void WindowedGraphView::set_pending_graph_edge(std::optional<std::size_t> edge) 
 	this->pending_edge = edge;
 	this->sync_pending_edge_to_view();
 	this->fire_event<ChangeEvent>(shared_from_this());
-}
-
-void WindowedGraphView::clear_pending_edge() {
-	this->set_pending_graph_edge(std::nullopt);
 }
 
 void WindowedGraphView::sync_pending_edge_to_view() {
@@ -568,72 +332,6 @@ void WindowedGraphView::sync_pending_edge_to_view() {
 	this->syncing_child_state = false;
 }
 
-void WindowedGraphView::collect_selectable_nodes(
-	std::vector<Rectangle> &boxes, std::vector<std::size_t> &nodes) const {
-	boxes.clear();
-	nodes.clear();
-	auto const &graph_nodes = this->graph.get_nodes();
-	auto const count = std::min(this->placement.nodes.size(), graph_nodes.size());
-	for (auto i = std::size_t{0}; i < count; ++i) {
-		auto const &node = graph_nodes[i];
-		if (node.label.empty() and node.id.empty()) {
-			continue;
-		}
-		boxes.push_back(this->placement.nodes[i]);
-		nodes.push_back(i);
-	}
-}
-
-bool WindowedGraphView::move_selection(GraphDirection direction, bool extend) {
-	auto boxes = std::vector<Rectangle>{};
-	auto nodes = std::vector<std::size_t>{};
-	this->collect_selectable_nodes(boxes, nodes);
-	if (boxes.empty()) {
-		return false;
-	}
-	auto current = std::optional<std::size_t>{};
-	if (auto selected = this->current_selected_node()) {
-		for (auto i = std::size_t{0}; i < nodes.size(); ++i) {
-			if (nodes[i] == *selected) {
-				current = i;
-				break;
-			}
-		}
-	}
-	auto next = std::optional<std::size_t>{};
-	if (not current) {
-		auto const reverse =
-			direction == GraphDirection::UP or direction == GraphDirection::LEFT;
-		next = first_box_in_reading_order(boxes, reverse);
-	} else {
-		next = nearest_box_in_direction(boxes, *current, direction);
-	}
-	if (next) {
-		this->reveal_and_select_node(nodes[*next], extend);
-		if (this->pending_edge) {
-			this->set_pending_graph_edge(std::nullopt);
-		}
-	} else if (this->pending_edge) {
-		this->set_pending_graph_edge(std::nullopt);
-	}
-	return true;
-}
-
-bool WindowedGraphView::select_boundary_node(bool last) {
-	auto boxes = std::vector<Rectangle>{};
-	auto nodes = std::vector<std::size_t>{};
-	this->collect_selectable_nodes(boxes, nodes);
-	if (boxes.empty()) {
-		return false;
-	}
-	if (auto next = first_box_in_reading_order(boxes, last)) {
-		this->reveal_and_select_node(nodes[*next], false);
-		if (this->pending_edge) {
-			this->set_pending_graph_edge(std::nullopt);
-		}
-	}
-	return true;
-}
 
 Point WindowedGraphView::reveal_origin_for_box(Rectangle const &box) const {
 	auto result = this->origin;
